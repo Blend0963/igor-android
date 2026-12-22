@@ -77,7 +77,7 @@ internal fun enGuidage() = ExplorerEtat().also { e ->
     g.actif.value = true
     g.nomDestination.value = PONTOISE.nom
     g.bandeau.value = Bandeau("sortie-droite", "1,4 km", "Prenez la sortie 7 · Cergy", "puis à gauche · direction Pontoise", "direction Cergy-Préfecture",
-        listOf("A 15"), VoiesTroncon(0, 3, listOf(Voie(listOf("STRAIGHT"), ""), Voie(listOf("STRAIGHT"), ""), Voie(listOf("SLIGHT_RIGHT"), "SLIGHT_RIGHT"))))
+        listOf("A 15"), VoiesTroncon(0, 3, listOf(Voie(listOf("STRAIGHT"), ""), Voie(listOf("STRAIGHT"), ""), Voie(listOf("SLIGHT_RIGHT"), "SLIGHT_RIGHT"))), puisPicto = "tourner-gauche")
     g.restant.value = Restant(214_000.0, 7500.0, MAINTENANT + 7500_000, 6, null)
     g.vitesseKmh.value = 87
     g.limitation.value = Limitation(90, "route", false)
@@ -92,7 +92,7 @@ internal fun enGuidage() = ExplorerEtat().also { e ->
 /** À 60 m d'un rond-point, la carte posée à plat (capture du 10 décembre 2026), les parkings proposés d'eux-mêmes. */
 private fun auCarrefour() = enGuidage().also { e ->
     e.guidage.radar.value = null
-    e.guidage.bandeau.value = Bandeau("rond-point", "60 m", "Au rond-point, prenez la première sortie sur Rue des Rattraits", "puis tournez à gauche · 150 m", rang = 1, angle = 90)
+    e.guidage.bandeau.value = Bandeau("rond-point", "60 m", "Au rond-point, prenez la première sortie sur Rue des Rattraits", "puis tournez à gauche · 150 m", rang = 1, angle = 90, puisPicto = "tourner-gauche")
     e.guidage.parkings.value = listOf(work.igor.commun.explorer.guidage.Parking("Parking de la Gare", PointGeo(49.05, 2.1)) to 150.0)
     e.carte.poseZoomJonction(work.igor.explorer.ecrans.carte.ZoomJonction(1000.0, PointGeo(49.05, 2.1), PointGeo(49.05, 2.1), 0.0, 17.0, false, MAINTENANT))
 }
@@ -161,6 +161,14 @@ class GuidageShots {
 
     /** Croquis 59, image 2 : le guidage. */
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
+
+    /** Croquis 176 : sous le kilomètre, le bandeau montre le mètre exact (« 437 m »), pas l'arrondi (« 450 m »). */
+    @Test fun guidageDecompteAuMetre() = paparazzi.snapshot {
+        EcranG(enGuidage().also { e ->
+            e.guidage.bandeau.value = e.guidage.bandeau.value!!.copy(distance = "450 m", cle = "1000")
+            e.guidage.distance.value = work.igor.commun.explorer.guidage.DistanceVive("1000", 437.6, 0.0)
+        })
+    }
 
     /** Croquis 157, A1 : le volet « Sur le trajet ». */
     @Test fun surLeTrajetListe() = paparazzi.snapshot { EcranG(surLeTrajet()) }
@@ -246,6 +254,14 @@ class GuidageAutoradioShots {
     @Before fun heure() { TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
+
+    /** Croquis 176 : sous le kilomètre, le bandeau montre le mètre exact (« 437 m »), pas l'arrondi (« 450 m »). */
+    @Test fun guidageDecompteAuMetre() = paparazzi.snapshot {
+        EcranG(enGuidage().also { e ->
+            e.guidage.bandeau.value = e.guidage.bandeau.value!!.copy(distance = "450 m", cle = "1000")
+            e.guidage.distance.value = work.igor.commun.explorer.guidage.DistanceVive("1000", 437.6, 0.0)
+        })
+    }
     @Test fun itineraires() = paparazzi.snapshot { EcranG(aChoisir()) }
     @Test fun itinerairesCompteARebours() = paparazzi.snapshot { EcranG(aChoisir().also { it.itineraires.departDans.value = 8 }) }
     @Test fun arreterLeGuidage() = paparazzi.snapshot { EcranG(enGuidage().also { it.guidage.confirmeArret.value = true }) }
@@ -269,6 +285,14 @@ class GuidageAutoradio1280Shots {
     @Before fun heure() { TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun guidage() = paparazzi.snapshot { EcranG(enGuidage()) }
+
+    /** Croquis 176 : sous le kilomètre, le bandeau montre le mètre exact (« 437 m »), pas l'arrondi (« 450 m »). */
+    @Test fun guidageDecompteAuMetre() = paparazzi.snapshot {
+        EcranG(enGuidage().also { e ->
+            e.guidage.bandeau.value = e.guidage.bandeau.value!!.copy(distance = "450 m", cle = "1000")
+            e.guidage.distance.value = work.igor.commun.explorer.guidage.DistanceVive("1000", 437.6, 0.0)
+        })
+    }
     /** Le choix des itinéraires au plus serré : « Annuler » et « Partir » fixés en bas, sans défiler. */
     @Test fun itineraires() = paparazzi.snapshot { EcranG(aChoisir()) }
     @Test fun itinerairesCompteARebours() = paparazzi.snapshot { EcranG(aChoisir().also { it.itineraires.departDans.value = 8 }) }

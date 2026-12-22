@@ -1,5 +1,18 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.creux
+import work.igor.theme.verre
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
+import work.igor.theme.Teintes
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -132,26 +145,31 @@ internal fun PavePlein(v: Vue, s: SaisiePlein, chercheur: ChercheurLieux?, carbu
     val litres = ReglesPlein.litres(s.litres)
     val prix = if (s.prix.isEmpty()) null else ReglesPlein.prix(s.prix)
     val geste = ReglesPlein.geste(s)
-    Row(Modifier.fillMaxSize().background(Couleurs.fond).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Croquis 172, planche D (« .d-plein ») : 12 autour, le pavé de chiffres fait 352.
+    Row(Modifier.fillMaxSize().fondIgor(autoradio = true).padding(MARGE_ECRAN), horizontalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
         Carte(Modifier.weight(1f).fillMaxHeight()) {
-            Titre("Plein fait", carburant.nom)
-            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // « .d-pf » : l'étiquette (17), 4 dessous, puis 8 entre les blocs.
+            Titre("Plein fait", carburant.nom, bas = 0.dp)
+            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Champ(v, ChampPlein.Litres, "Litres", s.litres, "L", s.champ, faux = s.litres.isNotEmpty() && litres == null)
                 Champ(v, ChampPlein.Prix, "Prix au litre", s.prix, "€/L", s.champ, faux = s.prix.isNotEmpty() && prix == null)
                 Champ(v, ChampPlein.Km, "Compteur", s.km.toLongOrNull()?.let { Textes.entier(it) } ?: s.km, "km", s.champ, faux = s.km.isNotEmpty() && ReglesPlein.km(s.km) == null)
             }
             val total = litres?.let { ReglesPlein.total(it, prix) }
-            Texte(
-                total?.let { "Total : ${Textes.nombre(it, 2)} €" } ?: "Les litres et le compteur suffisent ; le prix est facultatif.",
-                if (total != null) 20 else 15, if (total != null) Couleurs.texte else Couleurs.sourd, modifier = Modifier.padding(top = 8.dp), lignes = 1,
-            )
+            // « .d-tot » : l'étiquette, puis le total en Rubik 38 et son « € » en petit.
+            if (total != null) Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 20.dp), verticalAlignment = Alignment.Bottom) {
+                Etiquette("Total", modifier = Modifier.alignByBaseline())
+                Chiffre(Textes.nombre(total, 2), 38, modifier = Modifier.alignByBaseline().padding(start = 14.dp), interligne = 1.185f, tabulaire = false)
+                Text("€", Modifier.alignByBaseline().padding(start = 5.dp), maxLines = 1, style = styleChiffre(20, Couleurs.pale))
+            } else Texte("Les litres et le compteur suffisent ; le prix est facultatif.", 15, Couleurs.sourd, modifier = Modifier.padding(top = 10.dp), lignes = 1)
             Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Bouton("Annuler", modifier = Modifier.weight(1f).height(CIBLE + 8.dp)) { v.etat.fermePlein() }
-                Bouton("Noter", k = Couleurs.vert, actif = geste != null, modifier = Modifier.weight(1f).height(CIBLE + 8.dp)) { geste?.let(v.geste) }
+            // « .d-pb » : Annuler, puis le seul bouton plein de l'écran (ambre), un peu plus large ; 72 de haut.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Bouton("Annuler", modifier = Modifier.weight(1f).height(72.dp), taille = 18) { v.etat.fermePlein() }
+                Bouton("Noter", Icone.Coche, actif = geste != null, plein = true, modifier = Modifier.weight(1.35f).height(72.dp), taille = 18) { geste?.let(v.geste) }
             }
         }
-        Column(Modifier.width(330.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.width(352.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val lignes = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"))
             for (l in lignes) {
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,18 +185,29 @@ internal fun PavePlein(v: Vue, s: SaisiePlein, chercheur: ChercheurLieux?, carbu
     }
 }
 
+/**
+ * Un champ (« .d-ch ») : un fond sombre liseré de 68 (inchangé au croquis 175) ; celui où vont les touches est cerclé d'ambre (liseré, voile et anneau
+ * de 3), avec le curseur après son chiffre. Une valeur hors bornes passe en rouge.
+ */
 @Composable
 private fun Champ(v: Vue, c: ChampPlein, nom: String, valeur: String, unite: String, actif: ChampPlein, faux: Boolean) {
-    val forme = RoundedCornerShape(12.dp)
+    val forme = RoundedCornerShape(15.dp)
     val choisi = c == actif
+    val k = if (faux) Couleurs.rouge else Couleurs.ambre
+    val fond = if (choisi || faux) Modifier.drawBehind {
+        // L'anneau de 3 autour du champ choisi (« box-shadow: 0 0 0 3px »).
+        // Un anneau, pas un aplat : le fond du champ ne reçoit que son voile de 9 %.
+        val e = 3.dp.toPx()
+        if (choisi) drawRoundRect(k.copy(alpha = 0.12f), Offset(-e / 2, -e / 2), Size(size.width + e, size.height + e), CornerRadius(16.5.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(e))
+    }.clip(forme).background(k.copy(alpha = 0.09f)).border(1.dp, k.copy(alpha = 0.75f), forme)
+    else Modifier.clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme)
     Row(
-        Modifier.fillMaxWidth().height(CIBLE).clip(forme).background(if (choisi) Couleurs.carte2 else Couleurs.carte)
-            .border(if (choisi) 2.dp else 1.dp, if (faux) Couleurs.ambre else if (choisi) Couleurs.vert else Couleurs.trait, forme)
-            .cible(nom) { v.etat.champPlein(c) }.padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().height(68.dp).then(fond).cible(nom) { v.etat.champPlein(c) }.padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Texte(nom, 16, Couleurs.pale, modifier = Modifier.weight(1f), lignes = 1)
-        Texte(if (valeur.isEmpty()) Textes.VIDE else valeur, 26, if (faux) Couleurs.ambre else Couleurs.texte, lignes = 1)
-        Texte(" $unite", 15, Couleurs.sourd, lignes = 1)
+        Texte(nom, 17, if (choisi) Couleurs.texte else Couleurs.pale, modifier = Modifier.weight(1f), lignes = 1)
+        Text(if (valeur.isEmpty()) Textes.VIDE else valeur, maxLines = 1, softWrap = false, style = styleChiffre(30, if (faux) Couleurs.rouge else Couleurs.texte, tabulaire = false).copy(letterSpacing = (-0.3f).sp))
+        if (choisi) Box(Modifier.padding(start = 3.dp).size(width = 2.dp, height = 28.dp).background(Couleurs.ambre))
+        Texte(unite, 14, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(start = 7.dp).width(34.dp))
     }
 }

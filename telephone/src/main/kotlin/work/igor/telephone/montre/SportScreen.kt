@@ -1,5 +1,7 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -106,10 +108,10 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie?
              onIgorSport: ((PageSport) -> Unit)? = null, onSeance: (String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Sport", null, etatCourt(d.montre, zone, batterie = false))
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
             onIgorSport?.let { EntreesIgorSport(it) }
-            onIgorSport?.let { o -> Tuile("Bilan de l'année", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), onClick = { o(PageSport.BILAN) }, droite = "›") {} }
+            onIgorSport?.let { o -> Tuile("Bilan de l'année", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), onClick = { o(PageSport.BILAN) }, droite = "›") {} }
             onEnvoyerGpx?.let { work.igor.telephone.coeur.Bouton("Envoyer un GPX à la montre", it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) }
             // L'aperçu santé n'est pas une séance de sport (le site ne le met plus dans la liste ; un cache d'avant, si).
             val seances = d.liste?.seances.orEmpty().filter { it.type.groupe != "sante" }
@@ -120,7 +122,7 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie?
             }
             derniereSortie(seances)?.let { a -> ApercuSortie(a, maintenant, zone, onApercu != null) { (onApercu ?: onSeance)(a.id) } }
             val s = semaineSport(seances, maintenant, zone)
-            Tuile("Cette semaine", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+            Tuile("Cette semaine", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 2.dp)) {
                     Chiffre(Formats.km(s.km * 1000), "km", 32.sp)
                     Chiffre(Formats.heures(s.dureeS), taille = 32.sp)
@@ -148,7 +150,7 @@ fun SportVue(d: DonneesSport, maintenant: Long, zone: ZoneId, filtre: Categorie?
 @Composable
 private fun LigneSeance(s: SeanceResume, maintenant: Long, zone: ZoneId, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(64.dp).verre(12.dp), contentAlignment = Alignment.Center) {
             if (s.apercu.size >= 2) TraceDessinee(apercu(s.apercu), emptyList(), Modifier.fillMaxSize().padding(4.dp), epaisseur = 2.5.dp, quadrillage = false, unie = couleurCategorie(s.categorie))
             else Picto(s.type, taille = 32.dp)
         }
@@ -213,7 +215,7 @@ internal fun titreSeance(d: SeanceDetail, maintenant: Long, zone: ZoneId) = "${d
 /** La petite carte d'une séance : Mapbox (module explorer) s'il est dans l'application, sinon le tracé dessiné ([TraceDessinee]). */
 typealias CarteSeance = @Composable (Modifier, Seance, List<Arret>) -> Unit
 
-val carteDessinee: CarteSeance = { m, s, a -> TraceDessinee(trace(s.flux), a, m.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte)) }
+val carteDessinee: CarteSeance = { m, s, a -> TraceDessinee(trace(s.flux), a, m.verre(16.dp)) }
 
 /** Une séance (croquis 84, écran 6) : le tracé coloré, les chiffres, les meilleurs temps, la météo, les portions (du site). */
 @Composable
@@ -224,7 +226,7 @@ fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit,
     val zones = Zones.de(d.resume.zonesMax ?: zonesMax, s.poulsMax)
     val arrets = remember(s, mode, zones) { couleurs(s.flux, mode, zones) }
     val avecGps = remember(s) { trace(s.flux).size >= 2 }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         TitrePage(titreSeance(d, maintenant, zone), onRetour)
         if (categorieEnPlus(d.resume) != null || onRenommer != null) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(d.resume.categorie.nom, style = txt.copy(fontSize = 13.sp, color = couleurCategorie(d.resume.categorie)), modifier = Modifier.weight(1f))
@@ -263,7 +265,7 @@ fun SeanceVue(d: SeanceDetail, mode: ModeCouleur, onMode: (ModeCouleur) -> Unit,
             val t = listOfNotNull(m.temp?.let { "${it.toInt()} °C" }, m.condition, m.vent?.let { "vent ${it.toInt()} km/h" }, m.pluie?.takeIf { it > 0 }?.let { "pluie ${Formats.km(it * 1000)} mm" })
             if (t.isNotEmpty()) Text("Météo de la sortie : " + t.joinToString(" · "), style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
         }
-        if (d.portions.isNotEmpty()) Tuile("Mes portions", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        if (d.portions.isNotEmpty()) Tuile("Mes portions", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             d.portions.forEach { p ->
                 val ici = p.passage(s.id)
                 val record = ici != null && p.meilleur != null && ici.tempsS <= p.meilleur!!.tempsS
@@ -337,12 +339,12 @@ fun CourbesVue(d: SeanceDetail, zonesMax: Int?, onRetour: () -> Unit, curseurDep
             curseur = (curseur + 0.1f * vitesseActuelle / duree).let { if (it >= 1f) { lecture = false; 1f } else it }
         }
     }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         TitrePage("Courbes", onRetour, listOfNotNull(p.km?.let { "km ${Formats.km(it * 1000)}" }, Formats.duree(p.tS)).joinToString(" · "))
         if (tr.size >= 2) {
             val fraction = tr.firstOrNull { it.index >= i }?.fraction?.toFloat() ?: 1f
             Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(170.dp)) {
-                TraceDessinee(tr, couleurs(f, ModeCouleur.Effort, zones), Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(IgorColors.carte), curseur = fraction, epaisseur = 3.5.dp)
+                TraceDessinee(tr, couleurs(f, ModeCouleur.Effort, zones), Modifier.fillMaxSize().verre(16.dp), curseur = fraction, epaisseur = 3.5.dp)
                 Column(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(10.dp)).background(IgorColors.fond.copy(alpha = 0.85f)).padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text(Formats.duree(p.tS), style = txt.copy(fontSize = 13.sp))
                     Text(listOfNotNull(p.bpm?.let { "♥ $it" }, p.alt?.let { "${it.toInt()} m" }).joinToString(" · "), style = txt.copy(fontSize = 13.sp))

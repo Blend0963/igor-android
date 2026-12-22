@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,7 +36,7 @@ private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 @Composable
 fun ConfirmeGeste(question: String, onOui: () -> Unit, onNon: () -> Unit) {
     BackHandler { onNon() }
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(24.dp)) {
             Eye(44.dp)
             Text(question, style = style.copy(fontSize = 22.sp), modifier = Modifier.padding(top = 18.dp))
@@ -44,7 +46,7 @@ fun ConfirmeGeste(question: String, onOui: () -> Unit, onNon: () -> Unit) {
                 Text("Confirmer", style = style.copy(fontSize = 16.sp, color = IgorColors.fond, fontWeight = FontWeight.Medium),
                     modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(IgorColors.texte).clickable(role = Role.Button, onClick = onOui).padding(horizontal = 22.dp, vertical = 12.dp))
                 Text("Annuler", style = style.copy(fontSize = 16.sp),
-                    modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(IgorColors.carte2).clickable(role = Role.Button, onClick = onNon).padding(horizontal = 22.dp, vertical = 12.dp))
+                    modifier = Modifier.verre(24.dp).clickable(role = Role.Button, onClick = onNon).padding(horizontal = 22.dp, vertical = 12.dp))
             }
         }
     }

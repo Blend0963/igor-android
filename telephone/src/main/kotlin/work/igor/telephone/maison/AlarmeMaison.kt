@@ -1,5 +1,8 @@
 package work.igor.telephone.maison
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.verre
+import work.igor.theme.fondIgor
 import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -222,16 +225,16 @@ class AlarmeActivity : ComponentActivity() {
 @Composable
 fun AlarmeVueEcran(v: AlarmeVue?, verrouille: Boolean = false, onDeverrouiller: () -> Unit = {}, onVu: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(IgorColors.fond).verticalScroll(rememberScrollState()).padding(22.dp),
+        Modifier.fillMaxSize().fondIgor().defileSansCouper().padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(v?.alarme?.titre ?: "Alarme à la maison", style = txt.copy(fontSize = 26.sp, fontWeight = FontWeight.Medium, color = IgorColors.rouge), modifier = Modifier.padding(top = 24.dp))
         v?.alarme?.heure?.let { Text("À $it", style = txt.copy(fontSize = 16.sp, color = IgorColors.pale)) }
         if (verrouille && !v?.photos.isNullOrEmpty()) Bouton("Déverrouiller pour voir les clichés", onDeverrouiller, Modifier.fillMaxWidth())
         if (!verrouille) v?.photos?.forEachIndexed { i, b ->
-            val m = Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(14.dp))
-            if (b != null) Image(b.asImageBitmap(), "Cliché ${i + 1}", m, contentScale = ContentScale.Crop)
-            else Column(m.background(IgorColors.carte2), verticalArrangement = Arrangement.Center) {
+            val m = Modifier.fillMaxWidth().aspectRatio(4f / 3f)
+            if (b != null) Image(b.asImageBitmap(), "Cliché ${i + 1}", m.clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+            else Column(m.verre(14.dp), verticalArrangement = Arrangement.Center) {
                 Text("Cliché ${i + 1} : en cours…", style = txt.copy(color = IgorColors.pale), modifier = Modifier.padding(16.dp))
             }
         }

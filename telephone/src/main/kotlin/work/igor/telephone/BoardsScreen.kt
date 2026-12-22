@@ -1,5 +1,8 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -29,8 +32,8 @@ private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 /** « ⋯ › Tableaux »: the boards of this device's role; the one shown is marked. Null: being read. */
 @Composable
 fun BoardsView(boards: List<BoardRef>?, problem: String?, current: String?, onOpen: (BoardRef) -> Unit, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(16.dp)) {
             Text("‹  Tableaux", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = onBack).padding(vertical = 8.dp))
             Spacer(Modifier.height(12.dp))
             when {
@@ -41,7 +44,7 @@ fun BoardsView(boards: List<BoardRef>?, problem: String?, current: String?, onOp
             boards.orEmpty().forEach { b ->
                 val on = b.urlPath == current
                 Row(
-                    Modifier.padding(top = 8.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+                    Modifier.padding(top = 8.dp).fillMaxWidth().height(56.dp).verre(14.dp)
                         .clickable(role = Role.Button) { onOpen(b) }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

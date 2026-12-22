@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.verre
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -151,7 +154,7 @@ fun Stations(
 ) {
     if (chercheur != null) LaunchedEffect(etat.carburant) { etat.charge(chercheur) }
     val tri = ReglesStations.triValable(etat.tri, guide)
-    Column(modifier.fillMaxSize().background(Couleurs.fond).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxSize().fondIgor(autoradio = true).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().height(CIBLE), verticalAlignment = Alignment.CenterVertically) {
             BoutonPicto("Fermer les stations", Icone.Retour, onClick = onFerme)
             Texte("Stations", 26, modifier = Modifier.padding(start = 14.dp), lignes = 1)
@@ -175,7 +178,7 @@ fun Stations(
                     if (l.stations.isEmpty()) Texte("Aucune station dans les environs pour ce carburant.", 17, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))
                     else {
                         val verte = ReglesStations.moinsChere(l.stations)
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        Column(Modifier.fillMaxSize().defileSansCouper()) {
                             for (s in ReglesStations.trie(l.stations, tri)) LigneStation(s, s == verte, guide, onGeste)
                         }
                     }
@@ -191,8 +194,7 @@ fun Stations(
 private fun Puce(nom: String, choisie: Boolean, k: Color, trace: String? = null, onClick: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Row(
-        Modifier.height(CIBLE).widthIn(min = CIBLE).clip(forme).background(if (choisie) Couleurs.teinte(k, 0.22f) else Couleurs.carte2)
-            .border(1.dp, if (choisie) k.copy(alpha = 0.6f) else Couleurs.trait, forme).cible(nom, onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.height(CIBLE).widthIn(min = CIBLE).verre(12.dp, allume = if (choisie) k else null).cible(nom, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (trace != null && choisie) PictoTrace(trace, k, 18.dp, Modifier.padding(end = 6.dp))

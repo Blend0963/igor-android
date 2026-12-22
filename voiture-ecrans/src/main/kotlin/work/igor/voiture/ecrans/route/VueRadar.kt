@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.verre
 import work.igor.frise.*
 
 import work.igor.voiture.ecrans.BarreFluide
@@ -59,9 +60,8 @@ import work.igor.voiture.guidage.VueRadar
 @Composable
 fun CadreRadar(vue: VueRadar, modifier: Modifier = Modifier) {
     val k = if (vue.niveau == NiveauRadar.Rouge) Couleurs.rouge else Couleurs.ambre
-    val fond = if (vue.niveau == NiveauRadar.Rouge) Color(0xFF200F10) else Color(0xFF211A10)
-    val forme = RoundedCornerShape(16.dp)
-    BoxWithConstraints(modifier.clip(forme).background(fond).border(2.dp, k, forme)) {
+    // Croquis 175 : une alerte est une plaque de verre que traverse sa couleur (ambre, ou rouge quand on va trop vite).
+    BoxWithConstraints(modifier.verre(16.dp, allume = k)) {
         val e = (maxHeight.value / 360f).coerceIn(0.55f, 1f)
         Texte("radar", 13, Couleurs.texte, FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 14.dp, top = 10.dp))
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = (12 * e).dp), verticalArrangement = Arrangement.spacedBy((8 * e).dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {

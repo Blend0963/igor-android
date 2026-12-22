@@ -1,5 +1,11 @@
 package work.igor.fleches
 
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import work.igor.theme.Teintes
+import work.igor.theme.Matiere
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,22 +42,22 @@ import work.igor.commun.guidage.Forme
 
 /** Les couleurs de la famille (croquis 78). */
 object CouleursFleches {
-    val cyan = Color(0xFF59D0E0)
-    val ambre = Color(0xFFE2A94A)
-    val vert = Color(0xFF5CC28F)
-    val violet = Color(0xFFB48CE0)
+    val cyan = Teintes.sarcelle
+    val ambre = Teintes.ambre
+    val vert = Teintes.vert
+    val violet = Teintes.violet
     /** La route quittée (anneau du petit rond-point). */
-    val gris = Color(0xFF8A847A)
+    val gris = Teintes.routeNonPrise
     /** Les flèches d'une voie qu'on ne prend pas : gris opaque (croquis 85), jamais de transparence. */
-    val grisVoie = Color(0xFF77716A)
-    val fondVoies = Color(0xFF22201E)
+    val grisVoie = Teintes.routeNonPrise
+    val fondVoies = Teintes.verreHaut
     /** Le contour sombre de la pastille du rond-point, son chiffre. */
     val nuit = Color(0xFF131211)
 
     /** Le fond opaque d'une voie conseillée : 16 % de [c] sur le fond des voies (#2B3C3D pour le cyan). */
     fun fondConseille(c: Color): Color = lerp(fondVoies, c.copy(alpha = 1f), 0.16f)
-    val trait = Color(0xFF6B665E)
-    val pale = Color(0xFF9A948A)
+    val trait = Teintes.sourd
+    val pale = Teintes.pale
 
     /** La couleur d'une encre ; [chemin] : celle du chemin à prendre, [fond] : celle de la tuile. */
     fun de(e: Encre, chemin: Color, fond: Color): Color = when (e) {
@@ -135,14 +141,11 @@ fun DrawScope.peinsDessin(
                         }
                         is Forme.Fleche -> {
                             val c = encre(f.encre)
-                            if (trace < 1f) {
-                                // L'animation : l'axe se trace du pied vers la pointe (un seul trait), puis la forme pleine.
-                                drawPath(debut(trace(f.axe), trace), c, alpha = alpha, style = Stroke(f.trait.toFloat(), cap = StrokeCap.Butt, join = StrokeJoin.Round))
-                                continue
-                            }
-                            // Une seule forme opaque : le liseré (contour de la même forme, couleur de la tuile) dessous, puis le plein.
-                            if (f.lisere > 0 && fond.alpha > 0f) drawPath(trace(f.contour), fond, alpha = alpha, style = Stroke(f.lisere.toFloat(), join = StrokeJoin.Round))
-                            drawPath(trace(f.contour), c, alpha = alpha, style = Fill)
+                            // Au trait (croquis 172) : l'axe, bouts ronds, puis la pointe en chevron ouvert. Pendant
+                            // l'animation l'axe se trace du pied vers le bout ; la pointe n'apparaît qu'à la fin.
+                            val trait = Stroke(f.trait.toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            drawPath(debut(trace(f.axe), trace), c, alpha = alpha, style = trait)
+                            if (trace >= 1f && f.pointe.isNotEmpty()) drawPath(trace(f.pointe), c, alpha = alpha, style = trait)
                         }
                         is Forme.Pastille -> {
                             val centre = Offset(f.cx.toFloat(), f.cy.toFloat())
@@ -187,12 +190,14 @@ data class TeintesVoies(val fond: Color, val gris: Color, val trait: Color, val 
  * Peint la barre des voies [b] (mesures en dp) depuis ([x], [y]) : fond, compteurs « ‹ n » / « n › », une case par
  * voie (tireté entre les voies, trait plein aux bords), toutes les flèches d'une voie depuis le même pied, la
  * direction à suivre en [couleur] par-dessus (croquis 85) : chaque flèche est une forme pleine et opaque ; voie
- * conseillée : fond opaque (#2B3C3D pour le cyan) et filet de 3 dp en bas ; les autres flèches en gris opaque #77716A.
+ * conseillée : fond opaque plus lumineux, sans filet (croquis 172) ; les autres flèches en gris opaque #77716A.
  */
 fun DrawScope.peinsVoies(
     b: BarreVoies, x: Float, y: Float, couleur: Color, mesure: TextMeasurer?, police: FontFamily? = null, teintes: TeintesVoies = TeintesVoies.SOMBRE,
+    tuiles: Boolean = false,
 ) {
     if (b.voies.isEmpty()) return
+    if (tuiles) return peinsVoiesEnTuiles(b, x, y, couleur, mesure, police, teintes)
     val k = density
     val w = b.case.toFloat() * k
     val h = b.hauteur.toFloat() * k
@@ -208,11 +213,11 @@ fun DrawScope.peinsVoies(
     }
     if (b.avant > 0) compteur("‹ ${b.avant}")
     val x0 = cx
-    val conseille = lerp(teintes.fond, couleur.copy(alpha = 1f), 0.16f)
+    val conseille = lerp(teintes.fond, couleur.copy(alpha = 1f), 0.22f)
     b.voies.forEachIndexed { i, l ->
         if (l.conseillee) {
+            // La voie à prendre : une case plus lumineuse, sans soulignement (retour du 22 déc.).
             drawRect(conseille, Offset(cx, y), Size(w, h))
-            drawRect(couleur, Offset(cx, y + h - 3 * k), Size(w, 3 * k))
         }
         // Les flèches posées dans la case (CaseVoie, en dp) : même taille de case et même trait pour toutes, une
         // marge constante, centrées tête comprise.
@@ -228,5 +233,76 @@ fun DrawScope.peinsVoies(
     }
     drawLine(teintes.trait, Offset(x0 + k, y), Offset(x0 + k, y + h), 2 * k)
     drawLine(teintes.trait, Offset(cx - k, y), Offset(cx - k, y + h), 2 * k)
+    if (b.apres > 0) compteur("${b.apres} ›")
+}
+
+/**
+ * Les voies du GPS du téléphone (croquis 175, planche F : « f-voies ») : une tuile arrondie par voie, 4 dp entre
+ * elles, sans fond commun ni tireté. La voie à prendre est une tuile plus claire, liserée, sa flèche en [couleur] ;
+ * les autres sont en creux, leurs flèches grises. Aucun soulignement.
+ */
+/**
+ * La gorge d'une tuile de voie (« inset 4px 4px 9px » sombre, « inset -3px -3px 7px » clair) : l'ombre du dedans vient
+ * du coin haut gauche, la lumière du coin bas droit. Des anneaux décalés, découpés à la tuile, sans flou.
+ */
+private fun DrawScope.gorge(coin: Offset, taille: Size, rayon: Float) {
+    val k = density
+    val forme = Path().apply { addRoundRect(RoundRect(Rect(coin, taille), CornerRadius(rayon))) }
+    clipPath(forme) {
+        // Une ombre du dedans de CSS (« inset d d flou ») : des anneaux de même poids posés sur une cloche de Gauss
+        // d'écart-type flou / 2 (ThemeIgor.paliersCloche, comme les ombres du socle), sans marche visible.
+        fun dedans(c: Color, decalage: Float, flou: Float) {
+            val n = (flou / k).toInt().coerceIn(7, 21)
+            val part = c.copy(alpha = c.alpha / n)
+            val e = maxOf(taille.width, taille.height)
+            for (q in work.igor.commun.theme.ThemeIgor.paliersCloche(n)) {
+                // L'anneau i couvre ce qui est à moins de |decalage| + σ·q du bord d'où vient l'ombre.
+                val d = decalage + (if (decalage < 0) -1 else 1) * flou / 2 * q.toFloat()
+                drawRoundRect(part, Offset(coin.x + d - e / 2, coin.y + d - e / 2), Size(taille.width + e, taille.height + e), CornerRadius(rayon + e / 2), style = Stroke(e))
+            }
+        }
+        dedans(Color.Black.copy(alpha = 0.52f), 4f * k, 9f * k)
+        dedans(Matiere.Igor.lumiere, -3f * k, 7f * k)
+    }
+}
+
+/** La part de la tuile que prend sa flèche. */
+private const val PART_FLECHE = 0.7
+
+private fun DrawScope.peinsVoiesEnTuiles(
+    b: BarreVoies, x: Float, y: Float, couleur: Color, mesure: TextMeasurer?, police: FontFamily?, teintes: TeintesVoies,
+) {
+    val k = density
+    val w = b.case.toFloat() * k
+    val h = b.hauteur.toFloat() * k
+    val cpt = CodeVoies.COMPTEUR.toFloat() * k
+    val jeu = 2 * k
+    val rayon = CornerRadius(minOf(10 * k, (w - 2 * jeu) / 3))
+    var cx = x
+    fun compteur(t: String) {
+        if (mesure != null) {
+            val m = mesure.measure(t, TextStyle(color = teintes.pale, fontSize = (12 * k).toSp(), fontFamily = police), softWrap = false, maxLines = 1)
+            drawText(m, topLeft = Offset(cx + (cpt - m.size.width) / 2f, y + (h - m.size.height) / 2f))
+        }
+        cx += cpt
+    }
+    if (b.avant > 0) compteur("‹ ${b.avant}")
+    for (l in b.voies) {
+        val coin = Offset(cx + jeu, y)
+        val taille = Size(w - 2 * jeu, h)
+        // Croquis 175 (« f-voies ») : chaque voie est une gorge creusée dans le verre ; celle à prendre s'éclaire
+        // (ivoire à 16 %, filet à 30 %), les autres gardent le fond sombre du creux.
+        drawRoundRect(if (l.conseillee) couleur.copy(alpha = 0.16f) else Matiere.Igor.creux, coin, taille, rayon)
+        // Comme en CSS, la gorge reste en dedans du liseré de la voie à prendre (elle ne l'assombrit pas).
+        if (l.conseillee) gorge(Offset(coin.x + k, coin.y + k), Size(taille.width - 2 * k, taille.height - 2 * k), rayon.x - k) else gorge(coin, taille, rayon.x)
+        if (l.conseillee) drawRoundRect(couleur.copy(alpha = 0.30f), Offset(coin.x + k / 2, coin.y + k / 2), Size(taille.width - k, taille.height - k), rayon, style = Stroke(k))
+        // La flèche, fine, dans les deux tiers de la tuile (croquis 172 : 25 dp dans 36 × 38), centrée.
+        val fw = b.case * PART_FLECHE; val fh = b.hauteur * PART_FLECHE
+        for ((s, d) in CaseVoie.fleches(l.dessus, fw, fh)) {
+            val suivie = l.conseillee && s == l.suivre
+            peinsDessin(d, cx + ((b.case - fw) / 2).toFloat() * k, y + ((b.hauteur - fh) / 2).toFloat() * k, k, if (suivie) couleur else teintes.gris, Color.Transparent)
+        }
+        cx += w
+    }
     if (b.apres > 0) compteur("${b.apres} ›")
 }

@@ -75,7 +75,7 @@ class ColorationTest {
 
     @Test fun `l'expression de Mapbox suit line-progress`() {
         val e = Coloration.expression(listOf(Arret(0.0, Coloration.FROID), Arret(1.0, Coloration.BRULANT)))
-        assertEquals("""["interpolate",["linear"],["line-progress"],0.0,"#59D0E0",1.0,"#E0372F"]""", e)
+        assertEquals("""["interpolate",["linear"],["line-progress"],0.0,"#62B6EA",1.0,"#FF6B2C"]""", e)
     }
 
     @Test fun `le trace en GeoJSON pour Mapbox`() {

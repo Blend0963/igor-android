@@ -1,5 +1,10 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.defileSansCouper
+import work.igor.voiture.ecrans.relief
+import work.igor.theme.creux
+import work.igor.theme.verre
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -131,7 +136,7 @@ fun FenetreSurLeTrajet(
 ) {
     if (chercheur != null) LaunchedEffect(etat.genre) { etat.charge(chercheur) }
     val lieux = (etat.liste as? ListeSurLeTrajet.Trouves)?.lieux.orEmpty()
-    Row(modifier.fillMaxSize().background(Couleurs.fond).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(modifier.fillMaxSize().fondIgor(autoradio = true).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.weight(0.46f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().height(CIBLE), verticalAlignment = Alignment.CenterVertically) {
                 BoutonPicto("Fermer Sur le trajet", Icone.Retour, onClick = onFerme)
@@ -145,7 +150,7 @@ fun FenetreSurLeTrajet(
                 when (val l = etat.liste) {
                     is ListeSurLeTrajet.Trouves ->
                         if (l.lieux.isEmpty()) Texte("Rien d'ouvert sur les ${ReglesSurLeTrajet.PORTEE_KM} prochains km.", 17, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))
-                        else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        else Column(Modifier.fillMaxSize().defileSansCouper()) {
                             for (x in l.lieux) LigneSurLeTrajet(x, etat.carburant, onGeste)
                         }
                     ListeSurLeTrajet.EnCours -> Texte("Igor cherche sur la route…", 17, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))
@@ -161,12 +166,12 @@ fun FenetreSurLeTrajet(
 private fun PuceGenre(g: GenreAutoradio, choisie: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
     Column(
-        modifier.height(64.dp).clip(forme).background(if (choisie) Couleurs.cyan else Couleurs.carte2)
-            .border(1.dp, if (choisie) Couleurs.cyan else Couleurs.trait, forme).cible(g.nom, onClick = onClick).padding(horizontal = 6.dp),
+        // Croquis 175 : la puce choisie est un verre allumé (comme les tris des stations), plus un aplat.
+        modifier.height(64.dp).then(if (choisie) Modifier.verre(14.dp, allume = Couleurs.cyan) else Modifier.relief(14.dp)).cible(g.nom, onClick = onClick).padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        val k = if (choisie) Couleurs.fond else Couleurs.texte
-        if (g.trace != null) PictoTrace(g.trace, if (choisie) Couleurs.fond else Couleurs.ambre, 18.dp)
+        val k = if (choisie) Couleurs.cyan else Couleurs.texte
+        if (g.trace != null) PictoTrace(g.trace, if (choisie) Couleurs.cyan else Couleurs.ambre, 18.dp)
         Texte(g.nom, 16, k, lignes = 1)
     }
 }
@@ -190,7 +195,7 @@ private fun LigneSurLeTrajet(l: LieuLeLong, carburant: String, onGeste: (GesteTr
             if (p.isNotEmpty()) Texte(p, 20, if (ferme) Couleurs.sourd else Couleurs.texte, poids = FontWeight.Medium, lignes = 1, modifier = Modifier.padding(horizontal = 8.dp))
             val forme = RoundedCornerShape(12.dp)
             Box(
-                Modifier.size(64.dp).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme)
+                Modifier.size(64.dp).relief(12.dp)
                     .cible("Ajouter $nom comme étape") { onGeste(ReglesSurLeTrajet.etape(l)) },
                 contentAlignment = Alignment.Center,
             ) { PictoTrace(TracesSurLeTrajet.PLUS, Couleurs.cyan, 26.dp) }
@@ -203,7 +208,7 @@ private fun LigneSurLeTrajet(l: LieuLeLong, carburant: String, onGeste: (GesteTr
 @Composable
 private fun BandeTrajet(lieux: List<LieuLeLong>, modifier: Modifier) {
     val forme = RoundedCornerShape(16.dp)
-    Box(modifier.clip(forme).background(Couleurs.carte)) {
+    Box(modifier.creux(16.dp)) {
         Canvas(Modifier.fillMaxSize()) {
             val bas = Offset(size.width * 0.18f, size.height * 0.92f)
             val haut = Offset(size.width * 0.86f, size.height * 0.06f)

@@ -1,5 +1,18 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.Matiere
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.border
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import work.igor.theme.Lettres
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import work.igor.theme.Teintes
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -30,7 +45,8 @@ internal fun EcranCarnet(
     val c = v.carnet
     v.etat.saisieKm?.let { PaveKm(v, it, c?.km); return }
     v.etat.saisiePlein?.let { PavePlein(v, it, chercheur, v.reglages.carburant); return }
-    Row(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Croquis 172, planche D (« .d-carnet ») : 12 autour, la colonne des gestes fait 208.
+    Row(Modifier.fillMaxSize().padding(MARGE_ECRAN), horizontalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (v.etat.carnetTrajets) {
                 ListeTrajets(v, trajets, lisTrajets, Modifier.fillMaxWidth().weight(1f))
@@ -45,16 +61,19 @@ internal fun EcranCarnet(
                     )
                 }
             } else {
-                Echeancier(v, c, Modifier.fillMaxWidth().weight(1f))
+                // L'échéancier prend sa hauteur, le carburant le reste.
+                Echeancier(v, c, Modifier.fillMaxWidth())
                 Carburant(c, Modifier.fillMaxWidth().weight(1f))
             }
         }
-        Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.width(208.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // L'entretien ou les derniers trajets, à gauche (croquis 147, C).
             val trajetsVus = v.etat.carnetTrajets
-            Tuile(
-                if (trajetsVus) "Entretien" else "Trajets", Modifier.fillMaxWidth().height(CIBLE),
-                if (trajetsVus) Icone.Huile else Icone.Liste, k = Couleurs.bleu, enLigne = true,
+            val nGestes = ((c?.gestes ?: GesteCarnet.entries).filter { it != GesteCarnet.Reprendre }).size
+            // « .d-cd .d-b » : tous les boutons se partagent la colonne à parts égales (sept au croquis 175 : 67 chacun).
+            BoutonCarnet(
+                if (trajetsVus) "Entretien" else "Trajets", if (trajetsVus) Icone.Huile else Icone.Liste,
+                Modifier.fillMaxWidth().weight(1f, fill = false).height(HAUTEUR_GESTE), chevron = true,
             ) { v.etat.carnetTrajets = !trajetsVus }
             // « Plein fait » revient quand le site sait noter un plein saisi, même sans bouton réglé chez la maison.
             val gestes = ((c?.gestes ?: GesteCarnet.entries).filter { it != GesteCarnet.Reprendre })
@@ -65,15 +84,25 @@ internal fun EcranCarnet(
                 Texte("Aucun geste n'est réglé sur le site d'Igor.", 18, Couleurs.pale, modifier = Modifier.padding(top = 6.dp))
             }
             for (g in gestes) {
-                Tuile(
-                    EtatEcrans.nomGeste(g), Modifier.fillMaxWidth().weight(1f), iconeGeste(g),
-                    k = if (g == GesteCarnet.Plein) Couleurs.vert else null, centre = true,
-                ) {
+                BoutonCarnet(EtatEcrans.nomGeste(g), iconeGeste(g), Modifier.fillMaxWidth().weight(1f, fill = false).height(HAUTEUR_GESTE)) {
                     if (g == GesteCarnet.Plein && c?.plein == true) v.etat.ouvrePlein(v.voiture, c.km, v.reglages.dernierPrixLitre)
                     else v.geste(GesteAutoradio.Carnet(g))
                 }
             }
         }
+    }
+}
+
+/** La hauteur d'un geste quand la colonne a de la place (six boutons la remplissent, comme au croquis) ; moins sinon. */
+private val HAUTEUR_GESTE = 90.dp
+
+/** Un bouton de la colonne des gestes (« .d-cd .d-b ») : le pictogramme à gauche, le nom, un chevron s'il ouvre une page. */
+@Composable
+private fun BoutonCarnet(nom: String, icone: Icone, modifier: Modifier, chevron: Boolean = false, onClick: () -> Unit) {
+    Row(modifier.verreBouton().cible(nom, onClick = onClick).padding(horizontal = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+        Picto(icone, Couleurs.pale, 24.dp)
+        Text(nom, Modifier.weight(1f).padding(start = 13.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(16, Couleurs.texte, FontWeight.Medium).copy(fontSize = 16.5.sp))
+        if (chevron) PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 18.dp, trait = 2.1f)
     }
 }
 
@@ -92,19 +121,23 @@ private fun Echeancier(v: Vue, c: CarnetVu, modifier: Modifier) {
     val prochaine = Regles.prochaineEcheance(c)
     val echeances = c.echeances.take(6)
     Carte(modifier) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Texte("Échéancier", 14, Couleurs.pale, FontWeight.Medium, lignes = 1)
-            Texte("reçu ${Textes.ilYA(c.a, v.maintenant)}", 13, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(start = 10.dp))
+        Row(Modifier.fillMaxWidth().height(17.dp), verticalAlignment = Alignment.CenterVertically) {
+            Etiquette("Échéancier")
+            Text("reçu ${Textes.ilYA(c.a, v.maintenant)}", Modifier.padding(start = 7.dp), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.sourd).copy(letterSpacing = 0.13.sp))
             Spacer(Modifier.weight(1f))
             if (prochaine != null) {
-                Texte("prochaine : ", 14, Couleurs.pale, lignes = 1)
-                Texte("${prochaine.nom} · ${Regles.resteEcheance(prochaine)}", 14, Couleurs.de(Regles.niveau(prochaine.etat)), FontWeight.Medium, lignes = 1)
+                val k = Couleurs.de(Regles.niveau(prochaine.etat))
+                Text("prochaine :", Modifier.padding(end = 6.dp), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
+                Text(habilleNombres("${prochaine.nom} · ${Regles.resteEcheance(prochaine)}", tabulaire = true), maxLines = 1, softWrap = false, style = styleTexte(13, k).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
             }
         }
         // Le kilométrage vivant : celui du carnet, plus ce que l'autoradio a roulé depuis (KmVivant).
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Grand(c.km?.let { Textes.entier(it) } ?: Textes.VIDE, "km")
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Chiffre(c.km?.let { Textes.entier(it) } ?: Textes.VIDE, 46, modifier = Modifier.alignByBaseline())
+                    Text("km", Modifier.alignByBaseline().padding(start = 8.dp), maxLines = 1, style = styleTexte(16, Couleurs.pale))
+                }
                 ligneKm(c)?.let { Texte(it, 13, if (c.recalageEnAttente != null) Couleurs.ambre else Couleurs.sourd, lignes = 1) }
             }
             if (c.recalage) Bouton("Recaler", Icone.Relire, modifier = Modifier.height(CIBLE)) { v.etat.ouvreRecalage(v.voiture) }
@@ -113,28 +146,21 @@ private fun Echeancier(v: Vue, c: CarnetVu, modifier: Modifier) {
             Texte("Aucune échéance réglée", 16, Couleurs.pale, modifier = Modifier.padding(top = 12.dp))
             return@Carte
         }
-        // Le fil : une pastille par échéance, dans l'ordre du carnet.
-        Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp).height(30.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Couleurs.trait))
-            Row(Modifier.fillMaxWidth()) {
+        // Le fil (« .d-ec ») : un rond numéroté par échéance, dans l'ordre du carnet, cerclé de la couleur de son état ;
+        // la prochaine est pleine. Dessous, son nom et ce qui reste.
+        Box(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 13.dp).height(2.dp).background(Color.White.copy(alpha = 0.1f)))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 echeances.forEachIndexed { i, e ->
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(30.dp).clip(CircleShape).background(Couleurs.de(Regles.niveau(e.etat))), contentAlignment = Alignment.Center) {
-                            Texte("${i + 1}", 16, Couleurs.fond, FontWeight.Medium, lignes = 1)
-                        }
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            echeances.forEachIndexed { i, e ->
-                val k = Couleurs.de(Regles.niveau(e.etat))
-                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2)) {
-                    Box(Modifier.fillMaxWidth().height(3.dp).background(k))
-                    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Texte("${i + 1}", 13, k, lignes = 1)
-                        Texte(e.nom, 16, lignes = 1)
-                        Texte(Regles.resteEcheance(e), 14, if (e.etat == EtatEcheance.Ok) Couleurs.pale else k, lignes = 2)
+                    val k = Couleurs.de(Regles.niveau(e.etat))
+                    val pleine = e == prochaine
+                    Column(Modifier.weight(1f)) {
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape).background(if (pleine) k else Matiere.Igor.creux).border(2.dp, k, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("${i + 1}", maxLines = 1, style = styleChiffre(14, if (pleine) Color(0xFF10201A) else k, FontWeight.Medium, tabulaire = false).copy(letterSpacing = 0.sp)) }
+                        Text(e.nom, Modifier.padding(top = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(16, Couleurs.texte, FontWeight.Medium).copy(fontSize = 16.5.sp, lineHeight = 20.sp))
+                        Text(habilleUnites(Regles.resteEcheance(e)), maxLines = 2, overflow = TextOverflow.Ellipsis, style = styleChiffre(16, if (e.etat == EtatEcheance.Ok) Couleurs.pale else k, FontWeight.Normal, tabulaire = false).copy(letterSpacing = 0.sp))
                     }
                 }
             }
@@ -142,39 +168,66 @@ private fun Echeancier(v: Vue, c: CarnetVu, modifier: Modifier) {
     }
 }
 
+/** « 8 800 km », « dans 593 j » : les chiffres en Rubik (le style de la ligne), les mots et les unités en Barlow, plus petits. */
+internal fun habilleUnites(t: String): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    val mot = SpanStyle(fontFamily = Lettres.barlow, fontSize = 12.5.sp)
+    for (m in NOMBRE_UNITE.findAll(t)) {
+        // Le mot d'avant (« dans ») garde la taille du chiffre ; seule l'unité d'après est en petit.
+        val avant = t.substring(i, m.range.first)
+        if (i == 0) withStyle(SpanStyle(fontFamily = Lettres.barlow)) { append(avant) } else withStyle(mot) { append(avant) }
+        append(m.value)
+        i = m.range.last + 1
+    }
+    withStyle(mot) { append(t.substring(i)) }
+}
+
+private val NOMBRE_UNITE = Regex("""\d[\d\u00A0\u202F ,.]*\d|\d""")
+
 @Composable
 private fun Carburant(c: CarnetVu, modifier: Modifier) {
     Carte(modifier) {
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                Titre("Carburant · ${c.mois.size.coerceAtLeast(1)} mois")
-                Grand(Textes.nombre(c.moisEur, 2), "€ ce mois")
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            Column(Modifier.weight(1.05f).fillMaxHeight()) {
+                Box(Modifier.height(14.dp), contentAlignment = Alignment.CenterStart) { Etiquette("Carburant · ${c.mois.size.coerceAtLeast(1)} mois") }
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+                    Chiffre(Textes.nombre(c.moisEur, 2), 38, modifier = Modifier.alignByBaseline())
+                    Text("€ ce mois", Modifier.alignByBaseline().padding(start = 8.dp), maxLines = 1, style = styleTexte(16, Couleurs.pale))
+                }
                 val mois = c.mois.takeLast(6)
                 val max = mois.maxOfOrNull { it.eur }?.coerceAtLeast(1.0) ?: 1.0
-                Row(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.Bottom) {
                     mois.forEachIndexed { i, m ->
                         Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                             // La barre prend la place qui reste entre le montant et le nom du mois.
                             Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
                                 val part = (m.eur / max).toFloat().coerceIn(0f, 1f)
                                 if (part < 0.97f && part > 0.03f) Spacer(Modifier.weight(1f - part))
-                                if (m.eur >= 1) Texte("${Textes.nombre(m.eur)} €", 13, Couleurs.pale, lignes = 1)
-                                if (part > 0.03f) Box(Modifier.fillMaxWidth().weight(part).clip(RoundedCornerShape(4.dp)).background(if (i == mois.lastIndex) Couleurs.vert else Couleurs.bleu))
-                                else Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (i == mois.lastIndex) Couleurs.vert else Couleurs.bleu))
+                                // Les mois passés en clair neutre, le mois en cours en ambre (« .d-bars », croquis 172).
+                                val ce = i == mois.lastIndex
+                                val fond = if (ce) Brush.verticalGradient(listOf(Couleurs.ambre, Couleurs.ambre))
+                                    else Brush.verticalGradient(listOf(Couleurs.texte.copy(alpha = 0.5f), Couleurs.texte.copy(alpha = 0.22f)))
+                                if (m.eur >= 1) Text("${Textes.nombre(m.eur)} €", Modifier.padding(bottom = 4.dp), maxLines = 1, softWrap = false, style = styleChiffre(12, Couleurs.pale, FontWeight.Normal, tabulaire = false).copy(fontSize = 12.5.sp, letterSpacing = 0.sp))
+                                if (part > 0.03f) Box(Modifier.fillMaxWidth().weight(part).clip(RoundedCornerShape(5.dp, 5.dp, 2.dp, 2.dp)).background(fond))
+                                else Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(fond))
                             }
-                            Texte(Textes.mois(m.mois), 13, Couleurs.sourd, lignes = 1)
+                            Text(Textes.mois(m.mois), Modifier.padding(top = 5.dp), maxLines = 1, softWrap = false, style = styleTexte(12, if (i == mois.lastIndex) Couleurs.texte else Couleurs.sourd).copy(fontSize = 12.5.sp))
                         }
                     }
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                Titre("Derniers pleins")
+                Box(Modifier.padding(bottom = 6.dp).height(14.dp), contentAlignment = Alignment.CenterStart) { Etiquette("Derniers pleins") }
                 if (c.pleins.isEmpty()) Texte("Aucun plein noté", 16, Couleurs.pale)
                 c.pleins.take(4).forEachIndexed { i, p ->
-                    if (i > 0) Filet()
-                    Row(Modifier.fillMaxWidth().height(38.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Texte("${Textes.jourDe(p.date)} · ${Textes.nombre(p.litres, 1)} L", 16, lignes = 1)
-                        Texte("${Textes.nombre(p.eur, 2)} €", 15, Couleurs.pale, lignes = 1)
+                    // « .d-ln + .d-ln » : le filet est pris sur le haut de la ligne (46 tout compris).
+                    val filet = if (i > 0) Modifier.drawBehind { drawRect(Teintes.lisere, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) } else Modifier
+                    Row(Modifier.fillMaxWidth().height(46.dp).then(filet), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(habilleNombres("${Textes.jourDe(p.date)} · ${Textes.nombre(p.litres, 1)} L", tabulaire = true), maxLines = 1, softWrap = false, style = styleTexte(16))
+                        Text(
+                            buildAnnotatedString { append(Textes.nombre(p.eur, 2)); withStyle(SpanStyle(color = Couleurs.pale, fontSize = 13.sp, fontFamily = Lettres.barlow)) { append(" €") } },
+                            maxLines = 1, softWrap = false, style = styleChiffre(18, Couleurs.texte, FontWeight.Normal, tabulaire = false).copy(letterSpacing = 0.sp),
+                        )
                     }
                 }
             }

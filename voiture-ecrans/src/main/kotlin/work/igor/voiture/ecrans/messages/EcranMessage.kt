@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans.messages
 
+import work.igor.theme.verreFlottant
+import work.igor.theme.verre
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +41,7 @@ import work.igor.voiture.ecrans.cible
 @Composable
 fun EcranMessage(e: EtapeMessage, onOui: () -> Unit, onNon: () -> Unit, onArreter: () -> Unit) {
     if (!pleinEcran(e)) return BandeLecture(e, onArreter)
-    Box(Modifier.fillMaxSize().background(Couleurs.fond), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().fondIgor(autoradio = true), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Oeil(34.dp)
@@ -75,7 +78,7 @@ internal fun indication(e: EtapeMessage): Pair<String, Color> = when (e) {
 private fun GrosBouton(nom: String, k: Color, onClick: () -> Unit) {
     val forme = RoundedCornerShape(20.dp)
     Box(
-        Modifier.width(240.dp).height(120.dp).clip(forme).background(Couleurs.teinte(k, 0.22f)).border(2.dp, k.copy(alpha = 0.7f), forme).cible(nom, onClick = onClick),
+        Modifier.width(240.dp).height(120.dp).verre(20.dp, allume = k).cible(nom, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -99,7 +102,7 @@ private fun BandeLecture(e: EtapeMessage, onArreter: () -> Unit) {
     // Posée juste au-dessus de la rangée des lanceurs (72 + marges), qui restent à portée pendant la lecture.
     Box(Modifier.fillMaxSize().padding(bottom = 96.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
-            Modifier.widthIn(max = 640.dp).clip(forme).background(Couleurs.carte).border(1.dp, Couleurs.violet.copy(alpha = 0.55f), forme)
+            Modifier.widthIn(max = 640.dp).verreFlottant(16.dp, Couleurs.violet)
                 .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

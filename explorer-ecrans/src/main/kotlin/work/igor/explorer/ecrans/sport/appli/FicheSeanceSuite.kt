@@ -1,5 +1,9 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.Matiere
+import work.igor.theme.verre
+import work.igor.explorer.ecrans.sport.*
+
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,7 +71,7 @@ internal fun SuiteFiche(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
             val record = ici != null && p.meilleur != null && ici.tempsS <= p.meilleur!!.tempsS
             Panneau(Modifier.fillMaxWidth().padding(bottom = 6.dp), bord = if (record) TeintesAppli.menthe else TeintesAppli.trait) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TexteSport(p.longueurM?.let { "${Formats.km(it)} KM" } ?: "PORTION", Color.White, 16.sp, Modifier.weight(1f), lignes = 1)
+                    TexteSport(p.longueurM?.let { "${Formats.km(it)} KM" } ?: "PORTION", TeintesAppli.texte, 16.sp, Modifier.weight(1f), lignes = 1)
                     TexteCourant(listOfNotNull(ici?.let { Formats.duree(it.tempsS) }, if (record) "record" else p.meilleur?.let { "meilleur ${Formats.duree(it.tempsS)}" },
                         "${p.passages.size} passage${if (p.passages.size > 1) "s" else ""}").joinToString(" · "), if (record) TeintesAppli.menthe else TeintesAppli.pale, 13.sp, lignes = 1)
                 }
@@ -92,12 +96,12 @@ private fun TousLesChiffres(l: List<Pair<String, String>>) {
     Panneau(Modifier.fillMaxWidth().padding(top = 12.dp), onClick = { ouvert = !ouvert }) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TexteSport("TOUS LES CHIFFRES", TeintesAppli.or, 14.sp, Modifier.weight(1f))
+                work.igor.explorer.ecrans.sport.Etiquette("TOUS LES CHIFFRES", Modifier.weight(1f))
                 TexteSport(if (ouvert) "‹" else "›", TeintesAppli.pale, 18.sp)
             }
             if (ouvert) for ((t, v) in l) Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 TexteCourant(t, TeintesAppli.pale, 14.sp, Modifier.weight(1f), lignes = 1)
-                TexteCourant(v, Color.White, 14.sp, lignes = 1)
+                TexteCourant(v, TeintesAppli.texte, 14.sp, lignes = 1)
             }
         }
     }
@@ -109,9 +113,8 @@ private fun Effacer(moteur: MoteurAppliSport, appli: EtatAppliSport) {
     var arme by remember { mutableStateOf(false) }
     var probleme by remember { mutableStateOf<String?>(null) }
     val portee = rememberCoroutineScope()
-    Box(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp))
-        .border(1.5.dp, if (arme) TeintesAppli.rose else TeintesAppli.trait, RoundedCornerShape(14.dp))
-        .background(if (arme) TeintesAppli.rose.copy(alpha = 0.16f) else Color.Transparent)
+    Box(Modifier.fillMaxWidth().padding(top = 10.dp)
+        .then(if (arme) Modifier.verre(14.dp, allume = TeintesAppli.rose, matiere = Matiere.Sport) else Modifier.reliefSport(14.dp, doux = true))
         .clickable(role = Role.Button) {
             if (!arme) { arme = true; return@clickable }
             arme = false

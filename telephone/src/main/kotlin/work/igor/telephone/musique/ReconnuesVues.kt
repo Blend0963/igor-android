@@ -1,5 +1,8 @@
 package work.igor.telephone.musique
 
+import work.igor.theme.ListeSansCouper
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -161,7 +164,7 @@ fun CarteReconnuesVue(
     liste: List<Reconnue>?, maintenant: Long, zone: ZoneId, nouvelle: String? = null, horsLigne: Boolean = false,
     onToutVoir: () -> Unit = {}, onLigne: (Reconnue) -> Unit = {}, onDeezer: (Reconnue) -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().verre(18.dp).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Picto(Pictos.NOTE_MUSIQUE, IgorColors.pale, 15.dp)
             Text("Reconnues", style = st.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(start = 6.dp), maxLines = 1)
@@ -247,7 +250,7 @@ fun PageReconnuesVue(
     onMenu: () -> Unit = {}, menu: @Composable () -> Unit = {},
     etat: LazyListState = rememberLazyListState(),
 ) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    Column(Modifier.fillMaxSize().fondIgor()) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Rond(Pictos.RETOUR, "Retour", onRetour)
             if (recherche == null) {
@@ -255,7 +258,7 @@ fun PageReconnuesVue(
                 Rond(Pictos.LOUPE, "Chercher", { onRecherche("") }, fond = false)
             } else {
                 Row(
-                    Modifier.weight(1f).padding(start = 10.dp).height(42.dp).clip(RoundedCornerShape(21.dp)).background(IgorColors.carte).padding(horizontal = 14.dp),
+                    Modifier.weight(1f).padding(start = 10.dp).height(42.dp).verre(21.dp).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Picto(Pictos.LOUPE, IgorColors.pale, 18.dp)
@@ -293,7 +296,7 @@ fun PageReconnuesVue(
                 if (!recherche.isNullOrBlank() || filtre != null) "Rien ne correspond." else "Rien de reconnu pour l'instant.",
                 style = st.copy(color = IgorColors.pale, fontSize = 15.sp), modifier = Modifier.padding(16.dp),
             )
-            else -> LazyColumn(Modifier.fillMaxSize(), state = etat) {
+            else -> ListeSansCouper(modifier = Modifier.fillMaxSize(), state = etat) {
                 jours.forEach { j ->
                     item(key = "jour-" + j.titre) {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -439,7 +442,7 @@ private fun ColumnScope.Action(trace: String, titre: String, sous: String?, k: C
 @Composable
 fun BandeauReconnues(b: Bandeau, onAnnuler: () -> Unit = {}) {
     Row(
-        Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2)
+        Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 16.dp).verre(16.dp)
             .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).height(40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -465,7 +468,7 @@ fun ConfirmeToutEffacer(n: Int?, onAnnuler: () -> Unit, onEfface: () -> Unit) {
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 "Annuler", style = st.copy(fontSize = 16.sp, textAlign = TextAlign.Center),
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(IgorColors.carte2).clickable(role = Role.Button, onClick = onAnnuler).padding(vertical = 14.dp),
+                modifier = Modifier.weight(1f).verre(24.dp).clickable(role = Role.Button, onClick = onAnnuler).padding(vertical = 14.dp),
             )
             Text(
                 "Tout effacer", style = st.copy(fontSize = 16.sp, textAlign = TextAlign.Center),

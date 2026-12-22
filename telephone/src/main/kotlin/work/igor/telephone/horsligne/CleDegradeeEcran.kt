@@ -1,5 +1,6 @@
 package work.igor.telephone.horsligne
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +80,7 @@ class CleDegradeeActions(
 @Composable
 fun CleDegradeeVue(ui: CleDegradeeUi, actions: CleDegradeeActions) {
     Text("Mode dégradé", style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = 22.dp, bottom = 2.dp))
-    Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(IgorColors.carte).padding(14.dp)) {
+    Column(Modifier.padding(top = 8.dp).fillMaxWidth().verre(16.dp).padding(14.dp)) {
         Text("Clé Mistral du mode dégradé", style = style.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium))
         Text(ui.apercu.texte(), style = style.copy(fontSize = 14.sp, color = if (ui.apercu.sorte == ApercuDegrade.Sorte.AUCUNE) IgorColors.sourd else IgorColors.pale),
             modifier = Modifier.padding(top = 4.dp))
@@ -122,7 +123,7 @@ fun CleDegradeeVue(ui: CleDegradeeUi, actions: CleDegradeeActions) {
 @Composable
 private fun Pastille(label: String, enabled: Boolean, onClick: () -> Unit, warn: Boolean = false) {
     Text(label, style = style.copy(fontSize = 14.sp, color = if (!enabled) IgorColors.sourd else if (warn) IgorColors.ambre else IgorColors.texte),
-        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2)
+        modifier = Modifier.verre(16.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp))
 }
 

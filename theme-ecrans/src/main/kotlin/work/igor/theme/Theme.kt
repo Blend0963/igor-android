@@ -1,0 +1,279 @@
+package work.igor.theme
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import work.igor.commun.theme.ThemeIgor
+
+/** Les couleurs du thème « verre et relief » (croquis 175), lues dans [ThemeIgor] : la seule palette de l'interface. */
+object Teintes {
+    val texte = Color(ThemeIgor.TEXTE)
+    val pale = Color(ThemeIgor.PALE)
+    val sourd = Color(ThemeIgor.SOURD)
+
+    val rouge = Color(ThemeIgor.ROUGE)
+    val rougeClair = Color(ThemeIgor.ROUGE_CLAIR)
+    val ambre = Color(ThemeIgor.AMBRE)
+    val vert = Color(ThemeIgor.VERT)
+    val bleu = Color(ThemeIgor.BLEU)
+    val sarcelle = Color(ThemeIgor.SARCELLE)
+    val violet = Color(ThemeIgor.VIOLET)
+    val orange = Color(ThemeIgor.ORANGE)
+
+    val carte = Color(ThemeIgor.CARTE)
+    val verreHaut = Color(ThemeIgor.VERRE_HAUT)
+    val verreBas = Color(ThemeIgor.VERRE_BAS)
+    val lisere = Color(ThemeIgor.LISERE)
+    val reflet = Color(ThemeIgor.REFLET)
+    val encre = Color(ThemeIgor.ENCRE)
+    val voile = Color(ThemeIgor.VOILE)
+    val flecheRepos = Color(ThemeIgor.FLECHE_REPOS)
+    val routeNonPrise = Color(ThemeIgor.ROUTE_NON_PRISE)
+
+    /** Le dégradé du relief (ancien nom : verre). */
+    val verre = listOf(verreHaut, verreBas)
+    /** Le fond d'un écran (arrêts à 0, 38 % et 100 %) et celui de l'autoradio (0, 45 % et 100 %). */
+    val fond = listOf(Color(ThemeIgor.FOND_HAUT), Color(ThemeIgor.FOND_MILIEU), Color(ThemeIgor.FOND_BAS))
+    val fondAutoradio = listOf(Color(ThemeIgor.FOND_AUTO_HAUT), Color(ThemeIgor.FOND_AUTO_MILIEU), Color(ThemeIgor.FOND_AUTO_BAS))
+    val fondBas = fond.last()
+
+    /** Le fond le plus teinté d'une tuile allumée de la couleur [c]. */
+    fun allume(c: Color): Color = Color(ThemeIgor.allume(c.toArgb().toLong() and 0xFFFFFFFFL))
+}
+
+/** Les lettres : Barlow pour les mots, Rubik pour les chiffres (heure, vitesse, mesures). */
+object Lettres {
+    val barlow = FontFamily(
+        Font(R.font.barlow_light, FontWeight.Light),
+        Font(R.font.barlow_regular, FontWeight.Normal),
+        Font(R.font.barlow_medium, FontWeight.Medium),
+    )
+    val rubik = FontFamily(
+        Font(R.font.rubik_light, FontWeight.Light),
+        Font(R.font.rubik_regular, FontWeight.Normal),
+        Font(R.font.rubik_medium, FontWeight.Medium),
+    )
+}
+
+/**
+ * La matière d'un écran (croquis 175) : son fond uni, les deux tons de son relief, le fond de ses creux, sa lumière et
+ * les deux lueurs posées derrière. [Igor] pour tout, [Autoradio] (lueur violette du guidage), [Sport] (bleu nuit).
+ */
+class Matiere(val fond: Color, val bosseHaut: Color, val bosseBas: Color, val creux: Color, val lumiere: Color, val lueurHaut: Color, val lueurBas: Color) {
+    companion object {
+        private val ombre = Color(ThemeIgor.OMBRE)
+        val Igor = Matiere(Color(ThemeIgor.MATIERE), Color(ThemeIgor.BOSSE_HAUT), Color(ThemeIgor.BOSSE_BAS), Color(ThemeIgor.CREUX), Color(ThemeIgor.LUMIERE), Color(ThemeIgor.LUEUR_CHAUDE), Color(ThemeIgor.LUEUR_FROIDE))
+        val Autoradio = Matiere(Igor.fond, Igor.bosseHaut, Igor.bosseBas, Igor.creux, Igor.lumiere, Color(ThemeIgor.LUEUR_AUTO), Color(ThemeIgor.LUEUR_FROIDE))
+        val Sport = Matiere(Color(ThemeIgor.SPORT_MATIERE), Color(ThemeIgor.SPORT_BOSSE_HAUT), Color(ThemeIgor.SPORT_BOSSE_BAS), Color(ThemeIgor.SPORT_CREUX), Color(ThemeIgor.SPORT_LUMIERE), Color(ThemeIgor.LUEUR_SPORT_CHAUDE), Color(ThemeIgor.LUEUR_SPORT_FROIDE))
+        internal val sombre get() = ombre
+    }
+    /** Le dégradé du relief, du coin éclairé (haut gauche) au coin à l'ombre. */
+    /** Le dégradé du relief, à 145° comme `--bosse` du croquis 175 (et non d'un coin à l'autre). */
+    val bosse: Brush get() = degradeEnBiais(145f, bosseHaut, bosseBas)
+}
+
+/** Le pinceau uni du fond d'un écran. Pour le fond complet, avec ses deux lueurs, voir [fondIgor]. */
+fun fondEcran(autoradio: Boolean = false): Brush = SolidColor(Teintes.fondBas)
+
+/**
+ * Le fond d'un écran : la matière unie et deux lueurs très larges derrière (une chaude en haut à gauche, une froide en bas
+ * à droite), pour que le verre ait une couleur à laisser passer. Trois aplats, rien de flou ni d'animé.
+ */
+fun Modifier.fondIgor(autoradio: Boolean = false): Modifier = fondIgor(if (autoradio) Matiere.Autoradio else Matiere.Igor, autoradio)
+
+fun Modifier.fondIgor(matiere: Matiere, large: Boolean = false): Modifier = drawBehind {
+    drawRect(matiere.fond)
+    // Une lueur : un disque dégradé, aplati en ellipse autour de son centre.
+    fun lueur(c: Color, cx: Float, cy: Float, rx: Float, ry: Float) = scale(1f, ry / rx, Offset(cx, cy)) {
+        drawCircle(Brush.radialGradient(0f to c, 0.72f to c.copy(alpha = 0f), 1f to c.copy(alpha = 0f), center = Offset(cx, cy), radius = rx), rx, Offset(cx, cy))
+    }
+    if (large) {
+        lueur(matiere.lueurHaut, size.width * 0.44f, size.height * 0.30f, size.width * 0.46f, size.height * 0.62f)
+        lueur(matiere.lueurBas, size.width, size.height, size.width * 0.42f, size.height * 0.60f)
+    } else {
+        lueur(matiere.lueurHaut, 0f, size.height * 0.26f, size.width * 0.75f, size.height * 0.36f)
+        lueur(matiere.lueurBas, size.width, size.height * 0.78f, size.width * 0.80f, size.height * 0.40f)
+    }
+}
+
+/** Un dégradé linéaire à l'angle CSS [degres] (0° vers le haut, 90° vers la droite), de bord à bord comme en CSS. */
+fun degradeEnBiais(degres: Float, debut: Color, fin: Color): Brush = object : ShaderBrush() {
+    override fun createShader(size: Size): Shader {
+        val a = Math.toRadians(degres.toDouble())
+        val vx = kotlin.math.sin(a).toFloat(); val vy = -kotlin.math.cos(a).toFloat()
+        val demi = (kotlin.math.abs(vx) * size.width + kotlin.math.abs(vy) * size.height) / 2
+        val c = Offset(size.width / 2, size.height / 2)
+        return LinearGradientShader(Offset(c.x - vx * demi, c.y - vy * demi), Offset(c.x + vx * demi, c.y + vy * demi), listOf(debut, fin))
+    }
+}
+
+/** La part d'une ombre gaussienne encore présente à la distance [d] de son bord (écart-type [sigma]) : 1 dedans, 0,5 au bord, 0 loin. */
+private fun partOmbre(d: Float, sigma: Float): Float {
+    val x = d / (sigma * 1.41421356f); val ax = kotlin.math.abs(x)
+    val t = 1f / (1f + 0.3275911f * ax)
+    val erf = 1f - (((((1.061405429f * t - 1.453152027f) * t) + 1.421413741f) * t - 0.284496736f) * t + 0.254829592f) * t * kotlin.math.exp(-ax * ax)
+    return 0.5f * (1f - if (x >= 0f) erf else -erf)
+}
+
+/**
+ * Une ombre portée dessinée sans flou, aux cotes d'une ombre CSS : décalage ([dx], [dy]), [flou], et [retrait] (l'ombre
+ * part d'une forme rentrée d'autant). Des DÉGRADÉS (quatre bords droits, quatre coins ronds, un cœur plein) qui suivent
+ * une cloche de Gauss d'écart-type flou / 2 : chaque point n'est peint qu'une fois, à son alpha entier. Des paliers
+ * empilés, eux, portent chacun un alpha si faible qu'il s'arrondit à rien en 8 bits.
+ */
+private fun DrawScope.ombrePortee(c: Color, dx: Float, dy: Float, flou: Float, rayon: Float, retrait: Float = 0f) {
+    val x0 = kotlin.math.round(dx + retrait); val y0 = kotlin.math.round(dy + retrait)
+    val x1 = kotlin.math.round(dx + size.width - retrait); val y1 = kotlin.math.round(dy + size.height - retrait)
+    if (x1 <= x0 || y1 <= y0) return
+    val demi = minOf(x1 - x0, y1 - y0) / 2f
+    val f = kotlin.math.round(flou.coerceAtLeast(1f))
+    val sigma = f / 2
+    // Le flou arrondit les coins : la bande fondue rentre du plus grand des deux, rayon ou flou, sans passer le milieu.
+    val m = kotlin.math.floor(maxOf(rayon - retrait, f).coerceAtMost(demi)).coerceAtLeast(0f)
+    // Une forme plus petite que son flou n'atteint jamais la pleine ombre.
+    fun plein(demiCote: Float) = 1f - 2f * partOmbre(demiCote, sigma)
+    val force = c.alpha * plein((x1 - x0) / 2f) * plein((y1 - y0) / 2f)
+    val n = 18
+    val arrets = Array(n + 1) { i ->
+        val d = -m + (m + f) * i / n
+        (i.toFloat() / n) to c.copy(alpha = if (i == n) 0f else (force * partOmbre(d, sigma)).coerceIn(0f, 1f))
+    }
+    val ix0 = x0 + m; val iy0 = y0 + m; val ix1 = x1 - m; val iy1 = y1 - m
+    val t = m + f
+    if (ix1 > ix0 && iy1 > iy0) drawRect(arrets[0].second, Offset(ix0, iy0), Size(ix1 - ix0, iy1 - iy0))
+    if (ix1 > ix0) {
+        drawRect(Brush.verticalGradient(*arrets, startY = iy0, endY = iy0 - t), Offset(ix0, iy0 - t), Size(ix1 - ix0, t))
+        drawRect(Brush.verticalGradient(*arrets, startY = iy1, endY = iy1 + t), Offset(ix0, iy1), Size(ix1 - ix0, t))
+    }
+    if (iy1 > iy0) {
+        drawRect(Brush.horizontalGradient(*arrets, startX = ix0, endX = ix0 - t), Offset(ix0 - t, iy0), Size(t, iy1 - iy0))
+        drawRect(Brush.horizontalGradient(*arrets, startX = ix1, endX = ix1 + t), Offset(ix1, iy0), Size(t, iy1 - iy0))
+    }
+    for ((cx, gx) in listOf(ix0 to ix0 - t, ix1 to ix1)) for ((cy, gy) in listOf(iy0 to iy0 - t, iy1 to iy1))
+        drawRect(Brush.radialGradient(*arrets, center = Offset(cx, cy), radius = t), Offset(gx, gy), Size(t, t))
+}
+
+private fun DrawScope.contour(rayon: Float, dx: Float = 0f, dy: Float = 0f, rentre: Float = 0f): Path = Path().apply {
+    addRoundRect(RoundRect(dx + rentre, dy + rentre, dx + size.width - rentre, dy + size.height - rentre, CornerRadius((rayon - rentre).coerceAtLeast(0f))))
+}
+
+/**
+ * La matière d'une carte (croquis 175). Sans [allume] : un RELIEF, la carte sort de la matière (dégradé en biais, une
+ * ombre sombre en bas à droite, une ombre claire en haut à gauche, pas de filet). Avec [allume] : une plaque de VERRE
+ * translucide (le fond et ses lueurs se voient à travers) que traverse la couleur de l'état : halo du coin haut gauche,
+ * liseré teinté, reflet qui suit l'arrondi du haut, ombre douce et lueur autour. Les valeurs sont celles de `.tu.on`.
+ * Rien de flou ni d'animé : la même matière tient sur l'autoradio. Les ombres débordent de la carte.
+ */
+fun Modifier.verre(
+    rayon: Dp = 20.dp, allume: Color? = null, matiere: Matiere = Matiere.Igor,
+    /**
+     * Un verre FUMÉ DENSE : la plaque allumée est posée sur le fond uni de la matière. Pour une pièce qui flotte par-dessus
+     * d'autres écritures (bandeau, encart) là où rien n'est flouté derrière elle : sans cela, on lirait à travers.
+     */
+    dense: Boolean = false,
+): Modifier {
+    val forme = RoundedCornerShape(rayon)
+    return this
+        .drawBehind {
+            val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+            // Les petites pièces (pastilles, boutons ronds) ont des ombres plus courtes que les cartes.
+            val k = (size.minDimension / 64.dp.toPx()).coerceIn(0.45f, 1f)
+            if (allume == null) {
+                // Comme en CSS, la première ombre listée (la sombre) passe au-dessus : la claire se peint d'abord.
+                ombrePortee(matiere.lumiere, -5.dp.toPx() * k, -5.dp.toPx() * k, 12.dp.toPx() * k, r)
+                ombrePortee(Matiere.sombre, 6.dp.toPx() * k, 6.dp.toPx() * k, 14.dp.toPx() * k, r)
+            } else clipPath(contour(r), ClipOp.Difference) {
+                // La plaque est translucide : ni l'ombre ni la lueur ne doivent se voir à travers elle.
+                ombrePortee(allume.copy(alpha = 0.55f), 0f, 0f, 26.dp.toPx() * k, r, retrait = 8.dp.toPx() * k)
+                ombrePortee(Color.Black.copy(alpha = 0.70f), 0f, 16.dp.toPx() * k, 30.dp.toPx() * k, r, retrait = 14.dp.toPx() * k)
+            }
+        }
+        .clip(forme)
+        .then(if (allume == null) Modifier.background(matiere.bosse) else Modifier.drawBehind {
+            // Le voile blanc de la plaque, à 160° (de haut en bas, un peu vers la droite).
+            if (dense) drawRect(matiere.fond)
+            val vx = 0.342f; val vy = 0.940f
+            val demi = (vx * size.width + vy * size.height) / 2
+            val c = Offset(size.width / 2, size.height / 2)
+            drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.04f)),
+                start = Offset(c.x - vx * demi, c.y - vy * demi), end = Offset(c.x + vx * demi, c.y + vy * demi)))
+            // Le halo : une ellipse partie du coin haut gauche, de rayons 140 % de la largeur et 120 % de la hauteur.
+            val rx = size.width * 1.4f; val ry = size.height * 1.2f
+            scale(1f, ry / rx, pivot = Offset.Zero) {
+                drawRect(Brush.radialGradient(0f to allume.copy(alpha = 0.30f), 0.62f to allume.copy(alpha = 0.05f), 1f to allume.copy(alpha = 0.05f), center = Offset.Zero, radius = rx),
+                    size = Size(size.width, size.height * rx / ry))
+            }
+        })
+        .then(if (allume == null) Modifier else Modifier.border(1.dp, allume.copy(alpha = 0.42f), forme).drawWithContent {
+            drawContent()
+            // Le reflet : un croissant d'un pixel sous le bord du haut, qui suit les deux arrondis.
+            val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+            val un = 1.dp.toPx()
+            clipPath(contour(r, dy = un, rentre = un), ClipOp.Difference) { drawPath(contour(r, rentre = un), Teintes.reflet) }
+        })
+}
+
+/**
+ * Le VERRE FLOTTANT : la pièce de tout ce qui se pose PAR-DESSUS un contenu (bandeau, encart de question, bulle, avis).
+ * Sans vrai flou derrière (l'autoradio est sous Android 10 ou 11), un verre translucide laisse lire ce qu'il recouvre :
+ * celui-ci est fumé et dense, il masque nettement le dessous, et garde le voile, le halo, le liseré et l'ombre de la matière.
+ */
+fun Modifier.verreFlottant(rayon: Dp = 20.dp, couleur: Color, matiere: Matiere = Matiere.Igor): Modifier = verre(rayon, allume = couleur, matiere = matiere, dense = true)
+
+/**
+ * Un CREUX (croquis 175) : la gorge d'une jauge, d'un interrupteur, d'un sélecteur ou d'un champ. Le fond est un peu plus
+ * sombre que la matière, avec une ombre intérieure en haut à gauche et un filet de lumière en bas à droite
+ * (`--gorge` : 4 4 9 sombre, −3 −3 7 clair).
+ */
+fun Modifier.creux(rayon: Dp = 20.dp, matiere: Matiere = Matiere.Igor): Modifier {
+    val forme = RoundedCornerShape(rayon)
+    return this.clip(forme).background(matiere.creux).drawBehind {
+        val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+        val k = (size.minDimension / 40.dp.toPx()).coerceIn(0.3f, 1f)
+        // Un anneau décalé, dont seul le bord qui rentre dans la forme se voit : l'ombre intérieure, en paliers.
+        fun dedans(c: Color, decalage: Float, flou: Float) {
+            val n = ThemeIgor.nombreDePaliers(flou, c.alpha.toDouble())
+            val part = c.copy(alpha = c.alpha / n)
+            val e = size.maxDimension
+            for (q in ThemeIgor.paliersCloche(n)) {
+                // L'anneau se resserre ou s'élargit de g autour de la forme décalée : le bord intérieur de l'ombre.
+                val g = flou / 2 * q.toFloat()
+                val l = size.width + 2 * g; val h = size.height + 2 * g
+                if (l > 0f && h > 0f) drawRoundRect(part, Offset(decalage - g - e / 2, decalage - g - e / 2), Size(l + e, h + e), CornerRadius((r + g).coerceAtLeast(0f) + e / 2), style = Stroke(e))
+            }
+        }
+        dedans(Matiere.sombre, 4.dp.toPx() * k, 9.dp.toPx() * k)
+        dedans(matiere.lumiere, -3.dp.toPx() * k, 7.dp.toPx() * k)
+    }
+}
+
+/** [part] de [a] sur [b], opaques. */
+fun melange(a: Color, b: Color, part: Float): Color = Color(
+    red = a.red * part + b.red * (1 - part), green = a.green * part + b.green * (1 - part), blue = a.blue * part + b.blue * (1 - part), alpha = 1f,
+)

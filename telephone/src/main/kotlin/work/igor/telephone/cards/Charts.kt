@@ -97,7 +97,7 @@ fun Sparkline(values: List<Double>, colour: Color, modifier: Modifier = Modifier
 /** A thin bar, filled to `share`. */
 @Composable
 fun Meter(share: Float, colour: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait)) {
+    Box(modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(work.igor.theme.Matiere.Igor.creux)) {
         Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).fillMaxHeight().background(colour))
     }
 }

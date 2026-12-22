@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.voiture.ecrans.relief
+import work.igor.theme.creux
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,31 +100,27 @@ private fun explication(n: NiveauIgor): String = when (n) {
 /** Un choix en segments : chaque segment est une cible de toute la hauteur de la ligne ; le choisi est éclairé. */
 @Composable
 internal fun Segments(noms: List<String>, choisi: Int, onChoix: (Int) -> Unit) {
-    val fond = Couleurs.carte2
-    Row(
-        Modifier.height(CIBLE).drawBehind {
-            val m = 7.dp.toPx()
-            drawRoundRect(fond, Offset(0f, m), Size(size.width, size.height - 2 * m), CornerRadius(11.dp.toPx()))
-        }.padding(horizontal = 3.dp),
-    ) {
+    // Croquis 175 : la gorge du sélecteur est un creux (46 de haut, au milieu de la cible), le choix une pastille en relief.
+    Box(Modifier.height(CIBLE), contentAlignment = Alignment.Center) {
+      Box(Modifier.matchParentSize().padding(vertical = 7.dp).creux(11.dp))
+      Row(Modifier.fillMaxHeight().padding(horizontal = 3.dp)) {
         for ((i, n) in noms.withIndex()) {
             val on = i == choisi
             Box(Modifier.fillMaxHeight().cible(n) { onChoix(i) }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(if (on) ALLUME else Color.Transparent).padding(horizontal = 12.dp),
+                    Modifier.fillMaxHeight().then(if (on) Modifier.relief(9.dp) else Modifier).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) { Texte(n, 14, if (on) Couleurs.texte else Couleurs.pale, if (on) FontWeight.Medium else FontWeight.Normal, lignes = 1) }
             }
         }
+      }
     }
 }
-
-private val ALLUME = Color(0xFF3A3631)
 
 @Composable
 private fun Interrupteur(nom: String, detail: String, allume: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.clip(RoundedCornerShape(16.dp)).background(Couleurs.carte).height(CIBLE).cible(nom, onClick = onClick).padding(horizontal = 16.dp),
+        modifier.relief(16.dp).height(CIBLE).cible(nom, onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

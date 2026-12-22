@@ -29,6 +29,8 @@ data class Bandeau(
     val rue: String = "",
     /** Change à chaque nouvelle manœuvre (sa place sur le parcours) : la montre ne reçoit qu'une notification par manœuvre. */
     val cle: String = "",
+    /** Le pictogramme de la manœuvre d'après, quand [puis] l'annonce (croquis 175 : « puis ↰ à gauche ») ; vide sinon. */
+    val puisPicto: String = "",
 )
 
 /** Ce qui reste : distance, secondes, l'heure d'arrivée, les minutes de bouchons, l'heure de la prochaine étape. */
@@ -50,6 +52,8 @@ data class Tour(
     val messages: List<String> = emptyList(),
     val evenements: Set<Evenement> = emptySet(),
     val limiteRoute: Int? = null,
+    /** La distance exacte (m) que [bandeau] arrondit : celle de la manœuvre, ou de l'arrivée. Pour le décompte au mètre. */
+    val metresBandeau: Double? = null,
 )
 
 /**
@@ -167,7 +171,7 @@ class Guide(
                 annonces += Annonce(Manoeuvres.annonce(c, dn, etage == 3), SorteAnnonce.VIRAGE)
             }
             Bandeau(c.picto, Manoeuvres.metres(dn), texte, p.puis(prochain), if (bientot) Manoeuvres.direction(c, texte) else "",
-                if (bientot) c.numeros else emptyList(), p.voies(a, r.vitesse), rang = c.rang, angle = c.angle, rue = c.route, cle = cle)
+                if (bientot) c.numeros else emptyList(), p.voies(a, r.vitesse), rang = c.rang, angle = c.angle, rue = c.route, cle = cle, puisPicto = p.puisPicto(prochain))
         } else Bandeau(Pictos.ARRIVEE, Manoeuvres.metres(reste), destination.nom, rue = destination.nom, cle = "arrivee")
 
         val secondes = p.secondesRestantes(a)
@@ -177,7 +181,7 @@ class Guide(
             e.nom to (r.instant + (secondesEtape(ea, a) * 1000).toLong())
         }
         return Tour(pl, surLaRoute, bandeau, Restant(reste, secondes, r.instant + (secondes * 1000).toLong(), bouchons, etape), annonces, messages, ev,
-            p.limite(pl.segment))
+            p.limite(pl.segment), metresBandeau = prochain?.let { it.a - a } ?: reste)
     }
 
     /**

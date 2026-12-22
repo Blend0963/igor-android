@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,12 +59,12 @@ internal fun PageBilan(appli: EtatAppliSport, moteur: MoteurAppliSport) {
 @Composable
 internal fun BilanSport(annee: Int, cetteAnnee: Int, lecture: LectureBilan, onAnnee: (Int) -> Unit, onRetour: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onRetour).padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
-                    TexteSport("‹", Color.White, 34.sp)
+                    TexteSport("‹", TeintesAppli.texte, 34.sp)
                 }
-                TexteSport("BILAN ", Color.White, 36.sp)
+                TexteSport("BILAN ", TeintesAppli.texte, 36.sp)
                 TexteSport("$annee", TeintesAppli.orange, 36.sp, Modifier.weight(1f), lignes = 1)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -84,7 +85,7 @@ private fun Bilan(b: BilanMontre) {
     if (b.total.seances == 0) {
         Panneau(Modifier.fillMaxWidth().padding(top = 16.dp)) {
             Column {
-                TexteSport("AUCUNE SÉANCE EN ${b.annee}", Color.White, 18.sp)
+                TexteSport("AUCUNE SÉANCE EN ${b.annee}", TeintesAppli.texte, 18.sp)
                 TexteCourant("Les séances de la montre de cette année arrivent ici.", TeintesAppli.pale, 14.sp)
             }
         }
@@ -104,7 +105,7 @@ private fun Bilan(b: BilanMontre) {
         val max = b.parSport.maxOfOrNull { it.km }?.takeIf { it > 0 } ?: 1.0
         for (l in b.parSport) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                TexteSport(l.sport.nom.uppercase(), Color.White, 15.sp, Modifier.weight(1f), lignes = 1)
+                TexteSport(l.sport.nom.uppercase(), TeintesAppli.texte, 15.sp, Modifier.weight(1f), lignes = 1)
                 TexteCourant("${l.seances} · ${Formats.entier(l.km.toInt())} km", TeintesAppli.pale, 14.sp, lignes = 1)
             }
             BarreSport((l.km / max).toFloat().coerceIn(0.02f, 1f), Modifier.padding(top = 4.dp))
@@ -119,7 +120,7 @@ private fun Bilan(b: BilanMontre) {
         Section("Défis")
         for (d in b.defis) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                TexteSport(d.nom.uppercase(), Color.White, 15.sp, Modifier.weight(1f), lignes = 1)
+                TexteSport(d.nom.uppercase(), TeintesAppli.texte, 15.sp, Modifier.weight(1f), lignes = 1)
                 TexteCourant("${Formats.entier(d.fait.toInt())} / ${Formats.entier(d.kmAn.toInt())} km", if (d.part >= 1.0) TeintesAppli.menthe else TeintesAppli.pale, 14.sp, lignes = 1)
             }
             BarreSport(d.part.toFloat().coerceAtLeast(0.02f), Modifier.padding(top = 4.dp))

@@ -1,5 +1,9 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
+import work.igor.telephone.coeur.rail
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import work.igor.telephone.margesFenetre
 import android.content.Context
 import android.net.Uri
@@ -167,9 +171,9 @@ private val CHEMIN = "Gadgetbridge › Réglages › Gestion des données › Ex
 /** « Importer l'historique de Gadgetbridge » : l'explication, puis l'avancement, puis le bilan. */
 @Composable
 fun ImportVue(e: EtatImport, a: ActionsImport) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    Column(Modifier.fillMaxSize().fondIgor()) {
         TitrePage("Historique de Gadgetbridge", a.onFermer)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(horizontal = 16.dp, vertical = 6.dp)) {
             when (e.phase) {
                 PhaseImport.Repos -> {
                     Tuile("Reprendre vos données", Modifier.fillMaxWidth()) {
@@ -260,7 +264,7 @@ private fun Confidentialite() {
 
 @Composable
 private fun Barre(f: Float) {
-    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(IgorColors.carte2)) {
+    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).rail(4.dp)) {
         Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(vertSante))
     }
 }
@@ -277,7 +281,7 @@ class ImportGadgetbridgeActivity : ComponentActivity() {
         setContent {
             val e by ImportMontre.etat.collectAsState()
             val reprendre = ImportMontre.dernier?.let { u -> { ImportMontre.lance(this, u) } }
-            Box(Modifier.fillMaxSize().background(IgorColors.fond).margesFenetre()) {
+            Box(Modifier.fillMaxSize().fondIgor().margesFenetre()) {
                 ImportVue(e, ActionsImport(::choisir, ImportMontre::arrete, reprendre, ::finish) { ImportMontre.toutRenvoyer(filesDir) })
             }
         }

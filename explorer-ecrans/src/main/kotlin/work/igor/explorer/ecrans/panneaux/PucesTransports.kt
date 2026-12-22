@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.Teintes
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -49,14 +51,14 @@ fun PucesModesTransport(montres: Set<ModeTransport>, onMode: (ModeTransport) -> 
     }
 }
 
-/** Montrée : fond et bord cyan (le même pour tous, le bus gris se lit aussi), pictogramme dans la couleur du mode ; cachée : éteinte. */
+/** Croquis 172 : la puce cachée est celle du thème (transparente, liseré clair). Montrée : fond et bord cyan (le même pour tous, le bus gris se lit aussi), pictogramme dans la couleur du mode ; cachée : éteinte. */
 @Composable
 private fun PuceMode(m: ModeTransport, montre: Boolean, onClick: () -> Unit) {
     val forme = RoundedCornerShape(18.dp)
     // 48 dp de cible (autoradio), la pastille visible de 36 dp au milieu ; un seul état dit à TalkBack (case cochée ou non).
     Box(Modifier.heightIn(min = 48.dp).toggleable(montre, role = Role.Checkbox, onValueChange = { onClick() }), contentAlignment = Alignment.Center) { Row(
-        Modifier.height(36.dp).clip(forme).background(if (montre) Couleurs.teinte(Couleurs.cyan, 0.18f) else Couleurs.carte2)
-            .border(1.dp, if (montre) Couleurs.cyan.copy(alpha = .7f) else Couleurs.trait, forme)
+        Modifier.height(36.dp).clip(forme).background(if (montre) Couleurs.cyan.copy(alpha = 0.16f) else Color.Transparent)
+            .border(1.dp, if (montre) Couleurs.cyan.copy(alpha = .7f) else Teintes.lisere, forme)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

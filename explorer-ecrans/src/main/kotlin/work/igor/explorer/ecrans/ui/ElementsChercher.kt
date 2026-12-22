@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.creux
+import work.igor.theme.verre
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -30,6 +32,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
+import work.igor.theme.Teintes
 import java.time.LocalDateTime
 
 // Les morceaux des panneaux de chercher (croquis 59, images 3 et 4) : puces, tuiles teintées, boutons d'action,
@@ -38,119 +45,116 @@ import java.time.LocalDateTime
 /** L'heure des panneaux de chercher (horaires « Ouvert · ferme à… ») : fixée par les captures, sinon l'heure du téléphone. */
 val HeureChercher = staticCompositionLocalOf<LocalDateTime?> { null }
 
-/** Une puce (« chip ») : neutre, ou teintée d'une couleur (Ouvert en vert). */
+/** Une puce (croquis 172, « e-p ») : neutre, ou dans la couleur d'un état (Ouvert en vert, Fermé en rouge). */
 @Composable
 fun PuceChercher(texte: String, couleur: Color? = null, picto: String? = null, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val forme = RoundedCornerShape(10.dp)
-    var m = modifier.clip(forme).background(if (couleur != null) Couleurs.teinte(couleur) else Couleurs.carte2)
-    if (couleur != null) m = m.border(1.dp, couleur.copy(alpha = 0.45f), forme)
-    if (onClick != null) m = m.clickable(role = Role.Button, onClick = onClick)
-    Row(m.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (picto != null) { Picto(picto, couleur ?: if (picto == "star") Couleurs.ambre else Couleurs.pale, 14.dp); Spacer(Modifier.width(6.dp)) }
-        Texte(texte, couleur ?: Couleurs.pale, 13.sp, lignes = 1)
+    // La couleur reçue (celle des fiches, PaletteExplorer) ne dit plus que l'état : vert, rouge, bleu ou ambre.
+    val ton = when {
+        couleur == null -> TonPuce.NEUTRE
+        couleur.green > couleur.red && couleur.green >= couleur.blue -> TonPuce.VERT
+        couleur.blue > couleur.red -> TonPuce.BLEU
+        couleur.red > 0.8f && couleur.green < 0.5f -> TonPuce.ROUGE
+        else -> TonPuce.AMBRE
+    }
+    PuceEtat(texte, ton, modifier, picto, onClick = onClick)
+}
+
+/**
+ * Une tuile « Autour de vous » (croquis 172, « e-cats ») : une seule teinte pour les douze catégories ; celle qui est
+ * choisie s'éclaire. [couleur] (la famille) ne sert plus à l'écran : elle reste la couleur des épingles de la carte.
+ */
+@Composable
+@Suppress("UNUSED_PARAMETER")
+fun TuileTeintee(nom: String, picto: String, couleur: Color, modifier: Modifier = Modifier, choisie: Boolean = false, hauteur: Dp = 70.dp, onClick: () -> Unit) =
+    Tuile(nom, picto, modifier, choisie, hauteur, onClick)
+
+/**
+ * Une action d'une fiche en tuile (croquis 172 : la même tuile que les modes de trajet, 58 dp). [actif] : la tuile
+ * s'éclaire (« Gardé »). [principal] : l'action de l'écran, en ambre.
+ */
+@Composable
+fun BoutonTuile(nom: String, picto: String, modifier: Modifier = Modifier, principal: Boolean = false, actif: Boolean = false, onClick: () -> Unit) {
+    if (!principal) return Tuile(nom, picto, modifier, actif, 58.dp, onClick)
+    val encre = Color(0xFF1A1408)
+    Column(
+        modifier.height(58.dp).plein(16.dp)
+            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom },
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Picto(picto, encre, 23.dp)
+        Texte(nom, encre, 12.5.sp, Modifier.padding(top = 4.dp), FontWeight.Medium, lignes = 1)
+    }
+}
+
+/** La phrase d'Igor, marquée de l'œil (croquis 175, « e-mot ») : un creux, l'œil rouge au trait. */
+@Composable
+fun BulleIgor(texte: String, couleur: Color = Couleurs.texte, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().creux(16.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        OeilTrait(20.dp, Modifier.padding(top = 1.dp), trait = 2.dp, pupille = 7.dp)
+        Spacer(Modifier.width(12.dp))
+        Texte(texte, couleur, 14.5.sp, hauteurLigne = 20.sp)
     }
 }
 
 /**
- * Une tuile « Autour de vous » (croquis 107) : neutre, seul le pictogramme porte la couleur de la famille ; choisie,
- * elle prend la teinte de l'action (violet).
+ * Une ligne d'une liste (croquis 172, « e-l » : résultats, lieux gardés, lieux d'Igor) : pictogramme, nom, sous-titre,
+ * et la valeur à droite, en Rubik. [couleur] : celle du pictogramme (pâle par défaut dans le croquis).
  */
 @Composable
-fun TuileTeintee(nom: String, picto: String, couleur: Color, modifier: Modifier = Modifier, choisie: Boolean = false, hauteur: Dp = 78.dp, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(14.dp)
-    val accent = Couleurs.accent
-    Column(
-        modifier.height(hauteur).clip(forme).background(if (choisie) Couleurs.teinte(accent, 0.14f) else Couleurs.carte2)
-            .border(if (choisie) 1.5.dp else 1.dp, if (choisie) accent.copy(alpha = 0.6f) else Couleurs.trait, forme)
-            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom },
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+fun LigneLieu(
+    nom: String, sousTitre: String?, valeur: String?, picto: String, couleur: Color, sousCouleur: Color = Couleurs.pale, derniere: Boolean = false,
+    /** Le début du sous-titre à écrire en clair (« devant »). */
+    enClair: String? = null, onClick: () -> Unit,
+) {
+    val filet = Teintes.lisere
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick)
+            .drawBehind { if (!derniere) drawLine(filet, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Picto(picto, couleur, 24.dp)
-        Spacer(Modifier.height(6.dp))
-        Texte(nom, Couleurs.texte, 12.5.sp, lignes = 1)
+        Picto(picto, couleur, 21.dp)
+        Spacer(Modifier.width(13.dp))
+        NomEtDetail(nom, sousTitre, Modifier.weight(1f).padding(vertical = 9.dp), couleurDetail = sousCouleur, enClair = enClair)
+        if (valeur != null) { Spacer(Modifier.width(13.dp)); Chiffres(valeur, Couleurs.pale, 14.sp) }
     }
 }
 
-/** Un bouton d'action en tuile (croquis : « btn », 62 dp) ; [principal] prend la couleur (Y aller, en violet). */
+/** Un bloc de lignes (croquis 172, « e-g » : du verre, coins de 20). */
 @Composable
-fun BoutonTuile(nom: String, picto: String, modifier: Modifier = Modifier, principal: Boolean = false, actif: Boolean = false, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(14.dp)
-    // Croquis 107 : l'action principale est pleine (violet, encre blanche le jour, sombre la nuit) ; « actif » reste teinté.
-    val k = if (actif) Couleurs.ambre else Couleurs.accent
-    val fond = if (principal) k else if (actif) Couleurs.teinte(k, 0.22f) else Couleurs.carte2
-    val filet = if (principal) k else if (actif) k.copy(alpha = 0.65f) else Couleurs.trait
-    val encre = if (principal) Couleurs.encreSur(k) else if (actif) k else Couleurs.texte
-    Column(
-        modifier.height(62.dp).clip(forme).background(fond).border(1.dp, filet, forme)
-            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom },
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Picto(picto, if (principal || actif) encre else Couleurs.pale, 21.dp)
-        Spacer(Modifier.height(5.dp))
-        Texte(nom, encre, 13.sp, lignes = 1)
-    }
-}
-
-/** La phrase d'Igor, marquée de l'œil (croquis : « igor »). */
-@Composable
-fun BulleIgor(texte: String, couleur: Color = Couleurs.texte, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).padding(horizontal = 12.dp, vertical = 10.dp)) {
-        Oeil(20.dp, Modifier.padding(top = 1.dp))
-        Spacer(Modifier.width(10.dp))
-        Texte(texte, couleur, 14.5.sp)
-    }
-}
-
-/** Une ligne d'une liste (résultats, lieux gardés, lieux d'Igor) : pictogramme, nom, sous-titre, valeur à droite. */
-@Composable
-fun LigneLieu(nom: String, sousTitre: String?, valeur: String?, picto: String, couleur: Color, sousCouleur: Color = Couleurs.sourd, derniere: Boolean = false, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picto(picto, couleur, 20.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Texte(nom, Couleurs.texte, 15.5.sp, lignes = 1)
-                if (!sousTitre.isNullOrBlank()) Texte(sousTitre, sousCouleur, 12.5.sp, lignes = 1)
-            }
-            if (valeur != null) { Spacer(Modifier.width(12.dp)); Texte(valeur, Couleurs.pale, 14.sp, lignes = 1) }
-        }
-        if (!derniere) Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
-    }
-}
-
-/** Un bloc de lignes (fond « carte », coins de 16). */
-@Composable
-fun Bloc(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) =
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp, vertical = 2.dp)) { contenu() }
+fun Bloc(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) = Groupe(modifier, contenu)
 
 /** Un mot discret (« Recherche… », « Rien trouvé. »). */
 @Composable
 fun Mot(t: String, modifier: Modifier = Modifier) = Texte(t, Couleurs.pale, 14.sp, modifier.padding(vertical = 8.dp))
 
-/** Une case « Mes lieux » : pictogramme, nom, détail. */
+/** Une case « Mes lieux » (croquis 172, « e-ml ») : le pictogramme et le nom sur une ligne, le détail dessous, en Rubik. */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun CaseMesLieux(
     nom: String, detail: String, picto: String, modifier: Modifier = Modifier, actif: Boolean = false,
     onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
-    val forme = RoundedCornerShape(14.dp)
     Column(
-        modifier.clip(forme).background(Couleurs.carte2).let { if (actif) it.border(1.dp, Couleurs.accent.copy(alpha = 0.55f), forme) else it }
-            .combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp)
+        modifier.height(70.dp).tuile(actif)
+            .combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick).padding(horizontal = 12.dp)
             .semantics { contentDescription = "$nom, $detail" },
+        // Croquis 172 (« e-ml ») : le pictogramme et le nom au milieu ; la seconde ligne calée à gauche, à 40 dp du bord
+        // de la tuile (12 de marge, 28 de retrait), pas au milieu.
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Start,
     ) {
-        Picto(picto, Couleurs.pale, 20.dp)
-        Spacer(Modifier.height(6.dp))
-        Texte(nom, Couleurs.texte, 15.sp, lignes = 1)
-        Texte(detail, Couleurs.sourd, 12.sp, lignes = 1)
+        Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Picto(picto, Couleurs.pale, 19.dp)
+            Spacer(Modifier.width(9.dp))
+            Texte(nom, Couleurs.texte, 15.sp, poids = FontWeight.Medium, lignes = 1)
+        }
+        Chiffres(detail, Couleurs.pale, 12.5.sp, Modifier.padding(start = 28.dp, top = 1.dp))
     }
 }
 
-/** Un petit lien texte (« Maison · Travail »). */
+/** Un petit lien texte (« Maison », « Travail », « Retour ») : en clair et en demi-gras, sans couleur. */
 @Composable
-fun LienTexte(t: String, couleur: Color = Couleurs.accent, onClick: () -> Unit) =
-    Texte(t, couleur, 13.sp, Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp))
+fun LienTexte(t: String, couleur: Color = Couleurs.texte, onClick: () -> Unit) =
+    Texte(t, couleur, 13.sp, Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp), FontWeight.Medium)
 
 /** Partager, ouvrir un lien, appeler : par l'hôte s'il le fait, sinon par Android directement. */
 object Sorties {

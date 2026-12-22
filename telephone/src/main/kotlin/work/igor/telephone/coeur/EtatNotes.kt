@@ -101,6 +101,14 @@ object ResumeNote {
         else -> "Igor : " + n.igor.nom.lowercase()
     }
 
+    /** L'en-tête d'une note ouverte (croquis 175, planche A) : en une phrase, « Igor peut lire et ajouter ». */
+    fun enTete(n: Note): String = when {
+        n.local -> "Igor : local"
+        n.igor == NiveauIgor.FERMEE -> "fermée à Igor"
+        n.igor == NiveauIgor.LECTURE -> "Igor peut lire"
+        else -> "Igor peut lire et ajouter"
+    }
+
     /** Le texte lu à voix haute : une liste dit ce qui reste à prendre ; une note, ses lignes sans les marques. */
     fun parole(n: Note): String {
         val l = LignesNote.decoupe(n.corps)

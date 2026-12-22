@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +43,7 @@ fun ButtonsCard(card: Card.Buttons, env: CardEnv) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     line.forEach { b ->
                         Column(
-                            Modifier.weight(1f).height(if (card.big) 84.dp else 64.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2)
+                            Modifier.weight(1f).height(if (card.big) 84.dp else 64.dp).verre(14.dp)
                                 .clickable(role = Role.Button) { Haptics.touch(view); env.onButton(b) }.padding(8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                         ) {

@@ -1,5 +1,7 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.ListeSansCouper
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,7 +109,7 @@ fun FilsListeVue(
                     groupes.isEmpty() && e.recherche.isBlank() && e.filtre == FiltreFils.TOUS -> Vide("Aucun fil pour le moment",
                         "Un fil est une conversation qu'on reprend quand on veut. Commencez-en un, ou partagez une photo vers Igor depuis une autre application.")
                     groupes.isEmpty() -> Text("Rien ne correspond.", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(18.dp))
-                    else -> LazyColumn(Modifier.fillMaxSize()) {
+                    else -> ListeSansCouper(modifier = Modifier.fillMaxSize()) {
                         groupes.forEach { (titre, l) ->
                             item(key = "t-$titre") { Section(titre) }
                             items(l, key = { it.id }) { f -> LigneFil(f, maintenant, zone, { a.onOuvre(f.id) }, { a.onMenu(f.id) }) }
@@ -186,7 +188,7 @@ private fun FeuilleDesFils(f: FeuilleFils, e: FilsEtat, a: FilsActions, propriet
 
 @Composable
 private fun ChoixMemoire(titre: String, sous: String, oui: Boolean, onClick: () -> Unit) {
-    Column(Modifier.padding(vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
+    Column(Modifier.padding(vertical = 3.dp).fillMaxWidth().verre(12.dp)
         .border(1.dp, if (oui) IgorColors.texte else IgorColors.trait, RoundedCornerShape(12.dp)).clickable(role = Role.RadioButton, onClick = onClick).padding(12.dp)) {
         Text((if (oui) "◉  " else "○  ") + titre, style = txt.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (titre.contains("seul")) IgorColors.ambre else IgorColors.texte))
         Text(sous, style = txt.copy(fontSize = 12.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 3.dp))
@@ -255,7 +257,7 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
                 f == null -> Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(18.dp))
                 f.messages.isEmpty() && !e.enCours -> Vide("Que puis-je faire pour vous ?",
                     if (f.memoire == MemoireFil.SEULE) "Ce fil a sa propre mémoire : il ne sait rien de vous, et ce que vous dites ici y reste." else "Ce fil partage la mémoire d'Igor.")
-                else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = liste, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                else -> ListeSansCouper(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), state = liste, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { Spacer(Modifier.height(4.dp)) }
                     itemsIndexed(f.messages) { i, m ->
                         Message(m, zone, a, lecture, SondagesFil(RenduFil.sondageActif(f.messages, i, e.enCours), RenduFil.reponseApres(f.messages, i), a.onRepondreSondage, a.onPreRemplir), RenduFil.sondageActif(f.messages, i, e.enCours))
@@ -265,7 +267,7 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
             }
         }
         e.erreur?.let { err ->
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(IgorColors.carte)
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().verre(12.dp)
                 .border(1.dp, IgorColors.rouge.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (e.coupe) "La réponse s'est arrêtée en route. $err" else "$err Le message n'est pas parti : il est resté dans la saisie.",
                     style = txt.copy(fontSize = 13.sp, color = IgorColors.texte), modifier = Modifier.weight(1f))
@@ -288,7 +290,7 @@ private fun Message(m: MessageFil, zone: ZoneId, a: FilActions, lecture: String?
             }
             if (m.pieces.isNotEmpty()) Spacer(Modifier.height(3.dp))
             Text(m.texte, style = txt.copy(fontSize = 15.sp, lineHeight = 21.sp),
-                modifier = Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2).padding(horizontal = 14.dp, vertical = 10.dp))
+                modifier = Modifier.widthIn(max = 300.dp).verre(16.dp).padding(horizontal = 14.dp, vertical = 10.dp))
         }
         return
     }
@@ -344,25 +346,25 @@ private fun Saisie(e: FilEtat, a: FilActions, dictee: VueDictee?) {
         )
         return
     }
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(10.dp)) {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().verre(18.dp).padding(10.dp)) {
         if (e.fichiers.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             e.fichiers.forEachIndexed { i, f ->
                 Text("📎 ${f.nom} · ${(f.octets.size + 1023) / 1024} Ko  ×", style = txt.copy(fontSize = 12.sp),
-                    modifier = Modifier.semantics { contentDescription = "Retirer ${f.nom}" }.clip(RoundedCornerShape(10.dp)).background(IgorColors.carte2)
+                    modifier = Modifier.semantics { contentDescription = "Retirer ${f.nom}" }.verre(10.dp)
                         .clickable(role = Role.Button) { a.onRetireFichier(i) }.padding(horizontal = 9.dp, vertical = 5.dp))
             }
         }
         if (e.file.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             e.file.forEachIndexed { i, en ->
                 Text("⏳ ${en.texte}  ×", style = txt.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { contentDescription = "Retirer le message en attente" }.clip(RoundedCornerShape(10.dp)).background(IgorColors.carte2)
+                    modifier = Modifier.semantics { contentDescription = "Retirer le message en attente" }.verre(10.dp)
                         .clickable(role = Role.Button) { a.onRetireFile(i) }.padding(horizontal = 9.dp, vertical = 5.dp))
             }
         }
         if (e.images.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             e.images.forEachIndexed { i, im ->
                 Text("Image ${i + 1} · ${(im.octets.size + 1023) / 1024} Ko  ×", style = txt.copy(fontSize = 12.sp),
-                    modifier = Modifier.semantics { contentDescription = "Retirer l'image ${i + 1}" }.clip(RoundedCornerShape(10.dp)).background(IgorColors.carte2)
+                    modifier = Modifier.semantics { contentDescription = "Retirer l'image ${i + 1}" }.verre(10.dp)
                         .clickable(role = Role.Button) { a.onRetireImage(i) }.padding(horizontal = 9.dp, vertical = 5.dp))
             }
         }
@@ -406,7 +408,7 @@ private fun Saisie(e: FilEtat, a: FilActions, dictee: VueDictee?) {
 private fun PlusMenu(a: FilActions) {
     var ouvert by remember { mutableStateOf(false) }
     Box {
-        Box(Modifier.semantics { contentDescription = "Joindre" }.size(36.dp).clip(RoundedCornerShape(18.dp)).background(IgorColors.carte2)
+        Box(Modifier.semantics { contentDescription = "Joindre" }.size(36.dp).verre(18.dp)
             .clickable(role = Role.Button) { ouvert = true }, contentAlignment = Alignment.Center) {
             Icon(painterResource(work.igor.telephone.R.drawable.ic_plus), contentDescription = null, tint = IgorColors.texte, modifier = Modifier.size(20.dp))
         }

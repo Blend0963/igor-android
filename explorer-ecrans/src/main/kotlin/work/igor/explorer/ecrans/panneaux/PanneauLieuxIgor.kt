@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -41,7 +42,7 @@ fun PanneauLieuxIgor(etat: ExplorerEtat, ctx: ContexteExplorer) {
 
 @Composable
 fun VueLieuxIgor(question: String?, phrase: String?, lieux: List<Lieu>, enCours: Boolean, ici: PointGeo?, onLieu: (Lieu) -> Unit, onAller: (Lieu) -> Unit) {
-    TitrePanneau("Igor")
+    TitrePanneau("Igor", dessous = 12.dp)
     question?.let { Texte("« $it »", Couleurs.pale, 14.sp); Spacer(Modifier.height(8.dp)) }
     when {
         enCours && phrase == null -> BulleIgor("Igor regarde autour de vous…", Couleurs.pale)

@@ -37,13 +37,13 @@ import java.util.Locale
 internal fun PanneauSemaine(s: SemaineSport, aujourdhui: Int, modifier: Modifier = Modifier) {
     Panneau(modifier.fillMaxWidth()) {
         Column {
-            TexteSport("CETTE SEMAINE", TeintesAppli.pale, 14.sp)
+            work.igor.explorer.ecrans.sport.Etiquette("CETTE SEMAINE")
             Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     TexteSport(LigneSeance.nombre(s.km), TeintesAppli.or, 34.sp)
                     TexteSport(" KM", TeintesAppli.texte, 16.sp, Modifier.padding(bottom = 5.dp))
                 }
-                TexteSport(LigneSeance.duree(s.dureeS), Color.White, 26.sp, Modifier.padding(bottom = 2.dp))
+                TexteSport(LigneSeance.duree(s.dureeS), TeintesAppli.texte, 26.sp, Modifier.padding(bottom = 2.dp))
                 if (s.dPlus >= 1) TexteSport("+${LigneSeance.milliers(s.dPlus.toInt())} M", TeintesAppli.menthe, 22.sp, Modifier.padding(bottom = 3.dp))
             }
             BarresSemaine(s.kmParJour, aujourdhui, Modifier.fillMaxWidth().height(46.dp).padding(top = 8.dp))

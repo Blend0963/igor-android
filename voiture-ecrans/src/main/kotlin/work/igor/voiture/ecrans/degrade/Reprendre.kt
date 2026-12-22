@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans.degrade
 
+import work.igor.theme.verreFlottant
+import work.igor.voiture.ecrans.relief
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +37,7 @@ import work.igor.commun.reprise.EncartReprise
 @Composable
 fun EncartRepriseTrajet(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val forme = RoundedCornerShape(20.dp)
-    val fond = modifier.clip(forme).background(Couleurs.carte).border(1.5.dp, Couleurs.cyan.copy(alpha = if (e.question) 0.75f else 0.5f), forme)
+    val fond = modifier.verreFlottant(20.dp, Couleurs.cyan)
     if (e.question) {
         Column(fond.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -81,7 +84,7 @@ private val LARGEUR_BANDEAU = 420.dp
 @Composable
 fun PastillePauses(texte: String, modifier: Modifier = Modifier) {
     if (texte.isEmpty()) return
-    Row(modifier.clip(RoundedCornerShape(9.dp)).background(Couleurs.carte2).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.relief(9.dp).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Picto(Icone.Pause, Couleurs.pale, 14.dp, Modifier.padding(end = 5.dp))
         Texte(texte, 13, Couleurs.pale, lignes = 1)
     }

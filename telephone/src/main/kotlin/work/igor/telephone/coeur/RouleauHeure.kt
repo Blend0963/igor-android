@@ -4,10 +4,12 @@ import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -42,8 +44,11 @@ import kotlin.math.abs
  * s'arrête sur le chiffre le plus proche quand on le lâche. La logique (indice, valeur, « HH:MM ») est dans [Rouleau].
  */
 
-private val HAUTEUR_CHIFFRE = 40.dp
-private const val VISIBLES = 5
+// Croquis 172 : la roue montre le chiffre choisi (Rubik léger 36, entre deux traits) et un voisin de chaque côté.
+private val HAUTEUR_CHIFFRE = 29.dp
+private const val VISIBLES = 3
+/** La bande du chiffre choisi, entre ses deux traits. */
+private val BANDE = 47.dp
 
 /** Les deux rouleaux ; [onHeure] reçoit « HH:MM » à chaque chiffre qui passe au centre. */
 @Composable
@@ -51,9 +56,9 @@ internal fun RouleauxHeure(heure: String, onHeure: (String) -> Unit, modifier: M
     val (h, m) = Rouleau.lit(heure)
     val hActuel by rememberUpdatedState(h)
     val mActuel by rememberUpdatedState(m)
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         RouleauChiffres(24, h, "heures", { onHeure(Rouleau.hhmm(it, mActuel)) })
-        Text(":", style = txt.copy(fontSize = 40.sp, fontWeight = FontWeight.Medium, color = IgorColors.pale))
+        Text(":", style = chiffres.copy(fontSize = 30.sp, color = IgorColors.sourd))
         RouleauChiffres(60, m, "minutes", { onHeure(Rouleau.hhmm(hActuel, it)) })
     }
 }
@@ -83,10 +88,10 @@ internal fun RouleauChiffres(n: Int, valeur: Int, nom: String, onValeur: (Int) -
         return true
     }
 
-    val trait = IgorColors.trait
+    val trait = work.igor.theme.Teintes.lisere
     Box(
         modifier
-            .width(84.dp).height(HAUTEUR_CHIFFRE * VISIBLES)
+            .width(64.dp).height(HAUTEUR_CHIFFRE * VISIBLES)
             .clearAndSetSemantics {
                 contentDescription = "$nom ${Rouleau.deux(valeur)}"
                 customActions = listOf(
@@ -96,12 +101,11 @@ internal fun RouleauChiffres(n: Int, valeur: Int, nom: String, onValeur: (Int) -
             }
             .drawWithContent {
                 drawContent()
-                val haut = (size.height - HAUTEUR_CHIFFRE.toPx()) / 2
-                val bas = haut + HAUTEUR_CHIFFRE.toPx()
+                val haut = (size.height - BANDE.toPx()) / 2
+                val bas = haut + BANDE.toPx()
                 val epais = 1.dp.toPx()
-                val marge = 8.dp.toPx()
-                drawLine(trait, Offset(marge, haut), Offset(size.width - marge, haut), epais)
-                drawLine(trait, Offset(marge, bas), Offset(size.width - marge, bas), epais)
+                drawLine(trait, Offset(0f, haut), Offset(size.width, haut), epais)
+                drawLine(trait, Offset(0f, bas), Offset(size.width, bas), epais)
             },
     ) {
         LazyColumn(
@@ -111,14 +115,12 @@ internal fun RouleauChiffres(n: Int, valeur: Int, nom: String, onValeur: (Int) -
         ) {
             items(Rouleau.TOTAL) { i ->
                 val loin = abs(i - centre)
-                val (taille, couleur) = when (loin) {
-                    0 -> 34.sp to IgorColors.texte
-                    1 -> 22.sp to IgorColors.pale
-                    else -> 18.sp to IgorColors.sourd
-                }
+                val (taille, couleur) = if (loin == 0) 36.sp to IgorColors.texte else 17.sp to IgorColors.sourd
                 Box(Modifier.height(HAUTEUR_CHIFFRE).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(Rouleau.deux(Rouleau.valeur(i, n)),
-                        style = txt.copy(fontSize = taille, color = couleur, fontWeight = if (loin == 0) FontWeight.Medium else FontWeight.Normal))
+                        style = chiffres.copy(fontSize = taille, color = couleur), maxLines = 1, softWrap = false,
+                        // (Croquis 175 : un cadre de 47 et deux rangées de 20 ; les voisins se serrent donc vers les bords.)
+                        modifier = Modifier.wrapContentHeight(unbounded = true).offset(y = if (i < centre) (-4.5).dp else if (i > centre) 4.5.dp else 0.dp))
                 }
             }
         }

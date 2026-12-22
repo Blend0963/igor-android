@@ -1,5 +1,6 @@
 package work.igor.telephone.widgets
 
+import work.igor.commun.theme.ThemeIgor
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -76,11 +77,37 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
     fun bande(m: MeteoMoment, largeur: Float, hauteur: Float, accent: Int = ROUGE): Bitmap {
         val (b, c) = image(largeur, hauteur)
         val alerte = m.vigilance?.let { couleurVigilance(it.couleur) }
-        val fond = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARTE2 }
-        val bord = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = px(1f); color = alerte?.let { melange(it, CARTE2, 0.45f) } ?: TRAIT }
-        val r = RectF(px(0.5f), px(0.5f), px(largeur - 0.5f), px(hauteur - 0.5f))
-        c.drawRoundRect(r, px(14f), px(14f), fond)
-        c.drawRoundRect(r, px(14f), px(14f), bord)
+        // La bande est un bloc en relief ; en vigilance, elle garde son liseré à la couleur de l'alerte.
+        val r = RectF(px(8.5f), px(8.5f), px(largeur - 10.5f), px(hauteur - 10.5f))
+        if (alerte == null) {
+            // Croquis 176, § 4 (`.wi .b`) : rayon 18, les deux ombres douces (4 4 9 sombre, −3 −3 8 claire) dessinées en cloche
+            // dans la marge de l'image (8 en haut et à gauche, 10 en bas et à droite), comme `widget_bosse`.
+            val bloc = RectF(px(8f), px(8f), px(largeur - 10f), px(hauteur - 10f))
+            fun ombre(dx: Float, dy: Float, flou: Float, couleur: Int, alpha: Float) {
+                val n = ThemeIgor.nombreDePaliers(px(flou), alpha.toDouble())
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = couleur; this.alpha = Math.round(alpha / n * 255).coerceAtLeast(1) }
+                for (q in ThemeIgor.paliersCloche(n)) {
+                    val g = px(flou) / 2 * q.toFloat()
+                    c.drawRoundRect(RectF(bloc.left + px(dx) - g, bloc.top + px(dy) - g, bloc.right + px(dx) + g, bloc.bottom + px(dy) + g), (px(18f) + g).coerceAtLeast(1f), (px(18f) + g).coerceAtLeast(1f), p)
+                }
+            }
+            ombre(4f, 4f, 9f, 0xFF000000.toInt(), 0.52f)
+            ombre(-3f, -3f, 8f, 0xFFFFFFFF.toInt(), 0.07f)
+            c.drawRoundRect(bloc, px(18f), px(18f), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.LinearGradient(bloc.left, bloc.top, bloc.right, bloc.bottom, BOSSE_HAUT, BOSSE_BAS, android.graphics.Shader.TileMode.CLAMP)
+            })
+        } else {
+            c.drawRoundRect(r, px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARTE2 })
+            c.drawRoundRect(r, px(14f), px(14f), Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = px(1f); color = melange(alerte, CARTE2, 0.45f) })
+        }
+        // Rien ne sort du socle (retour du 22 déc. 2026 : la case « Maint. » et le fond de la vigilance en dépassaient) :
+        // tout le contenu est rogné à son arrondi.
+        val rayonSocle = if (alerte == null) px(18f) else px(14f)
+        c.clipPath(android.graphics.Path().apply { addRoundRect(if (alerte == null) RectF(px(8f), px(8f), px(largeur - 10f), px(hauteur - 10f)) else r, rayonSocle, rayonSocle, android.graphics.Path.Direction.CW) })
+        // Le contenu garde ses mesures d'avant (un bloc à 4 et 6 du bord de l'image) : l'image a 8 de plus, il se décale de 4.
+        c.translate(px(4f), px(4f))
+        @Suppress("NAME_SHADOWING") val largeur = largeur - 8f
+        @Suppress("NAME_SHADOWING") val hauteur = hauteur - 8f
         // En tête : « 4° » puis le titre.
         val gros = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = px(17f); typeface = barlowMoyen }
         val petit = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = px(12f); typeface = barlow }
@@ -93,7 +120,13 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
             val lieu = BandeMeteo.lieu(m)
             c.drawText(lieu, x, base, petit); x += petit.measureText(lieu) + px(8f)
             val pp = TextPaint(petit).apply { color = alerte }
-            val dispo = px(largeur - 12f) - x - px(16f)
+            // Le vent se range à droite de l'en-tête (dans le graphique, il recouvrait les heures), mais seulement quand la
+            // vigilance tient en entier à côté de lui : la vigilance (ses heures) passe avant le chiffre du vent.
+            val ventP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = alerte; textSize = px(11f); typeface = barlowMoyen; textAlign = Paint.Align.RIGHT }
+            val place = px(largeur - 12f) - x - px(16f)
+            val vent = m.vent?.let { "vent ${Math.round(it)} km/h" }?.takeIf { pp.measureText(vigTexte) + ventP.measureText(it) + px(10f) <= place }
+            vent?.let { c.drawText(it, px(largeur - 14f), base - px(0.5f), ventP) }
+            val dispo = place - (vent?.let { ventP.measureText(it) + px(10f) } ?: 0f)
             val t = TextUtils.ellipsize(vigTexte, pp, max(0f, dispo), TextUtils.TruncateAt.END).toString()
             val w = pp.measureText(t) + px(16f)
             val pr = RectF(x, px(8f), x + w, px(28f))
@@ -107,14 +140,9 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         if (h.isEmpty()) return b
         // Le graphique : de 32 dp à hauteur - 6 dp.
         val gx0 = px(14f); val gx1 = px(largeur - 14f)
-        val gy0 = px(32f); val gy1 = px(hauteur - 6f)
-        if (alerte != null) {
-            c.drawRect(gx0 - px(4f), gy0 - px(2f), gx1 + px(4f), gy1, Paint().apply { color = melange(alerte, CARTE2, 0.12f) })
-            m.vent?.let { v ->
-                val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = alerte; textSize = px(11f); typeface = barlowMoyen; textAlign = Paint.Align.RIGHT }
-                c.drawText("vent ${Math.round(v)} km/h", gx1, gy0 + px(10f), p)
-            }
-        }
+        // (Le bas du graphique s'arrête 4 dp avant le bord du socle : la case « Maint. », qui déborde de 3, y reste.)
+        val gy0 = px(32f); val gy1 = px(hauteur - 10f)
+        if (alerte != null) c.drawRoundRect(RectF(gx0 - px(4f), gy0 - px(2f), gx1 + px(4f), gy1 + px(2f)), px(9f), px(9f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = melange(alerte, CARTE2, 0.12f) })
         // La frise (croquis 138, compacte depuis le 16 décembre) : six moments au plus, un toutes les deux heures,
         // « Maint. » en tête sur un fond à peine plus clair ; l'heure, le ciel et la température, la pluie en barre
         // (4 mm/h la remplissent). Un bloc de 48 dp centré, grossi d'un seul facteur si la bande est plus haute :
@@ -141,13 +169,13 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
             val largeurPaire = tempP.measureText(t) + if (avecCiel) ic + px(2f) else 0f
             var xp = cx - largeurPaire / 2
             val yLigne = top + px(17f * k)
-            if (avecCiel) { CielWidget.dessine(c, sorte!!, xp, yLigne + (icone - ic) / 2, ic, if (alerte != null) melange(alerte, CARTE2, 0.12f) else CARTE2, dp = ic / px(1f)); xp += ic + px(2f) }
+            if (avecCiel) { CielWidget.dessine(c, sorte!!, xp, yLigne + (icone - ic) / 2, ic, if (alerte != null) melange(alerte, CARTE2, 0.12f) else melange(BOSSE_HAUT, BOSSE_BAS, 0.5f), dp = ic / px(1f)); xp += ic + px(2f) }
             c.drawText(t, xp, yLigne + icone * 0.78f, tempP)
             // La pluie : une barre pâle si rien n'est attendu, bleue et d'autant plus large que la pluie est forte.
             val f = (e.pluie / 4.0).coerceIn(0.0, 1.0).toFloat()
             val l = col * 0.62f
             val y = top + bloc - px(4f * k)
-            c.drawRoundRect(RectF(cx - l / 2, y, cx + l / 2, y + px(4f * k)), px(2f), px(2f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TRAIT })
+            c.drawRoundRect(RectF(cx - l / 2, y, cx + l / 2, y + px(4f * k)), px(2f), px(2f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CREUX })
             if (e.pluie >= BandeMeteo.PLUIE_MM) c.drawRoundRect(RectF(cx - l / 2, y, cx - l / 2 + max(px(4f), l * max(0.25f, f)), y + px(4f * k)), px(2f), px(2f),
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alerte ?: PLUIE })
         }
@@ -164,7 +192,7 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         fun p(dp: Float) = dp * e
         val b = Bitmap.createBitmap(max(1, p(largeur).toInt()), max(1, p(hauteur).toInt()), Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
-        val couleur = when (hausse) { true -> 0xFF5CC28F.toInt(); false -> ROUGE; null -> PALE }
+        val couleur = when (hausse) { true -> ThemeIgor.VERT.toInt(); false -> ROUGE; null -> PALE }
         // Plus haute que sa base (place libre du widget) : le texte grossit d'un seul facteur, la courbe s'allonge.
         val k = (hauteur / BandeBourse.HAUTEUR).coerceIn(1f, 1.6f)
         val haut = (hauteur - BandeBourse.HAUTEUR * k) / 2
@@ -201,7 +229,7 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         val (b, c) = image(taille, taille)
         val e = px(5f)
         val r = RectF(e, e, px(taille) - e, px(taille) - e)
-        val fond = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = e; strokeCap = Paint.Cap.ROUND; color = TRAIT }
+        val fond = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = e; strokeCap = Paint.Cap.ROUND; color = CREUX }
         c.drawArc(r, 135f, 270f, false, fond)
         fun f(v: Double) = ((v - j.min) / (j.max - j.min)).coerceIn(0.0, 1.0).toFloat()
         c.drawArc(r, 135f, max(2f, 270f * f(j.valeur)), false, Paint(fond).apply { color = couleur })
@@ -243,12 +271,16 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
 
     companion object {
         const val TAILLE_PHRASE = 17f
-        const val TEXTE = 0xFFECE7DE.toInt()
-        const val PALE = 0xFF9A948A.toInt()
-        const val SOURD = 0xFF6B665E.toInt()
-        const val CARTE2 = 0xFF22201E.toInt()
-        const val TRAIT = 0xFF2C2A27.toInt()
-        const val ROUGE = 0xFFE0372F.toInt()
+        const val TEXTE = ThemeIgor.TEXTE.toInt()
+        const val PALE = ThemeIgor.PALE.toInt()
+        const val SOURD = ThemeIgor.SOURD.toInt()
+        val CARTE2 = ThemeIgor.VERRE_HAUT.toInt()
+        val TRAIT = ThemeIgor.melange(0xFFFFFFFFL, ThemeIgor.VERRE_HAUT, 0.075).toInt()
+        /** Croquis 175 : le relief d'un bloc (les mêmes tons que `widget_bosse.xml`) et le fond d'une jauge fine. */
+        val BOSSE_HAUT = 0xFF282D35.toInt()
+        val BOSSE_BAS = 0xFF1E2228.toInt()
+        val CREUX = ThemeIgor.CREUX.toInt()
+        const val ROUGE = ThemeIgor.ROUGE.toInt()
         const val PLUIE = 0xFF3F8FA0.toInt()
 
         fun couleurVigilance(c: CouleurVigilance): Int = when (c) {

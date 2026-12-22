@@ -1,5 +1,8 @@
 package work.igor.telephone
 
+import work.igor.telephone.coeur.plein
+import work.igor.theme.creux
+import work.igor.theme.verre
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -55,6 +58,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.runtime.getValue
 import kotlinx.coroutines.delay
 import work.igor.commun.VoiceLevel
 import work.igor.commun.coeur.LireAVoixHaute
@@ -93,7 +104,7 @@ sealed interface AskState {
 private val base = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 
 /** Le diamètre de l'œil du volet (celui que la fin ferme et descend). */
-internal val OEIL = 44.dp
+internal val OEIL = 58.dp
 
 /**
  * [voice]: the microphone's level, for the pupil of the slit while Igor listens (croquis 74, 2.1). [pop]: the
@@ -123,6 +134,8 @@ fun AskPanel(
     /** « Ouvrir dans Deezer » touché, avec le numéro du morceau ([AskState.Answered.deezer]). */
     onDeezer: (String) -> Unit = {},
     pieces: work.igor.telephone.coeur.pieces.ActionsPieces = work.igor.telephone.coeur.pieces.ActionsPieces(),
+    /** « Annuler » pendant l'écoute (croquis 172) : le volet se retire ; sans cette action, le bouton n'est pas montré. */
+    onAnnuler: (() -> Unit)? = null,
 ) {
     // In a capture (no clock), everything is drawn as it ends.
     val still = LocalInspectionMode.current
@@ -134,15 +147,22 @@ fun AskPanel(
         }
     }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(IgorColors.fond)
-            .margeBas().imePadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp),
+        // Croquis 172, planche A : la feuille (coins de 30, dégradé sombre, un trait clair en haut), sa poignée.
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(work.igor.telephone.coeur.fondFeuille)
+            .drawBehind { drawRect(Color.White.copy(alpha = 0.12f), size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }
+            .margeBas().imePadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
     ) {
-        Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait))
-        Spacer(Modifier.height(16.dp))
+        Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.18f)))
+        Spacer(Modifier.height(14.dp))
+        // L'œil respire pendant que le téléphone écoute (son micro est ouvert) ; rien ne bouge si les animations sont supprimées.
+        val respire = if (state is AskState.Listening && !reduit && !still) {
+            val souffle by rememberInfiniteTransition(label = "écoute").animateFloat(1f, 1.09f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "souffle")
+            souffle
+        } else 1f
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Touching the eye: listens (after typing, or a failure), or sends what was said.
             Box(
-                Modifier.offset(x = (-6).dp).size(56.dp).graphicsLayer { scaleX = eyeScale.value; scaleY = eyeScale.value }
+                Modifier.offset(x = (-6).dp).size(70.dp).graphicsLayer { scaleX = eyeScale.value * respire; scaleY = eyeScale.value * respire }
                     .onGloballyPositioned { c -> val p = c.positionInRoot(); onOeil(Offset(p.x + c.size.width / 2f, p.y + c.size.height / 2f)) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -152,38 +172,53 @@ fun AskPanel(
                     // morceau, la pupille devient le disque qui tourne, et il reste arrêté sur le morceau trouvé.
                     state is AskState.Musique -> DisqueMusique(OEIL, tourne = !reduit)
                     state is AskState.Answered && state.deezer != null -> DisqueMusique(OEIL, tourne = false, modifier = Modifier.clickableNoRipple(onListen))
-                    else -> Eye(OEIL, if (state is AskState.Thinking) Modifier else Modifier.clickableNoRipple(onListen))
+                    // En écoute : l'œil du croquis (anneau de 3,5, grande pupille, rouge clair) ; la pupille s'ouvre un peu avec la voix.
+                    state is AskState.Listening -> Eye(OEIL, Modifier.clickableNoRipple(onListen), trait = 3.5.dp, pupille = 30.dp + 6.dp * voice.level.coerceIn(0f, 1f), couleur = Color(0xFFFF5A63))
+                    else -> Eye(OEIL, if (state is AskState.Thinking) Modifier else Modifier.clickableNoRipple(onListen), trait = 3.5.dp, pupille = 20.dp)
                 }
                 // The end of the sentence heard: Igor thinks, a ring turns around his eye.
-                if ((state is AskState.Thinking || (state is AskState.Musique && state.cherche)) && !fin) ThinkingRing(56.dp)
+                if ((state is AskState.Thinking || (state is AskState.Musique && state.cherche)) && !fin) ThinkingRing(70.dp)
                 // Les 10 s d'écoute du morceau : un arc clair fait le tour.
-                if (state is AskState.Musique && !state.cherche && !fin) CompteRebours(56.dp, EXTRAIT_MS, Unit, epaisseur = 2.5f)
+                if (state is AskState.Musique && !state.cherche && !fin) CompteRebours(70.dp, EXTRAIT_MS, Unit, epaisseur = 2.5f)
             }
-            Spacer(Modifier.width(14.dp))
-            // À côté de l'œil (croquis 83, 1) : la courbe suit la voix ; pour un morceau, elle se casse en barres rouges.
+            Spacer(Modifier.width(4.dp))
+            // À côté de l'œil : en écoute, ce qu'Igor fait et le geste attendu (un œil, pas une onde) ; pour un morceau,
+            // les barres rouges (croquis 83, 1).
             when {
                 fin -> {}
-                state is AskState.Listening -> CourbeVoix(voice.level, 120.dp, 34.dp)
+                state is AskState.Listening -> Column {
+                    Text("Je vous écoute", style = base.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium))
+                    Text("Touchez l'œil quand vous avez fini.", style = base.copy(fontSize = 13.5.sp, color = IgorColors.pale))
+                }
                 state is AskState.Musique -> Egaliseur(if (state.cherche) 0f else voice.level, voice.tick, 120.dp, 34.dp)
             }
             Spacer(Modifier.weight(1f))
             // À côté de l'œil : écrire plutôt que parler (pas pendant qu'Igor réfléchit, ni quand on écrit déjà).
-            if (clavier && state !is AskState.Thinking && state !is AskState.Typing && state !is AskState.Musique) Box(
-                Modifier.size(48.dp).clip(CircleShape).background(IgorColors.carte)
+            // En écoute, « Clavier » est un bouton du bas (croquis 172).
+            if (clavier && state !is AskState.Thinking && state !is AskState.Typing && state !is AskState.Musique && state !is AskState.Listening) Box(
+                Modifier.size(48.dp).verre(24.dp)
                     .semantics { contentDescription = "Écrire au clavier" }.clickable(role = Role.Button, onClick = onKeyboard),
                 contentAlignment = Alignment.Center,
             ) { KeyboardGlyph(IgorColors.pale) }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (state is AskState.Listening) 14.dp else 12.dp))
         when (state) {
             is AskState.Listening -> {
-                Text(state.partial.ifBlank { "Je vous écoute. Touchez l'œil quand vous avez fini." }, style = base.copy(fontSize = 18.sp, color = if (state.partial.isBlank()) IgorColors.pale else IgorColors.texte))
+                // Les mots s'écrivent quand la dictée en direct les rend ; le trait rouge dit où ils arrivent.
+                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(bottom = 6.dp)) {
+                    Text(state.partial, style = base.copy(fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.Light), modifier = Modifier.weight(1f, fill = false))
+                    Box(Modifier.padding(start = 4.dp, top = 5.dp).size(2.dp, 22.dp).background(IgorColors.rouge))
+                }
                 // Le mode essai de « Musique entendue » : ce que le petit modèle entend, sans rien lancer.
-                state.essai?.let { Text("essai · $it", style = base.copy(color = IgorColors.cyan, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp)) }
+                state.essai?.let { Text("essai · $it", style = base.copy(color = IgorColors.cyan, fontSize = 13.sp), modifier = Modifier.padding(bottom = 8.dp)) }
+                if (clavier || onAnnuler != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (clavier) work.igor.telephone.coeur.Bouton("Clavier", onKeyboard, Modifier.weight(1f).semantics { contentDescription = "Écrire au clavier" }, picto = "apps")
+                    if (onAnnuler != null) work.igor.telephone.coeur.Bouton("Annuler", onAnnuler, Modifier.weight(1f))
+                }
             }
             is AskState.Musique -> Text(if (state.cherche) CHERCHE_MORCEAU else ECOUTE_MORCEAU, style = base.copy(fontSize = 18.sp))
             is AskState.Typing -> Row(
-                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(IgorColors.carte).padding(start = 16.dp, end = 4.dp),
+                Modifier.fillMaxWidth().height(48.dp).creux(24.dp).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Le champ prend la main et ouvre le clavier ; le volet monte au-dessus (imePadding, fenêtre en adjustResize).
@@ -200,10 +235,10 @@ fun AskPanel(
                 )
                 val ready = state.text.isNotBlank()
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(if (ready) IgorColors.texte else IgorColors.carte2)
+                    Modifier.size(40.dp).then(if (ready) Modifier.plein(20.dp) else Modifier.verre(20.dp))
                         .semantics { contentDescription = "Envoyer" }.clickable(enabled = ready, role = Role.Button, onClick = onSend),
                     contentAlignment = Alignment.Center,
-                ) { SendGlyph(if (ready) IgorColors.fond else IgorColors.sourd) }
+                ) { SendGlyph(if (ready) work.igor.theme.Teintes.encre else IgorColors.sourd) }
             }
             is AskState.Thinking -> {
                 Text(state.question, style = base.copy(fontSize = 18.sp))
@@ -243,10 +278,10 @@ fun AskPanel(
 
 @Composable
 private fun Chip(label: String) {
-    Row(Modifier.clip(RoundedCornerShape(12.dp)).background(IgorColors.texte).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clip(RoundedCornerShape(17.dp)).background(IgorColors.texte).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(IgorColors.ambre))
         Spacer(Modifier.width(7.dp))
-        Text(label, style = base.copy(color = IgorColors.fond, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+        Text(label, style = base.copy(color = work.igor.telephone.coeur.encreSurClair, fontSize = 13.5.sp, fontWeight = FontWeight.Medium))
     }
 }
 
@@ -254,7 +289,7 @@ private fun Chip(label: String) {
 @Composable
 private fun BoutonDeezer(onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(IgorColors.carte)
+        Modifier.fillMaxWidth().height(52.dp).verre(26.dp)
             .clickable(role = Role.Button, onClickLabel = MusiqueParIgor.OUVRIR_DEEZER, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

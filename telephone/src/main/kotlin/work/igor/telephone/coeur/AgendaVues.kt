@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,12 +63,10 @@ internal fun NavigationPeriode(e: AgendaEtat, aujourdhui: LocalDate, a: AgendaAc
         }
         else -> "à partir du " + e.jour.format(DateTimeFormatter.ofPattern("d MMMM", FR))
     }.replaceFirstChar { it.uppercase() }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("‹", style = txt.copy(fontSize = 24.sp, color = IgorColors.pale),
-            modifier = Modifier.semantics { contentDescription = "Période d'avant" }.clickable(role = Role.Button) { a.onAvance(-1) }.padding(horizontal = 10.dp))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(horizontal = 8.dp)) { Chevron(false, "Période d'avant") { a.onAvance(-1) } }
         Text(titre, style = txt.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), textAlign = TextAlign.Center, modifier = Modifier.weight(1f), maxLines = 1)
-        Text("›", style = txt.copy(fontSize = 24.sp, color = IgorColors.pale),
-            modifier = Modifier.semantics { contentDescription = "Période d'après" }.clickable(role = Role.Button) { a.onAvance(1) }.padding(horizontal = 10.dp))
+        Box(Modifier.padding(horizontal = 8.dp)) { Chevron(true, "Période d'après") { a.onAvance(1) } }
         val ici = aujourdhui in GrilleAgenda.periode(e.vue, e.jour).let { it.first..it.second }
         if (!ici || e.vue == VueAgenda.LISTE && e.jour != aujourdhui) Pastille("Aujourd'hui", false, IgorColors.texte, a.onAujourdhui)
     }
@@ -89,7 +88,7 @@ internal fun VueSemaine(e: AgendaEtat, aujourdhui: LocalDate, zone: ZoneId, a: A
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { a.onJourOuvert(d) }.padding(vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(LETTRES[i], style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd))
-                    Text("${d.dayOfMonth}", style = txt.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (d == aujourdhui) IgorColors.rouge else IgorColors.texte))
+                    Text("${d.dayOfMonth}", style = chiffres.copy(fontSize = 15.sp, fontWeight = if (d == aujourdhui) FontWeight.Medium else FontWeight.Normal, color = IgorColors.texte))
                 }
             }
         }
@@ -107,21 +106,21 @@ internal fun VueSemaine(e: AgendaEtat, aujourdhui: LocalDate, zone: ZoneId, a: A
                 if (journees.size > 3) Text("+ ${journees.size - 3}", style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd))
             }
         }
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(1.dp).background(IgorColors.trait))
-        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(1.dp).background(work.igor.theme.Teintes.lisere))
+        Box(Modifier.weight(1f).fillMaxWidth().defileSansCouper()) {
             val hauteur = HEURE * (heures.last - heures.first)
             Box(Modifier.fillMaxWidth().height(hauteur + 16.dp).padding(top = 8.dp)) {
                 // Les heures et leurs traits.
                 for (h in heures) {
                     val y = HEURE * (h - heures.first)
                     Text("%02d".format(h % 24), style = txt.copy(fontSize = 10.sp, color = IgorColors.sourd), modifier = Modifier.offset(x = 8.dp, y = y - 6.dp))
-                    Box(Modifier.offset(x = marge, y = y).padding(end = 8.dp).fillMaxWidth().height(1.dp).background(IgorColors.trait))
+                    Box(Modifier.offset(x = marge, y = y).padding(end = 8.dp).fillMaxWidth().height(1.dp).background(work.igor.theme.Teintes.lisere))
                 }
                 BoxWithConstraints(Modifier.padding(start = marge, end = 8.dp).fillMaxSize()) {
                     val col = maxWidth / 7
                     // Aujourd'hui, en fond.
                     jours.indexOf(aujourdhui).takeIf { it >= 0 }?.let { i ->
-                        Box(Modifier.offset(x = col * i).width(col).fillMaxHeight().background(IgorColors.carte.copy(alpha = 0.6f)))
+                        Box(Modifier.offset(x = col * i).width(col).fillMaxHeight().background(voile5))
                     }
                     blocs.forEach { b ->
                         val large = col / b.colonnes
@@ -146,7 +145,7 @@ internal fun VueSemaine(e: AgendaEtat, aujourdhui: LocalDate, zone: ZoneId, a: A
 @Composable
 internal fun VueMois(e: AgendaEtat, aujourdhui: LocalDate, zone: ZoneId, a: AgendaActions) {
     val semaines = GrilleAgenda.mois(e.jour)
-    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp).padding(top = 6.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = MARGE - 1.dp).padding(top = 6.dp)) {
         Row(Modifier.fillMaxWidth()) {
             LETTRES.forEach { Text(it, style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd), textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
         }
@@ -155,12 +154,12 @@ internal fun VueMois(e: AgendaEtat, aujourdhui: LocalDate, zone: ZoneId, a: Agen
                 s.forEach { d ->
                     val dans = d.month == e.jour.month
                     val l = e.duJour(d, zone)
-                    Column(Modifier.weight(1f).fillMaxHeight().padding(1.dp).clip(RoundedCornerShape(8.dp))
-                        .background(if (d == aujourdhui) IgorColors.carte2 else IgorColors.carte.copy(alpha = if (dans) 1f else 0.35f))
+                    Column(Modifier.weight(1f).fillMaxHeight().padding(1.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (d == aujourdhui) voile8.copy(alpha = 0.12f) else voile5.copy(alpha = if (dans) 0.05f else 0.02f))
                         .semantics { contentDescription = HeuresAgenda.jour(d) + " : " + l.size + " événement" + if (l.size > 1) "s" else "" }
                         .clickable(role = Role.Button) { a.onJourOuvert(d) }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${d.dayOfMonth}", style = txt.copy(fontSize = 13.sp, fontWeight = if (d == aujourdhui) FontWeight.Medium else FontWeight.Normal,
-                            color = when { d == aujourdhui -> IgorColors.rouge; dans -> IgorColors.texte; else -> IgorColors.sourd }))
+                        Text("${d.dayOfMonth}", style = chiffres.copy(fontSize = 13.sp, fontWeight = if (d == aujourdhui) FontWeight.Medium else FontWeight.Normal,
+                            color = if (dans) IgorColors.texte else IgorColors.sourd))
                         Spacer(Modifier.height(4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                             l.take(3).forEach { o -> Box(Modifier.size(6.dp).clip(CircleShape).background(Color(e.couleur(o)))) }

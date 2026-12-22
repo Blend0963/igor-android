@@ -43,7 +43,8 @@ import java.time.ZonedDateTime
  */
 @OptIn(ExperimentalGlanceRemoteViewsApi::class)
 class WidgetsShots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 1720, screenWidth = 1080)), appCompatEnabled = false)
+    // 1240 px de large (451 dp) : le widget large de 400 dp et ses marges y tiennent (à 1080, son bord droit était coupé).
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 1720, screenWidth = 1240)), appCompatEnabled = false)
 
     private val zone = ZoneId.of("Europe/Paris")
     private fun a(j: Int, h: Int, m: Int = 0) = ZonedDateTime.of(2026, 12, j, h, m, 0, 0, zone).toInstant().toEpochMilli()
@@ -55,7 +56,9 @@ class WidgetsShots {
         val fond = FrameLayout(ctx).apply { setBackgroundColor(Color.rgb(10, 10, 10)); setPadding((16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt()) }
         val v = rv.apply(ctx, fond)
         fond.addView(v, FrameLayout.LayoutParams((l * d).toInt(), (h * d).toInt()))
-        fond.layoutParams = ViewGroup.LayoutParams(((l + 32) * d).toInt(), ((h + 32) * d).toInt())
+        // Le gabarit : le widget posé sur un écran d'accueil sombre et uni, qui remplit toute la capture (avant, un cadre
+        // noir à ses mesures sur l'aplat gris de l'outil : on aurait dit un widget entouré d'un cadre coupé).
+        fond.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         paparazzi.snapshot(fond)
     }
 
@@ -238,5 +241,8 @@ class WidgetsShots {
     @Test fun agendaSemaine() = agendaShot(a(15, 14, 20), 340f, 170f)
     @Test fun agendaJoursAVenir() = agendaShot(a(15, 14, 20), 250f, 380f, nouveaux = mapOf("garage" to a(15, 14, 18)))
     @Test fun agendaPetit() = agendaShot(a(15, 14, 20), 170f, 110f)
+    /** Croquis 176, § 4 : assez large, le délai du prochain rendez-vous passe en grand à droite ; le petit agenda, assez haut, montre le jour et son chiffre. */
+    @Test fun agendaLargeCroquis() = agendaShot(a(10, 7, 42), 400f, 220f)
+    @Test fun agendaPetitCroquis() = agendaShot(a(10, 7, 42), 140f, 170f)
 }
 

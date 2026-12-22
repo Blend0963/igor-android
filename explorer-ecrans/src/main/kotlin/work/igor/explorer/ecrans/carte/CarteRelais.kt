@@ -16,6 +16,9 @@ import work.igor.commun.explorer.PointGeo
  */
 class CarteRelais : Carte {
     private var vers: Carte? = null
+    // La carte attachée, vue par Compose : le reflet suit celle de l'écran.
+    private val versVue = androidx.compose.runtime.mutableStateOf<Carte?>(null)
+    override val reflet: androidx.compose.runtime.State<RefletCarte?> = androidx.compose.runtime.derivedStateOf { versVue.value?.reflet?.value }
     private val points = mutableMapOf<Couche, List<PointCarte>>()
     private val lignes = mutableMapOf<Couche, List<LigneCarte>>()
     private val zones = mutableMapOf<Couche, ZoneCarte?>()
@@ -28,7 +31,7 @@ class CarteRelais : Carte {
 
     /** Une carte arrive (l'écran s'ouvre) : elle reçoit tout ce que le guidage a dessiné, puis la suite. */
     fun attache(c: Carte) {
-        vers = c
+        vers = c; versVue.value = c
         points.forEach { (k, v) -> if (v.isNotEmpty()) c.points(k, v) }
         lignes.forEach { (k, v) -> if (v.isNotEmpty()) c.lignes(k, v) }
         avancees.forEach { (k, m) -> c.avance(k, m) }
@@ -39,7 +42,7 @@ class CarteRelais : Carte {
     }
 
     /** La carte s'en va (l'écran se ferme) ; une autre déjà attachée reste. */
-    fun detache(c: Carte) { if (vers === c) vers = null }
+    fun detache(c: Carte) { if (vers === c) { vers = null; versVue.value = null } }
 
     override fun points(couche: Couche, points: List<PointCarte>) { this.points[couche] = points; vers?.points(couche, points) }
     override fun lignes(couche: Couche, lignes: List<LigneCarte>) { this.lignes[couche] = lignes; avancees.remove(couche); vers?.lignes(couche, lignes) }

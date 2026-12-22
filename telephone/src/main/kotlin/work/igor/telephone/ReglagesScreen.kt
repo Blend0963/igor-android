@@ -1,5 +1,8 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -149,8 +152,8 @@ class ReglagesActions(
 
 @Composable
 fun ReglagesView(ui: ReglagesUi, actions: ReglagesActions) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(16.dp)) {
             Text("‹  Réglages d'Igor", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
             ui.said?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 14.sp), modifier = Modifier.padding(vertical = 6.dp)) }
             ui.problem?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 15.sp), modifier = Modifier.padding(vertical = 6.dp)) }
@@ -176,7 +179,7 @@ fun ReglagesView(ui: ReglagesUi, actions: ReglagesActions) {
 
 @Composable
 private fun KeyRow(k: ServiceKey, ui: ReglagesUi, actions: ReglagesActions) {
-    Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(IgorColors.carte).padding(14.dp)) {
+    Column(Modifier.padding(top = 8.dp).fillMaxWidth().verre(16.dp).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(k.label, style = style.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
             Text(if (k.set) "réglée" else "pas réglée", style = style.copy(fontSize = 13.sp, color = if (k.set) IgorColors.pale else IgorColors.sourd))
@@ -227,7 +230,7 @@ private fun KeyWide(label: String, onClick: () -> Unit) {
 @Composable
 private fun KeyPill(label: String, enabled: Boolean, onClick: () -> Unit, warn: Boolean = false) {
     Text(label, style = style.copy(fontSize = 14.sp, color = if (!enabled) IgorColors.sourd else if (warn) IgorColors.ambre else IgorColors.texte),
-        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2)
+        modifier = Modifier.verre(16.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp))
 }
 

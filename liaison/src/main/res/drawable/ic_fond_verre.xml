@@ -1,0 +1,6 @@
+<!-- Le fond des icônes (croquis 173, A) : le verre fumé du thème, un halo rouge discret en haut à gauche. Fabriqué par outils/icones_lanceur.py. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><gradient android:angle="270" android:startColor="#FF2B2D31" android:endColor="#FF101112" /></shape></item>
+    <item><shape><gradient android:type="radial" android:centerX="0.2" android:centerY="0.08" android:gradientRadius="70dp"
+        android:startColor="#4DE5323B" android:endColor="#00E5323B" /></shape></item>
+</layer-list>

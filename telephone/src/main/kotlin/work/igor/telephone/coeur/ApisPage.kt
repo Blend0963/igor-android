@@ -1,5 +1,8 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.ListeSansCouper
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
 import androidx.activity.compose.BackHandler
@@ -52,7 +55,7 @@ fun ApisPage(onRetour: () -> Unit) {
     var essai by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appelCoeur(ctx) { c -> ClientApisIgor(c.porte()).etat() }.fold({ apis = it }, { erreur = it.enMots() }) }
     BackHandler(onBack = onRetour)
-    Box(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas()) {
+    Box(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas()) {
         Column(Modifier.fillMaxSize().widthIn(max = READING).align(Alignment.TopCenter)) {
             EnteteCoeur("Les API d'Igor", onRetour)
             val l = apis
@@ -72,7 +75,7 @@ fun ApisPage(onRetour: () -> Unit) {
                 }
             }, Modifier.padding(16.dp).fillMaxWidth(), SorteBouton.PRINCIPAL, actif = !essai && l != null)
             if (l == null && erreur == null) Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(16.dp))
-            if (l != null) LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (l != null) ListeSansCouper(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(l.sortedWith(compareBy({ it.present }, { it.nom })), key = { it.id }) { a -> CarteApi(a) }
             }
         }
@@ -87,7 +90,7 @@ private fun CarteApi(a: ApiIgor) {
         a.essai?.ok == false -> IgorColors.ambre
         else -> IgorColors.vert
     }
-    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte).padding(horizontal = 14.dp, vertical = 11.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().verre(14.dp).padding(horizontal = 14.dp, vertical = 11.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(couleur))
             Text(a.nom, style = txt.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(start = 9.dp).weight(1f), maxLines = 1)

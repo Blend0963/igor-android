@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,10 +32,10 @@ fun DiagnosticMontreVue(
 ) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Diagnostic de la montre", onRetour)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 24.dp)) {
             EtapeSynchroVue(e.etape(maintenant), e, economie, onExempter)
             if (d == null) {
-                Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+                Tuile(null, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
                     Text("Rien encore : le diagnostic arrive après la première synchronisation de la montre avec Igor Connect.",
                         style = txt.copy(fontSize = 15.sp))
                 }

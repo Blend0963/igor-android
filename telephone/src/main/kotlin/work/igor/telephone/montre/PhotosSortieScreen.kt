@@ -1,5 +1,7 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import work.igor.telephone.margesFenetre
 import android.app.Activity
 import android.content.Context
@@ -96,7 +98,7 @@ internal fun phraseFin(f: EtatChoixPhotos.Fini, enAttente: Int): String = buildL
 @Composable
 fun ChoixPhotosVue(e: EtatChoixPhotos, choisies: Set<Long>, vignette: @Composable (Long, Modifier) -> Unit, onCoche: (Long) -> Unit,
                    onEnvoyer: () -> Unit, onPermission: () -> Unit, onFermer: () -> Unit, enAttente: Int = 0) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    Column(Modifier.fillMaxSize().fondIgor()) {
         TitrePage("Photos de la sortie", onFermer, (e as? EtatChoixPhotos.Choix)?.let { "${choisies.size} cochée${if (choisies.size > 1) "s" else ""}" })
         when (e) {
             is EtatChoixPhotos.Permission -> Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
@@ -117,7 +119,7 @@ fun ChoixPhotosVue(e: EtatChoixPhotos, choisies: Set<Long>, vignette: @Composabl
                         items(e.photos, key = { it.mediaId }) { p ->
                             val deja = PhotosSortie.pid(p.mediaId) in e.deja
                             val oui = p.mediaId in choisies
-                            Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(IgorColors.carte2)
+                            Box(Modifier.aspectRatio(1f).verre(10.dp)
                                 .let { if (oui) it.border(3.dp, IgorColors.cyan, RoundedCornerShape(10.dp)) else it }
                                 .let { if (deja) it else it.clickable(role = Role.Checkbox) { onCoche(p.mediaId) } }) {
                                 vignette(p.mediaId, Modifier.fillMaxSize())
@@ -182,7 +184,7 @@ class PhotosSortieActivity : ComponentActivity() {
         if (debut <= 0 || duree < 0) { finish(); return }
         deja = intent.getStringArrayExtra(EXTRA_DEJA)?.filter(PhotosSortie.PID::matches)?.toSet().orEmpty()
         setContent {
-            Box(Modifier.fillMaxSize().background(IgorColors.fond).margesFenetre()) {
+            Box(Modifier.fillMaxSize().fondIgor().margesFenetre()) {
                 ChoixPhotosVue(etat, choisies, { id, m ->
                     val b by produceState<Bitmap?>(null, id) { value = withContext(Dispatchers.IO) { PhotosMontre.vignette(this@PhotosSortieActivity, id) } }
                     Vignette(b, m)
@@ -277,13 +279,13 @@ fun TuilePhotosSeance(seanceId: String, debut: Long, dureeS: Int) {
     // Une photo envoyée par la file : la liste suit.
     LaunchedEffect(file.enAttente) { if (liste != null) version++ }
     val l = liste.orEmpty()
-    Tuile("Photos de la sortie", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), droite = if (l.isNotEmpty()) "${l.size}" else null) {
+    Tuile("Photos de la sortie", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), droite = if (l.isNotEmpty()) "${l.size}" else null) {
         if (l.isNotEmpty()) LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(l, key = { it.id }) { p ->
                 val b by produceState<Bitmap?>(null, seanceId, p.id) {
                     value = withContext(Dispatchers.IO) { runCatching { client?.octets(seanceId, p.id)?.let { PhotosMontre.vignette(it) } }.getOrNull() }
                 }
-                Box(Modifier.size(84.dp).clip(RoundedCornerShape(10.dp)).background(IgorColors.carte2)
+                Box(Modifier.size(84.dp).verre(10.dp)
                     .let { if (choisie == p.id) it.border(3.dp, IgorColors.cyan, RoundedCornerShape(10.dp)) else it }
                     .clickable(role = Role.Button) { choisie = if (choisie == p.id) null else p.id }) {
                     Vignette(b, Modifier.fillMaxSize())

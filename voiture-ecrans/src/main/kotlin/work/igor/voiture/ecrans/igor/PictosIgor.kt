@@ -59,8 +59,5 @@ internal enum class TraceIgor(val trace: String) {
 
 @Composable
 internal fun PictoIgorDessin(t: TraceIgor, couleur: Color = Couleurs.pale, taille: Dp = 22.dp, modifier: Modifier = Modifier) {
-    val trace = remember(t) { PathParser().parsePathString(t.trace).toPath() }
-    Canvas(modifier.size(taille)) {
-        scale(size.minDimension / 24f, pivot = Offset.Zero) { drawPath(trace, couleur) }
-    }
+    work.igor.voiture.ecrans.PictoDeTrace(t.trace, couleur, taille, modifier)
 }

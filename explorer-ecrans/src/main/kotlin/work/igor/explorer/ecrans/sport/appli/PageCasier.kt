@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.zIndex
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -61,6 +64,13 @@ import work.igor.explorer.ecrans.ui.Barlow
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Picto
 import work.igor.explorer.ecrans.ui.Pictos
+import work.igor.explorer.ecrans.sport.*
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.fillMaxHeight
 
 /* ----- Le casier (croquis 148 E, puis 149 E : marque et modèle trouvés pour vous) ----- */
 
@@ -81,19 +91,19 @@ internal fun LogoMarque(ctx: ContexteExplorer, marque: String?, modifier: Modifi
         logos[cle] = b ?: SansLogo
         value = b
     }
-    Box(modifier.clip(RoundedCornerShape(8.dp)).background(if (image != null) Color.White else Color.Transparent)
-        .let { if (image == null) it.border(1.dp, TeintesAppli.sourd, RoundedCornerShape(8.dp)) else it }.padding(4.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(if (image != null) Color.White else Color(0x38000000))
+        .let { if (image == null) it.border(1.dp, TenueSport.filet, RoundedCornerShape(12.dp)) else it }.padding(4.dp), contentAlignment = Alignment.Center) {
         val i = image
         if (i != null) Image(i, marque, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        else TexteSport((marque ?: "—").uppercase(), TeintesAppli.pale, 12.sp, lignes = 1)
+        else Etiquette(marque ?: "—", espace = 0.2.em)
     }
 }
 
 private fun teintePalier(p: Palier) = when (p) {
-    Palier.COMMUN -> TeintesAppli.pale
-    Palier.RARE -> TeintesAppli.glace
-    Palier.EPIQUE -> TeintesAppli.orange
-    Palier.LEGENDAIRE -> TeintesAppli.or
+    Palier.COMMUN -> TenueSport.pale
+    Palier.RARE -> TenueSport.bleu
+    Palier.EPIQUE -> TenueSport.violet
+    Palier.LEGENDAIRE -> TenueSport.ambre
 }
 
 @Composable
@@ -108,23 +118,23 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
     if (nouveauSet || setOuvert != null) { FicheSet(appli, moteur, setOuvert) { nouveauSet = false; setOuvert = null }; return }
     val casier by appli.casier.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        TitrePage("Casier") {
-            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(TeintesAppli.orange).clickable(role = Role.Button) { ajout = true }
-                .padding(horizontal = 14.dp, vertical = 7.dp)) { TexteSport("+ AJOUTER", Color.White, 16.sp) }
+        // Le titre reste devant la liste, qui remonte sous lui pour ne pas couper le halo de ses premières plaques.
+        TitrePage("Casier", Modifier.zIndex(1f)) {
+            BoutonTenue("Ajouter", Modifier.offset(y = 0.5.dp), principal = true, hauteur = 40.dp, picto = "plus") { ajout = true }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // Écran ouvert (pliant) : trois cases par ligne.
             val ouvert = maxWidth >= 600.dp
             Row(Modifier.fillMaxSize()) {
                 val l = casier
-                Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp)) {
+                Column(Modifier.weight(1f).fillMaxSize().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 6.dp)) {
                     when {
                         l == null -> TexteCourant("Le casier se lit au cœur d'Igor…")
                         l.isEmpty() -> TexteCourant("Le casier est vide : ajoutez vos chaussures, votre sac, vos bâtons… Igor compte leurs kilomètres avec vos séances.")
                         else -> {
                             val n = if (ouvert) 3 else 2
-                            for (ligne in l.filter { !it.retire }.chunked(n)) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                for (o in ligne) CaseObjet(ctx, o, Modifier.weight(1f)) { fiche = o.id }
+                            for (ligne in l.filter { !it.retire }.chunked(n)) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                for (o in ligne) CaseObjet(ctx, o, Modifier.weight(1f).fillMaxHeight()) { fiche = o.id }
                                 repeat(n - ligne.size) { Spacer(Modifier.weight(1f)) }
                             }
                             SetsDuCasier(appli) { s -> if (s == null) nouveauSet = true else setOuvert = s }
@@ -137,27 +147,30 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
     }
 }
 
-/** Une case du casier : le palier en bordure, le logo, le nom, le compteur et l'usure. */
+/**
+ * Une case du casier (planche G) : le palier se lit par un filet de lumière en haut, un halo dans l'angle et
+ * l'étiquette (rare en bleu, épique en violet, légendaire en ambre, commun neutre) ; puis la marque, le nom, le
+ * compteur et l'usure, neutre, qui passe à l'ambre quand l'objet est bientôt usé.
+ */
 @Composable
 private fun CaseObjet(ctx: ContexteExplorer, o: ObjetCasier, modifier: Modifier, onClick: () -> Unit) {
     val c = teintePalier(o.palier)
-    Panneau(modifier, bord = c, onClick = onClick) {
+    val commun = o.palier == Palier.COMMUN
+    Box(modifier.plaqueSport(22.dp, c, forceHalo = if (commun) 0f else if (o.palier == Palier.LEGENDAIRE) 0.18f else 0.14f, filetHaut = if (commun) 0f else 0.9f)
+        .clickable(role = Role.Button, onClick = onClick).padding(start = 15.dp, end = 15.dp, top = 15.dp, bottom = 17.dp)) {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Picto(o.place.picto.takeIf { Pictos.CHEMINS.containsKey(it) } ?: "tshirt-crew", c, 18.dp)
-                TexteSport(o.palier.nom.uppercase(), c, 13.sp, Modifier.padding(start = 6.dp))
-            }
-            LogoMarque(ctx, o.marque, Modifier.padding(top = 8.dp).fillMaxWidth().height(36.dp))
-            TexteSport(o.nom.uppercase(), Color.White, 17.sp, Modifier.padding(top = 6.dp), lignes = 1)
-            TexteCourant(listOfNotNull(o.marque, o.compteur()).joinToString(" · "), TeintesAppli.pale, 13.sp, lignes = 1)
+            Etiquette(o.palier.nom, taillePicto = 16.dp, couleur = c, picto = o.place.picto.takeIf { Pictos.CHEMINS.containsKey(it) || PictosSportTrait.TRACES.containsKey(it) } ?: "tshirt-crew", teintePicto = c)
+            LogoMarque(ctx, o.marque, Modifier.padding(top = 11.dp, bottom = 11.dp).fillMaxWidth().height(44.dp))
+            TitreSport(o.nom, TenueSport.texte, 18.sp, lignes = 1)
+            Courant(listOfNotNull(o.marque, o.compteur()).joinToString(" · "), TenueSport.pale, 13.sp, Modifier.padding(top = 4.dp), lignes = 1)
             o.usurePct?.let { u ->
-                BarreSport((u / 100).toFloat(), Modifier.padding(top = 6.dp))
+                JaugeFine((u / 100).toFloat(), Modifier.padding(top = 13.dp, bottom = 5.5.dp), if (u >= 80) TenueSport.ambre else TenueSport.texte)
                 val fin = when {
                     u >= 80 -> "bientôt usé"
                     u > 0 && o.place != PlaceCasier.MONTRE -> "sur ${(o.km * 100 / u).toInt()} km"
                     else -> null
                 }
-                fin?.let { TexteCourant(it, if (u >= 80) TeintesAppli.rose else TeintesAppli.pale, 12.sp) }
+                fin?.let { Courant(it, if (u >= 80) TenueSport.ambre else TenueSport.sourd, 12.sp) }
             }
         }
     }
@@ -193,7 +206,7 @@ private fun NouvelObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
         delay(350)
         value = try { sport.marquesDe(marque, work.igor.commun.montre.GestesCasier.sorte(place)) } catch (x: CancellationException) { throw x } catch (_: Exception) { emptyList() }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().defileSansCouper()) {
         TitrePage("Nouvel objet") { TexteSport("✕", TeintesAppli.pale, 24.sp, Modifier.clickable(role = Role.Button, onClick = onFerme).padding(6.dp)) }
         val col = Modifier.padding(horizontal = 20.dp)
         Etiquette("Marque", col)
@@ -233,7 +246,7 @@ private fun NouvelObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
             Panneau(col.fillMaxWidth().padding(top = 14.dp), bord = TeintesAppli.menthe) {
                 Column {
                     TexteCourant("Trouvé · ${p.source}", TeintesAppli.pale, 13.sp)
-                    TexteSport(listOfNotNull(p.marque, ModelesProposes.modele(p)).joinToString(" · ").uppercase(), Color.White, 20.sp)
+                    TexteSport(listOfNotNull(p.marque, ModelesProposes.modele(p)).joinToString(" · ").uppercase(), TeintesAppli.texte, 20.sp)
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BoutonSport("Corriger", Modifier.weight(1f)) { p.marque?.let { marque = it; marqueChoisie = true }; modele = ModelesProposes.modele(p).take(40); trouve = null }
                         BoutonSport("C'est lui", Modifier.weight(1f), principal = true) {
@@ -281,7 +294,7 @@ private fun Etiquette(t: String, modifier: Modifier) = TexteSport(t.uppercase(),
 @Composable
 private fun Champ(v: String, modifier: Modifier, onV: (String) -> Unit) {
     val forme = RoundedCornerShape(14.dp)
-    BasicTextField(v, onV, modifier.fillMaxWidth().clip(forme).background(TeintesAppli.panneau).border(1.5.dp, if (v.isNotEmpty()) TeintesAppli.orange else TeintesAppli.trait, forme)
+    BasicTextField(v, onV, modifier.fillMaxWidth().creuxSport(14.dp, TeintesAppli.orange.copy(alpha = 0.6f).takeIf { v.isNotEmpty() })
         .padding(horizontal = 16.dp, vertical = 13.dp), singleLine = true, cursorBrush = SolidColor(TeintesAppli.orange),
         textStyle = TextStyle(fontFamily = Barlow, fontSize = 18.sp, color = TeintesAppli.texte), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
 }
@@ -289,5 +302,5 @@ private fun Champ(v: String, modifier: Modifier, onV: (String) -> Unit) {
 @Composable
 private fun Liste(modifier: Modifier, contenu: @Composable () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
-    Column(modifier.padding(top = 6.dp).fillMaxWidth().clip(forme).background(TeintesAppli.panneau).border(1.dp, TeintesAppli.trait, forme)) { contenu() }
+    Column(modifier.padding(top = 6.dp).fillMaxWidth().verreSport(14.dp)) { contenu() }
 }

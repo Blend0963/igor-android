@@ -1,5 +1,6 @@
 package work.igor.telephone.maison
 
+import work.igor.theme.verre
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +32,8 @@ import work.igor.telephone.coeur.Bouton
 import work.igor.telephone.coeur.SorteBouton
 import work.igor.telephone.coeur.txt
 
-private val VIOLET = Color(0xFFB48CE0)
+// Le violet du thème (croquis 172) : la teinte du mode invité.
+private val VIOLET = IgorColors.violet
 
 /**
  * En tête de l'accueil (croquis 170, G4 ; croquis 167, S5) : le mode invité (activer d'un toucher, désactiver avec
@@ -62,7 +64,7 @@ fun CarteMaisonVue(e: EtatMaison, refus: String?, onActiverInvite: () -> Unit, o
             Text(Phrases.detailInvite, style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
             Bouton(Phrases.DESACTIVER, onDesactiverInvite, Modifier.fillMaxWidth(), SorteBouton.PRINCIPAL)
         } else Row(
-            Modifier.fillMaxWidth().clip(forme).background(IgorColors.carte).padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().verre(18.dp).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {

@@ -12,7 +12,7 @@ case "${1:-complet}" in
     ;;
   complet)
     echo "== Essais complets : exactement les tâches « Essais » de la CI =="
-    ./gradlew --console=plain :commun:test :voiture:test :voiture-android:testDebugUnitTest :voiture-ecrans:testDebugUnitTest :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest :liaison:testDebugUnitTest :connect-contrat:test :connect-fit:test :connect-garmin:test :connect:testDebugUnitTest
+    ./gradlew --console=plain :commun:test :theme-ecrans:testDebugUnitTest :voiture:test :voiture-android:testDebugUnitTest :voiture-ecrans:testDebugUnitTest :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest :liaison:testDebugUnitTest :connect-contrat:test :connect-fit:test :connect-garmin:test :connect:testDebugUnitTest
     ;;
   apk)
     echo "== Construction des APK de débogage des trois applications =="

@@ -1,5 +1,8 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
+import work.igor.telephone.coeur.rail
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +56,7 @@ internal fun BilanPage(client: ClientSport) {
 @Composable
 fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Unit) {
     // Pliant ouvert ou tablette : la colonne reste à la largeur de lecture, centrée.
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().defileSansCouper(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
     Column(Modifier.widthIn(max = work.igor.telephone.READING).fillMaxWidth().padding(bottom = 16.dp)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
             listOf(annee - 1, annee).plus(if (annee < LocalDate.now().year) listOf(annee + 1) else emptyList()).forEach { a ->
@@ -67,7 +70,7 @@ fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Uni
             work.igor.telephone.coeur.Vide("Aucune séance en ${b.annee}", "Les séances de la montre de cette année arrivent ici.")
             return@Column
         }
-        Tuile("${b.annee} en chiffres", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        Tuile("${b.annee} en chiffres", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Column(Modifier.weight(1f)) { Chiffre(Formats.entier(b.total.km.toInt()), "km", 30.sp); Sous("distance") }
                 Column(Modifier.weight(1f)) { Chiffre("+" + Formats.entier(b.total.montee), "m", 30.sp); Sous("montée") }
@@ -77,31 +80,31 @@ fun BilanVue(annee: Int, b: BilanMontre?, erreur: String?, onAnnee: (Int) -> Uni
                 Column(Modifier.weight(1f)) { Chiffre(Formats.entier((b.total.dureeS / 3600).toInt()), "h", 30.sp); Sous("en mouvement") }
             }
         }
-        Tuile("Par sport", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        Tuile("Par sport", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             val max = b.parSport.maxOfOrNull { it.km }?.takeIf { it > 0 } ?: 1.0
             b.parSport.forEach { l ->
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Text(l.sport.nom, style = txt.copy(fontSize = 14.sp), modifier = Modifier.weight(1f))
                     Text("${l.seances} · ${Formats.entier(l.km.toInt())} km", style = txt.copy(fontSize = 14.sp, color = IgorColors.pale))
                 }
-                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(IgorColors.carte2)) {
+                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).rail(3.dp)) {
                     Box(Modifier.fillMaxWidth((l.km / max).toFloat().coerceIn(0.02f, 1f)).fillMaxHeight().background(couleurCategorie(l.sport)))
                 }
             }
         }
-        Tuile("Records de l'année", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        Tuile("Records de l'année", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Column(Modifier.weight(1f)) { Chiffre(Formats.km(b.plusLongueKm * 1000), "km", 26.sp); Sous("plus longue sortie") }
                 Column(Modifier.weight(1f)) { Chiffre("+" + Formats.entier(b.plusGrandeMontee), "m", 26.sp); Sous("plus grande montée") }
             }
         }
-        if (b.defis.isNotEmpty()) Tuile("Défis", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        if (b.defis.isNotEmpty()) Tuile("Défis", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             b.defis.forEach { d ->
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Text(d.nom, style = txt.copy(fontSize = 14.sp), modifier = Modifier.weight(1f))
                     Text("${Formats.entier(d.fait.toInt())} / ${Formats.entier(d.kmAn.toInt())} km", style = txt.copy(fontSize = 14.sp, color = IgorColors.pale))
                 }
-                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(IgorColors.carte2)) {
+                Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(6.dp).rail(3.dp)) {
                     Box(Modifier.fillMaxWidth(d.part.toFloat().coerceAtLeast(0.02f)).fillMaxHeight().background(if (d.part >= 1.0) vertSante else IgorColors.cyan))
                 }
             }

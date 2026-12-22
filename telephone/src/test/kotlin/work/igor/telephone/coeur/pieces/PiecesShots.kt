@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur.pieces
 
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,10 +43,10 @@ private val TELEPHONE = DeviceConfig.PIXEL_5.copy(screenHeight = 2400)
 private val TABLETTE = DeviceConfig.NEXUS_7.copy(screenWidth = 2000, screenHeight = 1200, xdpi = 240, ydpi = 240, density = Density.HIGH, orientation = ScreenOrientation.LANDSCAPE)
 
 @Composable
-private fun Reponse(c: Composition, actif: Boolean = true) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).padding(16.dp)) {
-        Text(c.phrase, style = txt.copy(fontSize = 16.sp), modifier = Modifier.padding(bottom = 10.dp))
-        CompositionIgor(c, actif, ActionsPieces(maintenant = { 1765540800000 }))
+private fun Reponse(c: Composition, actif: Boolean = true, large: Boolean = false) {
+    Column(Modifier.fillMaxSize().fondIgor().padding(if (large) 28.dp else 16.dp)) {
+        if (!large) Text(c.phrase, style = txt.copy(fontSize = 16.sp), modifier = Modifier.padding(bottom = 10.dp))
+        CompositionIgor(c, actif, ActionsPieces(maintenant = { 1765540800000 }), largeurMax = if (large) 1180.dp else 560.dp, large = large, phrase = c.phrase)
     }
 }
 
@@ -77,6 +78,24 @@ class PiecesTabletteShots {
 
     @Test fun tablette() = paparazzi.snapshot {
         val m = ExemplesPieces.lu("meteo")
-        Reponse(m.copy(pieces = m.pieces + ExemplesPieces.lu("appareils").pieces + ExemplesPieces.lu("question").pieces))
+        Reponse(m.copy(pieces = m.pieces + ExemplesPieces.lu("appareils").pieces + ExemplesPieces.lu("question").pieces), large = true)
+    }
+}
+
+/** L'écran complet de la tablette (croquis 175, planche B) au gabarit du croquis, 1180 × 760 : l'en-tête, la bulle, la réponse en pièces, la barre. */
+class PiecesEcranTabletteShots {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.NEXUS_7.copy(screenWidth = 1770, screenHeight = 1140, xdpi = 240, ydpi = 240, density = Density.HIGH, orientation = ScreenOrientation.LANDSCAPE))
+
+    @Test fun ecranComplet() = paparazzi.snapshot {
+        val m = ExemplesPieces.lu("meteo")
+        val c = m.copy(pieces = m.pieces + ExemplesPieces.lu("appareils").pieces + ExemplesPieces.lu("question").pieces)
+        work.igor.telephone.ConversationView(
+            lines = listOf(
+                work.igor.commun.Said(true, "Quel temps fait-il, et qu'est-ce qui est allumé ?"),
+                work.igor.commun.Said(false, "Il fait 8° à la maison, couvert, avec de la pluie vers 14 h. Le salon est allumé, la cuisine éteinte.", composition = c),
+            ),
+            busy = null, recording = false, typed = "", onTyped = {}, onSend = {}, onEye = {}, onBack = {}, env = work.igor.telephone.Maquette.env, icons = work.igor.telephone.Maquette.icons,
+            pieces = ActionsPieces(maintenant = { 1765540800000 }),
+        )
     }
 }

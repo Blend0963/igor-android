@@ -1,5 +1,7 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.ListeSansCouper
+import androidx.compose.ui.unit.Dp
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -29,6 +31,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -96,13 +100,13 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                     Spacer(Modifier.width(4.dp))
                 }
                 e.agenda?.synchro?.let { s ->
-                    Text(if (s.etat == "erreur") "Nextcloud : ${s.erreur ?: "erreur"}" else "Nextcloud ↻",
-                        style = txt.copy(fontSize = 12.sp, color = if (s.etat == "erreur") IgorColors.ambre else IgorColors.sourd), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(if (s.etat == "erreur") "Nextcloud : ${s.erreur ?: "erreur"}" else "Nextcloud",
+                        style = txt.copy(fontSize = 12.5.sp, color = if (s.etat == "erreur") IgorColors.ambre else IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { contentDescription = "Synchroniser avec Nextcloud" }.clickable(role = Role.Button, onClick = a.onSynchroniser).padding(8.dp))
                 }
             }
             onglets()
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (LocalPageTableau.current) 8.dp else 0.dp))
             Segments(VueAgenda.entries.map { it.titre }, e.vue.ordinal) { a.onVue(VueAgenda.entries[it]) }
             if (e.vue == VueAgenda.JOUR) BandeauSemaine(e, aujourdhui, zone, a) else NavigationPeriode(e, aujourdhui, a)
             Dit(e.dit)
@@ -111,7 +115,8 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                 Text("Hors ligne · dernière lecture : " + Heures.court(lu, System.currentTimeMillis(), zone),
                     style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            // Croquis 172 : « Nouvel évènement » suit la liste ; il reste sous le pouce quand elle est longue.
+            Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                 when {
                     e.occurrences == null && e.probleme != null -> Column(Modifier.padding(16.dp)) {
                         Text(e.probleme, style = txt.copy(color = IgorColors.ambre))
@@ -120,10 +125,10 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                     e.occurrences == null -> Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(18.dp))
                     e.vue == VueAgenda.JOUR -> {
                         val l = e.duJour(e.jour, zone)
-                        if (l.isEmpty()) Vide("Rien de prévu", "Ajoutez-le ici, ou dites à Igor : « ajoute dentiste jeudi à 15 h ».")
-                        else LazyColumn(Modifier.fillMaxSize()) {
+                        ListeSansCouper(modifier = Modifier.fillMaxWidth()) {
                             item { Section(HeuresAgenda.jour(e.jour)) }
-                            items(l, key = { it.id }) { o -> LigneAgenda(o, e, zone) { a.onFeuille(FeuilleAgenda.Ouvert(o.id)) } }
+                            if (l.isEmpty()) item { Vide("Rien de prévu", "Ajoutez-le ici, ou dites à Igor : « ajoute dentiste jeudi à 15 h ».") }
+                            else item { CarteDuJour(l, e, zone, a) }
                         }
                     }
                     e.vue == VueAgenda.SEMAINE -> VueSemaine(e, aujourdhui, zone, a)
@@ -131,65 +136,83 @@ fun AgendaVue(e: AgendaEtat, a: AgendaActions, aujourdhui: LocalDate, onglets: @
                     else -> {
                         val g = e.parJour(zone)
                         if (g.isEmpty()) Vide("Rien de prévu", "Les quatre semaines à venir sont libres.")
-                        else LazyColumn(Modifier.fillMaxSize()) {
+                        else ListeSansCouper(modifier = Modifier.fillMaxWidth()) {
                             g.forEach { (d, l) ->
                                 item(key = "j-$d") { Section((if (d == aujourdhui) "aujourd'hui · " else "") + HeuresAgenda.jour(d)) }
-                                items(l, key = { "$d-${it.id}" }) { o -> LigneAgenda(o, e, zone) { a.onFeuille(FeuilleAgenda.Ouvert(o.id)) } }
+                                item(key = "c-$d") { CarteDuJour(l, e, zone, a) }
                             }
                         }
                     }
                 }
             }
-            BoutonPouce("Nouvel événement", a.onNouveau)
+            BoutonPouce("Nouvel évènement", a.onNouveau)
         }
         e.feuille?.let { FeuilleDeLAgenda(it, e, a, zone) }
     }
 }
 
+/** La semaine du jour choisi (croquis 172) : la lettre, le numéro en Rubik, un point quand le jour a un événement ; le jour choisi en clair. */
 @Composable
 private fun BandeauSemaine(e: AgendaEtat, aujourdhui: LocalDate, zone: ZoneId, a: AgendaActions) {
     val jours = e.semaine()
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("‹", style = txt.copy(fontSize = 24.sp, color = IgorColors.pale),
-            modifier = Modifier.semantics { contentDescription = "Semaine d'avant" }.clickable(role = Role.Button) { a.onJour(e.jour.minusDays(7)) }.padding(horizontal = 8.dp))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Chevron(false, "Semaine d'avant") { a.onJour(e.jour.minusDays(7)) }
         jours.forEachIndexed { i, d ->
             val choisi = d == e.jour
-            val points = e.duJour(d, zone).take(3)
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (choisi) IgorColors.texte else Color.Transparent)
-                .clickable(role = Role.Tab) { a.onJour(d) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(LETTRES[i], style = txt.copy(fontSize = 11.sp, color = if (choisi) IgorColors.fond else IgorColors.sourd))
-                Text("${d.dayOfMonth}", style = txt.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium,
-                    color = if (choisi) IgorColors.fond else if (d == aujourdhui) IgorColors.rouge else IgorColors.texte))
-                Row(Modifier.height(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    points.forEach { o -> Box(Modifier.size(4.dp).clip(CircleShape).background(Color(e.couleur(o)))) }
-                }
+            val occupe = e.duJour(d, zone).isNotEmpty()
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (choisi) IgorColors.texte else Color.Transparent)
+                .clickable(role = Role.Tab) { a.onJour(d) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(LETTRES[i], style = txt.copy(fontSize = 11.sp, lineHeight = 13.sp, color = if (choisi) Color(0xFF55524C) else IgorColors.sourd))
+                // Aujourd'hui : le numéro en plus gras (le rouge reste à l'œil d'Igor).
+                Text("${d.dayOfMonth}", style = chiffres.copy(fontSize = 18.sp, lineHeight = 21.sp, fontWeight = if (d == aujourdhui) FontWeight.Medium else FontWeight.Normal,
+                    color = if (choisi) encreSurClair else IgorColors.texte))
+                Box(Modifier.size(4.dp).clip(CircleShape).background(if (!occupe) Color.Transparent else if (choisi) encreSurClair else IgorColors.pale))
             }
         }
-        Text("›", style = txt.copy(fontSize = 24.sp, color = IgorColors.pale),
-            modifier = Modifier.semantics { contentDescription = "Semaine d'après" }.clickable(role = Role.Button) { a.onJour(e.jour.plusDays(7)) }.padding(horizontal = 8.dp))
+        Chevron(true, "Semaine d'après") { a.onJour(e.jour.plusDays(7)) }
     }
-    Text(e.jour.format(DateTimeFormatter.ofPattern("MMMM yyyy", FR)).replaceFirstChar { it.uppercase() }, textAlign = TextAlign.Center,
-        style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+}
+
+/** « ‹ » ou « › » au trait, au deuxième niveau ; la cible tactile est de 48 de haut. */
+@Composable
+internal fun Chevron(droite: Boolean, description: String, onClick: () -> Unit) {
+    Box(Modifier.size(16.dp, 48.dp).semantics { contentDescription = description }.clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        work.igor.telephone.MdiIcon("chevron-right", IgorColors.pale, 16.dp, if (droite) Modifier else Modifier.rotate(180f))
+    }
+}
+
+/** Les événements d'un jour, dans une seule carte, séparés d'un trait fin. */
+@Composable
+private fun CarteDuJour(l: List<OccurrenceAgenda>, e: AgendaEtat, zone: ZoneId, a: AgendaActions) {
+    CarteVerre(Modifier.padding(horizontal = MARGE), haut = 6.dp, bas = 8.dp) {
+        l.forEachIndexed { i, o ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(work.igor.theme.Teintes.lisere))
+            LigneAgenda(o, e, zone, if (i > 0) 53.dp else 54.dp) { a.onFeuille(FeuilleAgenda.Ouvert(o.id)) }
+        }
+    }
 }
 
 @Composable
-private fun LigneAgenda(o: OccurrenceAgenda, e: AgendaEtat, zone: ZoneId, onClick: () -> Unit) {
-    Carte(onClick, bord = if (o.enAttente) IgorColors.ambre.copy(alpha = 0.5f) else null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(Color(e.couleur(o))))
-            Spacer(Modifier.width(10.dp))
-            Text(HeuresAgenda.plage(o, zone), style = txt.copy(fontSize = 12.sp, color = IgorColors.pale), modifier = Modifier.width(92.dp))
-            Column(Modifier.weight(1f)) {
-                Text(o.titre, style = txt.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val sous = buildList {
-                    e.calendrier(o.calendrier)?.let { add(it.nom) }
-                    o.lieu?.let { add(it) }
-                    if (o.recurrent) add("répété")
-                    if (o.enAttente) add("en attente d'envoi")
-                }
-                if (sous.isNotEmpty()) Text(sous.joinToString(" · "), style = txt.copy(fontSize = 11.sp, color = if (o.enAttente) IgorColors.ambre else IgorColors.sourd),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun LigneAgenda(o: OccurrenceAgenda, e: AgendaEtat, zone: ZoneId, hauteur: Dp = 54.dp, onClick: () -> Unit) {
+    // Croquis 172 : le trait de la couleur du calendrier, l'heure de début en Rubik, le titre ; dessous, le calendrier,
+    // le lieu et l'heure de fin.
+    val plage = HeuresAgenda.plage(o, zone)
+    val debut = if (o.journee) "journée" else plage.substringBefore(" – ")
+    Row(Modifier.fillMaxWidth().heightIn(min = hauteur).clickable(role = Role.Button, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(Color(e.couleur(o))))
+        Spacer(Modifier.width(12.dp))
+        Text(debut, style = chiffres.copy(fontWeight = FontWeight.Normal, fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.width(50.dp), maxLines = 1)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(o.titre, style = txt.copy(fontSize = 15.sp, lineHeight = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sous = buildList {
+                e.calendrier(o.calendrier)?.let { add(it.nom) }
+                o.lieu?.let { add(it) }
+                if (o.journee) { if (plage != "journée") add(plage) } else add("jusqu'à " + plage.substringAfter(" – "))
+                if (o.recurrent) add("répété")
+                if (o.enAttente) add("en attente d'envoi")
             }
+            if (sous.isNotEmpty()) Text(sous.joinToString(" · "), style = txt.copy(fontSize = 12.5.sp, lineHeight = 16.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -243,7 +266,7 @@ private fun Info(cle: String, valeur: String) {
 @Composable
 private fun Edition(f: FeuilleAgenda.Edition, e: AgendaEtat, a: AgendaActions, ferme: () -> Unit) {
     val maj = { g: FeuilleAgenda.Edition -> a.onFeuille(g) }
-    TitreFeuille(if (f.id == null) "Nouvel événement" else "Modifier l'événement", if (f.id == null) "Ou dites-le à Igor : « ajoute dentiste jeudi à 15 h »." else null)
+    TitreFeuille(if (f.id == null) "Nouvel évènement" else "Modifier l'événement", if (f.id == null) "Ou dites-le à Igor : « ajoute dentiste jeudi à 15 h »." else null)
     Etiquette("Titre")
     Champ(f.titre, { maj(f.copy(titre = it.take(ClientAgenda.TITRE_MAX))) }, "Dentiste")
     if (f.id == null) {

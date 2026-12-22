@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,7 +69,7 @@ object ReglesRecalage {
 @Composable
 internal fun PaveKm(v: Vue, saisie: String, actuel: Int?) {
     val km = ReglesRecalage.valeur(saisie)
-    Row(Modifier.fillMaxSize().background(Couleurs.fond).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxSize().fondIgor(autoradio = true).padding(MARGE_ECRAN), horizontalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
         Carte(Modifier.weight(1f).fillMaxHeight()) {
             Titre("Recaler le kilométrage")
             Grand(if (saisie.isEmpty()) Textes.VIDE else Textes.entier(saisie.toLong()), "km", taille = 56)
@@ -80,13 +81,13 @@ internal fun PaveKm(v: Vue, saisie: String, actuel: Int?) {
             if (saisie.isNotEmpty() && km == null) Texte(ReglesRecalage.horsBornes(-1)!!, 15, Couleurs.ambre, modifier = Modifier.padding(top = 6.dp), lignes = 1)
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Bouton("Annuler", modifier = Modifier.weight(1f).height(CIBLE + 8.dp)) { v.etat.fermeRecalage() }
-                Bouton("Recaler", k = Couleurs.vert, actif = km != null, modifier = Modifier.weight(1f).height(CIBLE + 8.dp)) {
+                Bouton("Annuler", modifier = Modifier.weight(1f).height(72.dp)) { v.etat.fermeRecalage() }
+                Bouton("Recaler", Icone.Coche, actif = km != null, plein = true, modifier = Modifier.weight(1.35f).height(72.dp)) {
                     km?.let { v.geste(GesteAutoradio.RecalerKm(it)) }
                 }
             }
         }
-        Column(Modifier.width(330.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.width(352.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val lignes = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"))
             for (l in lignes) {
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,11 +105,11 @@ internal fun PaveKm(v: Vue, saisie: String, actuel: Int?) {
 
 @Composable
 internal fun Touche(t: String, modifier: Modifier, petit: Boolean = false, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(14.dp)
-    Box(
-        modifier.fillMaxHeight().clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme).cible(t, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Texte(t, if (petit) 15 else 30, if (petit) Couleurs.pale else Couleurs.texte, if (petit) FontWeight.Normal else FontWeight.Light, lignes = 1, centre = true) }
+    // « .d-pav .d-b » du croquis 172 : du verre de bouton (rayon 18), le chiffre en Rubik 36 ; un mot en Barlow 15.
+    Box(modifier.fillMaxHeight().verreBouton(18.dp).cible(t, onClick = onClick), contentAlignment = Alignment.Center) {
+        if (petit) Texte(t, 15, Couleurs.pale, FontWeight.Medium, lignes = 1, centre = true)
+        else Chiffre(t, 36, serre = 0f, tabulaire = false)
+    }
 }
 
 /** La ligne sous le grand kilométrage : ce qui a été roulé depuis la lecture du carnet, ou le recalage qui attend. */

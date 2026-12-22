@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.voiture.ecrans.relief
+import work.igor.theme.creux
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -42,6 +44,15 @@ import work.igor.voiture.conduite.ConsoInstant
 import work.igor.voiture.conduite.Consommation
 import work.igor.voiture.conduite.Sens
 import work.igor.voiture.ecrans.Barlow
+import work.igor.voiture.ecrans.RAYON_CARTE
+import work.igor.voiture.ecrans.styleChiffre
+import work.igor.voiture.ecrans.styleTexte
+import work.igor.theme.Lettres
+import work.igor.theme.Teintes
+import work.igor.theme.verre
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Grand
 import work.igor.voiture.ecrans.suit
@@ -147,10 +158,11 @@ internal fun VueMilieuRoute(
 /** Une carte liserée à gauche (l'accent de la vue). */
 @Composable
 private fun CarteLiseree(k: Color, modifier: Modifier, fond: Color = Couleurs.carte, bord: Color? = null, contenu: @Composable ColumnScope.() -> Unit) {
-    val forme = RoundedCornerShape(16.dp)
-    var m = modifier.clip(forme).background(fond)
-    m = if (bord != null) m.border(2.dp, bord, forme) else m.drawBehind { drawRect(k, Offset.Zero, Size(3.dp.toPx(), size.height)) }
-    Column(m.padding(horizontal = 16.dp, vertical = 13.dp), content = contenu)
+    // Croquis 172 : du verre comme les autres cartes, sans le trait de couleur à gauche (la couleur est réservée à l'état).
+    val forme = RoundedCornerShape(RAYON_CARTE)
+    var m = if (fond == Couleurs.carte) modifier.relief(RAYON_CARTE) else modifier.clip(forme).background(fond)
+    if (bord != null) m = m.border(2.dp, bord, forme)
+    Column(m.padding(horizontal = 17.dp, vertical = 13.dp), content = contenu)
 }
 
 // ── Le moteur à l'accélération ──
@@ -254,26 +266,40 @@ private fun CompteTours(v: VueMoteur, modifier: Modifier) {
 @Composable
 internal fun Croisiere(c: CroisiereVue, modifier: Modifier = Modifier) {
     CarteLiseree(Couleurs.vert, modifier) {
-        Titre(c.titre, c.droite)
-        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        // « .c-tg » du croquis 172 : l'étiquette, trois chiffres (Rubik 38), la courbe dans un creux sombre avec ses
+        // deux légendes posées dedans, puis la ligne des totaux.
+        Titre(c.titre, c.droite, modifier = Modifier.padding(top = 0.dp))
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(34.dp)) {
             Chiffre("distance", Textes.nombre(c.distanceKm, 1), "km")
             Chiffre("coût", c.eur?.let { Textes.nombre(it, 2) } ?: Textes.VIDE, "€")
             Chiffre("éco", c.eco?.toString() ?: Textes.VIDE, "/100", Couleurs.vert)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp)) {
-            Texte(c.titreConso, 14, Couleurs.pale, lignes = 1, modifier = Modifier.weight(1f))
+        Box(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
+            Courbe(c.courbe, c.moyenne, Modifier.fillMaxSize())
+            Text(c.titreConso, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 7.dp), maxLines = 1, style = styleTexte(12, Couleurs.sourd).copy(fontSize = 12.5.sp))
             val m = c.maintenant
-            if (m != null) {
-                Texte("maintenant ", 14, Couleurs.pale, lignes = 1)
-                Texte("${m.texte} ${m.unite.mot}", 14, Couleurs.vert, FontWeight.Medium, lignes = 1)
-            }
+            if (m != null) Text(
+                buildAnnotatedString {
+                    append("maintenant ")
+                    withStyle(SpanStyle(color = Couleurs.vert, fontFamily = Lettres.rubik, fontSize = 15.sp)) { append(m.texte) }
+                    append(" ${m.unite.mot}")
+                },
+                Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 7.dp), maxLines = 1, style = styleTexte(12, Couleurs.pale).copy(fontSize = 12.5.sp),
+            )
         }
-        Courbe(c.courbe, c.moyenne, Modifier.fillMaxWidth().weight(1f))
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (c.moyenne != null) Texte("- - moyenne ${Consommation.texte(c.moyenne)} L/100", 13, Couleurs.vert, lignes = 1)
-            Texte("${Textes.nombre(c.litres, 1)} L consommés", 13, Couleurs.pale, lignes = 1)
+        Row(Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            val st = styleTexte(12, Couleurs.pale).copy(fontSize = 12.5.sp)
+            val nombre = SpanStyle(color = Couleurs.texte, fontFamily = Lettres.rubik, fontSize = 13.sp)
+            if (c.moyenne != null) Text(buildAnnotatedString {
+                withStyle(SpanStyle(color = Couleurs.vert)) { append("- - ") }
+                append("moyenne "); withStyle(nombre) { append(Consommation.texte(c.moyenne)) }; append(" L/100")
+            }, maxLines = 1, softWrap = false, style = st)
+            Text(buildAnnotatedString { withStyle(nombre) { append(Textes.nombre(c.litres, 1)) }; append(" L consommés") }, maxLines = 1, softWrap = false, style = st)
             val a = VueMilieuRegles.accelerations(c.accelerations)
-            if (a.isNotEmpty()) Texte(a, 13, Couleurs.pale, lignes = 1)
+            if (a.isNotEmpty()) Text(buildAnnotatedString {
+                val n = a.substringBefore(' ')
+                withStyle(nombre) { append(n) }; append(a.removePrefix(n))
+            }, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = st)
         }
     }
 }
@@ -281,15 +307,19 @@ internal fun Croisiere(c: CroisiereVue, modifier: Modifier = Modifier) {
 @Composable
 private fun Chiffre(nom: String, valeur: String, unite: String, k: Color = Couleurs.texte) {
     Column {
-        Texte(nom, 14, Couleurs.pale, lignes = 1)
-        Grand(valeur, unite, 36, k)
+        Texte(nom, 13, Couleurs.pale, lignes = 1, modifier = Modifier.padding(bottom = 4.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            work.igor.voiture.ecrans.Chiffre(valeur, 38, k, modifier = Modifier.alignByBaseline(), serre = -0.03f)
+            if (unite.isNotEmpty()) Text(unite, Modifier.alignByBaseline().padding(start = 6.dp), maxLines = 1, style = styleTexte(14, Couleurs.pale))
+        }
     }
 }
 
 /** La courbe des 15 dernières minutes (90 points de 0 à 30 L/100), remplie, la moyenne en pointillé. */
 @Composable
 private fun Courbe(points: List<Double>, moyenne: Double?, modifier: Modifier) {
-    Canvas(modifier.clip(RoundedCornerShape(8.dp)).background(Couleurs.carte2.copy(alpha = 0.6f))) {
+    val forme = RoundedCornerShape(10.dp)
+    Canvas(modifier.clip(forme).background(Color.Black.copy(alpha = 0.2f)).border(1.dp, Teintes.lisere, forme)) {
         val haut = 30.0
         fun y(v: Double) = size.height * (1 - (v / haut).coerceIn(0.0, 1.0)).toFloat() * 0.94f + size.height * 0.03f
         if (points.size >= 2) {
@@ -301,7 +331,7 @@ private fun Courbe(points: List<Double>, moyenne: Double?, modifier: Modifier) {
             drawPath(ligne, Couleurs.vert, style = Stroke(2.dp.toPx()))
         }
         moyenne?.let { m ->
-            drawLine(Couleurs.vert.copy(alpha = 0.7f), Offset(0f, y(m)), Offset(size.width, y(m)), strokeWidth = 1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))
+            drawLine(Couleurs.vert.copy(alpha = 0.6f), Offset(10.dp.toPx(), y(m)), Offset(size.width - 10.dp.toPx(), y(m)), strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
         }
     }
 }

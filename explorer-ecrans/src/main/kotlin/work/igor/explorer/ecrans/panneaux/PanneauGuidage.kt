@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +47,7 @@ fun PanneauGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
     // En transports (croquis 122, écran 4) : le trajet en entier, arrêts à déplier, puis Arrêter.
     val dt by etat.guidage.detailTransports.collectAsState()
     dt?.let { t ->
-        TitrePanneau("Votre trajet · ${work.igor.commun.explorer.Formats.duree(t.trajetS ?: t.etapes.sumOf { it.dureeS })}")
+        TitrePanneau("Votre trajet · ${work.igor.commun.explorer.Formats.duree(t.trajetS ?: t.etapes.sumOf { it.dureeS })}", dessous = 12.dp)
         // Les arrêts de la ligne où l'on est (ou de la prochaine) sont dépliés : le pas k de la frise est le départ de l'étape k.
         val enRoute by etat.guidage.transports.collectAsState()
         val ici = enRoute?.etape ?: 0
@@ -55,7 +57,7 @@ fun PanneauGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
         BoutonArreter(etat)
         return
     }
-    TitrePanneau(nom.ifBlank { "Guidage" })
+    TitrePanneau(nom.ifBlank { "Guidage" }, dessous = 12.dp)
     restant?.let { r ->
         Texte("Arrivée à ${Formats.heure(r.arriveeMs)} · ${Formats.duree(r.secondes)} · ${Formats.distance(r.metres)}", Couleurs.pale, 15.sp)
         if (r.bouchonsMin > 0) Texte("dont ${r.bouchonsMin} min de bouchons", Couleurs.rouge, 14.sp)
@@ -90,7 +92,7 @@ private fun BoutonArreter(etat: ExplorerEtat) =
 
 @Composable
 private fun Ligne(picto: String, nom: String, k: androidx.compose.ui.graphics.Color, modifier: Modifier, onClick: () -> Unit) =
-    Row(modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(Couleurs.carte2).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+    Row(modifier.height(48.dp).verre(14.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Picto(picto, k, 20.dp); Spacer(Modifier.width(8.dp)); Texte(nom, Couleurs.texte, 15.sp, lignes = 1)
     }

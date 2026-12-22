@@ -1,10 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- L'icône « Discussions » : une bulle couleur os et l'œil rouge d'Igor dedans (108 dp, zone sûre de 66 dp). -->
+<!-- Discussions : l'œil dans une bulle (croquis 173, A ; 108 dp, zone sûre de 66 dp). Fabriqué par outils/icones_lanceur.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FFECE7DE" android:strokeWidth="4" android:strokeLineJoin="round" android:fillColor="#00000000"
-        android:pathData="M38,32h32a8,8 0 0,1 8,8v20a8,8 0 0,1 -8,8h-22l-10,9v-9a8,8 0 0,1 -8,-8v-20a8,8 0 0,1 8,-8z" />
-    <path android:strokeColor="#FFE0372F" android:strokeWidth="3.2" android:fillColor="#00000000"
-        android:pathData="M54,41a9,9 0 1,0 0.01,0z" />
-    <path android:fillColor="#FFE0372F" android:pathData="M54,46a4,4 0 1,0 0.01,0z" />
+    <path android:strokeColor="#FFECE7DE" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M35,29h38a10,10 0 0,1 10,10v22a10,10 0 0,1 -10,10H51L38,82V71h-3a10,10 0 0,1 -10,-10V39a10,10 0 0,1 10,-10z" />
+    <path android:strokeColor="#FFE5323B" android:strokeWidth="3.57" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M54,39.5a10.5,10.5 0 1,0 0.01,0z" />
+    <path android:fillColor="#FFE5323B" android:pathData="M54,45.38a4.62,4.62 0 1,0 0.01,0z" />
 </vector>

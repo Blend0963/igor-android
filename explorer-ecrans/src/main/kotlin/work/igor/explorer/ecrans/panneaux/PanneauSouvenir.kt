@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
+import work.igor.theme.verre
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -51,14 +53,14 @@ fun PanneauSouvenir(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val message by s.message.collectAsState()
     val p = visionneuse.getOrNull(indice)
     if (p == null) {
-        TitrePanneau("Souvenirs")
+        TitrePanneau("Souvenirs", dessous = 12.dp)
         Mot(message ?: "Allumez le calque « Souvenirs » : vos photos apparaissent là où elles ont été prises.")
         return
     }
-    TitrePanneau(Photos.titre(p, s.zone))
+    TitrePanneau(Photos.titre(p, s.zone), dessous = 12.dp)
     val bitmap = remember(image) { image?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
     Box(
-        Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.carte2)
+        Modifier.fillMaxWidth().height(260.dp).verre(16.dp)
             .pointerInput(p.id) {
                 var dx = 0f
                 detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {

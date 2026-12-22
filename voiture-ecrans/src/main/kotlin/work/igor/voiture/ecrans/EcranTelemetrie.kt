@@ -1,5 +1,14 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.Matiere
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import work.igor.theme.Lettres
+import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +20,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import work.igor.theme.Teintes
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,25 +44,31 @@ import androidx.compose.ui.unit.dp
 internal fun EcranTelemetrie(v: Vue) {
     val e = v.voiture
     val moteur = v.reglages.moteur
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().height(82.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Croquis 172, planche D (« .d-tele ») : 12 autour, 10 entre les rangées, 8 entre les huit mesures.
+    Column(Modifier.fillMaxSize().padding(MARGE_ECRAN), verticalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
+        // « .d-m8 » : huit tuiles de 91 de haut.
+        Row(Modifier.fillMaxWidth().height(91.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val m = Modifier.weight(1f).fillMaxHeight()
-            Compteur("Régime", Textes.nombre(Regles.valeur(e, Pids.REGIME)), "tr/min", Couleurs.rouge, m)
-            Compteur("Vitesse", Textes.nombre(Regles.valeur(e, Pids.VITESSE)), "km/h", Couleurs.texte, m)
-            Compteur("Charge", Textes.nombre(Regles.valeur(e, Pids.CHARGE)), "%", Couleurs.ambre, m)
+            // Le filet de chaque mesure : sa part de l'échelle des courbes (régime sur 5 000, vitesse sur 180…), quand
+            // l'écran a une échelle ; sinon le filet entier.
+            fun part(v: Double?, max: Double?): Float? = if (max == null || max <= 0) null else ((v ?: 0.0) / max).toFloat().coerceIn(0f, 1f)
+            Compteur("Régime", Textes.nombre(Regles.valeur(e, Pids.REGIME)), "tr/min", Couleurs.ambre, m, part(Regles.valeur(e, Pids.REGIME), 5000.0))
+            Compteur("Vitesse", Textes.nombre(Regles.valeur(e, Pids.VITESSE)), "km/h", Couleurs.texte, m, part(Regles.valeur(e, Pids.VITESSE), 180.0))
+            Compteur("Charge", Textes.nombre(Regles.valeur(e, Pids.CHARGE)), "%", Couleurs.cyan, m, part(Regles.valeur(e, Pids.CHARGE), 100.0))
             Compteur("Turbo", Textes.nombre(Regles.turboBar(e), 2), "bar", Couleurs.bleu, m, part = Regles.partTurbo(Regles.turboBar(e)))
-            Compteur("Débit d'air", Textes.nombre(Regles.valeur(e, Pids.DEBIT_AIR), 1), "g/s", Couleurs.cyan, m)
-            Compteur("Puissance ≈", Textes.nombre(Regles.puissance(e, moteur)), "ch", Couleurs.vert, m)
-            Compteur("Couple ≈", Textes.nombre(Regles.couple(e, moteur)), "N·m", Couleurs.violet, m)
-            Compteur("Rampe", Textes.nombre(Regles.rampeBar(e)), "bar", Couleurs.pale, m, part = Regles.partRampe(Regles.rampeBar(e)))
+            Compteur("Débit d'air", Textes.nombre(Regles.valeur(e, Pids.DEBIT_AIR), 1), "g/s", GRIS_MESURE, m)
+            Compteur("Puissance ≈", Textes.nombre(Regles.puissance(e, moteur)), "ch", Couleurs.vert, m, part(Regles.puissance(e, moteur), moteur?.chevaux?.toDouble()))
+            Compteur("Couple ≈", Textes.nombre(Regles.couple(e, moteur)), "N·m", Couleurs.violet, m, part(Regles.couple(e, moteur), moteur?.coupleNm?.toDouble()))
+            Compteur("Rampe", Textes.nombre(Regles.rampeBar(e)), "bar", GRIS_MESURE, m, part = Regles.partRampe(Regles.rampeBar(e)))
         }
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Carte(Modifier.weight(5f).fillMaxHeight()) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Texte("Les 60 dernières secondes", 14, Couleurs.pale, FontWeight.Medium, lignes = 1, modifier = Modifier.weight(1f))
+            Carte(Modifier.weight(1.62f).fillMaxHeight()) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Etiquette("Les 60 dernières secondes", modifier = Modifier.weight(1f))
                     for ((nom, k) in SERIES.map { it.nom to it.couleur }) {
-                        Pastille(k, modifier = Modifier.padding(start = 10.dp, end = 5.dp))
-                        Texte(nom, 13, Couleurs.pale, lignes = 1)
+                        // « .d-eb .d » : 6 entre deux séries, 6 entre la pastille et son nom.
+                        Pastille(k, 7.dp, modifier = Modifier.padding(start = 6.dp, end = 6.dp))
+                        Text(nom, maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
                     }
                 }
                 // Lu à chaque point ajouté : la courbe se redessine.
@@ -59,7 +77,7 @@ internal fun EcranTelemetrie(v: Vue) {
                     val vide = SERIES.all { v.etat.historique.serie(it.cle).size < 2 }
                     Canvas(Modifier.fillMaxSize()) {
                         trace.hashCode()
-                        for (i in 1..3) drawLine(Couleurs.trait, Offset(0f, size.height * i / 4), Offset(size.width, size.height * i / 4), 1.dp.toPx())
+                        for (i in 1..3) drawLine(Color.White.copy(alpha = 0.07f), Offset(0f, size.height * i / 4), Offset(size.width, size.height * i / 4), 1.dp.toPx())
                         if (!vide) {
                             val fin = SERIES.mapNotNull { v.etat.historique.serie(it.cle).lastOrNull()?.first }.max()
                             for (s in SERIES) courbe(v.etat.historique.serie(s.cle), fin, s.max(moteur), s.couleur)
@@ -67,30 +85,32 @@ internal fun EcranTelemetrie(v: Vue) {
                     }
                     if (vide) Texte(if (Regles.enLecture(e)) "Les courbes arrivent…" else "Pas de lecture : ${Regles.phraseLiaison(e.liaison)}", 18, Couleurs.pale)
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Texte("il y a 60 s", 13, Couleurs.sourd, lignes = 1)
-                    Texte(if (Regles.enLecture(e)) "maintenant" else "dernière lecture", 13, Couleurs.sourd, lignes = 1)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    val axe = styleTexte(12, Couleurs.sourd).copy(fontSize = 12.5.sp)
+                    Text("il y a 60 s", maxLines = 1, style = axe)
+                    Text(if (Regles.enLecture(e)) "maintenant" else "dernière lecture", maxLines = 1, style = axe)
                 }
             }
-            Carte(Modifier.weight(3f).fillMaxHeight()) {
+            Carte(Modifier.weight(1f).fillMaxHeight()) {
                 Titre("Courbe moteur", "pied au plancher")
                 if (moteur == null) {
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Texte("Chiffres d'usine non renseignés", 16, Couleurs.pale, centre = true) }
                 } else {
                     val regime = Regles.valeur(e, Pids.REGIME)
                     val puissance = Regles.puissance(e, moteur)
-                    Canvas(Modifier.fillMaxWidth().weight(1f)) { courbeMoteur(moteur, regime, puissance) }
-                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Pastille(Couleurs.vert, modifier = Modifier.padding(end = 5.dp))
-                        Texte("${moteur.chevaux} ch à ${Textes.entier(moteur.regimePuissance)}", 13, Couleurs.pale, lignes = 1)
-                        Pastille(Couleurs.violet, modifier = Modifier.padding(start = 10.dp, end = 5.dp))
-                        Texte("${moteur.coupleNm} N·m dès ${Textes.entier(moteur.regimeCouple)}", 13, Couleurs.pale, lignes = 1)
+                    Canvas(Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp)) { courbeMoteur(moteur, regime, puissance) }
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val st = styleTexte(13, Couleurs.pale).copy(fontSize = 12.5.sp, lineHeight = 15.625.sp)
+                        Pastille(Couleurs.vert, 7.dp, modifier = Modifier.padding(end = 6.dp))
+                        Text(habilleNombres("${moteur.chevaux} ch à ${Textes.entier(moteur.regimePuissance)}", tabulaire = true, couleur = Couleurs.texte, taille = 12.5f), maxLines = 1, softWrap = false, style = st)
+                        Pastille(Couleurs.violet, 7.dp, modifier = Modifier.padding(start = 14.dp, end = 6.dp))
+                        Text(habilleNombres("${moteur.coupleNm} N·m dès ${Textes.entier(moteur.regimeCouple)}", tabulaire = true, couleur = Couleurs.texte, taille = 12.5f), maxLines = 1, softWrap = false, style = st)
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().height(128.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val m = Modifier.weight(1f).fillMaxHeight()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val m = Modifier.weight(1f)
             val t = e.trajet ?: e.dernierTrajet
             Tableau(
                 "Chronos", m, "0 → 100" to Regles.chrono(t?.zeroTo100Seconds, t?.best0to100Seconds),
@@ -108,36 +128,51 @@ private fun unite(v: Double?, decimales: Int, u: String): String = if (v == null
 private class Serie(val nom: String, val cle: Int, val couleur: Color, val max: (MoteurUsine?) -> Double)
 
 private val SERIES = listOf(
-    Serie("régime", Pids.REGIME, Couleurs.rouge) { 5000.0 },
+    Serie("régime", Pids.REGIME, Couleurs.ambre) { 5000.0 },
     Serie("vitesse", Pids.VITESSE, Couleurs.texte) { 180.0 },
-    Serie("charge", Pids.CHARGE, Couleurs.ambre) { 100.0 },
+    Serie("charge", Pids.CHARGE, Couleurs.cyan) { 100.0 },
     Serie("turbo", HistoriqueMesures.TURBO_BAR, Couleurs.bleu) { Regles.TURBO_MAX_BAR },
     Serie("puissance", HistoriqueMesures.PUISSANCE, Couleurs.vert) { (it?.chevaux ?: 200) * 1.1 },
 )
 
+/** Le gris d'une mesure sans couleur d'état (débit d'air, rampe). */
+private val GRIS_MESURE = Color(0xFF8D877E)
+
+/** Une des huit mesures (« .d-m8 .d-k ») : le nom et l'unité, le chiffre (Rubik 31), le filet de couleur de 3. */
 @Composable
 private fun Compteur(nom: String, valeur: String, unite: String, k: Color, modifier: Modifier, part: Float? = null) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Couleurs.carte).padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
+    Column(modifier.relief(15.dp).padding(start = 13.dp, end = 13.dp, top = 11.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Texte(nom, 14, Couleurs.pale, FontWeight.Medium, lignes = 1, modifier = Modifier.weight(1f))
-            Texte(unite, 13, Couleurs.sourd, lignes = 1)
+            Text(nom, Modifier.weight(1f).alignByBaseline(), maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.texte, FontWeight.Medium).copy(fontSize = 13.5.sp))
+            Text(unite, Modifier.alignByBaseline(), maxLines = 1, softWrap = false, style = styleTexte(12, Couleurs.sourd))
         }
-        Grand(valeur, "", 28)
+        Chiffre(valeur, 31, modifier = Modifier.padding(top = 7.dp, bottom = 9.dp))
+        val fond = Matiere.Igor.creux
         if (part == null) Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(k))
         // La jauge : la part de l'échelle (turbo sur 2 bar, rampe sur 1 800 bar), qui glisse d'un relevé à l'autre.
-        else BarreFluide(part, k, Modifier.fillMaxWidth().height(3.dp), ms = Fluidite.COURT_MS)
+        else BarreFluide(part, k, Modifier.fillMaxWidth().height(3.dp), fond = fond, rayonPart = 2.dp, ms = Fluidite.COURT_MS)
     }
 }
 
+/** Un petit tableau du bas (« .d-b4 .d-k ») : l'étiquette, puis des lignes de 38, la valeur en Rubik et son unité en petit. */
 @Composable
 private fun Tableau(titre: String, modifier: Modifier, vararg lignes: Pair<String, String>) {
-    Carte(modifier) {
-        Titre(titre)
+    Column(modifier.relief(RAYON_CARTE).padding(start = 17.dp, end = 17.dp, top = 13.dp, bottom = 7.dp)) {
+        Box(Modifier.height(14.dp), contentAlignment = Alignment.CenterStart) { Etiquette(titre) }
         lignes.forEachIndexed { i, (a, b) ->
-            if (i > 0) Filet()
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            // « .d-ln + .d-ln » : le filet est pris sur le haut de la ligne (38 tout compris).
+            val filet = if (i > 0) Modifier.drawBehind { drawRect(Teintes.lisere, size = Size(size.width, 1.dp.toPx())) } else Modifier
+            Row(Modifier.fillMaxWidth().height(38.dp).then(filet), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Texte(a, 16, lignes = 1)
-                Texte(b, 16, Couleurs.pale, lignes = 1)
+                val valeur = b.substringBeforeLast(' ', b)
+                val unite = if (' ' in b) b.substringAfterLast(' ') else ""
+                Text(
+                    buildAnnotatedString {
+                        append(valeur)
+                        if (unite.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale, fontSize = 13.sp, fontFamily = Lettres.barlow)) { append(" $unite") }
+                    },
+                    maxLines = 1, softWrap = false, style = styleChiffre(18, Couleurs.texte, FontWeight.Normal, tabulaire = false).copy(letterSpacing = 0.sp),
+                )
             }
         }
     }
@@ -151,7 +186,7 @@ private fun DrawScope.courbe(points: List<Pair<Long, Double>>, fin: Long, max: D
         val y = size.height * (1 - (valeur / max).coerceIn(0.0, 1.0).toFloat() * 0.94f) - 2.dp.toPx()
         if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
     }
-    drawPath(p, k, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(p, k, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** La courbe d'usine (couple en violet, puissance en vert, pointillés), et le point où l'on est. */
@@ -173,6 +208,7 @@ private fun DrawScope.courbeMoteur(m: MoteurUsine, regime: Double?, puissance: D
     if (regime != null && puissance != null && regime > 0) {
         val x = size.width * (regime / regimeMax).toFloat().coerceIn(0f, 1f)
         val y = size.height * (1 - (puissance / (m.chevaux * 1.1)).toFloat().coerceIn(0f, 1f))
-        drawCircle(Couleurs.texte, 5.dp.toPx(), Offset(x, y))
+        drawCircle(Couleurs.texte.copy(alpha = 0.18f), 9.5.dp.toPx(), Offset(x, y))
+        drawCircle(Couleurs.texte, 5.5.dp.toPx(), Offset(x, y))
     }
 }

@@ -112,18 +112,18 @@ class CapturesIgorSport {
     @Test fun fichePiste() = paparazzi.snapshot { EcranSport(etatSport(piste = true)) }
 }
 
-/** Croquis 164, planche A : les images des épingles de la carte, telles que la carte les reçoit. */
+/** Les images des épingles de la carte, telles que la carte les reçoit : par famille, choisie, faite, neutre (croquis 175, planche G). */
 class CapturesEpinglesSport {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
     @Test fun epingles() = paparazzi.snapshot {
         val densite = LocalDensity.current.density
-        val noms = FamilleSport.entries.flatMap { listOf(StyleDepartsSport.nomEpingle(it.cle, false), StyleDepartsSport.nomEpingle(it.cle, true)) }
+        val noms = FamilleSport.entries.flatMap { listOf(StyleDepartsSport.nomEpingle(it.cle, false), StyleDepartsSport.nomEpingle(it.cle, true), StyleDepartsSport.nomEpingleNeutre(it.cle)) }
         val groupes = listOf(false, true).map { fait ->
             StyleDepartsSport.nomGroupe(AnneauSport.cle(mapOf(FamilleSport.COURSE to 3, FamilleSport.RANDO to 2, FamilleSport.VELO to 1)), fait)
         }
         Column(Modifier.fillMaxSize().background(Couleurs.fond).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            (noms + groupes).chunked(2).forEach { paire ->
+            (noms.chunked(3) + listOf(groupes + StyleDepartsSport.NOM_GROUPE_NEUTRE)).forEach { paire ->
                 Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.Bottom) {
                     paire.forEach { nom ->
                         val image = EpinglesSport.image(nom, densite)!!
@@ -146,3 +146,15 @@ class CapturesIgorSportAutoradio {
     @Test fun carteSport() = paparazzi.snapshot { EcranSport(etatSport()) }
     @Test fun ficheCourse() = paparazzi.snapshot { EcranSport(etatSport(fiche = true)) }
 }
+
+/** L'autoradio en 1280 × 720 : la fiche de course tient, ses deux boutons restent au pied de la feuille. */
+class CapturesIgorSportAutoradio1280 {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(
+        screenWidth = 1280, screenHeight = 720, xdpi = 160, ydpi = 160, density = com.android.resources.Density.MEDIUM,
+        orientation = com.android.resources.ScreenOrientation.LANDSCAPE,
+    ))
+    @org.junit.Before fun heure() { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris")) }
+
+    @Test fun ficheCourse() = paparazzi.snapshot { EcranSport(etatSport(fiche = true)) }
+}
+

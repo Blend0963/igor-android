@@ -6,7 +6,7 @@ package work.igor.explorer.ecrans.carte
  * ([Couche.deLaVille]) sont retenues (les lieux du fond, eux, s'éteignent par LiaisonCarte) ; au retour en Ville, le dernier état de chacune est rendu
  * tel quel. Tout le reste passe à la vraie carte.
  */
-class CarteSportive(private val vraie: Carte) : Carte by vraie {
+class CarteSportive(internal val vraie: Carte) : Carte by vraie {
     private var sport = false
     private val points = mutableMapOf<Couche, List<PointCarte>>()
     private val lignes = mutableMapOf<Couche, List<LigneCarte>>()

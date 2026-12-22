@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -427,7 +429,7 @@ class MainActivity : FragmentActivity() {
             pleinEcran(true)
             onDispose { pleinEcran(false) }
         }
-        Column(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas()) {
+        Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas()) {
             androidx.compose.foundation.layout.Row(
                 Modifier.fillMaxWidth().background(IgorColors.carte).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onAppairer)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -435,7 +437,7 @@ class MainActivity : FragmentActivity() {
             ) {
                 Text("Cet autoradio n'est pas appairé à Igor.", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 15.sp), modifier = Modifier.weight(1f))
                 Text("Appairer", style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 16.sp),
-                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2).padding(horizontal = 14.dp, vertical = 6.dp))
+                    modifier = Modifier.verre(16.dp).padding(horizontal = 14.dp, vertical = 6.dp))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { work.igor.telephone.voiture.DemarrageAutoradioEcran(portes) }
         }
@@ -712,7 +714,7 @@ class MainActivity : FragmentActivity() {
             if (l != null) trail = Trail.of(Place(l.board, page)) else pageAttente = page
             demandesCoeur.montree(o)
         }
-        Column(Modifier.fillMaxSize().background(IgorColors.fond).then(exitCorner)) {
+        Column(Modifier.fillMaxSize().fondIgor().then(exitCorner)) {
         if (texteBandeau != null) work.igor.telephone.horsligne.BandeauMaison(texteBandeau) { House.masqueBandeau() }
         Box(Modifier.weight(1f).fillMaxWidth().then(if (texteBandeau != null) Modifier.consumeWindowInsets(margesHaut()) else Modifier)) {
             val b = board
@@ -727,8 +729,8 @@ class MainActivity : FragmentActivity() {
                     bottomBar = barreDuBas, fill = fills,
                     extraPages = listOf(ExtraPage(ONGLET_MAISON, "Maison") { Waiting(problem) { House.reload(this@MainActivity) } }) + pagesAppli,
                 )
-                tablet && screen == Screen.Board && b != null -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true,
-                    // La tablette des vues imposées ne parle pas : sa barre n'a que l'information du jour et ⏻.
+                tablet && screen == Screen.Board && b != null -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true, tablette = true,
+                    // La tablette des vues imposées ne parle pas : sa barre n'a que ⏻ (l'heure est en haut à droite).
                     bottomBar = { BarreTablette(onEteindre = Orders::voileManuel) })
                 screen == Screen.Talk -> ConversationView(
                     lines, busy, recording, typed, { typed = it },
@@ -865,6 +867,8 @@ class MainActivity : FragmentActivity() {
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,
                     fill = fills,
                     quiet = wall,
+                    // La tablette de rôle : la tenue du croquis 172, planche B (onglets et heure, grille de quatre).
+                    tablette = wall,
                     // Les onglets Santé et Sport (la montre), après le premier onglet du tableau d'accueil : le téléphone
                     // seulement, jamais la tablette, le mur ni l'autoradio.
                     // Agenda et Notes ensuite, avec les droits des onglets du cœur (PagesTableau).
@@ -880,13 +884,21 @@ class MainActivity : FragmentActivity() {
             // The long press: the options, over the board.
             val spec = sheet
             val st = spec?.entity?.let(states::get)
-            androidx.compose.animation.AnimatedVisibility(st != null, enter = fadeIn(), exit = fadeOut()) {
-                Box(Modifier.fillMaxSize().background(Color(0x990C0B0A)).clickable(interactionSource = null, indication = null) { sheet = null })
-            }
-            androidx.compose.animation.AnimatedVisibility(st != null, modifier = Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-                if (st != null) Box(Modifier.clickable(interactionSource = null, indication = null) {}) {
-                    OptionsPanel(spec, st, onSources = { visibles -> House.sourcesAffichees(this@MainActivity, st.entityId, visibles) }, others = states::get) { call ->
-                        scope.launch { House.run(this@MainActivity, call) }
+            // La tablette (croquis 172, planche B) : la feuille s'ouvre à droite des tuiles, sans les couvrir, dès que l'écran
+            // est assez large ; sinon, et sur le téléphone, la feuille du bas.
+            val aCote = wall && work.igor.commun.TableauTablette.partage(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()).feuilleACote
+            if (aCote) OptionsACote(spec, st, onFermer = { sheet = null },
+                onSources = { visibles -> st?.let { House.sourcesAffichees(this@MainActivity, it.entityId, visibles) } ?: work.igor.commun.Outcome.Failed("") },
+                others = states::get) { call -> scope.launch { House.run(this@MainActivity, call) } }
+            else {
+                androidx.compose.animation.AnimatedVisibility(st != null, enter = fadeIn(), exit = fadeOut()) {
+                    Box(Modifier.fillMaxSize().background(Color(0x990C0B0A)).clickable(interactionSource = null, indication = null) { sheet = null })
+                }
+                androidx.compose.animation.AnimatedVisibility(st != null, modifier = Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                    if (st != null) Box(Modifier.clickable(interactionSource = null, indication = null) {}) {
+                        OptionsPanel(spec, st, onSources = { visibles -> House.sourcesAffichees(this@MainActivity, st.entityId, visibles) }, others = states::get) { call ->
+                            scope.launch { House.run(this@MainActivity, call) }
+                        }
                     }
                 }
             }
@@ -982,7 +994,7 @@ internal val SANS_TABLEAU = work.igor.commun.Board("Igor", emptyList(), emptyMap
 @Composable
 internal fun MaisonVerrouillee() {
     Column(
-        Modifier.fillMaxSize().background(IgorColors.fond).clickable(interactionSource = null, indication = null) {}
+        Modifier.fillMaxSize().fondIgor().clickable(interactionSource = null, indication = null) {}
             .semantics(mergeDescendants = true) {}.padding(28.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1000,6 +1012,6 @@ internal fun Waiting(problem: String?, onRetry: () -> Unit) {
         Eye(56.dp)
         Text(problem ?: "Lecture du tableau…", style = TextStyle(fontFamily = Barlow, color = if (problem != null) IgorColors.ambre else IgorColors.pale, fontSize = 17.sp), modifier = Modifier.padding(top = 18.dp))
         if (problem != null) Text("Réessayer", style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 16.sp),
-            modifier = Modifier.padding(top = 18.dp).clip(RoundedCornerShape(20.dp)).background(IgorColors.carte).clickable(onClick = onRetry).padding(horizontal = 18.dp, vertical = 12.dp))
+            modifier = Modifier.padding(top = 18.dp).verre(20.dp).clickable(onClick = onRetry).padding(horizontal = 18.dp, vertical = 12.dp))
     }
 }

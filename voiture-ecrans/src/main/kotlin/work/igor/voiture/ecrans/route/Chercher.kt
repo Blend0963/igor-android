@@ -1,5 +1,12 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.defileSansCouper
+import work.igor.voiture.ecrans.pleinAmbre
+import work.igor.voiture.ecrans.ENCRE_AMBRE
+import work.igor.voiture.ecrans.relief
+import work.igor.theme.creux
+import work.igor.theme.verre
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -215,7 +222,7 @@ fun Chercher(
             etat.cherche(chercheur)
         }
     }
-    Column(modifier.fillMaxSize().background(Couleurs.fond).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxSize().fondIgor(autoradio = true).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().height(CIBLE), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             BoutonPicto("Fermer la recherche", Icone.Retour, onClick = onFerme)
             Champ(etat, Modifier.weight(1f).fillMaxHeight())
@@ -233,7 +240,7 @@ fun Chercher(
 internal fun BoutonMicro(onVoix: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Box(
-        Modifier.width(CIBLE).fillMaxHeight().clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.rouge.copy(alpha = 0.55f), forme)
+        Modifier.width(CIBLE).fillMaxHeight().relief(12.dp)
             .cible("Chercher à la voix", onClick = onVoix),
         contentAlignment = Alignment.Center,
     ) { PictoTrace(TracesRoute.MICRO, Couleurs.rouge, 24.dp) }
@@ -243,7 +250,7 @@ internal fun BoutonMicro(onVoix: () -> Unit) {
 private fun Champ(etat: EtatChercher, modifier: Modifier) {
     val forme = RoundedCornerShape(14.dp)
     Row(
-        modifier.clip(forme).background(Couleurs.carte).border(1.5.dp, Couleurs.cyan.copy(alpha = 0.7f), forme)
+        modifier.creux(14.dp).border(1.dp, Couleurs.cyan.copy(alpha = 0.42f), forme)
             .cible("Champ de recherche", onClick = etat::rouvreClavier).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -266,7 +273,7 @@ private fun Liste(
     val deja = ReglesChercher.historique(etat.texte, historique)
     val tout = ReglesChercher.aChercher(etat.texte) == null
     // L'historique d'abord, puis les résultats autour de la voiture : une seule liste, qui défile.
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().defileSansCouper()) {
         if (deja.isNotEmpty()) {
             Titre("Déjà choisis")
             Grille(deja, etat.sorte, guide, onGeste, Icone.Horloge.trace)
@@ -337,7 +344,7 @@ private fun Resultat(l: LieuTrouve, sorte: SorteRecherche, guide: Boolean, onGes
 internal fun PetitBouton(nom: String, trace: String, k: Color = Couleurs.cyan, onClick: () -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Row(
-        Modifier.height(CIBLE).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme).cible(nom, onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.height(CIBLE).relief(12.dp).cible(nom, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         PictoTrace(trace, k, 20.dp, Modifier.padding(end = 6.dp))
@@ -378,15 +385,15 @@ private fun RowScope.Cle(t: Touche, clavier: EtatClavier, motValider: String, on
     val allumee = t == Touche.Majuscule && clavier.majuscule
     val forme = RoundedCornerShape(10.dp)
     Box(
-        Modifier.weight(largeur).fillMaxHeight().clip(forme)
-            .background(if (valider) Couleurs.cyan else if (allumee) Couleurs.teinte(Couleurs.cyan, 0.3f) else Couleurs.carte2)
+        Modifier.weight(largeur).fillMaxHeight()
+            .then(if (valider) Modifier.pleinAmbre(10.dp) else Modifier.verre(10.dp, allume = if (allumee) Couleurs.cyan else null))
             .cible(nom, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         when (t) {
             Touche.Majuscule -> PictoTrace(TracesRoute.MAJUSCULE, if (allumee) Couleurs.cyan else Couleurs.texte, 22.dp)
             Touche.Effacer -> PictoTrace(TracesRoute.EFFACER, Couleurs.texte, 22.dp)
-            else -> Texte(mot, if (t is Touche.Lettre) 22 else 15, if (valider) Couleurs.fond else if (t == Touche.Espace) Couleurs.pale else Couleurs.texte,
+            else -> Texte(mot, if (t is Touche.Lettre) 22 else 15, if (valider) ENCRE_AMBRE else if (t == Touche.Espace) Couleurs.pale else Couleurs.texte,
                 if (valider) FontWeight.Medium else FontWeight.Normal, lignes = 1, centre = true)
         }
     }

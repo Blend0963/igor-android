@@ -1,5 +1,7 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -83,9 +85,9 @@ internal fun tousLesChiffres(s: Seance, r: SeanceResume, zone: ZoneId): List<Pai
 /** La dernière sortie en grand (demande 10) : son tracé, son titre ; on la touche pour l'ouvrir sur la carte Sport (croquis 95). */
 @Composable
 internal fun ApercuSortie(s: SeanceResume, maintenant: Long, zone: ZoneId, versCarte: Boolean, onClick: () -> Unit) {
-    Tuile("Dernière sortie", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), onClick = onClick,
+    Tuile("Dernière sortie", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), onClick = onClick,
         droite = if (versCarte) "voir sur la carte ›" else "ouvrir ›") {
-        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)) {
+        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(150.dp).verre(12.dp)) {
             TraceDessinee(s.apercu.mapIndexed { i, g -> PointTrace(i, g.lat, g.lon, i.toDouble() / (s.apercu.size - 1)) }, emptyList(),
                 Modifier.fillMaxSize().padding(6.dp), epaisseur = 3.5.dp, unie = couleurCategorie(s.categorie))
         }
@@ -116,7 +118,7 @@ internal fun FiltreCategories(presentes: List<Categorie>, choisie: Categorie?, o
 /** Tous les chiffres de la séance, deux colonnes. */
 @Composable
 internal fun TuileTousLesChiffres(lignes: List<Pair<String, String>>) {
-    Tuile("Tous les chiffres", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+    Tuile("Tous les chiffres", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
         lignes.forEach { (t, v) ->
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Text(t, style = txt.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.weight(1f))
@@ -135,7 +137,7 @@ internal fun TuileTousLesChiffres(lignes: List<Pair<String, String>>) {
 fun RenommerVue(s: SeanceResume, onGarder: (String?, Categorie) -> Unit, onAnnuler: () -> Unit, probleme: String? = null, enCours: Boolean = false) {
     var nom by rememberSaveable(s.id) { mutableStateOf(s.nom.orEmpty()) }
     var categorie by rememberSaveable(s.id) { mutableStateOf(s.categorie) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         TitrePage("Renommer", onAnnuler)
         Text("Nom", style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 6.dp))
         Box(Modifier.padding(horizontal = 16.dp)) {

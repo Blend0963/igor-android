@@ -45,6 +45,7 @@ include(":commun", ":telephone", ":explorer-ecrans")
 // (Compose et captures), sans Bluetooth ni réseau.
 include(":voiture", ":voiture-android", ":voiture-ecrans")
 // Les flèches et les voies du guidage (croquis 78), le même dessin Compose pour l'autoradio et le téléphone.
+include(":theme-ecrans")
 include(":fleches-ecrans")
 // La frise et les vignettes des points de la route (croquis 79 et 93), le même dessin pour l'autoradio et Explorer.
 include(":frise-ecrans")

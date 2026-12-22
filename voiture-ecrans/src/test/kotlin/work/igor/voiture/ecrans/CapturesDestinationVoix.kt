@@ -41,7 +41,7 @@ import work.igor.voiture.ecrans.lanceurs.Lanceur
 import work.igor.voiture.ecrans.lanceurs.RangeeLanceurs
 import work.igor.voiture.ecrans.lanceurs.ReglageLanceurs
 import work.igor.voiture.ecrans.parler.EcouteMicro
-import work.igor.voiture.ecrans.parler.EcranParler
+import work.igor.voiture.ecrans.parler.ZoneParlerSeule
 import work.igor.voiture.ecrans.parler.EtatParler
 import work.igor.voiture.ecrans.parler.LectureMicro
 import work.igor.voiture.ecrans.parler.PARLEZ_PLUS_FORT
@@ -262,20 +262,22 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
 
     @Test fun parlerEcoute() {
         val m = micro(300 to 600L, 6000 to 800L)
-        capture(1) { EcranParler(EtatParler.Ecoute(m, "emmène-moi à la boulangerie…"), "17:54", onArreter = {}, mouvementsReduits = true) }
+        capture(1) { ZoneParlerSeule(EtatParler.Ecoute(m, "emmène-moi à la boulangerie…"), "17:54", onArreter = {}, mouvementsReduits = true) }
     }
 
     @Test fun parlerFaible() {
         val m = micro(300 to 600L, 600 to 1500L, s = Sensibilite.MoinsSensible)
         assertTrue(m.faible && m.verdict == Verdict.Continue)
-        val r = capture(1) { EcranParler(EtatParler.Ecoute(m), "17:54", onArreter = {}, mouvementsReduits = true) }
-        assertTrue(r.textes.contains(PARLEZ_PLUS_FORT))
+        val r = capture(1) { ZoneParlerSeule(EtatParler.Ecoute(m), "17:54", onArreter = {}, mouvementsReduits = true) }
+        // Dans la zone du bas, toute la zone se touche (pour annuler) : ses mots se lisent d'un seul tenant.
+        assertTrue(r.textes.any { it.contains(PARLEZ_PLUS_FORT) })
     }
 
-    @Test fun parlerReflechit() { capture(1) { EcranParler(EtatParler.Reflechit("Je cherche la boulangerie…"), "17:54", onArreter = {}, mouvementsReduits = true) } }
+    @Test fun parlerReflechit() { capture(1) { ZoneParlerSeule(EtatParler.Reflechit("Je cherche la boulangerie…"), "17:54", onArreter = {}, mouvementsReduits = true) } }
 
     @Test fun parlerRepond() {
-        capture(1) { EcranParler(EtatParler.Repond("La Boulangerie du Marché est à 6 min. Je lance le guidage ?", ouiNon = true), "17:54", onArreter = {}) }
+        capture(1) { ZoneParlerSeule(EtatParler.Repond("La Boulangerie du Marché est à 6 min. Je lance le guidage ?", ouiNon = true), "17:54", onArreter = {}, mouvementsReduits = true) }
+        // (Sans les mouvements réduits, la capture prend la première image de l'étirement : la zone a encore la largeur de sa tuile.)
     }
 
     // ── Réglages (8) : la colonne de droite des réglages, qui défile ──

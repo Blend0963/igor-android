@@ -176,6 +176,9 @@ class GuidageTest {
         val t0 = g.avance(releve(4.0, 10_000))
         assertEquals("tourner-droite", t0.bandeau!!.picto)
         assertEquals("600 m", t0.bandeau!!.distance)
+        // La distance exacte que le bandeau arrondit, pour le décompte au mètre (croquis 176).
+        assertEquals(600.0, t0.metresBandeau!!, 3.0)
+        assertEquals("${kotlin.math.floor(t0.metresBandeau!!).toInt()} m", DistanceFluide.texte(t0.metresBandeau!!))
         assertEquals("Tournez à droite", t0.bandeau!!.texte)  // de loin : l'action seule
         assertTrue(t0.annonces.isEmpty())
         val t1 = g.avance(releve(6.0, 20_000, v = 20.0))  // 400 m, à 72 km/h : 25 s de route

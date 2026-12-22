@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.getValue
@@ -55,7 +56,7 @@ fun SecurityView(card: SecurityCard, env: CardEnv) {
             val call = look.cameraCall.takeIf { !env.tablet }
             var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             Row(
-                Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2)
+                Modifier.padding(top = 10.dp).fillMaxWidth().verre(14.dp)
                     .then(if (call != null) Modifier.clickable(role = Role.Switch) {
                         Haptics.touch(view)
                         if (look.cameraConfirm && !asking) asking = true else { asking = false; env.onCall(call) }

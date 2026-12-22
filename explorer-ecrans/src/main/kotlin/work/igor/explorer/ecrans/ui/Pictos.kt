@@ -83,8 +83,17 @@ object Pictos {
 /** Un pictogramme, teinté ; un nom inconnu ne dessine rien. */
 @Composable
 fun Picto(nom: String, teinte: Color, taille: Dp = 22.dp, modifier: Modifier = Modifier) {
-    val p = remember(nom) { Pictos.chemin(nom) }
+    // Au trait quand le croquis 172 en donne le dessin (PictosTrait) ; sinon le dessin plein d'origine.
+    val auTrait = remember(nom) { PictosTrait.TRACES[nom] }
+    val p = remember(nom) { if (auTrait == null) Pictos.chemin(nom) else PathParser().parsePathString(auTrait.trait.ifEmpty { "M0 0" }).toPath() }
+    val plein = remember(nom) { auTrait?.plein?.takeIf { it.isNotEmpty() }?.let { PathParser().parsePathString(it).toPath() } }
     Canvas(modifier.size(taille)) {
-        if (p != null) scale(size.minDimension / 24f, pivot = Offset.Zero) { drawPath(p, teinte) }
+        if (p != null) scale(size.minDimension / 24f, pivot = Offset.Zero) {
+            if (auTrait == null) drawPath(p, teinte)
+            else {
+                drawPath(p, teinte, style = androidx.compose.ui.graphics.drawscope.Stroke(PictosTrait.LARGEUR, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                if (plein != null) drawPath(plein, teinte)
+            }
+        }
     }
 }

@@ -91,11 +91,38 @@ class DepartsSportTest {
         assertTrue(StyleDepartsSport.calques(null, emptySet()).any { FamilleSport.OR in it })
     }
 
-    @Test fun `un filtre ne garde que sa famille et les groupes qui en ont`() {
-        val c = StyleDepartsSport.calques(VELO, emptySet()).joinToString("\n")
-        assertTrue("\"n_velo\"" in c)
-        assertTrue(StyleDepartsSport.calques(VELO, emptySet()).first { "\"sport-departs\"" in it }.contains("\"velo\""))
-        assertFalse(StyleDepartsSport.calques(null, emptySet()).first { "\"sport-departs\"" in it }.contains("[\"==\",[\"get\",\"d\"]"))
+    @Test fun `un filtre garde les traces, les fleches et les noms de sa seule famille`() {
+        val c = calquesLus(VELO)
+        for (id in listOf("sport-traces-halo", "sport-traces-lisere", "sport-traces-faites", "sport-traces", "sport-fleches", "sport-noms", "sport-moi-traces", "sport-moi-departs")) {
+            assertTrue(id, "\"velo\"" in c.getValue(id)["filter"].toString())
+        }
+        // Mes séances suivent le filtre comme avant : leurs groupes aussi.
+        assertTrue("\"n_velo\"" in c.getValue("sport-moi-groupes")["filter"].toString())
+        assertFalse(calquesLus().getValue("sport-departs")["filter"].toString().contains("[\"==\",[\"get\",\"d\"]"))
+    }
+
+    @Test fun `un filtre ne cache plus les departs des autres familles, ils deviennent neutres`() {
+        // Croquis 175, planche G (décision du 22 décembre) : « orange pour la discipline choisie, neutres pour les autres ».
+        val c = calquesLus(VELO, setOf("osm-r1"))
+        val departs = c.getValue("sport-departs")
+        assertEquals(calquesLus().getValue("sport-departs")["filter"], departs["filter"])
+        assertEquals(
+            """["concat","sport-epingle-",["get","d"],["case",["in",["get","id"],["literal",["osm-r1"]]],"-1",["==",["get","d"],"velo"],"-0","-n"]]""",
+            departs.layout("icon-image").toString(),
+        )
+    }
+
+    @Test fun `un filtre garde tous les groupes, neutres quand ils n'ont aucun depart de la famille`() {
+        val c = calquesLus(VELO)
+        val groupes = c.getValue("sport-groupes")
+        assertEquals(calquesLus().getValue("sport-groupes")["filter"], groupes["filter"])
+        val image = groupes.layout("icon-image").toString()
+        assertTrue(image, image.startsWith("""["case",[">",["coalesce",["get","n_velo"],0],0],["concat","sport-groupe-0-","""))
+        assertTrue(image, image.endsWith(""","sport-groupe-n"]"""))
+        // Sans filtre, rien ne change.
+        assertTrue(calquesLus().getValue("sport-groupes").layout("icon-image").toString().startsWith("""["concat","sport-groupe-0-","""))
+        assertEquals("sport-groupe-n", StyleDepartsSport.NOM_GROUPE_NEUTRE)
+        assertEquals(null, StyleDepartsSport.groupeDe(StyleDepartsSport.NOM_GROUPE_NEUTRE))
     }
 
     private fun calquesLus(filtre: FamilleSport? = null, faites: Set<String> = emptySet()) =
@@ -120,6 +147,25 @@ class DepartsSportTest {
         }
     }
 
+    @Test fun `sans discipline choisie les epingles restent orange, les faites dorees`() {
+        val lu = calquesLus(null, setOf("osm-r1")).getValue("sport-departs").layout("icon-image").toString()
+        assertTrue(lu, "\"-0\"" in lu)
+        assertFalse(lu, "\"-n\"" in lu)
+        assertTrue(lu, "\"-1\"" in lu)
+        // Mes séances sont toujours faites.
+        val moi = calquesLus().getValue("sport-moi-departs").layout("icon-image").toString()
+        assertTrue(moi, "\"-1\"" in moi)
+        assertFalse(moi, "\"-n\"" in moi)
+    }
+
+    @Test fun `l'epingle neutre a son nom, distinct des deux autres`() {
+        assertEquals("sport-epingle-rando-n", StyleDepartsSport.nomEpingleNeutre("rando"))
+        assertEquals(FamilleSport.RANDO, StyleDepartsSport.epingleNeutreDe("sport-epingle-rando-n"))
+        assertEquals(null, StyleDepartsSport.epingleNeutreDe("sport-epingle-rando-0"))
+        assertEquals(null, StyleDepartsSport.epingleNeutreDe("sport-epingle-natation-n"))
+        assertEquals(null, StyleDepartsSport.epingleDe("sport-epingle-rando-n"))
+    }
+
     @Test fun `les noms des images d'epingle sont stables`() {
         assertEquals("sport-epingle-course-1", StyleDepartsSport.nomEpingle("course", true))
         assertEquals("sport-epingle-kayak-0", StyleDepartsSport.nomEpingle("kayak", false))
@@ -132,7 +178,8 @@ class DepartsSportTest {
     }
 
     @Test fun `l'image d'un depart suit sa famille et s'il est fait, mes seances sont toujours faites`() {
-        val c = calquesLus(faites = setOf("osm-r42"))
+        // Une discipline choisie : orange (« -0 »), faite (« -1 ») ou neutre pour les autres (essai plus haut).
+        val c = calquesLus(VELO, faites = setOf("osm-r42"))
         val tuiles = c.getValue("sport-departs").layout("icon-image").toString()
         assertTrue("sport-epingle-" in tuiles && "osm-r42" in tuiles && "\"-1\"" in tuiles && "\"-0\"" in tuiles)
         assertEquals("[\"concat\",\"sport-epingle-\",[\"get\",\"d\"],\"-1\"]", c.getValue("sport-moi-departs").layout("icon-image").toString())

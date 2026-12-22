@@ -1,5 +1,9 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
+import work.igor.telephone.coeur.rail
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import work.igor.telephone.margesFenetre
 import android.content.Intent
 import android.net.Uri
@@ -62,9 +66,9 @@ class ActionsEnvoi(
 /** « Envoyer à la montre » : l'aperçu du parcours, les étapes si besoin, puis l'avancement. */
 @Composable
 fun EnvoiParcoursVue(e: EtatEnvoi, a: ActionsEnvoi) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    Column(Modifier.fillMaxSize().fondIgor()) {
         TitrePage("Envoyer à la montre", a.onFermer)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper().padding(horizontal = 16.dp, vertical = 6.dp)) {
             when (e) {
                 EtatEnvoi.Lecture -> Sous("Lecture du fichier…")
                 is EtatEnvoi.Apercu -> Apercu(e, a)
@@ -94,7 +98,7 @@ fun EnvoiParcoursVue(e: EtatEnvoi, a: ActionsEnvoi) {
 
 @Composable
 private fun Apercu(e: EtatEnvoi.Apercu, a: ActionsEnvoi) {
-    Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2)) {
+    Box(Modifier.fillMaxWidth().height(200.dp).verre(16.dp)) {
         if (e.trace.size >= 2) TraceDessinee(e.trace, emptyList(), Modifier.fillMaxSize().padding(10.dp), epaisseur = 3.dp, quadrillage = false, unie = vertSante)
     }
     e.texteTraces?.let { Sous(it, IgorColors.ambre) }
@@ -121,7 +125,7 @@ private fun Apercu(e: EtatEnvoi.Apercu, a: ActionsEnvoi) {
 
 @Composable
 private fun Barre(f: Float) {
-    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(IgorColors.carte2)) {
+    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).rail(4.dp)) {
         Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(vertSante))
     }
 }
@@ -145,7 +149,7 @@ class EnvoiParcoursActivity : ComponentActivity() {
         setContent {
             val e by envoi.etat.collectAsState()
             LaunchedEffect(e is EtatEnvoi.Envoi) { while (isActive && envoi.etat.value is EtatEnvoi.Envoi) { delay(1_000); envoi.tic() } }
-            Box(Modifier.fillMaxSize().background(IgorColors.fond).margesFenetre()) {
+            Box(Modifier.fillMaxSize().fondIgor().margesFenetre()) {
                 EnvoiParcoursVue(e, ActionsEnvoi(envoi::nom, envoi::virages, envoi::couper, envoi::envoyer, envoi::reessayer, ::finish))
             }
         }

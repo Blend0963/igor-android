@@ -1,5 +1,7 @@
 package work.igor.frise
 
+import work.igor.theme.Teintes
+import work.igor.theme.melange
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.defaultMinSize
@@ -24,19 +26,20 @@ import androidx.compose.ui.unit.sp
 
 /** La palette d'Igor (les valeurs de `PaletteExplorer` et des `Couleurs` de l'autoradio, identiques). */
 object CouleursFrise {
-    val fond = Color(0xFF131211)
-    val carte = Color(0xFF1B1A18)
-    val carte2 = Color(0xFF22201E)
-    val trait = Color(0xFF2C2A27)
-    val texte = Color(0xFFECE7DE)
-    val pale = Color(0xFF9A948A)
-    val sourd = Color(0xFF6B665E)
-    val rouge = Color(0xFFE0372F)
-    val ambre = Color(0xFFE2A94A)
-    val vert = Color(0xFF5CC28F)
-    val bleu = Color(0xFF6CC4F5)
-    val violet = Color(0xFFB48CE0)
-    val cyan = Color(0xFF59D0E0)
+    // Le thème « verre fumé » (croquis 172) : les valeurs viennent du socle.
+    val fond = Teintes.fondAutoradio[1]
+    val carte = Teintes.verreBas
+    val carte2 = Teintes.verreHaut
+    val trait = melange(Color.White, Teintes.verreHaut, 0.075f)
+    val texte = Teintes.texte
+    val pale = Teintes.pale
+    val sourd = Teintes.sourd
+    val rouge = Teintes.rouge
+    val ambre = Teintes.ambre
+    val vert = Teintes.vert
+    val bleu = Teintes.bleu
+    val violet = Teintes.violet
+    val cyan = Teintes.sarcelle
 
     /** « color-mix(k p %, carte2) » du croquis : une tuile teintée. */
     fun teinte(k: Color, part: Float = 0.17f) = Color(

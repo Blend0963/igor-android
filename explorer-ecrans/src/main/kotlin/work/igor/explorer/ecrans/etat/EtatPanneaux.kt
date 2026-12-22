@@ -39,6 +39,11 @@ class EtatPanneaux {
     private val pile = ArrayDeque<Panneau>()
     private val _ouvert = MutableStateFlow<Panneau?>(null)
     val ouvert: StateFlow<Panneau?> = _ouvert.asStateFlow()
+    /**
+     * La hauteur de la feuille ouverte (dp), mesurée par la mise en page ; null tant qu'il n'y en a pas. Ce que l'on
+     * montre sur la carte au-dessus d'une fiche (RechercheSurCarte) se replace d'après elle : une fiche peut être longue.
+     */
+    val hauteurFeuille = MutableStateFlow<Int?>(null)
 
     /** L'écran est-il verrouillé (la carte montrée par-dessus pendant un guidage) ? Croquis 144. Posé par l'activité. */
     @Volatile var verrouille: () -> Boolean = { false }

@@ -25,10 +25,20 @@ fun iconPath(d: String?): Path? = d?.takeIf(SAFE::matches)?.let { runCatching { 
 @Composable
 fun MdiIcon(name: String?, tint: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
     val icons = LocalIcons.current
-    val path = remember(name, icons) { iconPath(name?.let(icons::get)) }
+    // Croquis 172 : les icônes de la maison ont leur dessin au trait dans l'application (IconesTrait) ; les autres
+    // gardent le dessin que le site envoie.
+    val auTrait = remember(name) { IconesTrait.de(name) }
+    val path = remember(name, icons) { if (auTrait != null) iconPath(auTrait.trait.ifEmpty { "M0 0" }) else iconPath(name?.let(icons::get)) }
+    val plein = remember(name) { auTrait?.plein?.takeIf { it.isNotEmpty() }?.let(::iconPath) }
     // Clipped to its place: a drawing sent with wild coordinates never covers the rest of the screen.
     Canvas(modifier.size(size).clipToBounds()) {
-        if (path != null) scale(this.size.minDimension / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawPath(path, tint) }
+        if (path != null) scale(this.size.minDimension / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+            if (auTrait == null) drawPath(path, tint)
+            else {
+                drawPath(path, tint, style = Stroke(IconesTrait.LARGEUR, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                if (plein != null) drawPath(plein, tint)
+            }
+        }
         else drawCircle(tint.copy(alpha = .5f), radius = this.size.minDimension * 0.18f, style = Stroke(this.size.minDimension * 0.08f))
     }
 }

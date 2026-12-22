@@ -1,5 +1,6 @@
 package work.igor.telephone.maison
 
+import work.igor.theme.fondIgor
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -83,7 +84,7 @@ class DesactiverInviteActivity : FragmentActivity() {
 @Composable
 fun DesactiverInviteVue(dit: String?, fait: Boolean, occupe: Boolean, onDesactiver: () -> Unit, onAnnuler: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(IgorColors.fond).padding(28.dp),
+        Modifier.fillMaxSize().fondIgor().padding(28.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(if (fait) "Mode invité désactivé" else "Désactiver le mode invité ?", style = txt.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center))

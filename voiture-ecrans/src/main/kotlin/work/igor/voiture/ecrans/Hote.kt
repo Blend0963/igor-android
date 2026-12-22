@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.verreFlottant
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
@@ -50,6 +53,16 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import work.igor.voiture.EtatLiaison
+import work.igor.theme.Lettres
+import work.igor.theme.Teintes
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.delay
 import work.igor.voiture.EtatVoiture
 import work.igor.voiture.ecrans.degrade.CoucheReprise
@@ -156,19 +169,21 @@ fun HoteAutoradio(
         onFin = { mot -> if (mot != null) motParler = mot },
     )
     Planche {
-      CompositionLocalProvider(LocalVitre provides laVitre, LocalContexteEcoute provides contexte, LocalMotParler provides motParler) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.sousVitre()) { Bandeau(vue, meteo, route.igor) }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.trait))
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                // Les onglets, d'une page à l'autre au doigt ([PagesOnglets]) ; « Plus » par-dessus.
-                if (etat.plus) Box(Modifier.fillMaxSize().sousVitre()) { EcranPlus(vue) }
-                else PagesOnglets(vue, route, chercheur = portes.geo, trajets = trajets, lisTrajets = portes::lisTrajets)
-            }
+      val halo = remember { HaloParler() }
+      CompositionLocalProvider(LocalVitre provides laVitre, LocalContexteEcoute provides contexte, LocalMotParler provides motParler, LocalHaloParler provides halo) {
+        // La lueur de la zone d'écoute, sous les cartes de la page (croquis 175) : elle ne se voit qu'entre elles.
+        Box(Modifier.fillMaxSize().haloParler(halo))
+        // Croquis 172 : le bandeau fait 58 de haut, son liseré compris. Ses cibles gardent 60 (48 dp sur l'écran le plus
+        // serré) : il est posé par-dessus la page, dont il recouvre deux points de marge vide.
+        Box(Modifier.fillMaxSize().padding(top = HAUTEUR_BANDEAU)) {
+            // Les onglets, d'une page à l'autre au doigt ([PagesOnglets]) ; « Plus » par-dessus.
+            if (etat.plus) Box(Modifier.fillMaxSize().sousVitre()) { EcranPlus(vue) }
+            else PagesOnglets(vue, route, chercheur = portes.geo, trajets = trajets, lisTrajets = portes::lisTrajets)
         }
+        Box(Modifier.sousVitre()) { Bandeau(vue, meteo, route.igor) }
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
         etat.chercher?.let { c ->
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
                 Chercher(
                     c, voiture.mesures[Pids.VITESSE]?.valeur?.takeIf { Regles.enLecture(voiture) }, guide(route),
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) },
@@ -178,7 +193,7 @@ fun HoteAutoradio(
             }
         }
         etat.stations?.let { st ->
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
                 Stations(
                     st, guide(route), maintenant,
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() },
@@ -187,14 +202,14 @@ fun HoteAutoradio(
             }
         }
         etat.surLeTrajet?.let { s ->
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreSurLeTrajet(
                     s, onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
                 )
             }
         }
         if (etat.etapes) {
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreEtapes(
                     route.etapes,
                     onGeste = { g -> vue.geste(GesteAutoradio.Trajet(g)) },
@@ -233,45 +248,54 @@ fun HoteAutoradio(
  */
 @Composable
 private fun Bandeau(v: Vue, meteo: String?, igor: SortieIgor) {
-    val style = styleTexte(15, Couleurs.pale)
+    val style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp)
     val mesureur = rememberTextMeasurer()
     val densite = LocalDensity.current
     val (coupes, largeurs) = remember(meteo, densite) {
-        val toutes = Regles.coupesMeteo(meteo)
+        val toutes = Regles.coupesMeteo(meteo).map { habilleMeteo(it) }
         val l = toutes.map { mesureur.measure(it, style, maxLines = 1, softWrap = false).size.width }
         // Une première coupe plus large que la place garantie : elle seule est montrée, finie par « … ».
         val une = l.isNotEmpty() && l.first() > with(densite) { METEO_MIN.roundToPx() }
         if (une) toutes.take(1) to l.take(1) else toutes to l
     }
     Layout(
-        modifier = Modifier.fillMaxWidth().height(CIBLE).fondBandeauIgor(igor.bandeauRougi).padding(horizontal = 16.dp),
+        // « .c-haut » du croquis 172 : un reflet blanc de 4 % qui s'éteint vers le bas, 18 à gauche, 20 à droite.
+        modifier = Modifier.fillMaxWidth().height(CIBLE).drawBehind {
+            val h = HAUTEUR_BANDEAU.toPx()
+            drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.04f), Color.Transparent), endY = h), size = Size(size.width, h))
+            // « border-bottom: 1px solid var(--line) » : le reflet du fond se répète sous la bordure (4 % de blanc de plus), comme au croquis.
+            drawRect(Color.White.copy(alpha = 0.112f), Offset(0f, h - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+        }.fondBandeauIgor(igor.bandeauRougi).padding(start = 18.dp, end = 20.dp),
         content = {
             // À gauche : l'œil, la voiture, les onglets ; l'état de la voiture prend la place qui reste, pas plus.
             Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-                OeilIgor(igor, 26.dp) { v.geste(GesteAutoradio.OeilIgor) }
-                // Croquis 170, C1 : « IGOR » en capitales espacées (Barlow 600, 0,18 em).
-                Text(
-                    "IGOR", Modifier.padding(start = 9.dp), maxLines = 1,
-                    style = styleTexte(20, Couleurs.texte, FontWeight.SemiBold).copy(letterSpacing = androidx.compose.ui.unit.TextUnit(0.18f, androidx.compose.ui.unit.TextUnitType.Em)),
-                )
+                OeilIgor(igor, 28.dp) { v.geste(GesteAutoradio.OeilIgor) }
+                Text("Igor", Modifier.padding(start = 10.dp), maxLines = 1, style = styleTexte(20, poids = FontWeight.Medium).copy(lineHeight = 24.sp))
                 // Une bulle d'Igor, ou « Igor parle », prend la place de l'état de la voiture et des onglets le temps qu'il faut.
                 if (igor.occupeBandeau()) {
                     BandeauIgor(igor, Modifier.weight(1f)) { v.geste(GesteAutoradio.BulleIgor) }
                 } else {
                     val mot = listOf(v.reglages.vehicule, Regles.phraseBandeau(v.voiture), CarteVitesseRegles.motBandeau(v.voiture))
                         .filter { it.isNotEmpty() }.joinToString(Regles.SEPARATEUR)
-                    Texte(mot, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 9.dp).weight(1f, fill = false))
-                    Row(Modifier.padding(start = 14.dp).fillMaxHeight()) {
+                    // La pastille de la liaison : verte en lecture, ambre si elle est coupée, grise sinon.
+                    val k = when (v.voiture.liaison) { EtatLiaison.Lecture -> Couleurs.vert; EtatLiaison.Coupee -> Couleurs.ambre; else -> Couleurs.sourd }
+                    // « .c-et i » : une pastille de 7 à 14 de « Igor », son anneau de 3 autour ; le texte à 7 de la pastille.
+                    Box(Modifier.padding(start = 11.dp).size(13.dp).drawBehind {
+                        drawCircle(k.copy(alpha = 0.16f), radius = 6.5.dp.toPx())
+                        drawCircle(k, radius = 3.5.dp.toPx())
+                    })
+                    Text(habilleMesures(mot), Modifier.padding(start = 4.dp).weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+                    Row(Modifier.padding(start = 12.dp).fillMaxHeight()) {
                         for (o in Onglet.entries) {
                             val choisi = v.etat.onglet == o && !v.etat.plus
                             val trait = Modifier.drawBehind {
                                 // Le trait rouge sous l'onglet choisi.
                                 if (choisi) drawRoundRect(
-                                    Couleurs.rouge, Offset(11.dp.toPx(), size.height - 11.dp.toPx()), Size(size.width - 22.dp.toPx(), 2.dp.toPx()), CornerRadius(1.dp.toPx()),
+                                    Couleurs.rouge, Offset(10.dp.toPx(), HAUTEUR_BANDEAU.toPx() - 12.5.dp.toPx()), Size(size.width - 20.dp.toPx(), 2.5.dp.toPx()), CornerRadius(2.dp.toPx()),
                                 )
                             }
-                            Box(Modifier.fillMaxHeight().cible(o.nom) { v.etat.va(o) }.then(trait).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
-                                Texte(o.nom, 16, if (choisi) Couleurs.texte else Couleurs.sourd, lignes = 1)
+                            Box(Modifier.fillMaxHeight().cible(o.nom) { v.etat.va(o) }.then(trait).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                Text(o.nom, maxLines = 1, style = styleTexte(15, if (choisi) Couleurs.texte else Couleurs.pale, FontWeight.Medium).copy(fontSize = 15.5.sp))
                             }
                         }
                     }
@@ -301,7 +325,7 @@ private fun Bandeau(v: Vue, meteo: String?, igor: SortieIgor) {
                     }
                 }
             }
-            Texte(Textes.heure(v.maintenant, v.zone), 28, poids = FontWeight.Light, lignes = 1, modifier = Modifier.padding(start = 16.dp))
+            Text(Textes.heure(v.maintenant, v.zone), Modifier.padding(start = 16.dp), maxLines = 1, style = styleChiffre(27).copy(letterSpacing = (-0.27f).sp))
         },
     ) { mesurables, c ->
         val (gauche, attente, bloc, heure) = mesurables
@@ -320,12 +344,58 @@ private fun Bandeau(v: Vue, meteo: String?, igor: SortieIgor) {
         layout(c.maxWidth, c.maxHeight) {
             var x = 0
             for (p in listOf(pGauche, pAttente, pBloc, pHeure)) {
-                p.placeRelative(x, Alignment.CenterVertically.align(p.height, c.maxHeight))
+                // Centré dans les 57 du bandeau, au-dessus de son filet ; la gauche, haute de toute la cible (60), dépasse d'un rien en haut.
+                p.placeRelative(x, Alignment.CenterVertically.align(p.height, HAUTEUR_BANDEAU.roundToPx() - 1.dp.roundToPx()))
                 x += p.width
             }
         }
     }
 }
+
+/** Les mesures d'une phrase (« 88 °C », « 14,1 V ») en Rubik clair, le reste tel quel (« .c-et u » du croquis 172). */
+internal fun habilleMesures(t: String): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    for (m in MESURE.findAll(t)) {
+        append(t.substring(i, m.range.first))
+        withStyle(SpanStyle(color = Couleurs.texte, fontFamily = Lettres.rubik)) { append(m.value) }
+        i = m.range.last + 1
+    }
+    append(t.substring(i))
+    // « .c-et » (gap de 7) : chaque mesure est détachée de ses voisins, l'espace qui la touche est élargi de 4.
+    for (m in MESURE.findAll(t)) for (j in listOf(m.range.first - 1, m.range.last + 1)) {
+        if (j in t.indices && t[j] == ' ') addStyle(SpanStyle(letterSpacing = 4.sp), j, j + 1)
+    }
+}
+
+/** L'en-tête de la frise : tous ses nombres (« 27 », « 17:33 », « 9 °C ») en Rubik clair. */
+internal fun habilleMesuresFrise(t: String): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    for (m in NOMBRE_FRISE.findAll(t)) {
+        append(t.substring(i, m.range.first))
+        withStyle(SpanStyle(color = Couleurs.texte, fontFamily = Lettres.rubik)) { append(m.value) }
+        i = m.range.last + 1
+    }
+    append(t.substring(i))
+}
+
+private val NOMBRE_FRISE = Regex("""-?\d+(?:[,.:]\d+)?(?:\s?°C)?""")
+
+private val MESURE = Regex("""-?\d+(?:[,.]\d+)?\u00A0?\s?(?:°C|V)(?![\p{L}])""")
+
+/** La météo du bandeau : la température en Rubik clair (« 7° »), puis les mots en gris (« .c-me » du croquis 172). */
+internal fun habilleMeteo(t: String): AnnotatedString {
+    val m = TEMPERATURE.find(t) ?: return AnnotatedString(t)
+    return buildAnnotatedString {
+        withStyle(SpanStyle(color = Couleurs.texte, fontFamily = Lettres.rubik, fontSize = 16.sp)) { append(m.groupValues[1] + "°") }
+        val suite = t.substring(m.range.last + 1)
+        append(if (suite.startsWith(Regles.SEPARATEUR)) "  " + suite.removePrefix(Regles.SEPARATEUR) else suite)
+    }
+}
+
+private val TEMPERATURE = Regex("""^(-?\d+)\s?°C""")
+
+/** La hauteur visible du bandeau (croquis 172) ; ses cibles tactiles gardent [CIBLE]. */
+internal val HAUTEUR_BANDEAU = 58.dp
 
 private val METEO_PICTO = 20.dp
 private val METEO_ECART = 7.dp
@@ -344,7 +414,7 @@ private fun Voile(nom: String, onFerme: () -> Unit) {
 private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
     Voile("Annuler", onNon)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(540.dp).clip(RoundedCornerShape(22.dp)).background(Couleurs.carte).border(1.dp, Couleurs.trait, RoundedCornerShape(22.dp)).padding(24.dp)) {
+        Column(Modifier.width(540.dp).relief(22.dp).padding(24.dp)) {
             Texte(c.titre, 26, poids = FontWeight.Light)
             Texte(c.detail, 16, Couleurs.pale, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -361,7 +431,7 @@ private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
 private fun Refus(message: String, onFerme: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(bottom = 18.dp), contentAlignment = Alignment.BottomCenter) {
         Row(
-            Modifier.clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.ambre, 0.22f)).border(1.dp, Couleurs.ambre.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            Modifier.verreFlottant(16.dp, Couleurs.ambre)
                 .cible("Fermer le message", onClick = onFerme).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -375,7 +445,7 @@ private fun Refus(message: String, onFerme: () -> Unit) {
 @Composable
 fun PanneauParler(titre: String, sousTitre: String) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(Couleurs.carte).padding(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 26.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(work.igor.theme.Matiere.Autoradio.bosse).padding(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 26.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Oeil(64.dp)

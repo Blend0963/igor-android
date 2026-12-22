@@ -1,5 +1,9 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
+import work.igor.telephone.coeur.plein
 import androidx.compose.foundation.layout.imePadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -113,8 +117,8 @@ fun agoText(at: Long?, now: Long): String {
 
 @Composable
 fun DevicesView(ui: DevicesUi, actions: DevicesActions) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(16.dp)) {
             Text("‹  Appareils", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
             Text("Si vous avez mis un verrou, il vous est redemandé à chaque geste ; sinon, une confirmation à l'écran.",
                 style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
@@ -166,11 +170,13 @@ private fun RoleChoice(r: AdminRole, on: Boolean, onClick: () -> Unit) {
     // Un rôle administrateur s'appaire depuis la page Appareils du site : grisé ici (le site le refuserait).
     val offered = !r.pairedFromSite
     Row(
-        Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) IgorColors.texte else IgorColors.carte2)
+        Modifier.padding(top = 6.dp).fillMaxWidth()
+            // Croquis 175 : le choix retenu est un verre allumé, plus un aplat ivoire.
+            .then(if (on) Modifier.verre(12.dp, allume = IgorColors.ambre) else Modifier.clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2))
             .clickable(enabled = offered, role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(r.name, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.fond else if (offered) IgorColors.texte else IgorColors.sourd), modifier = Modifier.weight(1f))
+        Text(r.name, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.ambre else if (offered) IgorColors.texte else IgorColors.sourd), modifier = Modifier.weight(1f))
         if (!offered) Text("à appairer depuis la page Appareils du site", style = style.copy(fontSize = 13.sp, color = IgorColors.sourd))
     }
 }
@@ -232,20 +238,21 @@ private fun DeviceRow(d: AdminDevice, ui: DevicesUi, actions: DevicesActions) {
 
 @Composable
 private fun Card(content: @Composable () -> Unit) {
-    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(IgorColors.carte).padding(14.dp)) { content() }
+    Column(Modifier.padding(top = 10.dp).fillMaxWidth().verre(16.dp).padding(14.dp)) { content() }
 }
 
 @Composable
 private fun Big(label: String, onClick: () -> Unit, enabled: Boolean = true) {
-    Text(label, style = style.copy(fontSize = 16.sp, color = if (enabled) IgorColors.fond else IgorColors.sourd, fontWeight = FontWeight.Medium),
-        modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (enabled) IgorColors.texte else IgorColors.carte2)
+    // Croquis 175 : LE bouton plein de l'écran, ambre et en relief ; hors service, un simple relief.
+    Text(label, style = style.copy(fontSize = 16.sp, color = if (enabled) work.igor.theme.Teintes.encre else IgorColors.sourd, fontWeight = FontWeight.Medium),
+        modifier = Modifier.padding(top = 10.dp).fillMaxWidth().then(if (enabled) Modifier.plein(24.dp) else Modifier.verre(24.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp))
 }
 
 @Composable
 private fun Small(label: String, enabled: Boolean, onClick: () -> Unit, warn: Boolean = false) {
     Text(label, style = style.copy(fontSize = 14.sp, color = if (!enabled) IgorColors.sourd else if (warn) IgorColors.ambre else IgorColors.texte),
-        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.carte2)
+        modifier = Modifier.verre(16.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp))
 }
 

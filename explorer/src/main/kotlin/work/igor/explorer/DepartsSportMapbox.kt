@@ -67,9 +67,12 @@ internal class DepartsSportMapbox(private val densite: Float) {
         return true
     }
 
-    /** Les épingles des départs (cinq familles, faites ou non) ; celles des groupes viennent à la demande. */
+    /** Les épingles des départs (cinq familles : choisie, faite ou neutre) ; celles des groupes viennent à la demande. */
     private fun epingles(s: Style) {
-        for (f in FamilleSport.entries) for (fait in listOf(false, true)) imageManquante(s, StyleDepartsSport.nomEpingle(f.cle, fait))
+        for (f in FamilleSport.entries) {
+            for (fait in listOf(false, true)) imageManquante(s, StyleDepartsSport.nomEpingle(f.cle, fait))
+            imageManquante(s, StyleDepartsSport.nomEpingleNeutre(f.cle))
+        }
     }
 
     /** Les calques que le doigt peut toucher (départs et groupes, des tuiles et de mes séances). */

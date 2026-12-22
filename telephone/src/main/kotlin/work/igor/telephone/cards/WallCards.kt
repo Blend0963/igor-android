@@ -180,11 +180,8 @@ fun AlarmClockView(card: AlarmClockCard, env: CardEnv) {
                 Text(look.sub, style = small, maxLines = 1)
             }
             look.enabled?.let { sw ->
-                Box(
-                    Modifier.size(46.dp, 26.dp).clip(RoundedCornerShape(13.dp)).background(if (look.on) CardColors.acc else IgorColors.trait)
-                        .clickable(role = Role.Switch) { Haptics.touch(view); env.onCall(ServiceCall("switch.toggle", sw)) }.padding(3.dp),
-                    contentAlignment = if (look.on) Alignment.CenterEnd else Alignment.CenterStart,
-                ) { Box(Modifier.size(20.dp).clip(CircleShape).background(IgorColors.texte)) }
+                work.igor.telephone.coeur.Interrupteur(look.on, Modifier.clip(RoundedCornerShape(13.dp))
+                    .clickable(role = Role.Switch) { Haptics.touch(view); env.onCall(ServiceCall("switch.toggle", sw)) }, largeur = 46.dp, hauteur = 26.dp)
             }
         }
         if (look.ringing) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

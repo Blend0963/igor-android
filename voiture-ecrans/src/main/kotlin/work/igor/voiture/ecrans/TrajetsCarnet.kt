@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.ListeSansCouper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,7 +77,7 @@ internal fun ListeTrajets(v: Vue, trajets: TrajetsCarnet?, lis: () -> Unit, modi
             return@Carte
         }
         trajets?.raison?.let { Texte("Copie d'avant · $it", 14, Couleurs.ambre, lignes = 1) }
-        LazyColumn(Modifier.fillMaxSize()) {
+        ListeSansCouper(modifier = Modifier.fillMaxSize()) {
             itemsIndexed(liste, key = { _, t -> t.id }) { i, t ->
                 if (i > 0) Filet()
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

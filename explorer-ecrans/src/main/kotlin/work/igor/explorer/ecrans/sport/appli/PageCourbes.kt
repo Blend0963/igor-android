@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
+import work.igor.explorer.ecrans.sport.*
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -109,16 +112,16 @@ internal fun Courbes(d: SeanceDetail, points: List<work.igor.commun.explorer.Poi
     val bpm = f.bpm.getOrNull(i)
     val alt = f.alt.getOrNull(i)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onRetour).padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
-                    TexteSport("‹", Color.White, 34.sp)
+                    TexteSport("‹", TeintesAppli.texte, 34.sp)
                 }
-                TexteSport("COURBES", Color.White, 36.sp, Modifier.weight(1f), lignes = 1)
+                TexteSport("COURBES", TeintesAppli.texte, 36.sp, Modifier.weight(1f), lignes = 1)
                 TexteSport(listOfNotNull(km?.let { "${Formats.km(it * 1000)} KM" }, Formats.duree(tS)).joinToString(" · "), TeintesAppli.or, 16.sp, lignes = 1)
             }
             // Le tracé et le point qui avance avec le curseur.
-            if (mini.size >= 2) Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)).background(TeintesAppli.nuit)) {
+            if (mini.size >= 2) Box(Modifier.fillMaxWidth().height(170.dp).creuxSport(16.dp)) {
                 val ou = if (points.size < 2) 0 else (curseur * (mini.size - 1)).toInt().coerceIn(0, mini.size - 1)
                 Canvas(Modifier.fillMaxSize().padding(12.dp)) {
                     val c = minOf(size.width, size.height)
@@ -131,9 +134,9 @@ internal fun Courbes(d: SeanceDetail, points: List<work.igor.commun.explorer.Poi
                     drawCircle(Color.White, 7.dp.toPx(), p(ou))
                     drawCircle(TeintesAppli.menthe, 4.5.dp.toPx(), p(ou))
                 }
-                Column(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(10.dp)).background(TeintesAppli.fond.copy(alpha = 0.85f)).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    TexteCourant(Formats.duree(tS), Color.White, 13.sp)
-                    listOfNotNull(bpm?.let { "♥ $it" }, alt?.let { "${it.toInt()} m" }).takeIf { it.isNotEmpty() }?.let { TexteCourant(it.joinToString(" · "), Color.White, 13.sp) }
+                Column(Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(10.dp)).background(TenueSport.flottant).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    TexteCourant(Formats.duree(tS), TeintesAppli.texte, 13.sp)
+                    listOfNotNull(bpm?.let { "♥ $it" }, alt?.let { "${it.toInt()} m" }).takeIf { it.isNotEmpty() }?.let { TexteCourant(it.joinToString(" · "), TeintesAppli.texte, 13.sp) }
                     pen.getOrNull(i)?.let { TexteCourant("pente ${String.format(Locale.FRANCE, "%.1f", it * 100)} %", TeintesAppli.pale, 13.sp) }
                 }
             }
@@ -164,10 +167,10 @@ internal fun Courbes(d: SeanceDetail, points: List<work.igor.commun.explorer.Poi
             }
             // Rejouer la sortie.
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(CircleShape).background(TeintesAppli.orange).clickable(role = Role.Button) {
+                Box(Modifier.size(52.dp).pleinSport(26.dp).clickable(role = Role.Button) {
                     if (!lecture && curseur >= 1f) curseur = 0f
                     lecture = !lecture
-                }, contentAlignment = Alignment.Center) { TexteSport(if (lecture) "❚❚" else "▶", Color.White, 20.sp) }
+                }, contentAlignment = Alignment.Center) { TexteSport(if (lecture) "❚❚" else "▶", TeintesAppli.texte, 20.sp) }
                 for (v in listOf(10, 60, 300)) Box(Modifier.padding(start = 8.dp)) { PuceSport("×$v", v == vitesse) { vitesse = v } }
                 Box(Modifier.weight(1f))
                 TexteCourant("rejouer la sortie", TeintesAppli.sourd, 13.sp, lignes = 1)
@@ -217,16 +220,16 @@ internal fun PageRenommer(appli: EtatAppliSport, moteur: MoteurAppliSport, o: Se
     val portee = rememberCoroutineScope()
     val sport = nomSport(r.sport, r.activite)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { appli.vueSeance.value = VueSeance.FICHE }.padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
-                    TexteSport("‹", Color.White, 34.sp)
+                    TexteSport("‹", TeintesAppli.texte, 34.sp)
                 }
-                TexteSport("RENOMMER", Color.White, 36.sp, Modifier.weight(1f), lignes = 1)
+                TexteSport("RENOMMER", TeintesAppli.texte, 36.sp, Modifier.weight(1f), lignes = 1)
             }
             Section("Nom")
             val forme = RoundedCornerShape(14.dp)
-            Box(Modifier.fillMaxWidth().clip(forme).background(TeintesAppli.panneau).border(1.5.dp, if (nom.isNotEmpty()) TeintesAppli.orange else TeintesAppli.trait, forme)
+            Box(Modifier.fillMaxWidth().creuxSport(14.dp, TeintesAppli.orange.copy(alpha = 0.6f).takeIf { nom.isNotEmpty() })
                 .padding(horizontal = 14.dp, vertical = 12.dp)) {
                 BasicTextField(nom, { v -> nom = if (v.codePointCount(0, v.length) > Categorie.NOM_MAX) v.substring(0, v.offsetByCodePoints(0, Categorie.NOM_MAX)) else v },
                     Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 17.sp), cursorBrush = SolidColor(TeintesAppli.orange))

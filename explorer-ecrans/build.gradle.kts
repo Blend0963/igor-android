@@ -21,6 +21,7 @@ android {
 
 dependencies {
     api(project(":commun"))
+    api(project(":theme-ecrans"))
     implementation(project(":fleches-ecrans"))
     implementation(project(":frise-ecrans"))
     implementation(libs.androidx.core.ktx)

@@ -16,36 +16,36 @@ abstract class CapturesParlerDeezer(config: DeviceConfig) {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
 
     @Test fun reponseDeezer() = paparazzi.snapshot {
-        EcranParler(EtatParler.Repond("C'est Le Phare, de Lune Rousse.", deezer = "3135556"), "17:54", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Repond("C'est Le Phare, de Lune Rousse.", deezer = "3135556"), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
     /** Croquis 101 : le morceau rangé dans les musiques reconnues, la puce « Enregistrée dans Reconnues » sous la réponse. */
     @Test fun reponseEnregistree() = paparazzi.snapshot {
-        EcranParler(EtatParler.Repond("C'est « Les Néons de minuit », de Clara Vesper.", deezer = "3135556", enregistree = true), "18:38", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Repond("C'est « Les Néons de minuit », de Clara Vesper.", deezer = "3135556", enregistree = true), "18:38", onArreter = {}, mouvementsReduits = true)
     }
 
     /** Un long titre : la réponse et la puce tiennent au-dessus des boutons. */
     @Test fun reponseEnregistreeLongue() = paparazzi.snapshot {
-        EcranParler(EtatParler.Repond("C'est « La très longue chanson du dimanche soir quand il pleut sur la ville », de l'Orchestre des Satellites Doux.", enregistree = true), "18:38", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Repond("C'est « La très longue chanson du dimanche soir quand il pleut sur la ville », de l'Orchestre des Satellites Doux.", enregistree = true), "18:38", onArreter = {}, mouvementsReduits = true)
     }
 
     /** Le mode dégradé (le site injoignable) : la réponse de Mistral, et le petit signe dessous. */
     @Test fun reponseDegradee() = paparazzi.snapshot {
-        EcranParler(EtatParler.Repond("Minuteur lancé pour dix minutes. Je suis en mode dégradé : pas de maison pour l'instant.", degrade = true), "17:54", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Repond("Minuteur lancé pour dix minutes. Je suis en mode dégradé : pas de maison pour l'instant.", degrade = true), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
     /** Croquis 83, 1 : Igor écoute le morceau (le disque, l'arc des 10 s, l'égaliseur rouge). */
     @Test fun ecouteMorceau() = paparazzi.snapshot {
-        EcranParler(EtatParler.Musique(niveau = 0.7f, tick = 5), "17:54", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Musique(niveau = 0.7f, tick = 5), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
     @Test fun chercheMorceau() = paparazzi.snapshot {
-        EcranParler(EtatParler.Musique(cherche = true), "17:54", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Musique(cherche = true), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 
     /** Le mode essai de « Musique entendue » : ce que le petit modèle entend, sous la jauge. */
     @Test fun ecouteEssai() = paparazzi.snapshot {
-        EcranParler(EtatParler.Ecoute(LectureMicro(0.5f, 0.3f, faible = false, entendu = true, verdict = Verdict.Continue, tick = 3), essai = "musique 85 % · parole 5 %"), "17:54", onArreter = {}, mouvementsReduits = true)
+        ZoneParlerSeule(EtatParler.Ecoute(LectureMicro(0.5f, 0.3f, faible = false, entendu = true, verdict = Verdict.Continue, tick = 3), essai = "musique 85 % · parole 5 %"), "17:54", onArreter = {}, mouvementsReduits = true)
     }
 }
 

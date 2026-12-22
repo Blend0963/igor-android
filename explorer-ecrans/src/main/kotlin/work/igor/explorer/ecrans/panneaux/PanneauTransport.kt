@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
+import work.igor.explorer.ecrans.ui.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -148,7 +150,7 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             correspondances.forEach { (o, m) ->
                 val forme = RoundedCornerShape(19.dp)
-                Row(Modifier.height(38.dp).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme)
+                Row(Modifier.height(38.dp).verre(19.dp)
                     .clickable(role = Role.Button) { t.choisis(o.position, "", o) }.padding(start = 4.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     PlaqueStation(PlaquesArrets.de(o, 18.0), description = Gares.sousTitre(o))

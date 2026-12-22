@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -84,7 +85,7 @@ private fun Champ(c: ChampMoteur, local: Int?, igor: Int?, geste: (GesteAutoradi
             modifier = Modifier.width(130.dp).height(CIBLE).onFocusChanged { if (!it.isFocused) valide() },
             decorationBox = { champ ->
                 Box(
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(Couleurs.carte2).padding(horizontal = 12.dp),
+                    Modifier.fillMaxSize().relief(10.dp).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     if (texte.isEmpty()) Texte(igor?.let { Textes.entier(it) } ?: Textes.VIDE, 18, Couleurs.sourd, lignes = 1)

@@ -16,15 +16,15 @@ data class Arret(val fraction: Double, val couleur: Long)
 data class PointTrace(val index: Int, val lat: Double, val lon: Double, val fraction: Double)
 
 /**
- * Les couleurs du tracé, du froid au chaud, prises dans la palette d'Igor : le cyan, le vert, un jaune doux, l'ambre,
- * le rouge de l'œil. Les mêmes sur la carte d'Explorer (Mapbox), le dessin de secours et la légende.
+ * Les couleurs du tracé, du froid au chaud, celles du croquis 172 (planche H) : le bleu, la sarcelle, l'ambre, l'orange
+ * d'Igor Sport (le dégradé du croquis, bleu, sarcelle à 35 %, ambre à 70 %, orange, relevé en cinq points égaux). Les mêmes sur la carte d'Explorer (Mapbox), le dessin de secours et la légende.
  */
 object Coloration {
-    const val FROID = 0xFF59D0E0
-    const val FRAIS = 0xFF5CC28F
-    const val TIEDE = 0xFFD9C548
-    const val CHAUD = 0xFFE2A94A
-    const val BRULANT = 0xFFE0372F
+    const val FROID = 0xFF62B6EA
+    const val FRAIS = 0xFF54C3CA
+    const val TIEDE = 0xFF8EBB8C
+    const val CHAUD = 0xFFE79F45
+    const val BRULANT = 0xFFFF6B2C
     val PALETTE = listOf(FROID, FRAIS, TIEDE, CHAUD, BRULANT)
     const val MAX_ARRETS = 256
 

@@ -1,5 +1,7 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.ListeSansCouper
+import work.igor.theme.defileSansCouper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -92,7 +94,7 @@ fun MemoireVueEcran(e: MemoireEtat, a: MemoireActions, maintenant: Long, zone: Z
                         a.onCategorie(if (i == 0) null else Categories.TOUTES.filter { (n[it] ?: 0) > 0 }[i - 1])
                     }
                     Dit(e.dit)
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    ListeSansCouper(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         e.groupes().forEach { (c, l) ->
                             item(key = "c-$c") { Section("${Categories.nom(c)} · ${l.size}") }
                             items(l, key = { it.id }) { f -> LigneFait(f, maintenant, zone) { a.onOuvre(f.id) } }
@@ -133,7 +135,7 @@ private fun LigneFait(f: Fait, maintenant: Long, zone: ZoneId, onClick: () -> Un
 private fun FaitOuvert(f: Fait, a: MemoireActions, zone: ZoneId) {
     PageCoeur {
         BarreRetour("Un fait", { a.onOuvre(null) })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Column(Modifier.weight(1f).defileSansCouper().padding(horizontal = 18.dp, vertical = 12.dp)) {
             Pastille(Categories.nom(f.categorie), false, IgorColors.pale)
             Text(f.texte, style = txt.copy(fontSize = 21.sp, lineHeight = 28.sp), modifier = Modifier.padding(top = 10.dp))
             Etiquette("D'où il vient")

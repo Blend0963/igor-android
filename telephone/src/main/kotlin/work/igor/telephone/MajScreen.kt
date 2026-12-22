@@ -1,5 +1,9 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
+import work.igor.telephone.coeur.plein
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
@@ -428,9 +432,9 @@ class MajActions(
 
 @Composable
 fun MajView(ui: MajUi, actions: MajActions, zone: ZoneId = ZoneId.systemDefault()) {
-    Box(Modifier.fillMaxSize().background(IgorColors.fond)) {
+    Box(Modifier.fillMaxSize().fondIgor()) {
         Column(Modifier.fillMaxSize().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp)) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(14.dp)) {
                 Text(if (ui.ecran == MajEcran.Maison) "‹  Home Assistant" else "‹  Mises à jour", style = style.copy(fontSize = 20.sp),
                     modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp, horizontal = 2.dp))
                 when {
@@ -499,7 +503,7 @@ private fun Ensemble(ui: MajUi, actions: MajActions, zone: ZoneId) {
         ui.igorEnCours -> Carte { Petit("Les mises à jour de la maison attendent qu'Igor soit revenu.", haut = 0) }
         !m.joignable -> Carte { Petit("Home Assistant ne répond pas : ses mises à jour ne peuvent pas être lues.", haut = 0) }
         m.disponibles + m.enCours == 0 -> Carte { PointVert("Tout est à jour" + (ui.maison?.let { " · ${it.aJour} ${if (it.aJour > 1) "éléments suivis" else "élément suivi"}" } ?: ""), haut = 0) }
-        else -> Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(horizontal = 14.dp, vertical = 6.dp)) {
+        else -> Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().verre(18.dp).padding(horizontal = 14.dp, vertical = 6.dp)) {
             lignes?.take(4)?.forEach { l ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(l.nom, style = style.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -615,7 +619,7 @@ private fun CompteRendu(etat: SuiviIgor, de: String?, vers: String?, installee: 
 @Composable
 private fun Journal(lignes: List<MajLigneJournal>, maintenant: Long, zone: ZoneId) {
     Section("Journal")
-    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().verre(18.dp).padding(horizontal = 14.dp, vertical = 8.dp)) {
         if (lignes.isEmpty()) Petit("Aucune mise à jour notée pour l'instant.", haut = 0)
         lignes.forEach { l ->
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
@@ -633,7 +637,7 @@ private fun Journal(lignes: List<MajLigneJournal>, maintenant: Long, zone: ZoneI
 private fun Maison(ui: MajUi, actions: MajActions) {
     ui.dit?.let { Dit(it) }
     ui.problemeMaison?.let { Dit(it) }
-    Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte)
+    Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().verre(18.dp)
         .toggleable(value = ui.sauvegarde, role = Role.Switch, onValueChange = { actions.onSauvegarde() }).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -663,7 +667,7 @@ private fun Maison(ui: MajUi, actions: MajActions) {
 
 @Composable
 private fun LigneMaisonVue(l: MajMaison, ui: MajUi, actions: MajActions) {
-    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IgorColors.carte).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(bottom = 8.dp).fillMaxWidth().verre(18.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(l.nom, style = style.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium))
@@ -679,7 +683,7 @@ private fun LigneMaisonVue(l: MajMaison, ui: MajUi, actions: MajActions) {
         l.resume?.let { Text(it, style = style.copy(fontSize = 13.sp, color = IgorColors.pale), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
         if (l.enCours) {
             val part = (l.progression ?: 0) / 100f
-            Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.trait)) {
+            Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(work.igor.theme.Matiere.Igor.creux)) {
                 if (l.progression != null) Box(Modifier.fillMaxWidth(part.coerceIn(0.02f, 1f)).height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.texte))
             }
             Petit("Installation en cours" + (l.progression?.let { " · $it %" } ?: ""))
@@ -782,7 +786,7 @@ private fun Version(sous: String, v: String) {
 
 @Composable
 private fun Section(titre: String, droite: String? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 14.dp, bottom = 7.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = work.igor.theme.Intertitre.HAUT, bottom = work.igor.theme.Intertitre.BAS)) {
         Text(titre, style = style.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.weight(1f))
         droite?.let { Text(it, style = style.copy(fontSize = 13.sp, color = IgorColors.pale)) }
     }
@@ -819,25 +823,24 @@ private fun Puce(texte: String, ambre: Boolean = false) = Text(texte, style = st
 private fun Bouton(texte: String, onClick: () -> Unit, clair: Boolean = false, sourd: Boolean = false, actif: Boolean = true, petit: Boolean = false) {
     Box(Modifier.heightIn(min = 48.dp).clickable(enabled = actif, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(texte, style = style.copy(fontSize = if (petit) 14.sp else 15.sp, fontWeight = if (clair) FontWeight.Medium else FontWeight.Normal,
-            color = when { clair -> IgorColors.fond; !actif || sourd -> IgorColors.sourd; else -> IgorColors.texte }),
-            modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (clair) IgorColors.texte.copy(alpha = if (actif) 1f else .5f) else IgorColors.carte2)
+            color = when { clair && actif -> work.igor.theme.Teintes.encre; !actif || sourd -> IgorColors.sourd; else -> IgorColors.texte }),
+            // Croquis 175 : le bouton de l'écran est plein, ambre et en relief ; les autres sortent de la matière.
+            modifier = (if (clair && actif) Modifier.plein(20.dp) else Modifier.verre(20.dp))
                 .padding(horizontal = if (petit) 13.dp else 15.dp, vertical = if (petit) 7.dp else 9.dp))
     }
 }
 
 @Composable
 private fun Large(texte: String, onClick: () -> Unit, clair: Boolean = true) {
-    Box(Modifier.padding(top = if (clair) 0.dp else 8.dp).fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(if (clair) IgorColors.texte else Color.Transparent)
+    Box(Modifier.padding(top = if (clair) 0.dp else 8.dp).fillMaxWidth().heightIn(min = 48.dp).then(if (clair) Modifier.plein(16.dp) else Modifier.clip(RoundedCornerShape(16.dp)))
         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 15.dp, vertical = 13.dp), contentAlignment = Alignment.Center) {
-        Text(texte, style = style.copy(fontSize = 16.sp, fontWeight = if (clair) FontWeight.Medium else FontWeight.Normal, color = if (clair) IgorColors.fond else IgorColors.pale))
+        Text(texte, style = style.copy(fontSize = 16.sp, fontWeight = if (clair) FontWeight.Medium else FontWeight.Normal, color = if (clair) work.igor.theme.Teintes.encre else IgorColors.pale))
     }
 }
 
 @Composable
 private fun Interrupteur(mis: Boolean) {
-    Box(Modifier.size(42.dp, 24.dp).clip(RoundedCornerShape(12.dp)).background(if (mis) IgorColors.texte else IgorColors.trait)) {
-        Box(Modifier.align(if (mis) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 3.dp).size(18.dp).clip(CircleShape).background(if (mis) IgorColors.fond else IgorColors.pale))
-    }
+    work.igor.telephone.coeur.Interrupteur(mis, largeur = 42.dp, hauteur = 24.dp)
 }
 
 /** Le rond d'une étape : faite (vert, coché), ratée (ambre, croix), en cours (cerné, un point), à venir (cerné). */

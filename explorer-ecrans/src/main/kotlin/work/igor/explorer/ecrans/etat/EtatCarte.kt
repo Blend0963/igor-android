@@ -94,8 +94,11 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     internal fun cameraBougee(c: CameraCarte, parLeDoigt: Boolean) {
         _camera.value = c
         _en3d.value = Inclinaison.en3d(c.inclinaison)
-        if (parLeDoigt) arreteSuivi()
+        if (parLeDoigt) { gestes++; arreteSuivi() }
     }
+
+    /** Le nombre de fois où le doigt a déplacé la carte : qui l'a posée quelque part sait si l'on y a touché depuis. */
+    @Volatile var gestes: Int = 0; private set
 
     // --- le zoom de jonction (croquis 86 et 88), posé par le moteur (ZoomCarrefour.kt) ---
     private val _zoomJonction = MutableStateFlow<work.igor.explorer.ecrans.carte.ZoomJonction?>(null)

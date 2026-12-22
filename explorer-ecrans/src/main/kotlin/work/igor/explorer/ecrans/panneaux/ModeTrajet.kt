@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.verre
+import work.igor.explorer.ecrans.ui.verreCarte
+import work.igor.explorer.ecrans.ui.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,7 +55,7 @@ import work.igor.explorer.ecrans.ui.Texte
 fun EnTeteTrajet(etat: ExplorerEtat, modifier: Modifier = Modifier) {
     val horsLigne by etat.trajetEnCours.horsLigne.collectAsState()
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Couleurs.carteVoile).padding(horizontal = 10.dp, vertical = 5.dp),
+        Row(Modifier.verreCarte(RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Picto("record-circle", Couleurs.rouge, 16.dp)
             Spacer(Modifier.width(6.dp))
@@ -82,8 +85,7 @@ fun BarreTrajet(etat: ExplorerEtat, ctx: ContexteExplorer, modifier: Modifier = 
     val duree = debut?.let { ((maintenant - it).coerceAtLeast(0) / 60_000).toString() }
     val dist = Formats.distance(distance)
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Couleurs.carte)
-            .border(1.dp, Couleurs.trait, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+        modifier.fillMaxWidth().verreCarte(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), ombre = false)
             .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 18.dp),
     ) {
         Row(Modifier.fillMaxWidth()) {
@@ -115,9 +117,8 @@ private fun Chiffre(nom: String, valeur: String, unite: String, modifier: Modifi
 
 @Composable
 private fun Action(nom: String, picto: String, c: Color, modifier: Modifier, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(14.dp)
     Column(
-        modifier.height(62.dp).clip(forme).background(Couleurs.carte2).border(1.dp, Couleurs.trait, forme).clickable(role = Role.Button, onClick = onClick),
+        modifier.height(62.dp).verre(14.dp).clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Picto(picto, if (c == Couleurs.texte) Couleurs.pale else c, 20.dp)

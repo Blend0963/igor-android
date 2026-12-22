@@ -1,5 +1,7 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.ListeSansCouper
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -89,7 +93,7 @@ private fun HorsLigne(e: NotesEtat) {
     if (!e.horsLigne) return
     val n = e.file.attente.size
     Text("Hors ligne : la copie du téléphone." + if (n > 0) " $n changement${if (n > 1) "s" else ""} en attente." else "",
-        style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = MARGE, vertical = 4.dp))
 }
 
 @Composable
@@ -97,7 +101,7 @@ private fun ListeDesNotes(e: NotesEtat, a: NotesActions, maintenant: Long, zone:
     PageCoeur {
         EnteteCoeur("Notes", a.onRetour)
         onglets()
-        Box(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp)) { Champ(e.recherche, a.onRecherche, "Chercher dans les notes") }
+        Box(Modifier.padding(horizontal = MARGE).padding(top = 8.dp)) { Champ(e.recherche, a.onRecherche, "Chercher dans les notes") }
         HorsLigne(e)
         Dit(e.dit)
         val l = e.visibles()
@@ -110,7 +114,7 @@ private fun ListeDesNotes(e: NotesEtat, a: NotesActions, maintenant: Long, zone:
                 e.notes == null -> Text("Lecture…", style = txt.copy(color = IgorColors.sourd), modifier = Modifier.padding(18.dp))
                 l.isEmpty() && e.recherche.isNotBlank() -> Vide("Rien trouvé", "Aucune note ne contient « ${e.recherche.trim()} ».")
                 l.isEmpty() -> Vide("Aucune note", "Écrivez une note ou commencez une liste de courses. Igor ne les lit que si vous le permettez, note par note.")
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> ListeSansCouper(modifier = Modifier.fillMaxSize()) {
                     val (epinglees, autres) = l.partition { it.epinglee }
                     if (epinglees.isNotEmpty()) {
                         item(key = "t-ep") { Section("Épinglées") }
@@ -123,9 +127,9 @@ private fun ListeDesNotes(e: NotesEtat, a: NotesActions, maintenant: Long, zone:
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Bouton("+  Note", { a.onFeuille(FeuilleNote.Nouvelle(SorteNote.NOTE)) }, Modifier.weight(1f), SorteBouton.PRINCIPAL)
-            Bouton("+  Liste", { a.onFeuille(FeuilleNote.Nouvelle(SorteNote.LISTE)) }, Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(horizontal = MARGE).padding(top = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(ECART)) {
+            Bouton("Note", { a.onFeuille(FeuilleNote.Nouvelle(SorteNote.NOTE)) }, Modifier.weight(1f), SorteBouton.PRINCIPAL, picto = "plus")
+            Bouton("Liste", { a.onFeuille(FeuilleNote.Nouvelle(SorteNote.LISTE)) }, Modifier.weight(1f), picto = "plus")
         }
     }
 }
@@ -163,19 +167,20 @@ private fun OeilNote(n: Note, taille: Int = 22) {
 @Composable
 private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean, dictee: VueDictee?) {
     PageCoeur {
-        BarreRetour(n.titre, { a.onOuvrir(null) }, sous = {
-            Text(ResumeNote.igor(n) + if (n.commune) " · commune" else "", style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd))
-        }) {
-            Pastille(if (lecture) "Arrêter" else "Écouter", lecture, IgorColors.texte, a.onEcouter)
-            Spacer(Modifier.width(6.dp))
-            Box(Modifier.clickable(role = Role.Button) { a.onFeuille(FeuilleNote.Igor(n.id)) }.padding(6.dp)) { OeilNote(n) }
-            Text("⋯", style = txt.copy(fontSize = 20.sp, color = IgorColors.pale),
-                modifier = Modifier.semantics { contentDescription = "Menu de la note" }.clickable(role = Role.Button) { a.onFeuille(FeuilleNote.Menu(n.id)) }.padding(horizontal = 10.dp))
+        // Croquis 172, planche A : « ‹ Notes », à droite ce qu'Igor peut en faire (le toucher ouvre ce choix) et le menu ;
+        // dessous, l'œil et le titre de la note.
+        EnteteCoeur(n.titre, { a.onOuvrir(null) }, retour = "Notes") {
+            Row(Modifier.weight(1f, fill = false).cible48(30.dp).clickable(role = Role.Button) { a.onFeuille(FeuilleNote.Igor(n.id)) }, verticalAlignment = Alignment.CenterVertically) {
+                Text((if (n.commune) "commune · " else "") + ResumeNote.enTete(n), style = txt.copy(fontSize = 12.5.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false))
+            }
+            Box(Modifier.semantics { contentDescription = "Menu de la note" }.cible48(30.dp).clickable(role = Role.Button) { a.onFeuille(FeuilleNote.Menu(n.id)) }.padding(start = 12.dp),
+                contentAlignment = Alignment.Center) { Text("⋯", style = txt.copy(fontSize = 20.sp, color = IgorColors.pale)) }
         }
         HorsLigne(e)
         Dit(e.dit)
         if (e.edition != null) {
-            Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = MARGE)) {
                 Champ(e.titreEdition, a.onTitreEdition, "Titre (facultatif)")
                 Text(INDICATION_TITRE, style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
                 Champ(e.edition, a.onEdition, "Votre texte, des cases - [ ] à cocher…", lignes = 10)
@@ -189,56 +194,82 @@ private fun UneNote(n: Note, e: NotesEtat, a: NotesActions, lecture: Boolean, di
             val i = l.indexOfFirst { it != LigneNote.Vide }
             if (i >= 0 && (l[i] as? LigneNote.Titre)?.texte == n.titre) l.filterIndexed { j, _ -> j != i } else l
         }
-        // Le texte se sélectionne (appui long) pour être copié ; les cases restent à toucher.
-        androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-                itemsIndexed(lignes) { _, l -> LigneDuTexte(l, n.sorte == SorteNote.LISTE, a.onCase) }
-                if (n.sorte == SorteNote.LISTE && LignesNote.compte(n.corps).second == 0) item { Vide("Liste vide", "Écrivez ou dictez ce qu'il faut : « deux litres de lait et du pain ».") }
+        val liste = n.sorte == SorteNote.LISTE
+        // Le texte se sélectionne (appui long) pour être copié ; les cases restent à toucher. Une liste tient dans une carte.
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+        androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f, fill = false).fillMaxWidth().padding(horizontal = MARGE)
+            .then(if (liste) Modifier.verre(RAYON).padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 8.dp) else Modifier)) {
+            ListeSansCouper(modifier = Modifier.fillMaxWidth()) {
+                val debut = lignes.indexOfFirst { it != LigneNote.Vide }
+                itemsIndexed(lignes) { i, l -> LigneDuTexte(l, liste, a.onCase, premiere = i == debut) }
+                if (liste && LignesNote.compte(n.corps).second == 0) item { Vide("Liste vide", "Écrivez ou dictez ce qu'il faut : « deux litres de lait et du pain ».") }
             }
         }
-        if (n.sorte == SorteNote.LISTE && dictee != null) {
+        // Écouter, et ce qui va avec la note : vider le panier d'une liste, modifier un texte.
+        val (reste, tout) = LignesNote.compte(n.corps)
+        RangBoutons(Modifier.padding(horizontal = MARGE).padding(top = 12.dp)) {
+            Bouton(if (lecture) "Arrêter" else "Écouter", a.onEcouter, Modifier.weight(1f), picto = if (lecture) "stop" else "volume-high")
+            if (liste && tout > reste) Bouton("Vider le panier (${tout - reste})", a.onViderPanier, Modifier.weight(1f))
+            if (!liste) Bouton("Modifier", a.onModifier, Modifier.weight(1f))
+        }
+        }
+        if (liste && dictee != null) {
             // La dictée (demande 13) : le bandeau prend la place de la saisie ; le texte s'y ajoutera, sans rien ajouter seul.
             BandeauDictee(
                 niveau = dictee.niveau, texte = dictee.texte, sur = dictee.sur, transcrit = dictee.transcrit,
                 onFini = a.onFiniDictee, onAnnuler = a.onAnnulerDictee, reduit = dictee.reduit,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 16.dp),
             )
-        } else if (n.sorte == SorteNote.LISTE) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Champ(e.saisie, a.onSaisie, if (e.dictee) "J'écoute…" else "Ajouter : lait, pain…") }
-                Spacer(Modifier.width(8.dp))
-                Bouton("Micro", a.onDicter, actif = !e.dictee)
-                Spacer(Modifier.width(6.dp))
-                Bouton("Ajouter", a.onAjouter, sorte = SorteBouton.PRINCIPAL, actif = e.saisie.isNotBlank() && !e.occupe)
+        } else if (liste) {
+            // La barre du bas : « + » ajoute ce qui est écrit, le micro dicte.
+            Row(Modifier.padding(horizontal = 14.dp).padding(top = 10.dp, bottom = 16.dp).fillMaxWidth().height(58.dp).verre(29.dp).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                val pret = e.saisie.isNotBlank() && !e.occupe
+                // La pastille en relief de 42 n'est pas rognée par sa cible de 48 : ses deux ombres débordent, comme sur le croquis.
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(42.dp).verre(21.dp), contentAlignment = Alignment.Center) {
+                        work.igor.telephone.MdiIcon("plus", if (pret) IgorColors.texte else IgorColors.pale, 20.dp)
+                    }
+                    Box(Modifier.matchParentSize().semantics { contentDescription = "Ajouter" }.clip(CircleShape).clickable(enabled = pret, role = Role.Button, onClick = a.onAjouter))
+                }
+                Spacer(Modifier.width(9.dp))
+                androidx.compose.foundation.text.BasicTextField(
+                    value = e.saisie, onValueChange = a.onSaisie, singleLine = true, textStyle = txt.copy(fontSize = 16.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(IgorColors.texte), modifier = Modifier.weight(1f),
+                    decorationBox = { champ ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (e.saisie.isEmpty()) Text(if (e.dictee) "J'écoute…" else "Ajouter : lait, pain…", style = txt.copy(fontSize = 16.sp, color = IgorColors.pale), maxLines = 1)
+                            champ()
+                        }
+                    },
+                )
+                Box(Modifier.size(48.dp).semantics { contentDescription = "Micro" }.clip(CircleShape).clickable(enabled = !e.dictee, role = Role.Button, onClick = a.onDicter), contentAlignment = Alignment.Center) {
+                    work.igor.telephone.MdiIcon("microphone", if (e.dictee) IgorColors.sourd else IgorColors.pale, 22.dp)
+                }
             }
-            val (reste, tout) = LignesNote.compte(n.corps)
-            if (tout > reste) Text("Retirer ce qui est pris (${tout - reste})", style = txt.copy(fontSize = 13.sp, color = IgorColors.pale),
-                modifier = Modifier.clickable(role = Role.Button, onClick = a.onViderPanier).padding(horizontal = 18.dp, vertical = 8.dp))
-        } else {
-            Bouton("Modifier", a.onModifier, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth())
-        }
+        } else Spacer(Modifier.height(10.dp))
     }
 }
 
 @Composable
-private fun LigneDuTexte(l: LigneNote, liste: Boolean, onCase: (Int) -> Unit) {
+private fun LigneDuTexte(l: LigneNote, liste: Boolean, onCase: (Int) -> Unit, premiere: Boolean = false) {
     when (l) {
-        is LigneNote.Titre -> Text(l.texte, style = txt.copy(fontSize = if (l.niveau <= 1) 20.sp else 13.sp, fontWeight = FontWeight.Medium,
-            color = if (l.niveau <= 1) IgorColors.texte else IgorColors.sourd, letterSpacing = if (l.niveau <= 1) 0.sp else 0.8.sp),
-            modifier = Modifier.padding(horizontal = 10.dp).padding(top = 14.dp, bottom = 4.dp))
-        is LigneNote.Case -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(role = Role.Checkbox) { onCase(l.ligne) }
-            .padding(horizontal = 10.dp, vertical = if (liste) 11.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(if (liste) 24.dp else 20.dp).clip(RoundedCornerShape(6.dp)).background(if (l.cochee) IgorColors.carte2 else Color.Transparent)
-                .border(1.5.dp, if (l.cochee) IgorColors.sourd else IgorColors.pale, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
-                if (l.cochee) Text("✓", style = txt.copy(fontSize = 13.sp, color = IgorColors.pale))
+        // Croquis 172 : dans une liste, un sous-titre est un rayon, en étiquette.
+        is LigneNote.Titre -> if (l.niveau <= 1) Text(l.texte, style = txt.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium), modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+            else EtiquetteCarte(l.texte, Modifier.padding(top = if (premiere) 0.dp else 14.dp))
+        // Une case : vide, un carré au trait ; cochée, en vert discret, le texte barré au troisième niveau.
+        is LigneNote.Case -> Row(Modifier.fillMaxWidth().heightIn(min = if (liste) 40.dp else 34.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Checkbox) { onCase(l.ligne) },
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(if (l.cochee) IgorColors.vert.copy(alpha = 0.18f) else Color.Transparent)
+                .border(1.dp, if (l.cochee) IgorColors.vert.copy(alpha = 0.5f) else IgorColors.sourd, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                if (l.cochee) work.igor.telephone.MdiIcon("check", IgorColors.vert, 15.dp)
             }
             Spacer(Modifier.width(12.dp))
-            Text(l.texte, style = txt.copy(fontSize = if (liste) 17.sp else 15.sp, color = if (l.cochee) IgorColors.sourd else IgorColors.texte,
+            Text(l.texte, style = txt.copy(fontSize = if (liste) 16.sp else 15.sp, color = if (l.cochee) IgorColors.sourd else IgorColors.texte,
                 textDecoration = if (l.cochee) TextDecoration.LineThrough else null))
         }
-        is LigneNote.Puce -> Text("•  " + l.texte, style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp))
-        is LigneNote.Texte -> Text(l.texte, style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp))
-        LigneNote.Vide -> Spacer(Modifier.height(8.dp))
+        is LigneNote.Puce -> Text("•  " + l.texte, style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(vertical = 3.dp))
+        is LigneNote.Texte -> Text(l.texte, style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(vertical = 3.dp))
+        LigneNote.Vide -> Spacer(Modifier.height(if (liste) 0.dp else 8.dp))
     }
 }
 
@@ -328,7 +359,7 @@ private val NIVEAUX = listOf(
 /** Un choix parmi plusieurs (un rond). */
 @Composable
 private fun Choix(t: String, oui: Boolean, sous: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).verre(12.dp)
         .border(1.dp, if (oui) IgorColors.pale else Color.Transparent, RoundedCornerShape(12.dp))
         .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(18.dp).clip(RoundedCornerShape(50)).border(1.5.dp, IgorColors.pale, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {

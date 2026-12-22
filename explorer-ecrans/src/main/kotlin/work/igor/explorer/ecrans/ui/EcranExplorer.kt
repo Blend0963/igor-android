@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +24,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -72,14 +78,27 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     LaunchedEffect(ctx) { etat.carte.mode.collect { ctx.carte.sport(it == work.igor.commun.explorer.ModeCarte.SPORT) } }
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte), taille = { taille }).suis() } }
     Box(Modifier.fillMaxSize()) {
-    BoxWithConstraints(Modifier.fillMaxSize().carteIci(etat.carte.obstacles)) {
+    // La carte est-elle claire (le jour ou l'aube du fond, hors satellite) ? Ce qui flotte dessus y passe son écriture
+    // secondaire au clair (croquis 175, « e-jour ») ; les feuilles opaques gardent la leur (Feuille, ConfirmeArret).
+    val lumiereCarte by etat.carte.lumiere.collectAsState()
+    val reglagesCarte by etat.carte.reglages.collectAsState()
+    val carteClaire = !reglagesCarte.satellite && (lumiereCarte == work.igor.commun.explorer.Eclairage.JOUR || lumiereCarte == work.igor.commun.explorer.Eclairage.AUBE)
+    val teinte = LocalTeinte.current
+    // Le reflet de la carte (le flou derrière le verre, croquis 175) : posé une fois ici pour tout ce qui flotte.
+    val pose = remember(ctx.carte) { PoseReflet(ctx.carte.reflet) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalTeinte provides if (carteClaire) teinte.surCarteClaire() else teinte.opaque(), LocalRefletCarte provides pose, LocalCarteExplorer provides ctx.carte,
+    ) {
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { pose.origine = it.positionInRoot() }.carteIci(etat.carte.obstacles)) {
         vueCarte()
         // Sur un écran large (autoradio, tablette), la recherche et les panneaux gardent une largeur de téléphone.
         val large = maxWidth > 600.dp
         val largeurMax = if (large) 480.dp else maxWidth
         val largeurPanneau = if (large) 560.dp else maxWidth
         val hauteurPanneau = maxHeight * 0.8f
-        val haut = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 8.dp)
+        val hauteurRepliee = maxHeight * work.igor.commun.explorer.RechercheSurCarte.PART_REPLIEE.toFloat()
+        val aCote = work.igor.commun.explorer.RechercheSurCarte.feuilleACote(maxWidth.value.toInt())
+        val haut = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 14.dp)
         if (deporte) {
             EcranDeporte(etat, margeCoins)
             return@BoxWithConstraints
@@ -91,7 +110,8 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         }
         // Le guidage (équipe itinéraires, guidage : EcranGuidage.kt) ; un panneau ouvert passe par-dessus.
         if (guidage) {
-            EcranGuidage(etat, large, haut, Modifier.align(Alignment.BottomStart)) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
+            // Croquis 175, planche F : sur le téléphone, le bandeau de manœuvre est à 12 dp du haut.
+            EcranGuidage(etat, large, if (large) haut else Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = margeCoins, end = margeCoins, top = 12.dp), Modifier.align(Alignment.BottomStart), margeCoins) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
             // Un panneau ouvert à la main pendant le guidage reste ouvert : le zoom de jonction cadre à côté (ZoneCarte.kt).
             ouvert?.let { p -> Feuille(onFerme = etat.panneaux::fermeTout, hauteurMax = hauteurPanneau, modifier = Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau).masqueLaCarte(etat.carte.obstacles, "feuille"), pied = piedPanneau(p, etat)) { ContenuPanneau(p, etat, ctx) } }
             return@BoxWithConstraints
@@ -99,20 +119,31 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         // Igor Sport (croquis 148, puis 149 : une application à part, qui ouvre la carte en Sport ; Explorer reste en Ville).
         val modeCarte by etat.carte.mode.collectAsState()
         if (modeCarte == work.igor.commun.explorer.ModeCarte.SPORT) {
-            EcranIgorSport(etat, ctx, haut, largeurMax, largeurPanneau, hauteurPanneau, large && maxHeight < 800.dp) { BoutonsDeCarte(etat, positionPermise, ctx.actions, it) }
+            // Les marges de la planche G (16) et les boutons de la carte dans la matière d'Igor Sport ; Explorer garde les siens.
+            val hautSport = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = maxOf(margeCoins, 16.dp), end = maxOf(margeCoins, 16.dp), top = 12.dp)
+            EcranIgorSport(etat, ctx, hautSport, largeurMax, largeurPanneau, hauteurPanneau, large && maxHeight < 800.dp) { work.igor.explorer.ecrans.sport.BoutonsDeCarteSport(etat, positionPermise, ctx.actions, it) }
             return@BoxWithConstraints
         }
         Column(haut.fillMaxWidth()) {
             if (ouvert == Panneau.ITINERAIRES) EnTeteItineraires(etat, Modifier.widthIn(max = largeurMax))
+            // Sur un écran large, la feuille de la recherche monte jusque sur cette barre : deux champs l'un sur l'autre.
+            // La barre garde alors sa place (les boutons de carte ne bougent pas) mais ne se voit plus et ne se lit plus.
             else BarreRecherche("Où allez-vous ?", onMaison = ctx.actions::maison, onChercher = { etat.panneaux.ouvre(Panneau.RECHERCHE) },
-                onIgor = ctx.actions::parlerAIgor, modifier = Modifier.widthIn(max = largeurMax))
+                onIgor = ctx.actions::parlerAIgor, modifier = Modifier.widthIn(max = largeurMax).let { if (large && ouvert == Panneau.RECHERCHE) it.alpha(0f).clearAndSetSemantics { } else it })
             depart?.let { d -> if (ouvert == null) PastilleDepart(d, System.currentTimeMillis(), etat.itineraires::yAller, etat.guidage::fermeDepart, Modifier.padding(top = 10.dp).widthIn(max = largeurMax)) }
             BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
-            BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 8.dp))
+            BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 14.dp))
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             val p = ouvert
-            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurPanneau, modifier = Modifier.widthIn(max = largeurPanneau), pied = piedPanneau(p, etat)) {
+            // La recherche repliée sur ses résultats (Entrée sur un genre de lieu) laisse voir la carte et ses épingles ;
+            val repliee by etat.recherche.repliee.collectAsState()
+            // sur un écran assez large pour cela (l'autoradio) la feuille est à gauche et ne les cache pas.
+            val hauteurFeuille = if (p == Panneau.RECHERCHE && repliee && !aCote) hauteurRepliee else hauteurPanneau
+            // La hauteur réelle de la feuille va au moteur : un lieu montré au-dessus d'une fiche longue s'y replace.
+            val densite = androidx.compose.ui.platform.LocalDensity.current.density
+            androidx.compose.runtime.DisposableEffect(p != null) { onDispose { etat.panneaux.hauteurFeuille.value = null } }
+            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurFeuille, modifier = Modifier.widthIn(max = largeurPanneau).onSizeChanged { etat.panneaux.hauteurFeuille.value = Math.round(it.height / densite) }, pied = piedPanneau(p, etat)) {
                 ContenuPanneau(p, etat, ctx)
             }
             BarreDuBas(ouvert, onOnglet = etat::onglet)
@@ -120,8 +151,11 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     }
     // « Reprendre le trajet ? » de l'autoradio, quand Explorer y est ouvert (rien sur un téléphone).
     RepriseSurLaCarte()
+    }
     // « Arrêter le guidage ? » (Retour pendant le guidage), par-dessus tout, écran déporté compris.
-    if (confirme && guidage) ConfirmeArret(onContinuer = etat.guidage::continueLeGuidage, onArreter = etat::arreteLeGuidage)
+    if (confirme && guidage) androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides teinte.opaque()) {
+        ConfirmeArret(onContinuer = etat.guidage::continueLeGuidage, onArreter = etat::arreteLeGuidage)
+    }
     }
 }
 
@@ -134,15 +168,15 @@ fun BoutonsDeCarte(etat: ExplorerEtat, positionPermise: Boolean, actions: Action
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val nord = orientation == Orientation.NORD
         BoutonCarte(if (nord) "Carte dans le sens de la route" else "Carte orientée au nord", actif = nord, onClick = etat.carte::basculeOrientation) {
-            Picto("compass-outline", Couleurs.pale, 20.dp)
-            Texte("Nord", Couleurs.pale, 11.sp)
+            Picto("compass-outline", Couleurs.texte, 21.dp)
+            Texte("Nord", Couleurs.pale, 10.5.sp, poids = FontWeight.Medium, hauteurLigne = 11.5.sp)
         }
         BoutonCarte(if (en3d) "Passer en 2D" else "Passer en 3D", actif = en3d, onClick = etat.carte::basculeVue3d) {
-            Texte(if (en3d) "3D" else "2D", Couleurs.texte, 13.sp, poids = FontWeight.Medium)
-            Texte("vue", Couleurs.pale, 10.sp)
+            Chiffres(if (en3d) "3D" else "2D", Couleurs.texte, 15.sp, poids = FontWeight.Medium)
+            Texte("vue", Couleurs.pale, 10.5.sp, poids = FontWeight.Medium, hauteurLigne = 11.5.sp)
         }
         BoutonCarte("Suivre ma position", actif = suivi && positionPermise, onClick = { if (positionPermise) etat.carte.suivre() else actions.demandePosition() }) {
-            Picto("crosshairs-gps", if (suivi && positionPermise) Couleurs.texte else Couleurs.pale, 20.dp)
+            Picto("crosshairs-gps", if (suivi && positionPermise) Couleurs.texte else Couleurs.pale, 23.dp)
         }
     }
 }

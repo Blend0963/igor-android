@@ -86,18 +86,20 @@ fun PositionSettingsView(
     onAskBackground: (() -> Unit)?,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        SettingSwitch("Position du téléphone", on, onToggle)
-        Note("Envoyée au site d'Igor par le GPS et le réseau d'Android : toutes les 30 secondes au plus en déplacement, sinon toutes les 10 minutes.")
-        if (!on) return@Column
-        when (grant) {
-            LocationGrant.None -> Action("Autoriser la position", onAskForeground)
-            LocationGrant.Coarse -> Action("Autoriser la position précise", onAskForeground)
-            LocationGrant.WhileOpen -> if (onAskBackground != null) {
-                Action(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "Choisir « Toujours autoriser »" else "Autoriser aussi en arrière-plan", onAskBackground)
-                Note("Sans cela, la position ne part que pendant que la connexion d'Igor est au premier plan.")
+        // Croquis 172, planche A : l'interrupteur et l'action à faire (en ambre) dans une même carte.
+        work.igor.telephone.Groupe {
+            work.igor.telephone.Toggle("Position du téléphone", on, onToggle,
+                detail = "Envoyée au site d'Igor par le GPS et le réseau d'Android : toutes les 30 secondes au plus en déplacement, sinon toutes les 10 minutes.")
+            if (on) when (grant) {
+                LocationGrant.None -> work.igor.telephone.LigneAction("Autoriser la position", onAskForeground, warn = true)
+                LocationGrant.Coarse -> work.igor.telephone.LigneAction("Autoriser la position précise", onAskForeground, warn = true)
+                LocationGrant.WhileOpen -> if (onAskBackground != null)
+                    work.igor.telephone.LigneAction(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "Choisir « Toujours autoriser »" else "Autoriser aussi en arrière-plan", onAskBackground, warn = true)
+                LocationGrant.Always -> {}
             }
-            LocationGrant.Always -> {}
         }
+        if (!on) return@Column
+        if (grant == LocationGrant.WhileOpen && onAskBackground != null) Note("Sans cela, la position ne part que pendant que la connexion d'Igor est au premier plan.")
         statusText(status)?.let { Note(it) }
     }
 }
@@ -118,7 +120,7 @@ internal fun SettingSwitch(label: String, on: Boolean, onToggle: (Boolean) -> Un
 
 @Composable
 internal fun Note(text: String, warn: Boolean = false) {
-    Text(text, style = style.copy(color = if (warn) IgorColors.ambre else IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 4.dp))
+    Text(text, style = style.copy(color = if (warn) IgorColors.ambre else IgorColors.sourd, fontSize = 12.5.sp), modifier = Modifier.padding(top = 6.dp))
 }
 
 @Composable

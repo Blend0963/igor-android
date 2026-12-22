@@ -1,5 +1,12 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
+import androidx.compose.foundation.layout.offset
+import work.igor.theme.Matiere
+import work.igor.theme.verre
+
+import work.igor.explorer.ecrans.sport.*
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,15 +79,15 @@ internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: C
             seances?.firstOrNull()?.let { r ->
                 val mois = Instant.ofEpochMilli(r.debut).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMMM", Locale.FRANCE))
                 val n = seances!!.count { Instant.ofEpochMilli(it.debut).atZone(ZoneId.systemDefault()).month == Instant.ofEpochMilli(r.debut).atZone(ZoneId.systemDefault()).month }
-                Box(Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, TeintesAppli.trait, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 5.dp)) {
-                    TexteSport("${mois.replaceFirstChar { it.uppercase() }} · $n", Color.White, 15.sp)
+                Box(Modifier.reliefSport(14.dp, doux = true).padding(horizontal = 12.dp, vertical = 5.dp)) {
+                    TexteSport("${mois.replaceFirstChar { it.uppercase() }} · $n", TeintesAppli.texte, 15.sp)
                 }
             }
         }
-        Row(Modifier.padding(horizontal = 20.dp).horizontalScroll(rememberScrollState())) {
+        Row(Modifier.coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
             for (f in FiltreSeance.entries) PuceSport(f.titre, f == filtre) { appli.filtre.value = f }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val l = seances?.let(filtre::de)
             when {
                 l == null -> TexteCourant(avis ?: "Les séances de la montre se lisent au cœur d'Igor…")
@@ -110,19 +117,18 @@ internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: C
 @Composable
 internal fun LigneDeSeance(r: SeanceResume, enAvant: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = couleurSeance(r.sport, r.activite)
-    Panneau(modifier.fillMaxWidth(), bord = if (enAvant) TeintesAppli.orange else TeintesAppli.trait, onClick = onClick) {
+    Panneau(modifier.fillMaxWidth(), bord = if (enAvant) TenueSport.orange.copy(alpha = 0.42f) else TeintesAppli.trait, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MiniTraceSport(r.apercu, c, Modifier.width(64.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                TexteSport((nomSport(r.sport, r.activite) + (r.nom?.let { " · $it" } ?: "")).uppercase(), Color.White, 19.sp, lignes = 1)
-                TexteCourant(LigneSeance.sous(r, ZoneId.systemDefault()), TeintesAppli.pale, 13.sp, lignes = 1)
+            MiniTraceSport(r.apercu, c, Modifier.size(56.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp).offset(y = (-1.5).dp)) {
+                TitreSport(nomSport(r.sport, r.activite) + (r.nom?.let { " · $it" } ?: ""), TenueSport.texte, 19.sp, lignes = 1)
+                Courant(LigneSeance.sous(r, ZoneId.systemDefault()), TenueSport.pale, 13.sp, Modifier.padding(top = 3.dp), lignes = 1)
             }
-            LigneSeance.te(r.teAerobie)?.let { te ->
-                Column(horizontalAlignment = Alignment.End) {
-                    TexteSport(te, TeintesAppli.menthe, 24.sp)
-                    TexteSport("TE", TeintesAppli.pale, 11.sp)
-                }
-            }
+            val te = LigneSeance.te(r.teAerobie)
+            if (te != null) Column(horizontalAlignment = Alignment.End) {
+                Chiffre(te, 21.sp, TenueSport.texte)
+                Etiquette("TE", taille = 10.sp, espace = 0.14.em)
+            } else PictoSport("chevron-right", TenueSport.sourd, 18.dp)
         }
     }
 }
@@ -132,17 +138,17 @@ internal fun LigneDeSeance(r: SeanceResume, enAvant: Boolean, modifier: Modifier
 internal fun EnTeteSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, o: SeanceOuverte, modifier: Modifier) {
     val survol by appli.survol.collectAsState()
     Box(modifier.fillMaxWidth().padding(top = 36.dp, start = 14.dp, end = 14.dp)) {
-        Column(Modifier.clip(RoundedCornerShape(14.dp)).background(TeintesAppli.nuit.copy(alpha = 0.9f)).border(1.dp, TeintesAppli.trait, RoundedCornerShape(14.dp))
+        Column(Modifier.flottant(14.dp)
             .padding(horizontal = 14.dp, vertical = 10.dp)) {
-            TexteSport((o.resume.titre() + (o.resume.distanceM?.let { " · " + LigneSeance.km(it) } ?: "")).uppercase(), Color.White, 18.sp, lignes = 1)
+            TexteSport((o.resume.titre() + (o.resume.distanceM?.let { " · " + LigneSeance.km(it) } ?: "")).uppercase(), TeintesAppli.texte, 18.sp, lignes = 1)
             TexteCourant(if (survol) "Le survol du tracé, jusqu'au départ" else "Toute la séance, départ compris", TeintesAppli.pale, 13.sp)
         }
     }
     if (survol) Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {
         // Une fois le survol fini (environ 7 s), la caméra est au départ : « Passer » n'a plus lieu d'être.
         LaunchedEffect(o.resume.id) { kotlinx.coroutines.delay(7_500); appli.survol.value = false }
-        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(TeintesAppli.nuit.copy(alpha = 0.9f)).clickable(role = Role.Button) { moteur.passe() }
-            .padding(horizontal = 16.dp, vertical = 9.dp)) { TexteSport("Passer ›", Color.White, 17.sp) }
+        Box(Modifier.flottant(16.dp).clickable(role = Role.Button) { moteur.passe() }
+            .padding(horizontal = 16.dp, vertical = 9.dp)) { TexteSport("Passer ›", TeintesAppli.texte, 17.sp) }
     }
 }
 
@@ -170,8 +176,8 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
     val cran by appli.cranSeance.collectAsState()
     val defilement = rememberScrollState()
     LaunchedEffect(cran) { if (cran != CranFiche.HAUTE) defilement.scrollTo(0) }
-    Column(Modifier.fillMaxSize().verticalScroll(defilement).padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 14.dp)) {
-        TexteSport(r.titre().uppercase(), Color.White, 32.sp, lignes = if (cran == CranFiche.HAUTE) 2 else 1)
+    Column(Modifier.fillMaxSize().defileSansCouper(defilement).padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 14.dp)) {
+        TexteSport(r.titre().uppercase(), TeintesAppli.texte, 32.sp, lignes = if (cran == CranFiche.HAUTE) 2 else 1)
         TexteCourant(LigneSeance.sous(r, ZoneId.systemDefault()), TeintesAppli.pale, 13.sp)
         // Les chiffres de la montre ; un chiffre absent n'est pas affiché.
         val tuiles = listOfNotNull(
@@ -200,11 +206,11 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
         }
         Row(Modifier.padding(top = 12.dp)) {
             Box(Modifier.clip(RoundedCornerShape(10.dp)).background(TeintesAppli.orange).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                TexteSport(nomSport(r.sport, r.activite).uppercase(), Color.White, 15.sp)
+                TexteSport(nomSport(r.sport, r.activite).uppercase(), TeintesAppli.texte, 15.sp)
             }
             (d?.seance?.nomProfil ?: r.nomProfil)?.let { p ->
-                Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(TeintesAppli.panneau2).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    TexteSport(p.uppercase(), Color.White, 15.sp, lignes = 1)
+                Box(Modifier.padding(start = 8.dp).reliefSport(10.dp, doux = true).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    TexteSport(p.uppercase(), TeintesAppli.texte, 15.sp, lignes = 1)
                 }
             }
         }
@@ -235,7 +241,7 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Piece(30.dp, true)
                     Column(Modifier.padding(start = 12.dp)) {
-                        TexteSport(s.nom.uppercase(), Color.White, 17.sp, lignes = 1)
+                        TexteSport(s.nom.uppercase(), TeintesAppli.texte, 17.sp, lignes = 1)
                         TexteCourant("sommet ${LigneSeance.milliers(s.alt)} m", TeintesAppli.pale, 13.sp)
                     }
                 }
@@ -248,7 +254,7 @@ internal fun FicheSeance(appli: EtatAppliSport, moteur: MoteurAppliSport, explor
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LogoMarque(ctx, m.marque, Modifier.size(width = 64.dp, height = 32.dp))
                     Column(Modifier.padding(start = 12.dp)) {
-                        TexteSport((m.marque ?: m.nom).uppercase(), Color.White, 16.sp, lignes = 1)
+                        TexteSport((m.marque ?: m.nom).uppercase(), TeintesAppli.texte, 16.sp, lignes = 1)
                         if (m.marque != null) TexteCourant(m.nom, TeintesAppli.pale, 13.sp, lignes = 1)
                     }
                 }
@@ -288,14 +294,14 @@ private fun ProfilSeance(p: List<Double?>, modifier: Modifier) {
 /** Le mot d'Igor sur la séance (croquis 149, planche D) : l'œil, le texte, d'où il le tient. */
 @Composable
 internal fun MotDIgor(m: work.igor.commun.montre.MotIgor, modifier: Modifier = Modifier) {
-    Row(modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(TeintesAppli.panneau2)) {
+    Row(modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min).reliefSport(14.dp, doux = true)) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(TeintesAppli.menthe))
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 work.igor.explorer.ecrans.ui.Oeil(18.dp)
                 TexteSport("LE MOT D'IGOR", TeintesAppli.menthe, 14.sp, Modifier.padding(start = 8.dp))
             }
-            TexteCourant(m.texte, Color.White, 15.sp, Modifier.padding(top = 6.dp), lignes = 6)
+            TexteCourant(m.texte, TeintesAppli.texte, 15.sp, Modifier.padding(top = 6.dp), lignes = 6)
             if ("montre" in m.sources) TexteCourant("D'après les mesures de votre montre", TeintesAppli.pale, 12.sp, Modifier.padding(top = 4.dp))
         }
     }

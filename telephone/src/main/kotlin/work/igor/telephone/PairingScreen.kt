@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.fondIgor
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
@@ -15,8 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -80,8 +80,8 @@ fun PairingView(
     val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp)
     // Le clavier ouvert : la page se raccourcit au-dessus de lui et défile (le bouton « Appairer » reste atteignable) ;
     // sans clavier, le contenu reste centré (hauteur minimale : celle de l'écran).
-    BoxWithConstraints(Modifier.fillMaxSize().background(IgorColors.fond).margesFenetre().imePadding()) { Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(24.dp),
+    BoxWithConstraints(Modifier.fillMaxSize().fondIgor().margesFenetre().imePadding()) { Column(
+        Modifier.fillMaxWidth().defileSansCouper().heightIn(min = maxHeight).padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -109,13 +109,9 @@ fun PairingView(
                 Spacer(Modifier.height(10.dp))
                 if (state is PairingState.Error) Text(state.message, style = text.copy(color = IgorColors.ambre, fontSize = 15.sp, textAlign = TextAlign.Center))
                 Spacer(Modifier.height(16.dp))
-                Button(
-                    enabled = !busy && address.isNotBlank() && code.isNotBlank(),
-                    onClick = onSubmit,
-                    shape = RoundedCornerShape(23.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = IgorColors.texte, contentColor = IgorColors.fond),
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                ) { Text("Appairer", style = text.copy(color = IgorColors.fond, fontWeight = FontWeight.Medium)) }
+                // Croquis 175 : LE bouton plein de l'écran, ambre et en relief.
+                work.igor.telephone.coeur.Bouton("Appairer", onSubmit, Modifier.fillMaxWidth(), work.igor.telephone.coeur.SorteBouton.PRINCIPAL,
+                    actif = !busy && address.isNotBlank() && code.isNotBlank())
             }
         }
     } }

@@ -16,7 +16,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Un résultat de « Où allez-vous ? » (call/car_search, ou un lieu gardé, ou l'historique). */
-data class ResultatRecherche(val nom: String, val adresse: String, val position: PointGeo)
+data class ResultatRecherche(val nom: String, val adresse: String, val position: PointGeo, val nature: NatureLieu = NatureLieu.AUTRE)
 
 /** Les quatre façons d'y aller, gardées entre deux ouvertures (le site : igor-travel-mode). */
 enum class ModeDeplacement(val cle: String, val nom: String, val picto: String, val kmh: Double) {
@@ -59,7 +59,11 @@ object RegleRecherche {
             if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return@mapNotNull null
             val nom = (x["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { "lieu" }.take(80)
             val adresse = (x["address"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().take(160)
-            ResultatRecherche(nom, if (adresse == nom) "" else adresse, PointGeo(lat, lon))
+            val propre = if (adresse == nom) "" else adresse
+            // La nature (le zoom où on le montre) : gardée telle quelle dans l'historique, sinon lue du type du géocodeur.
+            val nature = NatureLieu.deCle((x["nature"] as? JsonPrimitive)?.contentOrNull)
+                ?: NatureLieu.de((x["type"] as? JsonPrimitive)?.contentOrNull, (x["city"] as? JsonPrimitive)?.contentOrNull, propre)
+            ResultatRecherche(nom, propre, PointGeo(lat, lon), nature)
         }
     }
 }
@@ -75,7 +79,8 @@ class Historique(initial: List<ResultatRecherche> = emptyList()) {
     }
 
     fun enTexte(): String = JsonArray(liste.map {
-        JsonObject(mapOf("name" to JsonPrimitive(it.nom), "address" to JsonPrimitive(it.adresse), "lat" to JsonPrimitive(it.position.lat), "lon" to JsonPrimitive(it.position.lon)))
+        JsonObject(mapOf("name" to JsonPrimitive(it.nom), "address" to JsonPrimitive(it.adresse), "lat" to JsonPrimitive(it.position.lat), "lon" to JsonPrimitive(it.position.lon),
+            "nature" to JsonPrimitive(it.nature.cle)))
     }).toString()
 
     companion object {

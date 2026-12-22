@@ -1,5 +1,7 @@
 package work.igor.telephone.cards
 
+import work.igor.telephone.coeur.rail
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -137,17 +139,14 @@ fun SonSiteVue(title: String, e: EtatSon, panne: String?, onGeste: (GesteSon) ->
         }
         val on = e.bluetoothActif
         Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2)
+            Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp).verre(14.dp)
                 .semantics { stateDescription = if (on) "oui" else "non" }
                 .clickable(role = Role.Switch) { Haptics.touch(view); onGeste(GesteSon.Bluetooth(if (on) ActionBluetooth.Eteindre else ActionBluetooth.Allumer)) }
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Bluetooth", style = text.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
-            Box(Modifier.width(40.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (on) IgorColors.texte else IgorColors.trait).padding(3.dp),
-                contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-                Box(Modifier.size(18.dp).clip(CircleShape).background(if (on) IgorColors.fond else IgorColors.sourd))
-            }
+            work.igor.telephone.coeur.Interrupteur(on, largeur = 40.dp, hauteur = 24.dp)
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SoundButton("Appairer", true, Modifier.weight(1f)) { Haptics.touch(view); onGeste(GesteSon.Bluetooth(ActionBluetooth.Appairer)) }
@@ -183,7 +182,7 @@ private fun VolumeSon(label: String, dit: String, valeur: Int, sourdine: Boolean
 @Composable
 private fun SonPilule(label: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(IgorColors.carte2)
+        modifier.heightIn(min = 40.dp).verre(20.dp)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = text.copy(fontSize = 14.sp), maxLines = 1) }
@@ -219,14 +218,14 @@ private fun SoundEntitesView(card: SoundCard, env: CardEnv) {
                         activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                 )
             } else {
-                Box(Modifier.fillMaxWidth().padding(vertical = 18.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(IgorColors.carte2))
+                Box(Modifier.fillMaxWidth().padding(vertical = 18.dp).height(4.dp).rail(2.dp))
             }
         }
         if (look.bluetoothPresence != Presence.Absent) {
             val on = look.bluetoothOn
             val call = look.bluetoothCall
             Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2)
+                Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp).verre(14.dp)
                     .alpha(if (call == null) .45f else 1f)
                     .semantics { stateDescription = if (on) "oui" else "non" }
                     .clickable(enabled = call != null, role = Role.Switch) { call?.let { Haptics.touch(view); env.onCall(it) } }
@@ -234,10 +233,7 @@ private fun SoundEntitesView(card: SoundCard, env: CardEnv) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Bluetooth", style = text.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
-                Box(Modifier.width(40.dp).height(24.dp).clip(RoundedCornerShape(12.dp)).background(if (on) IgorColors.texte else IgorColors.trait).padding(3.dp),
-                    contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-                    Box(Modifier.size(18.dp).clip(CircleShape).background(if (on) IgorColors.fond else IgorColors.sourd))
-                }
+                work.igor.telephone.coeur.Interrupteur(on, largeur = 40.dp, hauteur = 24.dp)
             }
         }
         val buttons = listOfNotNull(
@@ -257,7 +253,7 @@ private fun SoundEntitesView(card: SoundCard, env: CardEnv) {
 @Composable
 private fun SoundButton(label: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2).alpha(if (enabled) 1f else .45f)
+        modifier.heightIn(min = 44.dp).verre(14.dp).alpha(if (enabled) 1f else .45f)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = text.copy(fontSize = 14.sp), maxLines = 1) }

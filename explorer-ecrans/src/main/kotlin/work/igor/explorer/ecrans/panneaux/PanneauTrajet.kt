@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.explorer.ecrans.ui.*
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +26,7 @@ fun PanneauTrajet(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val t = etat.trajets
     val x by t.choisi.collectAsState()
     val traces by t.traces.collectAsState()
-    val trajet = x ?: run { TitrePanneau("Un trajet"); Mot("Choisissez un trajet dans « Mes trajets »."); return }
+    val trajet = x ?: run { TitrePanneau("Un trajet", dessous = 12.dp); Mot("Choisissez un trajet dans « Mes trajets »."); return }
     val trace = trajet.trace.ifEmpty { traces[trajet.cle].orEmpty() }
 
     Row(verticalAlignment = Alignment.CenterVertically) {

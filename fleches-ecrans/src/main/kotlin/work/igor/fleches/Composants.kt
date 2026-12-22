@@ -106,12 +106,16 @@ const val DUREE_HALO_MS = 400
 fun BarreDeVoies(
     voies: List<VoieLue>, place: Dp, couleur: Color, modifier: Modifier = Modifier, police: FontFamily? = null, caseMax: Dp = CodeVoies.MAX.dp,
     teintes: TeintesVoies = TeintesVoies.SOMBRE,
+    /** Le GPS du téléphone (croquis 172, planche F) : une tuile par voie, moins haute (36 × 38 dans une case de 40). */
+    tuiles: Boolean = false,
 ) {
     if (voies.isEmpty()) return
-    val b = remember(voies, place, caseMax) { CodeVoies.barre(voies, place.value.toDouble(), caseMax.value.toDouble()) }
+    val b = remember(voies, place, caseMax, tuiles) {
+        CodeVoies.barre(voies, place.value.toDouble(), caseMax.value.toDouble()).let { if (tuiles) it.copy(hauteur = it.case * 0.95) else it }
+    }
     val mesure = rememberTextMeasurer()
     val dit = "${voies.size} voies" + voies.mapIndexedNotNull { i, v -> if (v.conseillee) i + 1 else null }.takeIf { it.isNotEmpty() }?.let { " · voies conseillées ${it.joinToString(", ")}" }.orEmpty()
     Canvas(modifier.size(b.largeur.toFloat().dp, b.hauteur.toFloat().dp).semantics { contentDescription = dit }) {
-        peinsVoies(b, 0f, 0f, couleur, mesure, police, teintes)
+        peinsVoies(b, 0f, 0f, couleur, mesure, police, teintes, tuiles)
     }
 }

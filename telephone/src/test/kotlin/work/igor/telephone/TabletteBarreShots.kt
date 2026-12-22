@@ -23,16 +23,16 @@ private val HEURE = LocalDateTime.of(2026, 12, 13, 19, 30)
 class TabletteBarreShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(TABLETTE))
 
-    /** Les vues imposées (la tablette ne parle pas) : l'heure, la date et ⏻ « Éteindre l'écran ». */
+    /** Les vues imposées (la tablette ne parle pas) : l'heure en haut à droite, la grille de quatre, ⏻ « Éteindre l'écran » seul en bas à droite. */
     @Test fun vuesImposees() = paparazzi.snapshot {
-        BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(tablet = true), Freshness.Live, showTabs = false, fill = true, quiet = true,
-            now = HEURE, bottomBar = { BarreTablette(onEteindre = {}, maintenant = HEURE) })
+        BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(tablet = true), Freshness.Live, showTabs = false, fill = true, quiet = true, tablette = true,
+            now = HEURE, bottomBar = { BarreTablette(onEteindre = {}) })
     }
 
-    /** Le rôle tablette qui parle : « Demander à Igor » (l'œil) entre l'information du jour et ⏻. */
+    /** Le rôle tablette qui parle : « Demander à Igor » sur la largeur, ⏻ au bout droit. */
     @Test fun roleTablette() = paparazzi.snapshot {
         Box(Modifier.fillMaxSize().background(IgorColors.fond), contentAlignment = Alignment.BottomCenter) {
-            BarreTablette(onEteindre = {}, demander = {}, maintenant = HEURE)
+            BarreTablette(onEteindre = {}, demander = {})
         }
     }
 }
@@ -43,7 +43,7 @@ class TabletteBarreEtroiteShots {
 
     @Test fun etroite() = paparazzi.snapshot {
         Box(Modifier.fillMaxSize().background(IgorColors.fond), contentAlignment = Alignment.BottomCenter) {
-            BarreTablette(onEteindre = {}, demander = {}, maintenant = HEURE)
+            BarreTablette(onEteindre = {}, demander = {})
         }
     }
 }

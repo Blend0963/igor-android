@@ -1,5 +1,8 @@
 package work.igor.telephone.bourse
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
 import android.content.Intent
@@ -159,7 +162,7 @@ fun BoursePage(onRetour: () -> Unit) {
     // Les marges du système (16 décembre : « ← Igor » et « Mes valeurs » passaient sous la barre d'Android).
     // Dans un onglet du tableau, c'est le tableau qui porte ces marges.
     val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas().imePadding()
-    Box(Modifier.fillMaxSize().background(IgorColors.fond).then(marges)) {
+    Box(Modifier.fillMaxSize().fondIgor().then(marges)) {
         Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Bourse", onRetour) {
                 Text("Mes valeurs", style = txt.copy(fontSize = 14.sp, color = IgorColors.texte), maxLines = 1,
@@ -173,7 +176,7 @@ fun BoursePage(onRetour: () -> Unit) {
                     Text(e.raison, style = txt.copy(color = IgorColors.pale))
                     Bouton("Réessayer", { scope.launch { etat = Etat.Chargement; relis() } }, Modifier.padding(top = 12.dp))
                 }
-                is Etat.Pret -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 30.dp),
+                is Etat.Pret -> Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 16.dp).padding(bottom = 30.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     // Écran large (pliant ouvert, tablette) : tout dans la même colonne centrée, à la largeur de lecture.
                     Periodes(e.l.periodes, periode) { periode = it }
@@ -196,7 +199,7 @@ fun BoursePage(onRetour: () -> Unit) {
                     }
                     if (actus.isNotEmpty()) Section("Actualités · ${choisi ?: ""}") {
                         actus.forEach { a ->
-                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).verre(12.dp)
                                 .clickable(role = Role.Button) {
                                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.lien)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                 }.padding(12.dp)) {
@@ -211,7 +214,7 @@ fun BoursePage(onRetour: () -> Unit) {
                 }
             }
         }
-        message?.let { Text(it, style = txt.copy(fontSize = 13.sp), modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2).padding(12.dp)) }
+        message?.let { Text(it, style = txt.copy(fontSize = 13.sp), modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).verre(12.dp).padding(12.dp)) }
         saisies?.let { sa ->
             val favoris = (etat as? Etat.Pret)?.l?.favoris.orEmpty()
             FeuillePortefeuille(favoris, sa, saisieEnCours, saisieErreur, { saisies = it; saisieErreur = null }, {
@@ -279,7 +282,7 @@ private fun Periodes(periodes: List<Pair<String, String>>, choisie: String, onCh
 
 @Composable
 internal fun Section(titre: String, droite: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.widthIn(max = READING).fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(18.dp)).background(IgorColors.carte)
+    Column(Modifier.widthIn(max = READING).fillMaxWidth().padding(top = 10.dp).verre(18.dp)
         .border(1.dp, IgorColors.trait, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             Text(titre.uppercase(FR), style = txt.copy(fontSize = 11.5.sp, color = IgorColors.pale, letterSpacing = 0.4.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
@@ -376,7 +379,7 @@ private fun MesValeurs(ed: Edition, plusSuivies: List<String>, onChange: (Editio
         TitreFeuille("Mes valeurs", "Huit au plus ; les mêmes au mur et dans le widget, qui les fait défiler dans cet ordre.")
         Spacer(Modifier.height(10.dp))
         ed.favoris.forEachIndexed { i, f ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2).padding(start = 12.dp),
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).verre(12.dp).padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(f, style = txt.copy(fontSize = 15.sp), maxLines = 1, modifier = Modifier.weight(1f))
                 Petit("↑", i > 0) { onChange(ed.copy(favoris = ed.favoris.toMutableList().apply { add(i - 1, removeAt(i)) })) }
@@ -390,7 +393,7 @@ private fun MesValeurs(ed: Edition, plusSuivies: List<String>, onChange: (Editio
         Bouton(if (ed.enCours) "Recherche…" else "Chercher", onChercher, Modifier.padding(top = 8.dp).fillMaxWidth(), actif = !ed.enCours && ed.q.isNotBlank())
         ed.trouves.forEach { t ->
             val deja = ed.favoris.any { it.equals(t.valeur, ignoreCase = true) }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp).verre(12.dp)
                 .clickable(role = Role.Button, enabled = !deja && !plein) { ajoute(t.valeur) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(t.nom, style = txt.copy(fontSize = 15.sp))

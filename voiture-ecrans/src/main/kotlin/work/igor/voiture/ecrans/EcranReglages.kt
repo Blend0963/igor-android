@@ -1,5 +1,15 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.defileSansCouper
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import work.igor.theme.Teintes
+import work.igor.theme.verre
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +35,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import work.igor.voiture.EtatLiaison
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import work.igor.voiture.SourceGps
 import work.igor.voiture.ecrans.parler.ChoixMicro
 import work.igor.voiture.ecrans.parler.PageEssaiMicro
@@ -41,8 +57,8 @@ internal fun EcranReglages(v: Vue) {
     }
     Row(Modifier.fillMaxSize()) {
         Liste(v, page)
-        Box(Modifier.fillMaxHeight().width(1.dp).background(Couleurs.trait))
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp)) {
+        // « .d-dt » du croquis 172 : 14 en haut, 20 à gauche, 16 à droite.
+        Column(Modifier.weight(1f).fillMaxHeight().defileSansCouper().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) {
             when (page) {
                 PageReglages.Obd -> Obd(v)
                 PageReglages.Adaptateur -> Adaptateur(v)
@@ -73,22 +89,59 @@ internal fun EcranReglages(v: Vue) {
 @Composable
 private fun Accueil(v: Vue) {
     val e = v.voiture
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Section("La voiture et Igor", Modifier.padding(start = 4.dp))
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Croquis 172, planche D (« .d-regl ») : 12 autour, 8 entre les rangées ; trois grandes tuiles, puis quatre boutons de 84.
+    Column(Modifier.fillMaxSize().padding(MARGE_ECRAN), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Section("La voiture et Igor", Modifier.padding(start = 4.dp, top = 4.dp))
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
             val m = Modifier.weight(1f).fillMaxHeight()
-            Tuile("Voiture · OBD", m, Icone.Voiture, detailAdaptateur(v), couleurLiaison(e.liaison)) { v.etat.ouvre(PageReglages.Obd) }
-            Tuile("GPS", m, Icone.Gps, sourceGps(v), if (e.position != null) Couleurs.bleu else null) { v.etat.ouvre(PageReglages.Gps) }
-            Tuile("Igor", m, detail = detailIgor(v), k = if (v.lien == EtatLien.EnDirect) Couleurs.rouge else null, oeil = true) { v.etat.ouvre(PageReglages.Igor) }
+            // Le point dit l'état : vert quand ça marche, ambre quand ça cherche, sourd quand c'est arrêté.
+            GrandeTuile("Voiture · OBD", m, Icone.Liaison, detailAdaptateur(v), couleurLiaison(e.liaison)) { v.etat.ouvre(PageReglages.Obd) }
+            GrandeTuile("GPS", m, Icone.Gps, sourceGps(v), if (e.position != null) Couleurs.vert else null) { v.etat.ouvre(PageReglages.Gps) }
+            val lien = when (v.lien) { EtatLien.EnDirect -> Couleurs.vert; EtatLien.HorsLigne -> Couleurs.ambre; EtatLien.NonAppaire -> null }
+            GrandeTuile("Igor", m, null, detailIgor(v), lien) { v.etat.ouvre(PageReglages.Igor) }
         }
-        Section("L'autoradio", Modifier.padding(start = 4.dp))
-        Row(Modifier.fillMaxWidth().height(104.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Section("L'autoradio", Modifier.padding(start = 4.dp, top = 4.dp))
+        Row(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(ECART_CARTES)) {
             val m = Modifier.weight(1f).fillMaxHeight()
-            Tuile("Démarrage", m, Icone.Demarrage, centre = true) { v.etat.ouvre(PageReglages.Demarrage) }
-            Tuile("Cet écran", m, Icone.Ecran, centre = true) { v.etat.ouvre(PageReglages.CetEcran) }
-            Tuile("Journal", m, Icone.Liste, centre = true) { v.etat.ouvre(PageReglages.Journal) }
-            Tuile("À propos", m, Icone.Info, centre = true) { v.etat.ouvre(PageReglages.APropos) }
+            BoutonReglage("Démarrage", Icone.Demarrage, m) { v.etat.ouvre(PageReglages.Demarrage) }
+            BoutonReglage("Cet écran", Icone.Ecran, m) { v.etat.ouvre(PageReglages.CetEcran) }
+            BoutonReglage("Journal", Icone.Liste, m) { v.etat.ouvre(PageReglages.Journal) }
+            BoutonReglage("À propos", Icone.Info, m) { v.etat.ouvre(PageReglages.APropos) }
         }
+    }
+}
+
+/**
+ * Une des trois grandes tuiles (« .d-t3 .d-k ») : le pictogramme de 52 (l'œil d'Igor sans [icone]), un chevron en haut
+ * à droite, le nom en 26 et, dessous, le point de l'état ([k] ; sourd sans état) et le détail.
+ */
+@Composable
+private fun GrandeTuile(nom: String, modifier: Modifier, icone: Icone?, detail: String, k: Color?, onClick: () -> Unit) {
+    Box(modifier.relief(RAYON_CARTE).cible(nom, onClick = onClick)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 23.dp, vertical = 21.dp)) {
+            // « .d-t3 .d-k > svg » : 52, au trait de 1,5 ; l'œil d'Igor : 44, anneau de 5, pupille de 15.
+            if (icone != null) Picto(icone, Couleurs.texte, 52.dp, trait = 1.5f) else Oeil(44.dp, anneau = 5.dp, pupille = 15.dp)
+            Spacer(Modifier.weight(1f))
+            Text(nom, Modifier.padding(bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(26).copy(lineHeight = 31.2.sp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val point = k ?: Couleurs.sourd
+                Box(Modifier.size(7.dp).drawBehind {
+                    drawCircle(point.copy(alpha = 0.16f), radius = 6.5.dp.toPx())
+                    drawCircle(point)
+                })
+                Texte(detail, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 22.dp, Modifier.align(Alignment.TopEnd).padding(end = 19.dp, top = 25.dp), trait = 1.9f)
+    }
+}
+
+/** Un des quatre boutons du bas (« .d-t4 .d-b ») : le pictogramme de 26 à gauche du nom (17). */
+@Composable
+private fun BoutonReglage(nom: String, icone: Icone, modifier: Modifier, onClick: () -> Unit) {
+    Row(modifier.verreBouton().cible(nom, onClick = onClick).padding(horizontal = 17.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Picto(icone, Couleurs.pale, 26.dp)
+        Texte(nom, 17, poids = FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 13.dp))
     }
 }
 
@@ -133,23 +186,39 @@ private fun Liste(v: Vue, page: PageReglages) {
         Entree(PageReglages.Boite, Icone.Moteur, if (v.reglages.rapportsManuels != null) "saisis" else if (v.reglages.rapportsAppris.isNotEmpty()) "appris" else ""),
         Entree(PageReglages.Journal, Icone.Journal),
     ) else listOf(
-        Entree(PageReglages.Obd, Icone.Voiture), Entree(PageReglages.Gps, Icone.Gps), Entree(PageReglages.Igor, null),
+        Entree(PageReglages.Obd, Icone.Liaison), Entree(PageReglages.Gps, Icone.Gps), Entree(PageReglages.Igor, null),
         Entree(PageReglages.Demarrage, Icone.Demarrage), Entree(PageReglages.CetEcran, Icone.Ecran), Entree(PageReglages.APropos, Icone.Info),
     )
     val parent = page.parent ?: PageReglages.Accueil
-    Column(Modifier.width(270.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp)) {
-        Row(Modifier.fillMaxWidth().cible("Retour : ${parent.nom}") { v.etat.retour() }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Texte("‹ ${parent.nom}", 15, Couleurs.pale, lignes = 1)
+    // « .d-la » du croquis 172 : 256 de large sur un fond un peu plus sombre ; le retour (60 et non 52 : la cible de 48 dp), puis des entrées de 64
+    // (60 quand la liste est longue, pour tout garder à l'écran) ; celle de la page ouverte est une tuile de verre.
+    Column(
+        // Le filet de droite est pris sur les 256 de la liste.
+        Modifier.width(256.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.18f))
+            .drawBehind { drawRect(Teintes.lisere, Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }
+            .defileSansCouper().padding(start = 8.dp, end = 9.dp, top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        // « .re » : 52 de haut au dessin ; sa zone tactile (60, invisible) déborde de 4 dessus et dessous.
+        Box(Modifier.fillMaxWidth().height(52.dp)) {
+            Box(Modifier.matchParentSize().wrapContentHeight(unbounded = true).height(CIBLE).cible("Retour : ${parent.nom}") { v.etat.retour() })
+            Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 18.dp, Modifier.graphicsLayer { rotationZ = 180f }, trait = 2.1f)
+                Texte(parent.nom, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp))
+            }
         }
+        val forme = RoundedCornerShape(16.dp)
+        val hauteur = if (entrees.size <= 7) 64.dp else CIBLE
         for (x in entrees) {
             val choisi = x.page == page
+            val fond = if (choisi) Modifier.clip(forme).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.05f)))).border(1.dp, Color.White.copy(alpha = 0.09f), forme)
+                else Modifier.clip(forme)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (choisi) Couleurs.carte2 else Color.Transparent)
-                    .cible(x.page.nom) { v.etat.ouvre(x.page) }.padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().height(hauteur).then(fond).cible(x.page.nom) { v.etat.ouvre(x.page) }.padding(horizontal = if (choisi) 15.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (x.icone != null) Picto(x.icone, if (choisi) Couleurs.ambre else Couleurs.pale, 20.dp) else Oeil(20.dp)
-                Texte(x.page.nom, 16, lignes = 1, modifier = Modifier.padding(start = 11.dp).weight(1f))
+                if (x.icone != null) Picto(x.icone, if (choisi) Couleurs.texte else Couleurs.pale, 24.dp) else Oeil(24.dp, anneau = 3.dp, pupille = 8.dp)
+                Texte(x.page.nom, 17, if (choisi) Couleurs.texte else Couleurs.pale, FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 14.dp).weight(1f))
                 if (x.mot.isNotEmpty()) Texte(x.mot, 13, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp))
             }
         }
@@ -159,10 +228,10 @@ private fun Liste(v: Vue, page: PageReglages) {
 @Composable
 internal fun Entete(titre: String, aide: String, suite: String = "") {
     Row(verticalAlignment = Alignment.Bottom) {
-        Texte(titre, 22, lignes = 1)
-        if (suite.isNotEmpty()) Texte(suite, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp, bottom = 2.dp))
+        Text(titre, maxLines = 1, style = styleTexte(28, poids = FontWeight.Light).copy(lineHeight = 34.sp))
+        if (suite.isNotEmpty()) Texte(suite, 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
     }
-    Texte(aide, 14, Couleurs.pale, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp), lignes = 2)
+    Texte(aide, 14, Couleurs.pale, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp), lignes = 2)
 }
 
 @Composable

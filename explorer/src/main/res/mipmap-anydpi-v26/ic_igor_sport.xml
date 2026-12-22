@@ -1,7 +1,6 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- L'icône d'Igor Sport (croquis 149, A) : la nuit, la flamme orange et l'œil d'Igor. -->
+<!-- Igor Sport : l'œil se lève derrière un sommet, sur le verre fumé (croquis 173, A). Fabriqué par outils/icones_lanceur.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/igor_sport_fond" />
+    <background android:drawable="@drawable/ic_fond_verre" />
     <foreground android:drawable="@drawable/ic_igor_sport_flamme" />
     <monochrome android:drawable="@drawable/ic_igor_sport_mono" />
 </adaptive-icon>

@@ -1,5 +1,7 @@
 package work.igor.telephone.actualites
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.verre
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -77,7 +79,7 @@ fun ActualitesPage(onRetour: () -> Unit) {
                 Text(e.raison, style = txt.copy(color = IgorColors.pale))
                 Bouton("Réessayer", { scope.launch { etat = Etat.Chargement; relis() } }, Modifier.padding(top = 12.dp))
             }
-            is Etat.Pret -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 30.dp)) {
+            is Etat.Pret -> Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 16.dp).padding(bottom = 30.dp)) {
                 if (e.themes.isEmpty()) Text("Aucune source d'actualités n'est réglée dans Igor.", style = txt.copy(color = IgorColors.pale), modifier = Modifier.padding(top = 12.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     e.themes.forEach { t ->
@@ -91,7 +93,7 @@ fun ActualitesPage(onRetour: () -> Unit) {
                 val zone = ZoneId.systemDefault()
                 e.themes.firstOrNull { it.id == choisi }?.titres?.forEach { a ->
                     val lien = a.lien
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).verre(12.dp)
                         .then(if (lien != null) Modifier.clickable(role = Role.Button) {
                             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lien)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         } else Modifier).padding(12.dp)) {

@@ -40,7 +40,7 @@ jobs:
       - run: chmod +x gradlew
       # Sans IGOR_SERVER_DIR, l'essai croisé avec le site est sauté (il tourne là où le code du site est présent).
       - name: Essais
-        run: ./gradlew --console=plain :commun:test :voiture:test :voiture-android:testDebugUnitTest :voiture-ecrans:testDebugUnitTest :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest :liaison:testDebugUnitTest :connect-contrat:test :connect-fit:test :connect-garmin:test :connect:testDebugUnitTest
+        run: ./gradlew --console=plain :commun:test :theme-ecrans:testDebugUnitTest :voiture:test :voiture-android:testDebugUnitTest :voiture-ecrans:testDebugUnitTest :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest :liaison:testDebugUnitTest :connect-contrat:test :connect-fit:test :connect-garmin:test :connect:testDebugUnitTest
       # Une capture en échec : les rendus (attendu, réel, diff) partent en artefact, pour recycler les dorures.
       - name: Captures en échec
         if: failure()

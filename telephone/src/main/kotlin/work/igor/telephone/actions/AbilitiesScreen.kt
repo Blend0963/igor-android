@@ -1,5 +1,8 @@
 package work.igor.telephone.actions
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
 import androidx.compose.foundation.background
@@ -140,8 +143,8 @@ fun Trigger.title(): String = when (this) {
  */
 @Composable
 fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(16.dp)) {
             Text("‹  Ce qu'Igor peut faire sur ce téléphone", style = style.copy(fontSize = 20.sp),
                 modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
             Text("Tout est éteint au départ. Allumé, Igor ne s'en sert que quand vous le lui demandez ; un appel, un SMS ou une réponse attend votre « oui », et laisse une notification.",
@@ -248,7 +251,7 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
 @Composable
 fun IgnoredAppsChooser(rows: List<IgnoredRow>, onToggle: (IgnoredRow) -> Unit, onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(0xCC0C0B0A)).clickable(onClick = onClose).margeHaut().margeBas(), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(20.dp).clip(RoundedCornerShape(16.dp)).background(IgorColors.carte)
+        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(20.dp).verre(16.dp)
             .clickable(interactionSource = null, indication = null) {}.padding(16.dp)) {
             Text("Applications ignorées", style = style.copy(fontSize = 17.sp))
             Text("Igor ne garde ni ne lit leurs notifications. Les notifications permanentes (services, chargement, VPN, musique) et celles d'Igor sont toujours ignorées.",
@@ -277,7 +280,7 @@ fun IgnoredAppsChooser(rows: List<IgnoredRow>, onToggle: (IgnoredRow) -> Unit, o
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = 22.dp, bottom = 2.dp))
+    Text(title, style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = work.igor.theme.Intertitre.HAUT, bottom = work.igor.theme.Intertitre.BAS))
 }
 
 @Composable

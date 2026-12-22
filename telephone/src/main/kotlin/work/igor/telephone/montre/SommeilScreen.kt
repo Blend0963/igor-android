@@ -1,5 +1,6 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -37,6 +38,9 @@ import work.igor.commun.montre.Sommeil
 import work.igor.connect.contrat.Nuit
 import work.igor.connect.contrat.PointJour
 import work.igor.connect.contrat.TypePhase
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import work.igor.telephone.IgorColors
 import work.igor.telephone.coeur.txt
 import java.time.Instant
@@ -86,39 +90,54 @@ internal fun SommeilChoix(d: DonneesSante, nuitId: String?, onNuit: (String) -> 
     val apres = Sommeil.voisine(toutes, n.nuit.id, plusAncienne = false)
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Fleche("‹", "Nuit précédente", avant?.let { { onNuit(it.nuit.id) } })
-        Text(titreNuit(n.nuit, zone), style = txt.copy(fontSize = 15.sp), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Text(titreNuit(n.nuit, zone), style = txt.copy(fontSize = 16.sp), textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
         Fleche("›", "Nuit suivante", apres?.let { { onNuit(it.nuit.id) } })
     }
-    Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), onClick = onDetail, droite = if (onDetail != null) "touchez pour le détail ›" else null) {
+    Tuile(null, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), onClick = onDetail, droite = if (onDetail != null) "touchez pour le détail ›" else null) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Chiffre(Formats.heures(dort(n)), taille = 38.sp)
+            Chiffre(Formats.heures(dort(n)), taille = 40.sp, interligne = 1f)
             Spacer(Modifier.width(10.dp))
-            Sous("${heure(n.nuit.debut, zone)} → ${heure(n.nuit.fin, zone)}" + (n.nuit.score?.let { " · ${motScore(it)}" } ?: ""))
+            Row(Modifier.padding(bottom = 3.dp)) {
+                Sous("${heure(n.nuit.debut, zone)} → ${heure(n.nuit.fin, zone)}")
+                // Le mot du score en vert : un état.
+                n.nuit.score?.let { Sous(" · "); Sous(motScore(it), vertSante) }
+            }
         }
-        Hypnogramme(n.nuit.phases, n.nuit.debut, n.nuit.fin, Modifier.fillMaxWidth().height(120.dp).padding(vertical = 10.dp))
+        Hypnogramme(n.nuit.phases, n.nuit.debut, n.nuit.fin, Modifier.fillMaxWidth().height(82.dp).padding(top = 22.dp, bottom = 14.dp))
         LignePhases(dureesPhases(n))
     }
     val pendant = d.resume?.jours.orEmpty().flatMap { it.points }.filter { it.t in n.nuit.debut..n.nuit.fin }.sortedBy { it.t }
-    if (pendant.any { it.bpm != null }) Tuile("Pouls et oxygène pendant la nuit", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
-        Courbe(pendant.map { it.bpm?.toFloat() }, IgorColors.rouge, Modifier.fillMaxWidth().height(60.dp).padding(top = 6.dp), ecartMin = 20f)
-        if (pendant.any { it.spo2 != null }) Courbe(pendant.map { it.spo2?.toFloat() }, IgorColors.cyan, Modifier.fillMaxWidth().height(36.dp).padding(top = 4.dp), ecartMin = 8f)
-        Sous("rouge : pouls · cyan : oxygène", IgorColors.sourd)
+    if (pendant.any { it.bpm != null }) Tuile("Pouls et oxygène pendant la nuit", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
+        // Le pouls en clair, l'oxygène en bleu (planche H) ; la légende par pastilles.
+        val oxygene = pendant.any { it.spo2 != null }
+        Courbe(pendant.map { it.bpm?.toFloat() }, IgorColors.texte, Modifier.fillMaxWidth().height(if (oxygene) 52.dp else 86.dp).padding(top = 2.dp), ecartMin = 20f)
+        if (oxygene) Courbe(pendant.map { it.spo2?.toFloat() }, bleu, Modifier.fillMaxWidth().height(34.dp).padding(top = 4.dp), ecartMin = 8f)
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pastille(IgorColors.texte); Text("pouls", style = txt.copy(fontSize = 12.5.sp, lineHeight = 16.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 8.dp, end = 18.dp))
+            if (oxygene) { Pastille(bleu); Text("oxygène", style = txt.copy(fontSize = 12.5.sp, lineHeight = 16.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 8.dp)) }
+        }
     }
     val sept = septNuits(toutes, n.nuit.id)
-    if (sept.size >= 2) Tuile("Sept nuits · touchez une barre", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
-        Box(Modifier.padding(top = 8.dp).pointerInput(sept) {
+    if (sept.size >= 2) Tuile("Sept nuits · touchez une barre", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
+        Box(Modifier.padding(top = 4.dp).pointerInput(sept) {
             detectTapGestures { o -> sept.getOrNull((o.x / size.width * sept.size).toInt().coerceIn(0, sept.size - 1))?.let { onNuit(it.nuit.id) } }
         }) {
             Barres(sept.map { dort(it) / 3600f }, sept.map { jourCourt(Instant.ofEpochMilli(it.nuit.fin).atZone(zone).toLocalDate()) }, IgorColors.cyan,
-                Modifier.fillMaxWidth(), surligne = sept.indexOfFirst { it.nuit.id == n.nuit.id }, hauteur = 64.dp)
+                Modifier.fillMaxWidth(), surligne = sept.indexOfFirst { it.nuit.id == n.nuit.id }, hauteur = 70.dp, ecart = 14.dp)
         }
     }
 }
 
+/** Une pastille de légende : un petit carré arrondi de la couleur de la courbe ou de la phase. */
+@Composable
+private fun Pastille(c: androidx.compose.ui.graphics.Color) = Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(c))
+
 @Composable
 private fun Fleche(t: String, description: String, onClick: (() -> Unit)?) {
-    Text(t, style = txt.copy(fontSize = 28.sp, color = if (onClick != null) IgorColors.texte else IgorColors.trait),
-        modifier = Modifier.let { m -> if (onClick != null) m.clickable(role = Role.Button, onClickLabel = description, onClick = onClick) else m }.padding(horizontal = 14.dp, vertical = 2.dp))
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).let { m -> if (onClick != null) m.clickable(role = Role.Button, onClickLabel = description, onClick = onClick) else m },
+        contentAlignment = Alignment.Center) {
+        Chevron(if (onClick != null) IgorColors.texte else IgorColors.sourd.copy(alpha = 0.6f), 20.dp, gauche = t == "‹")
+    }
 }
 
 @Composable
@@ -127,10 +146,10 @@ private fun LignePhases(h: Map<TypePhase, Int>) {
         listOf(TypePhase.Profond, TypePhase.Leger, TypePhase.Paradoxal, TypePhase.Eveil).forEach { t ->
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(Modifier.size(8.dp)) { drawRect(couleurPhase(t)) }
-                    Text(" ${nomPhase(t)}", style = txt.copy(fontSize = 12.sp, color = IgorColors.pale))
+                    Pastille(couleurPhase(t))
+                    Text(nomPhase(t), style = txt.copy(fontSize = 12.5.sp, lineHeight = 15.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 6.dp))
                 }
-                Text(Formats.heures(h[t] ?: 0), style = txt.copy(fontSize = 14.sp))
+                Text(Formats.heures(h[t] ?: 0), style = txt.copy(fontFamily = work.igor.theme.Lettres.rubik, fontSize = 15.sp, lineHeight = 18.sp), modifier = Modifier.padding(top = 4.dp))
             }
         }
     }
@@ -142,9 +161,9 @@ fun NuitVue(r: NuitResume, points: List<PointJour>, zone: ZoneId, onRetour: () -
     val n = r.nuit
     val dn = remember(r, points) { Sommeil.detail(r, points) }
     var curseur by remember(n.id) { mutableStateOf(curseurDepart) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         TitrePage("Nuit", onRetour, titreNuit(n, zone))
-        Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth()) {
+        Tuile(null, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             val t = curseur?.let { n.debut + ((n.fin - n.debut) * it).toLong() }
             val p = t?.let { Sommeil.phaseA(n, it) }
             Text(if (t == null) "Posez le doigt sur la nuit" else heure(t, zone) + (p?.let { " · ${nomPhase(it.type)}" } ?: ""),
@@ -171,7 +190,7 @@ fun NuitVue(r: NuitResume, points: List<PointJour>, zone: ZoneId, onRetour: () -
             Tuile("Au lit", Modifier.weight(1f)) { Chiffre(Formats.heures(dn.auLitS), taille = 26.sp) }
             Tuile("Réveils", Modifier.weight(1f)) { Chiffre(dn.reveils.toString(), taille = 26.sp) }
         }
-        Tuile("Les phases", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(), droite = n.score?.let { "score $it · ${motScore(it)}" }) {
+        Tuile("Les phases", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(), droite = n.score?.let { "score $it · ${motScore(it)}" }) {
             listOf(TypePhase.Profond, TypePhase.Leger, TypePhase.Paradoxal, TypePhase.Eveil).forEach { t ->
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.size(10.dp)) { drawRect(couleurPhase(t)) }
@@ -182,7 +201,7 @@ fun NuitVue(r: NuitResume, points: List<PointJour>, zone: ZoneId, onRetour: () -
                 }
             }
         }
-        if (dn.poulsMoy != null) Tuile("Pouls", Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth(),
+        if (dn.poulsMoy != null) Tuile("Pouls", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth(),
             droite = listOfNotNull(dn.poulsMin?.let { "min $it" }, "moy ${dn.poulsMoy}", dn.poulsMax?.let { "max $it" }).joinToString(" · ")) {
             Courbe(dn.points.map { it.bpm?.toFloat() }, IgorColors.rouge, Modifier.fillMaxWidth().height(60.dp).padding(top = 6.dp), remplir = true, ecartMin = 20f)
         }

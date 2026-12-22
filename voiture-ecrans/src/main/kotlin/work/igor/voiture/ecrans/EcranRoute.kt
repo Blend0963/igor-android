@@ -1,5 +1,9 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.creux
+import androidx.compose.ui.draw.drawBehind
+import work.igor.theme.verre
 import work.igor.frise.*
 
 import androidx.compose.ui.semantics.contentDescription
@@ -19,15 +23,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
+import work.igor.theme.Lettres
+import work.igor.theme.Teintes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.text.font.FontWeight
@@ -79,8 +99,16 @@ import work.igor.commun.guidage.frise.Vignettes
 @Composable
 internal fun EcranRoute(v: Vue, r: RouteVue) {
     val horsLigne = r.horsLigne ?: if (v.lien != EtatLien.EnDirect) VueHorsLigne(appaire = v.lien != EtatLien.NonAppaire) else null
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Quand Igor répond sur un rang, sa zone dépasse la rangée des lanceurs : les cartes remontent d'autant. La réserve
+    // est lue à la mise en page (pas à la composition) : elle vaut dès la première image.
+    val halo = LocalHaloParler.current
+    val retire = Modifier.layout { m, c ->
+        val r = (halo?.reserve ?: 0.dp).roundToPx().coerceAtMost(c.maxHeight / 2)
+        val p = m.measure(c.copy(minHeight = (c.minHeight - r).coerceAtLeast(0), maxHeight = c.maxHeight - r))
+        layout(p.width, p.height + r) { p.place(0, 0) }
+    }
+    Column(Modifier.fillMaxSize().padding(MARGE_ECRAN), verticalArrangement = Arrangement.spacedBy(MARGE_ECRAN)) {
+        Row(Modifier.fillMaxWidth().weight(1f).then(retire), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.width(GAUCHE).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val vitesse = CarteVitesseRegles.vue(v.voiture, r.guidage.limite, r.rapport, r.conseil, r.conso, r.moyenne)
                 CarteVitesse(vitesse, Modifier.fillMaxWidth()) { v.geste(GesteAutoradio.DemarrerLecture) }
@@ -93,7 +121,7 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
                     Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (horsLigne == null) BarreGps(r.boutons, { actionGps(v, r, it) })
-                            Milieu(v, r, Modifier.fillMaxWidth().weight(1f).clipToBounds())
+                            Milieu(v, r, Modifier.fillMaxWidth().weight(1f).coupeAuLarge())
                         }
                         ColonneDroite(v, r, horsLigne, Modifier.width(DROITE).fillMaxHeight())
                     }
@@ -123,9 +151,16 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
     }
 }
 
-private val GAUCHE = 250.dp
-private val DROITE = 270.dp
-private val LANCEURS = 72.dp
+// Croquis 172, planche C : 236 à gauche, 252 à droite, des lanceurs de 76.
+private val GAUCHE = 236.dp
+private val DROITE = 252.dp
+
+/** Coupe ce qui déborderait du milieu, mais au large (14 autour) : les ombres du relief des cartes ne sont pas coupées. */
+private fun Modifier.coupeAuLarge(): Modifier = drawWithContent {
+    val d = 14.dp.toPx()
+    clipRect(-d, -d, size.width + d, size.height + d) { this@drawWithContent.drawContent() }
+}
+private val LANCEURS = 76.dp
 
 /** La vignette au-dessus de son point de la frise (la piste court sur la largeur de la frise, moins ses marges). */
 @Composable
@@ -192,26 +227,27 @@ private fun ColonneGauche(v: Vue, r: RouteVue, horsLigne: VueHorsLigne?, modifie
 @Composable
 private fun OuAllons(v: Vue, r: RouteVue, modifier: Modifier) {
     Carte(modifier) {
-        Texte("Où allons-nous ?", 22, poids = FontWeight.Light, lignes = 1)
+        // « .c-ou » du croquis 172 : le titre en 21, puis le champ en pastille de verre (64 de haut), la loupe claire.
+        Text("Où allons-nous ?", Modifier.padding(top = 2.dp), maxLines = 1, style = styleTexte(21).copy(lineHeight = 25.2.sp))
         Row(
-            Modifier.padding(top = 10.dp).fillMaxWidth().height(CIBLE).clip(RoundedCornerShape(12.dp)).background(Couleurs.teinte(Couleurs.cyan, 0.16f))
-                .border(1.dp, Couleurs.cyan.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                .cible("Chercher une adresse") { v.etat.ouvreChercher(SorteRecherche.Destination) }.padding(horizontal = 12.dp),
+            Modifier.padding(top = 14.dp).fillMaxWidth().height(HAUTEUR_BOUTON).verreBouton(32.dp)
+                .cible("Chercher une adresse") { v.etat.ouvreChercher(SorteRecherche.Destination) }.padding(start = 17.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PictoTrace(TracesRoute.CHERCHER, Couleurs.cyan, 20.dp)
-            Texte("Chercher une adresse", 16, Couleurs.cyan, lignes = 1, modifier = Modifier.padding(start = 10.dp))
+            PictoTrace(TracesRoute.CHERCHER, Couleurs.texte, 22.dp)
+            // Comme au croquis, le texte entier mord sur le retrait de droite plutôt que d'être coupé.
+            Text("Chercher une adresse", Modifier.padding(start = 10.dp), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, style = styleTexte(15, Couleurs.pale).copy(fontSize = 15.5.sp))
         }
         val favoris = r.boutons.boutons.filter { it.bouton == Bouton.Maison || it.bouton == Bouton.Travail }
         if (favoris.isNotEmpty()) Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (b in favoris) {
                 Row(
-                    Modifier.weight(1f).height(CIBLE).clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2)
+                    Modifier.weight(1f).height(CIBLE).verreBouton()
                         .cible(b.nom, actif = b.action != null) { b.action?.let { actionGps(v, r, it) } }.padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val k = if (b.action != null) Couleurs.texte else Couleurs.sourd
-                    PictoTrace(TracesRoute.duBouton(b.picto), if (b.action != null) Couleurs.cyan else Couleurs.sourd, 18.dp)
+                    PictoTrace(TracesRoute.duBouton(b.picto), if (b.action != null) Couleurs.pale else Couleurs.sourd, 18.dp)
                     Texte(b.nom, 15, k, lignes = 1, modifier = Modifier.padding(start = 6.dp))
                 }
             }
@@ -219,7 +255,7 @@ private fun OuAllons(v: Vue, r: RouteVue, modifier: Modifier) {
         r.guidage.attente?.let { Texte(it, 14, Couleurs.ambre, lignes = 3, modifier = Modifier.padding(top = 8.dp)) }
         val recents = LieuxRecents.montres(r.recents)
         if (recents.isNotEmpty() && r.guidage.attente == null) {
-            Texte("DERNIERS LIEUX", 12, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+            Etiquette("Derniers lieux", modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
             for (l in recents) {
                 Row(
                     Modifier.fillMaxWidth().height(CIBLE).cible("Aller à ${l.nom}") { v.geste(GesteAutoradio.Trajet(GesteTrajet.Aller(l.lat, l.lon, l.nom))) },
@@ -231,7 +267,17 @@ private fun OuAllons(v: Vue, r: RouteVue, modifier: Modifier) {
                 }
             }
         } else if (r.guidage.attente == null) {
-            Texte(LieuxRecents.SANS_AUCUN, 14, Couleurs.pale, lignes = 2, modifier = Modifier.padding(top = 12.dp))
+            // « ou dites » en gris sourd, la phrase à dire un ton plus clair.
+            val dit = LieuxRecents.SANS_AUCUN
+            val i = dit.indexOf('«')
+            Text(
+                buildAnnotatedString {
+                    append(if (i > 0) dit.substring(0, i) else dit)
+                    if (i > 0) withStyle(SpanStyle(color = Couleurs.pale)) { append(dit.substring(i)) }
+                },
+                Modifier.padding(top = 13.dp, start = 2.dp, end = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = styleTexte(14, Couleurs.sourd).copy(lineHeight = 19.6.sp),
+            )
         }
     }
 }
@@ -329,8 +375,11 @@ internal fun icone(g: GenreApplication): Icone = when (g) {
 @Composable
 private fun Chiffre(nom: String, valeur: String, unite: String) {
     Column {
-        Texte(nom, 14, Couleurs.pale, lignes = 1)
-        Grand(valeur, unite)
+        Texte(nom, 14, Couleurs.pale, lignes = 1, modifier = Modifier.padding(bottom = 8.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            work.igor.voiture.ecrans.Chiffre(valeur, 60, modifier = Modifier.alignByBaseline(), serre = -0.03f)
+            if (unite.isNotEmpty()) Text(unite, Modifier.alignByBaseline().padding(start = 6.dp), maxLines = 1, style = styleTexte(16, Couleurs.pale))
+        }
     }
 }
 
@@ -338,29 +387,58 @@ private fun Chiffre(nom: String, valeur: String, unite: String) {
 private fun CarteTrajet(v: Vue, r: RouteVue, modifier: Modifier) {
     val t = Regles.trajet(v.voiture, v.carnet, v.zone)
     Carte(modifier) {
-        Titre(t?.titre ?: "Dernier trajet", t?.droite ?: "")
+        Titre(t?.titre ?: "Dernier trajet", t?.droite ?: "", bas = 0.dp)
         PastillePauses(r.pauses, Modifier.padding(top = 2.dp))
         if (t == null) {
-            Texte("Aucun trajet enregistré", 20, Couleurs.pale, modifier = Modifier.padding(top = 8.dp))
+            Texte("Aucun trajet enregistré", 20, Couleurs.pale, modifier = Modifier.padding(top = 16.dp))
         } else {
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+            // « .c-st » du croquis 172 : trois grands chiffres (Rubik 60), 44 entre eux, 22 sous l'étiquette.
+            Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(44.dp)) {
                 Chiffre("distance", Textes.nombre(t.distanceKm, 1), "km")
                 Chiffre("durée", Textes.nombre(t.dureeMin), "min")
                 Chiffre("conso", Textes.nombre(t.litres, 1), "L")
             }
             if (t.eur != null) {
-                Box(Modifier.padding(top = 16.dp)) { Chiffre("coût", Textes.nombre(t.eur, 2), "€") }
+                Box(Modifier.padding(top = 14.dp)) { Chiffre("coût", Textes.nombre(t.eur, 2), "€") }
             }
         }
         Spacer(Modifier.weight(1f))
+        // « .c-ech » : l'échéance dans un creux sombre, son pictogramme et son état à droite, dans la couleur de l'état.
         val e = Regles.prochaineEcheance(v.carnet)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Couleurs.carte2).padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Texte("prochaine échéance", 14, Couleurs.pale, lignes = 1)
-            if (e != null) Texte("${e.nom} · ${Regles.resteEcheance(e)}", 26, Couleurs.de(Regles.niveau(e.etat)), androidx.compose.ui.text.font.FontWeight.Light, lignes = 1)
-            else Texte(Regles.phraseCarnet(v.reglages.refusCarnet), 20, if (v.reglages.refusCarnet == null) Couleurs.pale else Couleurs.ambre, lignes = 1)
+        val forme = RoundedCornerShape(14.dp)
+        Row(
+            Modifier.fillMaxWidth().clip(forme).background(Color.Black.copy(alpha = 0.22f)).border(1.dp, Teintes.lisere, forme).padding(horizontal = 17.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val k = if (e != null) Couleurs.de(Regles.niveau(e.etat)) else if (v.reglages.refusCarnet == null) Couleurs.pale else Couleurs.ambre
+            Picto(Icone.Huile, k, 26.dp)
+            Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                Etiquette("Prochaine échéance")
+                if (e != null) Text(habilleNombres("${e.nom} · ${Regles.resteEcheance(e)}"), Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(22).copy(lineHeight = 28.sp))
+                else Texte(Regles.phraseCarnet(v.reglages.refusCarnet), 18, k, lignes = 1, modifier = Modifier.padding(top = 3.dp))
+            }
+            if (e != null) {
+                Pastille(k, 7.dp, Modifier.padding(start = 10.dp))
+                Text(Regles.motEcheance(e.etat), Modifier.padding(start = 7.dp), maxLines = 1, softWrap = false, style = styleTexte(13, k).copy(fontSize = 13.5.sp))
+            }
         }
     }
 }
+
+/** Les nombres d'une phrase (« 8 800 ») en Rubik, le reste en Barlow. */
+internal fun habilleNombres(t: String, tabulaire: Boolean = false, couleur: Color = Color.Unspecified, taille: Float? = null): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    // [tabulaire] : les « .d-v » du croquis 175 (chiffres de même largeur) ; ailleurs la largeur naturelle.
+    val nombre = SpanStyle(color = couleur, fontFamily = Lettres.rubik, fontFeatureSettings = if (tabulaire) "tnum" else null, fontSize = taille?.sp ?: androidx.compose.ui.unit.TextUnit.Unspecified)
+    for (m in NOMBRE.findAll(t)) {
+        append(t.substring(i, m.range.first))
+        withStyle(nombre) { append(m.value) }
+        i = m.range.last + 1
+    }
+    append(t.substring(i))
+}
+
+private val NOMBRE = Regex("""\d[\d\u00A0\u202F ,.]*\d|\d""")
 
 @Composable
 private fun CarteTelephone(v: Vue, modifier: Modifier) {
@@ -368,10 +446,15 @@ private fun CarteTelephone(v: Vue, modifier: Modifier) {
     val vert = e.ton == SocleTelephone.Ton.Vert
     val couleur = if (vert) Couleurs.vert else Couleurs.ambre
     Carte(modifier, bord = if (vert) null else Couleurs.ambre.copy(alpha = 0.6f), pointille = true) {
-        Titre("Téléphone", e.titre, couleur)
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picto(if (v.telephone?.present == true) Icone.Telephone else Icone.TelephonePose, couleur, 34.dp)
-            Texte(e.texte, 18, modifier = Modifier.padding(start = 12.dp), lignes = 2)
+        // « .c-tl » du croquis 172 : l'étiquette, l'état à droite après sa pastille, puis le combiné (26) et la phrase (18).
+        Row(Modifier.fillMaxWidth().height(17.dp), verticalAlignment = Alignment.CenterVertically) {
+            Etiquette("Téléphone", modifier = Modifier.weight(1f))
+            Pastille(couleur, 7.dp)
+            Text(e.titre.removePrefix("●").trim(), Modifier.padding(start = 6.dp), maxLines = 1, softWrap = false, style = styleTexte(13, couleur).copy(fontSize = 13.5.sp))
+        }
+        Row(Modifier.padding(top = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Picto(if (v.telephone?.present == true) Icone.Telephone else Icone.TelephonePose, couleur, 26.dp)
+            Texte(e.texte, 18, modifier = Modifier.padding(start = 13.dp), lignes = 2)
         }
         // « Ouvrir la navigation » n'est plus ici : la navigation de l'autoradio est un lanceur du bas (croquis 68).
     }
@@ -391,27 +474,43 @@ private fun CarteMessages(v: Vue, modifier: Modifier) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (aLire) Box(Modifier.matchParentSize().semantics { contentDescription = "Lire mes messages" }.clickable(onClickLabel = "Lire mes messages", role = Role.Button) { v.geste(GesteAutoradio.LireMessages) })
             Column(Modifier.fillMaxSize()) {
-                Titre("Messages · ${t?.messages ?: 0}", if (aLire) "lire ›" else if (t?.lectureAuto == true) "lecture auto" else "lecture auto coupée", if (aLire) Couleurs.cyan else Couleurs.pale)
-                Texte(t?.dernierMessage ?: "Aucun message récent", 16, if (t?.dernierMessage != null) Couleurs.texte else Couleurs.pale, lignes = 1)
+                // « .c-eb » : une ligne de 14 ; la pastille « lire » (30) la dépasse de 8 dessus et dessous, et de 4 à droite.
+                Row(Modifier.fillMaxWidth().height(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Etiquette("Messages · ${t?.messages ?: 0}", modifier = Modifier.weight(1f))
+                    if (aLire) {
+                        // « lire » : une vraie pastille (« .c-lire » du croquis 172).
+                        val forme = RoundedCornerShape(15.dp)
+                        Row(
+                            Modifier.wrapContentHeight(unbounded = true).offset(x = 4.dp).height(30.dp).relief(15.dp, doux = true).padding(horizontal = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("lire", maxLines = 1, style = styleTexte(13, Couleurs.texte).copy(fontSize = 13.5.sp, letterSpacing = 0.135.sp))
+                            PictoDeTrace(work.igor.voiture.ecrans.igor.TraceIgor.Chevron.trace, Couleurs.pale, 15.dp, Modifier.padding(start = 6.dp), trait = 2.1f)
+                        }
+                    } else Text(if (t?.lectureAuto == true) "lecture auto" else "lecture auto coupée", maxLines = 1, softWrap = false, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp))
+                }
+                Text(t?.dernierMessage ?: "Aucun message récent", Modifier.padding(top = 7.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = styleTexte(16, if (t?.dernierMessage != null) Couleurs.texte else Couleurs.pale).copy(fontSize = 16.5.sp))
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (autoriser) {
                         Column(Modifier.weight(1f).cible("Autoriser Igor à voir la musique") { v.geste(GesteAutoradio.Systeme(EcranSysteme.AccesNotifications)) }) {
-                            Texte("Musique", 14, Couleurs.pale, androidx.compose.ui.text.font.FontWeight.Medium, lignes = 1)
-                            Texte("Autoriser Igor à voir la musique ›", 17, Couleurs.ambre, lignes = 1)
+                            Etiquette("Musique")
+                            Texte("Autoriser Igor à voir la musique ›", 17, Couleurs.ambre, lignes = 1, modifier = Modifier.padding(top = 6.dp))
                         }
                     } else Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Texte(listOfNotNull("Musique", m?.source).joinToString(" · "), 14, Couleurs.pale, androidx.compose.ui.text.font.FontWeight.Medium, lignes = 1)
-                        Texte(m?.titre ?: "Pas de musique", 17, lignes = 1)
-                        if (!m?.artiste.isNullOrBlank()) Texte(m!!.artiste!!, 14, Couleurs.pale, lignes = 1)
+                        Etiquette(listOfNotNull("Musique", m?.source).joinToString(" · "))
+                        Text(m?.titre ?: "Pas de musique", Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(17, poids = FontWeight.Medium).copy(lineHeight = 20.4.sp))
+                        if (!m?.artiste.isNullOrBlank()) Text(m!!.artiste!!, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, Couleurs.pale).copy(fontSize = 13.5.sp, lineHeight = 18.75.sp))
                     }
                 }
             }
         }
-        // Les trois boutons se partagent toute la largeur de la carte (retour du 18 déc. 2026).
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Les trois boutons se partagent toute la largeur de la carte (retour du 18 déc. 2026) ; celui du milieu un peu
+        // plus large, et ambre quand la musique joue (croquis 172, planche C).
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BoutonPicto("Morceau précédent", Icone.Precedent, modifier = Modifier.weight(1f), large = true) { v.geste(GesteAutoradio.Musique(CommandeMusique.Precedent)) }
-            BoutonPicto(if (m?.joue == true) "Pause" else "Lecture", if (m?.joue == true) Icone.Pause else Icone.Lecture, Couleurs.violet, Modifier.weight(1f), large = true) { v.geste(GesteAutoradio.Musique(CommandeMusique.LecturePause)) }
+            BoutonPicto(if (m?.joue == true) "Pause" else "Lecture", if (m?.joue == true) Icone.Pause else Icone.Lecture, if (m?.joue == true) Couleurs.ambre else null, Modifier.weight(1.15f), large = true) { v.geste(GesteAutoradio.Musique(CommandeMusique.LecturePause)) }
             BoutonPicto("Morceau suivant", Icone.Suivant, modifier = Modifier.weight(1f), large = true) { v.geste(GesteAutoradio.Musique(CommandeMusique.Suivant)) }
         }
     }
@@ -420,28 +519,61 @@ private fun CarteMessages(v: Vue, modifier: Modifier) {
 /** Croquis 57, planche 16 : toutes les applications de l'autoradio, et le retour. */
 @Composable
 internal fun EcranPlus(v: Vue) {
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
+    // Croquis 172, planche D (« .d-plus ») : cinq colonnes, trois rangées, 12 autour, 10 entre deux.
+    BoxWithConstraints(Modifier.fillMaxSize().padding(MARGE_ECRAN)) {
         val hauteur = ((maxHeight - 20.dp) / 3).coerceAtLeast(CIBLE)
         val tuiles: List<Pair<ApplicationVue?, String>> =
             listOf<Pair<ApplicationVue?, String>>(null to "Téléphone") + v.reglages.applications.map { it to it.nom } +
                 // Igor est l'écran d'accueil : la sortie vers le lanceur d'origine reste toujours à portée.
                 (if (v.allume(Interrupteur.EcranAccueil)) listOf(null to ANCIEN_ACCUEIL) else emptyList()) + listOf(null to "Retour")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize().defileSansCouper(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (rang in tuiles.chunked(5)) {
                 Row(Modifier.fillMaxWidth().height(hauteur), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for ((a, nom) in rang) {
                         val m = Modifier.weight(1f).fillMaxHeight()
                         when {
-                            a != null -> Tuile(nom, m, icone(a.genre), centre = true) { v.geste(GesteAutoradio.OuvrirApplication(a.id)) }
-                            nom == "Retour" -> Tuile(nom, m, Icone.Retour, centre = true) { v.etat.plus = false }
-                            nom == ANCIEN_ACCUEIL -> Tuile(nom, m, Icone.Ecran, centre = true) { v.geste(GesteAutoradio.AncienAccueil) }
-                            else -> Tuile(nom, m, Icone.Telephone, centre = true) { v.geste(GesteAutoradio.OuvrirTelephone) }
+                            a != null -> TuilePlus(nom, m, iconePlus(a.genre, nom)) { v.geste(GesteAutoradio.OuvrirApplication(a.id)) }
+                            nom == "Retour" -> TuilePlus(nom, m, Icone.Retour, retour = true) { v.etat.plus = false }
+                            nom == ANCIEN_ACCUEIL -> TuilePlus(nom, m, Icone.Ecran) { v.geste(GesteAutoradio.AncienAccueil) }
+                            else -> TuilePlus(nom, m, Icone.Telephone) { v.geste(GesteAutoradio.OuvrirTelephone) }
                         }
                     }
                     repeat(5 - rang.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
+    }
+}
+
+/**
+ * Une tuile de la grille « Plus » (« .d-plus .d-b ») : du verre de bouton (rayon 20), le pictogramme clair de 34, le
+ * nom (17). « Retour » : sans fond, un liseré en tirets, en pâle.
+ */
+/**
+ * Le pictogramme d'une application dans la grille « Plus » (croquis 175, planche D) : celui de son genre ; une
+ * application de cartes porte la boussole (la flèche reste à la navigation), les réglages d'Android leur roue crantée.
+ */
+internal fun iconePlus(g: GenreApplication, nom: String): Icone = when {
+    g == GenreApplication.Navigation && CARTES.containsMatchIn(nom) -> Icone.Boussole
+    g == GenreApplication.Reglages -> Icone.Developpeur
+    else -> icone(g)
+}
+
+private val CARTES = Regex("""\b(cartes?|maps?|plans?)\b""", RegexOption.IGNORE_CASE)
+
+@Composable
+private fun TuilePlus(nom: String, modifier: Modifier, icone: Icone, retour: Boolean = false, onClick: () -> Unit) {
+    val fond = if (retour) Modifier.drawBehind {
+        drawRoundRect(
+            Color.White.copy(alpha = 0.18f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+        )
+    } else Modifier.verreBouton(20.dp)
+    val k = if (retour) Couleurs.pale else Couleurs.texte
+    Column(modifier.then(fond).cible(nom, onClick = onClick).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        // « .d-plus .d-b svg » : 34, au trait de 1,6.
+        Picto(icone, k, 34.dp, trait = 1.6f)
+        Text(nom, Modifier.padding(top = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = styleTexte(17, k, FontWeight.Medium, centre = true).copy(lineHeight = 20.4.sp))
     }
 }
 

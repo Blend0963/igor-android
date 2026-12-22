@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -91,7 +92,7 @@ fun MusicView(card: MusicCard, env: CardEnv) {
         ) {
             card.favorites.forEach { fav ->
                 Row(
-                    Modifier.clip(RoundedCornerShape(14.dp)).background(IgorColors.carte2)
+                    Modifier.verre(14.dp)
                         .clickable(enabled = !now.gone, role = Role.Button) { Haptics.touch(view); env.onCall(favoriteCall(player, fav)) }
                         .padding(start = if (fav.icon != null) 9.dp else 12.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,

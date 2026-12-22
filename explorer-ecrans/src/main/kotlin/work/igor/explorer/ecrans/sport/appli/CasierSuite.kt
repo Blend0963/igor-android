@@ -1,5 +1,10 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.Matiere
+import work.igor.theme.verre
+import work.igor.explorer.ecrans.sport.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +65,7 @@ internal val SPORTS_SET = listOf(Categorie.Course, Categorie.Randonnee, Categori
 @Composable
 internal fun ChampCasier(v: String, modifier: Modifier, nombre: Boolean = false, indice: String = "", onV: (String) -> Unit) {
     val forme = RoundedCornerShape(14.dp)
-    Box(modifier.clip(forme).background(TeintesAppli.panneau).border(1.5.dp, if (v.isNotEmpty()) TeintesAppli.orange else TeintesAppli.trait, forme)
+    Box(modifier.creuxSport(14.dp, TeintesAppli.orange.copy(alpha = 0.6f).takeIf { v.isNotEmpty() })
         .padding(horizontal = 14.dp, vertical = 12.dp)) {
         if (v.isEmpty() && indice.isNotEmpty()) TexteCourant(indice, TeintesAppli.sourd, 16.sp, lignes = 1)
         BasicTextField(v, onV, Modifier.fillMaxWidth(), singleLine = true, cursorBrush = SolidColor(TeintesAppli.orange),
@@ -76,8 +81,7 @@ internal fun nombreSaisi(t: String): Double? = t.trim().replace(',', '.').toDoub
 @Composable
 private fun BoutonArme(t: String, arme: String, modifier: Modifier = Modifier, onFait: () -> Unit) {
     var a by remember { mutableStateOf(false) }
-    Box(modifier.clip(RoundedCornerShape(14.dp)).border(1.5.dp, if (a) TeintesAppli.rose else TeintesAppli.trait, RoundedCornerShape(14.dp))
-        .background(if (a) TeintesAppli.rose.copy(alpha = 0.16f) else Color.Transparent)
+    Box(modifier.then(if (a) Modifier.verre(14.dp, allume = TeintesAppli.rose, matiere = Matiere.Sport) else Modifier.reliefSport(14.dp, doux = true))
         .clickable(role = Role.Button) { if (!a) a = true else { a = false; onFait() } }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
         TexteSport((if (a) arme else t).uppercase(), if (a) TeintesAppli.rose else TeintesAppli.pale, 15.sp)
     }
@@ -92,7 +96,7 @@ internal fun FicheObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
     var avis by remember { mutableStateOf<String?>(null) }
     val o = casier?.firstOrNull { it.id == id } ?: run { LaunchedEffect(id) { onFerme() }; return }
     val col = Modifier.padding(horizontal = 20.dp)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().defileSansCouper()) {
         TitrePage(o.nom) { TexteSport("✕", TeintesAppli.pale, 24.sp, Modifier.clickable(role = Role.Button, onClick = onFerme).padding(6.dp)) }
         LogoMarque(ctx, o.marque, col.padding(bottom = 8.dp).size(width = 160.dp, height = 48.dp))
         TexteCourant(listOfNotNull(o.marque, o.place.nom, o.sport.nom, if (o.retire) "retiré" else null).joinToString(" · "), TeintesAppli.pale, 14.sp, col)
@@ -126,13 +130,13 @@ internal fun SetsDuCasier(appli: EtatAppliSport, onOuvre: (SetMateriel?) -> Unit
     val sets by appli.sets.collectAsState()
     val materiel by appli.materiel.collectAsState()
     Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        TexteSport("SETS", TeintesAppli.or, 14.sp, Modifier.weight(1f))
+        work.igor.explorer.ecrans.sport.Etiquette("SETS", Modifier.weight(1f))
         if (sets.size < SetMateriel.MAX && materiel.any { !it.retire }) TexteSport("+ SET", TeintesAppli.orange, 15.sp, Modifier.clickable(role = Role.Button) { onOuvre(null) }.padding(6.dp))
     }
     if (sets.isEmpty()) TexteCourant("Un set réunit ce que vous portez ensemble (« Trail long » : chaussures, sac, bâtons). Sans set, Igor compte un objet par place, le plus récent du sport.", TeintesAppli.pale, 13.sp)
     for (s in sets) Panneau(Modifier.fillMaxWidth().padding(bottom = 6.dp), bord = if (s.parDefaut) TeintesAppli.menthe else TeintesAppli.trait, onClick = { onOuvre(s) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TexteSport(s.nom.uppercase(), Color.White, 16.sp, Modifier.weight(1f), lignes = 1)
+            TexteSport(s.nom.uppercase(), TeintesAppli.texte, 16.sp, Modifier.weight(1f), lignes = 1)
             TexteCourant(listOfNotNull(s.sport.nom, "${s.objets.size} objet${if (s.objets.size > 1) "s" else ""}", if (s.parDefaut) "par défaut" else null).joinToString(" · "),
                 if (s.parDefaut) TeintesAppli.menthe else TeintesAppli.pale, 13.sp, lignes = 1)
         }
@@ -164,7 +168,7 @@ internal fun FicheSet(appli: EtatAppliSport, moteur: MoteurAppliSport, set: SetM
     var parDefaut by remember { mutableStateOf(set?.parDefaut ?: false) }
     var avis by remember { mutableStateOf<String?>(null) }
     val col = Modifier.padding(horizontal = 20.dp)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().defileSansCouper()) {
         TitrePage(if (set == null) "Nouveau set" else "Set") { TexteSport("✕", TeintesAppli.pale, 24.sp, Modifier.clickable(role = Role.Button, onClick = onFerme).padding(6.dp)) }
         Section("Nom", col)
         ChampCasier(nom, col.fillMaxWidth(), indice = "Trail long, Bivouac…") { nom = it.take(40) }
@@ -226,13 +230,13 @@ internal fun EquipementDeLaSeance(appli: EtatAppliSport, moteur: MoteurAppliSpor
     Panneau(Modifier.fillMaxWidth().padding(top = 12.dp), onClick = { ouvert = !ouvert }) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TexteSport("ÉQUIPEMENT", TeintesAppli.or, 14.sp, Modifier.weight(1f))
+                work.igor.explorer.ecrans.sport.Etiquette("ÉQUIPEMENT", Modifier.weight(1f))
                 TexteSport(if (ouvert) "‹" else "›", TeintesAppli.pale, 18.sp)
             }
             val nomSet = lu.set?.let { id -> sets.firstOrNull { it.id == id }?.nom }
             TexteCourant(listOfNotNull(nomSet, lu.source.dit).joinToString(" · "), TeintesAppli.pale, 13.sp)
             val noms = lu.objets.mapNotNull { id -> materiel.firstOrNull { it.id == id }?.nom }
-            TexteCourant(if (noms.isEmpty()) "Aucun objet compté." else noms.joinToString(", "), Color.White, 15.sp)
+            TexteCourant(if (noms.isEmpty()) "Aucun objet compté." else noms.joinToString(", "), TeintesAppli.texte, 15.sp)
         }
     }
     if (!ouvert) return

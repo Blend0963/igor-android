@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans.parler
 
+import work.igor.voiture.ecrans.relief
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -136,13 +139,13 @@ fun EcranParler(
 ) {
     val faible = (etat as? EtatParler.Ecoute)?.micro?.faible == true
     Box(
-        modifier.fillMaxSize().background(Couleurs.fond)
+        modifier.fillMaxSize().fondIgor(autoradio = true)
             .background(Brush.radialGradient(listOf(Couleurs.rouge.copy(alpha = 0.10f), Color.Transparent), radius = 900f)),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Oeil(20.dp)
             Texte("Parler à Igor", 17, modifier = Modifier.padding(start = 9.dp), lignes = 1)
-            Box(Modifier.padding(start = 12.dp).clip(RoundedCornerShape(9.dp)).background(Couleurs.carte2).padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Box(Modifier.padding(start = 12.dp).relief(9.dp).padding(horizontal = 10.dp, vertical = 4.dp)) {
                 Texte(motEtat(etat), 14, if (faible) Couleurs.ambre else Couleurs.pale, lignes = 1)
             }
             Spacer(Modifier.weight(1f))
@@ -168,7 +171,7 @@ fun EcranParler(
             val ecoute = etat as? EtatParler.Ecoute
             if (ecoute != null && !fermeture) {
                 if (musiqueJouait) Row(
-                    Modifier.padding(end = 14.dp).height(72.dp).clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.bleu.copy(alpha = 0.55f), forme)
+                    Modifier.padding(end = 14.dp).height(72.dp).relief(18.dp)
                         .cible(ECOUTER_LA_MUSIQUE, onClick = onMusique).padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) {
@@ -178,8 +181,7 @@ fun EcranParler(
                 val pret = ReglesParler.envoiPossible(ecoute)
                 val k = if (pret) Couleurs.vert else Couleurs.vert.copy(alpha = 0.4f)
                 Row(
-                    Modifier.weight(1f).padding(end = 14.dp).height(72.dp).clip(forme).background(Couleurs.teinte(Couleurs.vert, if (pret) 0.12f else 0.05f))
-                        .border(1.5.dp, Couleurs.vert.copy(alpha = if (pret) 0.65f else 0.25f), forme).cible(ENVOYER, pret, onEnvoyer),
+                    Modifier.weight(1f).padding(end = 14.dp).height(72.dp).verre(18.dp, allume = if (pret) Couleurs.vert else null).cible(ENVOYER, pret, onEnvoyer),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                 ) {
                     work.igor.voiture.ecrans.route.PictoTrace(FLECHE_ENVOYER, k, 24.dp, Modifier.padding(end = 10.dp))
@@ -187,7 +189,7 @@ fun EcranParler(
                 }
             }
             if (deezer != null && !fermeture) Row(
-                Modifier.padding(end = 16.dp).height(72.dp).clip(forme).background(Couleurs.carte2).border(1.5.dp, Couleurs.texte.copy(alpha = 0.55f), forme)
+                Modifier.padding(end = 16.dp).height(72.dp).relief(18.dp)
                     .cible(OUVRIR_DEEZER, onClick = { onDeezer(deezer) }).padding(horizontal = 26.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
@@ -195,7 +197,7 @@ fun EcranParler(
                 Texte(OUVRIR_DEEZER, 21, Couleurs.texte, lignes = 1)
             }
             Row(
-                Modifier.height(72.dp).width(150.dp).clip(forme).background(Couleurs.teinte(Couleurs.rouge, 0.10f)).border(1.5.dp, Couleurs.rouge.copy(alpha = 0.65f), forme)
+                Modifier.height(72.dp).width(150.dp).verre(18.dp, allume = Couleurs.rouge)
                     .cible("Arrêter", onClick = onArreter),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
@@ -205,7 +207,7 @@ fun EcranParler(
         }
         // La fin : l'œil file en haut à gauche et cligne une fois, par-dessus l'écran, qui se retire une fois l'œil posé.
         if (fermeture) {
-            Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
                 FinParlerAutoradio(reduits = mouvementsReduits, onFini = onFermeture)
             }
         }
@@ -334,7 +336,7 @@ private fun Reponse(texte: String, sous: String, k: Color, disque: Boolean = fal
 private fun PuceEnregistree(modifier: Modifier = Modifier) {
     val forme = RoundedCornerShape(22.dp)
     Row(
-        modifier.height(44.dp).clip(forme).background(Couleurs.teinte(Couleurs.violet, 0.28f)).border(1.dp, Couleurs.violet.copy(alpha = 0.55f), forme)
+        modifier.height(44.dp).verre(22.dp, allume = Couleurs.violet)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

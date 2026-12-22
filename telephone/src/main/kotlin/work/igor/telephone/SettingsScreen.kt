@@ -1,5 +1,9 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.fondIgor
+import work.igor.telephone.coeur.plein
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -36,6 +40,17 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.DeviceRules
+import work.igor.commun.text
+import work.igor.telephone.coeur.CarteVerre
+import work.igor.telephone.coeur.EtiquetteCarte
+import work.igor.telephone.coeur.cible48
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
 import work.igor.commun.LockMode
 
 private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
@@ -129,14 +144,22 @@ fun SettingsView(
     /** Les transports favoris du widget (croquis 161, planche C). */
     transportsFavoris: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Text("‹  Réglages", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
+    Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+            // Croquis 172, planche A : le retour et le titre sur une ligne ; puis des groupes en cartes.
+            Row(Modifier.height(30.dp).cible48(30.dp).semantics { contentDescription = "Retour" }.clickable(role = Role.Button, onClick = actions.onBack).padding(end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                MdiIcon("chevron-right", IgorColors.texte, 17.dp, Modifier.rotate(180f))
+                Spacer(Modifier.width(4.dp))
+                Text("Réglages", style = style.copy(fontSize = 22.sp, fontWeight = FontWeight.Medium))
+            }
 
-            Section("Cet appareil")
-            Fact("Site", info.site ?: "non appairé")
-            Fact("Nom", info.device ?: "—")
-            Fact("Rôle", info.role ?: "—")
+            Section("Cet appareil", premier = true)
+            CarteVerre(haut = 9.dp, bas = 9.dp) {
+                Fact("Site", info.site ?: "non appairé")
+                Fact("Nom", info.device ?: "—")
+                Fact("Rôle", info.role ?: "—")
+            }
 
             // La page de la tablette, en tête (mur complet, L6) : l'écran d'accueil s'y trouve sans chercher.
             if (info.tablet) {
@@ -148,15 +171,20 @@ fun SettingsView(
                 Text(
                     "Igor remplace l'accueil d'Android : plein écran, toujours allumé. Sortie : un doigt tenu 5 secondes dans le coin " +
                         "en haut à droite, puis le verrou." + if (info.lock == LockMode.None) " Un code vous sera demandé d'abord : c'est lui qui garde la sortie." else "",
-                    style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp),
+                    style = style.copy(color = IgorColors.sourd, fontSize = 12.5.sp), modifier = Modifier.padding(top = 6.dp),
                 )
-                if (info.home) Line("Ne plus être l'écran d'accueil", { actions.onHome(false) })
-                Line("Réglages d'Android", actions.onAndroid)
+                Groupe(Modifier.padding(top = 10.dp)) {
+                    if (info.home) LigneAction("Ne plus être l'écran d'accueil", { actions.onHome(false) })
+                    LigneAction("Réglages d'Android", actions.onAndroid)
+                }
             }
 
             Section("Connexion permanente")
+            Groupe {
             Toggle("Rester connecté à Igor", info.connection, actions.onConnection,
-                detail = if (info.connection) info.connectionStatus else "Pour recevoir ses messages et ses ordres, même application fermée.")
+                detail = if (info.connection) info.connectionStatus else "Pour recevoir ses messages et ses ordres, même application fermée.",
+                // Connecté : c'est un bon état, dit en vert.
+                couleurDetail = if (info.connection && info.connectionStatus == work.igor.commun.LinkStatus.Connected.text) IgorColors.vert else null)
             Toggle("Notifications", info.notifications, { actions.onNotifications() },
                 detail = if (info.notifications) "Autorisées." else "Refusées : touchez pour les autoriser.")
             info.fullScreen?.let { ok ->
@@ -167,6 +195,7 @@ fun SettingsView(
                 detail = if (info.admin) "Administration de l'appareil accordée (verrouillage de l'écran seulement)." else "Demande l'administration de l'appareil, pour verrouiller l'écran seulement.")
             Toggle("Suivre la luminosité demandée", info.followBrightness, actions.onFollowBrightness,
                 detail = info.brightness?.let { "Dernière demandée : $it %." } ?: "Aucune demandée pour l'instant.")
+            }
 
             // Position et autoradio
             positionAndCar()
@@ -185,9 +214,11 @@ fun SettingsView(
             transportsFavoris()
 
             Section("Verrou de l'application")
-            Choice("Aucun", info.lock == LockMode.None) { actions.onLock(LockMode.None) }
-            Choice("Un code (4 à 8 chiffres)", info.lock == LockMode.Code) { actions.onLock(LockMode.Code) }
-            if (info.biometric) Choice("L'empreinte du téléphone", info.lock == LockMode.Biometric) { actions.onLock(LockMode.Biometric) }
+            Groupe {
+                Choice("Aucun", info.lock == LockMode.None) { actions.onLock(LockMode.None) }
+                Choice("Un code (4 à 8 chiffres)", info.lock == LockMode.Code) { actions.onLock(LockMode.Code) }
+                if (info.biometric) Choice("L'empreinte du téléphone", info.lock == LockMode.Biometric) { actions.onLock(LockMode.Biometric) }
+            }
             Text(
                 if (info.tablet && info.lock == LockMode.None) "Sans verrou, n'importe qui sort de la tablette : choisissez un code."
                 else "Facultatif. Demandé à l'ouverture et après cinq minutes ailleurs ; le volet et les widgets le demandent aussi. " +
@@ -196,35 +227,44 @@ fun SettingsView(
                 modifier = Modifier.padding(top = 6.dp),
             )
 
-            Spacer(Modifier.height(22.dp))
-            actions.onBoards?.let { Line("Tableaux", it) }
-            actions.onDevices?.let { Line("Appareils", it) }
-            actions.onReglages?.let { Line("Réglages d'Igor", it) }
-            actions.onApis?.let { Line("Les API d'Igor", it) }
-            actions.onReglagesCoeur?.let { Line("Réglages du cœur", it) }
-            actions.onModelesIa?.let { Line("Modèles d'IA", it) }
-            actions.onMaj?.let { Line("Mises à jour", it) }
-            actions.onMontre?.let { Line("La montre (Igor Connect)", it) }
-            actions.onTrajets?.let { Line("Trajets en voiture", it) }
-            actions.onAbilities?.let { Line("Ce qu'Igor peut faire sur ce téléphone", it) }
+            Spacer(Modifier.height(20.dp))
+            // Sans aucune de ces pages (une tablette, un autoradio), pas de carte vide.
+            if (listOf(actions.onBoards, actions.onDevices, actions.onReglages, actions.onApis, actions.onReglagesCoeur, actions.onModelesIa, actions.onMaj,
+                    actions.onMontre, actions.onTrajets, actions.onAbilities).any { it != null }) Groupe {
+            actions.onBoards?.let { LigneAction("Tableaux", it) }
+            actions.onDevices?.let { LigneAction("Appareils", it) }
+            actions.onReglages?.let { LigneAction("Réglages d'Igor", it) }
+            actions.onApis?.let { LigneAction("Les API d'Igor", it) }
+            actions.onReglagesCoeur?.let { LigneAction("Réglages du cœur", it) }
+            actions.onModelesIa?.let { LigneAction("Modèles d'IA", it) }
+            actions.onMaj?.let { LigneAction("Mises à jour", it) }
+            actions.onMontre?.let { LigneAction("La montre (Igor Connect)", it) }
+            actions.onTrajets?.let { LigneAction("Trajets en voiture", it) }
+            actions.onAbilities?.let { LigneAction("Ce qu'Igor peut faire sur ce téléphone", it) }
+            }
             val diag = info.assistant
-            if (diag != null) {
-                // Le geste de l'assistant (mur complet, L6) : prêt ou non, et quoi faire.
-                Etat(if (diag.pret) "Assistant prêt" else "Assistant pas prêt", diag.texte, ok = diag.pret)
-                Line(if (diag.pret) "Igor comme assistant du téléphone" else "Rouvrir le choix de l'assistant", actions.onAssistant)
-            } else if (!info.tablet) Line("Igor comme assistant du téléphone", actions.onAssistant)
-            info.assistantReminder?.let { Toggle("Me prévenir si Igor n'est plus l'assistant", it, actions.onAssistantReminder) }
+            // Le geste de l'assistant (mur complet, L6) : prêt ou non, et quoi faire.
+            if (diag != null) Etat(if (diag.pret) "Assistant prêt" else "Assistant pas prêt", diag.texte, ok = diag.pret)
+            if (diag != null || !info.tablet || info.assistantReminder != null) Groupe(Modifier.padding(top = 10.dp)) {
+                if (diag != null) LigneAction(if (diag.pret) "Igor comme assistant du téléphone" else "Rouvrir le choix de l'assistant", actions.onAssistant)
+                else if (!info.tablet) LigneAction("Igor comme assistant du téléphone", actions.onAssistant)
+                info.assistantReminder?.let { Toggle("Me prévenir si Igor n'est plus l'assistant", it, actions.onAssistantReminder) }
+            }
             info.musique?.let { m ->
                 // Le petit modèle local pendant l'écoute : en essai au départ, le temps de vérifier qu'il entend juste.
-                Text(work.igor.voiture.ecrans.parler.DetectionMusique.TITRE, style = style.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 14.dp))
-                work.igor.voiture.ecrans.parler.DetectionMusique.entries.forEach { d ->
-                    Choice(d.nom.replaceFirstChar { it.uppercase() }, m == d) { actions.onMusique(d) }
+                Section(work.igor.voiture.ecrans.parler.DetectionMusique.TITRE)
+                Groupe {
+                    work.igor.voiture.ecrans.parler.DetectionMusique.entries.forEach { d ->
+                        Choice(d.nom.replaceFirstChar { it.uppercase() }, m == d) { actions.onMusique(d) }
+                    }
                 }
-                Text(m.detail.replaceFirstChar { it.uppercase() } + ".", style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+                Text(m.detail.replaceFirstChar { it.uppercase() } + ".", style = style.copy(color = IgorColors.sourd, fontSize = 12.5.sp), modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
             }
-            actions.onDisarm?.let { Line("Désarmer l'alarme", it) }
-            Line("Oublier cet appareil", actions.onForget, warn = true)
-            Spacer(Modifier.height(22.dp))
+            Groupe(Modifier.padding(top = 10.dp)) {
+                actions.onDisarm?.let { LigneAction("Désarmer l'alarme", it) }
+                LigneAction("Oublier cet appareil", actions.onForget, warn = true)
+            }
+            Spacer(Modifier.height(20.dp))
             Text("Igor version ${info.version}", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp))
         }
     }
@@ -247,80 +287,123 @@ fun PositionAndCarSection(role: String?, connection: Boolean, position: @Composa
     }
 }
 
+/** L'étiquette d'un groupe, en petites capitales. */
 @Composable
-private fun Section(title: String) {
-    Text(title, style = style.copy(color = IgorColors.pale, fontSize = 13.sp), modifier = Modifier.padding(top = 22.dp, bottom = 2.dp))
+private fun Section(title: String, premier: Boolean = false) {
+    EtiquetteCarte(title, with(work.igor.theme.Intertitre) { Modifier.padding(top = if (premier) HAUT_PREMIER else HAUT, bottom = BAS) })
 }
 
 @Composable
 private fun Fact(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(label, style = style.copy(color = IgorColors.sourd, fontSize = 15.sp), modifier = Modifier.width(72.dp))
+    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = style.copy(color = IgorColors.pale, fontSize = 13.5.sp), modifier = Modifier.width(70.dp))
         Text(value, style = style.copy(fontSize = 15.sp))
     }
 }
 
-/** A line with a switch drawn in Igor's colours (no Material look). */
+/** Dans un [Groupe] : les lignes n'ont pas leur propre carte. */
+private val LocalGroupe = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * Un groupe de réglages dans une seule carte (croquis 172, planche A) : chaque ligne posée l'une sous l'autre, un trait
+ * fin entre deux lignes. Chaque enfant direct est une ligne.
+ */
 @Composable
-internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit, detail: String? = null) {
+internal fun Groupe(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
+    var traits by remember { mutableStateOf(listOf<Int>()) }
+    val couleur = work.igor.theme.Teintes.lisere
+    androidx.compose.ui.layout.Layout(
+        content = { androidx.compose.runtime.CompositionLocalProvider(LocalGroupe provides true, content = contenu) },
+        modifier = modifier.fillMaxWidth().verre(22.dp).drawBehind {
+            val x = 18.dp.toPx(); val haut = 4.dp.toPx()
+            traits.forEach { y -> drawLine(couleur, androidx.compose.ui.geometry.Offset(x, haut + y), androidx.compose.ui.geometry.Offset(size.width - x, haut + y), 1.dp.toPx()) }
+        }.padding(horizontal = 18.dp, vertical = 4.dp),
+    ) { mesurables, c ->
+        val poses = mesurables.map { it.measure(c.copy(minHeight = 0)) }
+        var y = 0
+        val ys = poses.map { p -> y.also { y += p.height } }
+        val entre = ys.drop(1)
+        if (entre != traits) traits = entre
+        layout(c.maxWidth, y.coerceIn(c.minHeight, c.maxHeight)) { poses.forEachIndexed { i, p -> p.place(0, ys[i]) } }
+    }
+}
+
+/** Une ligne et son interrupteur (croquis 172) : ambre en marche, gris à l'arrêt. Hors d'un [Groupe], elle a sa carte. */
+@Composable
+internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit, detail: String? = null, couleurDetail: androidx.compose.ui.graphics.Color? = null) {
+    val groupe = LocalGroupe.current
     Row(
-        Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
+        (if (groupe) Modifier else Modifier.padding(top = 10.dp).verre(22.dp)).fillMaxWidth().heightIn(min = 54.dp)
             .semantics { stateDescription = if (on) "activé" else "désactivé" }
-            .clickable(role = Role.Switch) { onChange(!on) }.padding(horizontal = 16.dp, vertical = 10.dp),
+            .clickable(role = Role.Switch) { onChange(!on) }.padding(horizontal = if (groupe) 0.dp else 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(label, style = style.copy(fontSize = 15.sp))
-            if (detail != null) Text(detail, style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 2.dp))
+            if (detail != null) Text(detail, style = style.copy(color = couleurDetail ?: IgorColors.pale, fontSize = 12.5.sp, lineHeight = 16.sp))
         }
         Spacer(Modifier.width(12.dp))
-        Box(Modifier.size(width = 40.dp, height = 22.dp).clip(RoundedCornerShape(11.dp)).background(if (on) IgorColors.texte else IgorColors.trait)) {
-            Box(Modifier.offset(x = if (on) 21.dp else 3.dp, y = 3.dp).size(16.dp).clip(RoundedCornerShape(8.dp)).background(if (on) IgorColors.fond else IgorColors.sourd))
-        }
+        work.igor.telephone.coeur.Interrupteur(on)
     }
 }
 
+/** Un choix parmi plusieurs : dans un [Groupe], une ligne et son rond (ambre quand il est choisi) ; ailleurs, une pilule. */
 @Composable
 private fun Choice(label: String, on: Boolean, onClick: () -> Unit) {
+    if (!LocalGroupe.current) {
+        val forme = RoundedCornerShape(24.dp)
+        Box(
+            Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp)
+                .then(if (on) Modifier.clip(forme).background(IgorColors.texte) else Modifier.verre(24.dp))
+                .semantics { selected = on }.clickable(role = Role.RadioButton, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, style = style.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (on) work.igor.telephone.coeur.encreSurClair else IgorColors.texte)) }
+        return
+    }
     Row(
-        Modifier.padding(top = 8.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) IgorColors.texte else IgorColors.carte)
-            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).semantics { selected = on }.clickable(role = Role.RadioButton, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
-    ) { Text(label, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.fond else IgorColors.texte)) }
+    ) {
+        Text(label, style = style.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
+        Box(Modifier.size(22.dp).clip(CircleShape).border(1.5.dp, if (on) IgorColors.ambre else IgorColors.sourd, CircleShape), contentAlignment = Alignment.Center) {
+            if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(IgorColors.ambre))
+        }
+    }
 }
 
 /** Un état lu d'Android : un point vert (ça marche) ou ambre (à faire), un titre et ce qu'il faut savoir. */
 @Composable
 private fun Etat(titre: String, detail: String, ok: Boolean) {
     Row(
-        Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.padding(top = 10.dp).fillMaxWidth().verre(22.dp).padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(if (ok) IgorColors.vert else IgorColors.ambre))
+        Box(Modifier.size(7.dp).clip(CircleShape).background(if (ok) IgorColors.vert else IgorColors.ambre))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(titre, style = style.copy(fontSize = 15.sp))
-            Text(detail, style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 2.dp))
+            Text(titre, style = style.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium))
+            Text(detail, style = style.copy(color = IgorColors.pale, fontSize = 12.5.sp))
         }
     }
 }
 
-/** Un vrai bouton (56 dp), clair sur le fond sombre. */
+/** Le bouton principal de la page (une pilule de 48, en ambre). */
 @Composable
 private fun Bouton(label: String, onClick: () -> Unit) {
     Box(
-        Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(IgorColors.texte)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp),
+        Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 48.dp).plein(24.dp)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, style = style.copy(fontSize = 16.sp, color = IgorColors.fond, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)) }
+    ) { Text(label, style = style.copy(fontSize = 15.sp, color = work.igor.theme.Teintes.encre, fontWeight = FontWeight.Medium)) }
 }
 
+/** Une ligne qui mène ailleurs : son nom, un chevron ; [warn] : l'action à faire, ou qui efface, en ambre. */
 @Composable
-private fun Line(label: String, onClick: () -> Unit, warn: Boolean = false) {
-    Text(
-        label, style = style.copy(fontSize = 15.sp, color = if (warn) IgorColors.ambre else IgorColors.texte),
-        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 14.dp),
-    )
+internal fun LigneAction(label: String, onClick: () -> Unit, warn: Boolean = false) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(role = Role.Button, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = style.copy(fontSize = 15.sp, color = if (warn) IgorColors.ambre else IgorColors.texte), modifier = Modifier.weight(1f))
+        MdiIcon("chevron-right", IgorColors.pale, 18.dp)
+    }
 }
 
 /** La section des réglages qui lit et range les transports favoris du téléphone. */
@@ -347,14 +430,14 @@ fun TransportsFavorisVue(
             "Les favoris et la position restent dans le téléphone.")
     if (favoris.isEmpty()) {
         Text("Aucun favori : touchez l'étoile d'un sens dans la fiche des passages d'un arrêt, dans Explorer.",
-            style = style.copy(color = IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 8.dp))
+            style = style.copy(color = IgorColors.sourd, fontSize = 12.5.sp), modifier = Modifier.padding(top = 8.dp))
         return
     }
     work.igor.commun.explorer.Favoris.parStation(favoris).forEach { (station, liste) ->
         Text(station, style = style.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
         liste.forEach { f ->
-            Row(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(IgorColors.carte)
-                .padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 54.dp).verre(22.dp)
+                .padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 val p = f.pastille()
                 Box(Modifier.heightIn(min = 24.dp).widthIn(min = 24.dp).clip(RoundedCornerShape(if (p.carree) 6.dp else 12.dp))
                     .background(couleurLigne(p.couleur)).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {

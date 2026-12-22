@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,16 +34,13 @@ import work.igor.explorer.ecrans.etat.ExplorerEtat
 fun PuceCarrefour(etat: ExplorerEtat, modifier: Modifier = Modifier) {
     val zoom by etat.carte.zoomJonction.collectAsState()
     if (zoom == null) return
-    val forme = RoundedCornerShape(14.dp)
-    Row(
-        modifier.clip(forme).background(Couleurs.carteVoile).border(1.dp, Couleurs.cyan.copy(alpha = 0.7f), forme)
-            .clickable(role = Role.Button, onClick = etat.carte::refuseZoomJonction)
-            .semantics { contentDescription = "2D carrefour · revenir à la 3D" }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(Couleurs.cyan))
-        Spacer(Modifier.width(8.dp))
-        Texte("2D carrefour", Couleurs.cyan, 13.sp, lignes = 1)
+    // Croquis 172 (« f-2d ») : une puce de verre de 32 dp, neutre, son point ambre (l'état : la carte est à plat).
+    val forme = RoundedCornerShape(15.dp)
+    // 32 dp de haut : la cible du toucher est élargie à 48 dp par Compose (cible minimale), sans pousser la mise en page.
+    Row(modifier.height(32.dp).verreCarte(forme).clickable(role = Role.Button, onClick = etat.carte::refuseZoomJonction)
+        .semantics { contentDescription = "2D carrefour · revenir à la 3D" }.padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(Couleurs.ambre))
+        Spacer(Modifier.width(6.dp))
+        Texte("2D carrefour", Couleurs.texte, 12.5.sp, poids = FontWeight.Medium, lignes = 1)
     }
 }

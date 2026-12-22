@@ -1,5 +1,9 @@
 package work.igor.telephone
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.fonduBas
+import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import work.igor.commun.TabScroll
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalDensity
@@ -107,6 +111,11 @@ fun BoardView(
      * touche ou on les fait glisser comme les autres.
      */
     extraPages: List<ExtraPage> = emptyList(),
+    /**
+     * La tenue de la tablette (croquis 172, planche B) : les onglets à gauche et l'heure à droite, les tuiles en grille
+     * de quatre à gauche (la feuille d'options s'ouvre à leur droite, voir [OptionsACote]). L'autoradio ne la prend pas.
+     */
+    tablette: Boolean = false,
 ) {
     var ticking by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(now) { while (now == null) { delay(60_000L - System.currentTimeMillis() % 60_000L); ticking = LocalDateTime.now() } }
@@ -134,19 +143,32 @@ fun BoardView(
     }
     CompositionLocalProvider(LocalIcons provides board.icons) { Box(Modifier.fillMaxSize()) {
         // imePadding : un champ d'une carte (texte d'Home Assistant) touché, la page se raccourcit au-dessus du clavier.
-        Column(Modifier.fillMaxSize().background(IgorColors.fond).margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column((if (fill) Modifier else Modifier.widthIn(max = READING)).fillMaxWidth().weight(1f)) {
                 if (onBack != null) Text(
                     "‹  ${board.title}", style = style.copy(fontSize = 20.sp),
                     modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 8.dp, vertical = 10.dp),
                 )
-                if (showTabs && allTabs.size > 1) Tabs(board, allTabs, pages.getOrNull(pager.targetPage)?.path ?: currentPath, onView)
+                if (tablette) {
+                    // Croquis 172, planche B : 30 au-dessus, les onglets à gauche, l'heure à droite (elle ne se touche pas). La rangée
+                    // fait 36 de haut sur le croquis ; les onglets débordent de 5 au-dessus et au-dessous pour garder 48 de cible.
+                    Spacer(Modifier.height(if (onBack != null) 0.dp else 25.dp))
+                    Row(Modifier.fillMaxWidth().height(48.5.dp), verticalAlignment = Alignment.Top) {
+                        Box(Modifier.weight(1f)) {
+                            if (showTabs && allTabs.size > 1) Tabs(board, allTabs, pages.getOrNull(pager.targetPage)?.path ?: currentPath, onView, tablette = true)
+                        }
+                        Text(JourTablette.heure(clock), maxLines = 1, modifier = Modifier.padding(start = 16.dp, top = 5.dp, end = 28.dp),
+                            style = TextStyle(fontFamily = work.igor.theme.Lettres.rubik, color = IgorColors.texte, fontSize = 30.sp, lineHeight = 36.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Light, letterSpacing = (-0.6).sp))
+                    }
+                } else if (showTabs && allTabs.size > 1) Tabs(board, allTabs, pages.getOrNull(pager.targetPage)?.path ?: currentPath, onView)
                 val said = if (quiet) null else notice ?: freshnessText(freshness)
                 if (said != null) Text(said, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
+                // Avec une barre posée dessous (« Demander à Igor »), ce qui défile se fond avant elle : aucune arête entre les deux.
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth().then(if (bottomBar != null) Modifier.fonduBas() else Modifier), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
                     androidx.compose.runtime.CompositionLocalProvider(work.igor.telephone.cards.LocalCardsShown provides (page == pager.currentPage)) {
                         when (val o = pages[page]) {
-                            is Onglet.Maison -> ViewPage(o.view, env, o.path == homePath, clock, fill)
+                            is Onglet.Maison -> ViewPage(o.view, env, o.path == homePath, clock, fill, tablette)
                             is Onglet.Appli -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { o.page.content(page == pager.currentPage) }
                         }
                     }
@@ -172,17 +194,20 @@ private fun NotLiveDot() {
 
 /** One view: its columns side by side when the screen allows (the Fold open), one under the other otherwise. */
 @Composable
-private fun ViewPage(view: work.igor.commun.View, env: CardEnv, home: Boolean, now: LocalDateTime, fill: Boolean = false) {
+private fun ViewPage(view: work.igor.commun.View, env: CardEnv, home: Boolean, now: LocalDateTime, fill: Boolean = false, tablette: Boolean = false) {
     val cards = view.columns.flatten()
+    if (tablette && cards.isNotEmpty() && cards.all { it is Card.Tiles }) return GrilleTablette(cards.filterIsInstance<Card.Tiles>(), env)
     if (fill && cards.isNotEmpty() && cards.all { it is Card.Tiles }) return FilledTiles(cards.filterIsInstance<Card.Tiles>(), env)
     if (home) return HomeView(view, env, now, fill)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = if (fill) maxWidth else min(maxWidth, READING)
         val slots = if (fill && width >= 960.dp) 3 else if (width >= TWO_COLUMNS) 2 else 1
         val columns = arrange(view.columns, slots)
-        val cardWidth = (width - 32.dp - 12.dp * (columns.size - 1).coerceAtLeast(0)) / columns.size.coerceAtLeast(1)
+        // Croquis 175, planche A : sur le téléphone, 20 de marge de chaque côté.
+        val marge = if (slots == 1 && !fill) 20.dp else 16.dp
+        val cardWidth = (width - marge * 2 - 12.dp * (columns.size - 1).coerceAtLeast(0)) / columns.size.coerceAtLeast(1)
         Row(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().defileSansCouper().padding(horizontal = marge, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             columns.forEach { col ->
@@ -201,7 +226,7 @@ private fun HomeView(view: work.igor.commun.View, env: CardEnv, now: LocalDateTi
     val w = remember(view, env.states, env.watched, now) { welcomeOf(view, env.states, env.watched, now) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = if (fill) maxWidth else min(maxWidth, READING)
-        val scroll = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)
+        val scroll = Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 16.dp, vertical = 8.dp)
         if (width >= TWO_COLUMNS) {
             val half = (width - 44.dp) / 2
             Row(scroll, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -236,20 +261,47 @@ private fun FilledTiles(cards: List<Card.Tiles>, env: CardEnv) {
 }
 
 /**
+ * La tablette (croquis 172, planche B) : toutes les tuiles de la vue, sans titre ni étiquette de famille, en grille de
+ * quatre à gauche, à la taille du croquis. La partie droite reste à la feuille d'options, qui ne couvre donc aucune
+ * tuile ; trop nombreuses pour l'écran, les tuiles défilent.
+ */
+@Composable
+private fun GrilleTablette(cards: List<Card.Tiles>, env: CardEnv) {
+    val tiles = cards.flatMap { it.tiles }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val p = work.igor.commun.TableauTablette.partage(maxWidth.value)
+        val ecart = work.igor.commun.TableauTablette.ECART.dp
+        Column(
+            Modifier.defileSansCouper().padding(start = work.igor.commun.TableauTablette.MARGE.dp, top = 22.5.dp, bottom = 12.dp).width(p.grille.dp),
+            verticalArrangement = Arrangement.spacedBy(ecart),
+        ) {
+            tiles.chunked(p.colonnes).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(ecart)) {
+                    line.forEach { t -> Tile(t, TileSize.Big, env, Modifier.weight(1f), tablette = true) }
+                    repeat(p.colonnes - line.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/**
  * La rangée d'onglets : quand elle dépasse l'écran, elle défile pour que
  * l'onglet choisi soit entièrement visible (toucher, glisser d'une page à
  * l'autre, ouverture), un peu de marge pour deviner le suivant ; d'un coup à
  * l'ouverture, en glissant ensuite (voir [work.igor.commun.TabScroll]).
  */
 @Composable
-private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (String) -> Unit) {
+private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (String) -> Unit, tablette: Boolean = false) {
     val scroll = rememberScrollState()
     // Où est chaque onglet dans le contenu de la rangée (pixels, indépendant du défilement), et la largeur visible.
     val placed = remember(board) { mutableStateMapOf<String, Pair<Int, Int>>() }
     var viewport by remember { mutableIntStateOf(0) }
     var first by remember(board) { mutableStateOf(true) }
     val margin = with(LocalDensity.current) { 24.dp.roundToPx() }
-    val pad = with(LocalDensity.current) { 10.dp.roundToPx() }
+    // La tablette (croquis 172, planche B) : le premier mot à 28 du bord, 26 entre deux mots, le trait rouge de la largeur du mot.
+    val bord = if (tablette) 15.dp else 10.dp
+    val pad = with(LocalDensity.current) { bord.roundToPx() }
     val at = current?.let { placed[it] }
     LaunchedEffect(current, at, viewport, scroll.maxValue) {
         val (from, to) = at ?: return@LaunchedEffect
@@ -259,7 +311,7 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
         first = false
     }
     Row(
-        Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll).padding(horizontal = bord),
     ) {
         tabs.forEach { v ->
             val on = v.path == current
@@ -271,12 +323,22 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
                         if (placed[v.path] != x to x + c.size.width) placed[v.path] = x to x + c.size.width
                     }
                     .clip(RoundedCornerShape(10.dp)).semantics { selected = on }
-                    .clickable(role = Role.Tab) { onView(v.path) }.padding(horizontal = 8.dp, vertical = 10.dp),
+                    .clickable(role = Role.Tab) { onView(v.path) }
+                    .then(if (tablette) Modifier.padding(start = 13.dp, end = 13.dp, top = 14.dp, bottom = 6.9.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max) else Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 5.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(v.title, style = style.copy(fontSize = 15.sp, color = if (on) IgorColors.texte else IgorColors.sourd))
-                Spacer(Modifier.height(5.dp))
-                Box(Modifier.height(2.dp).width(28.dp).background(if (on) IgorColors.rouge else IgorColors.fond))
+                if (tablette) {
+                    Text(v.title, maxLines = 1, style = style.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (on) IgorColors.texte else IgorColors.pale))
+                    // (Croquis 175, planche B : le trait de 3, son haut à 64 de l'écran.)
+                    Spacer(Modifier.height(6.6.dp))
+                    Box(Modifier.height(3.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
+                } else {
+                    // Croquis 175, planche A : Barlow 500 de 15, pâle quand il n'est pas choisi ; le trait rouge a la largeur du mot,
+                    // 2,5 de haut, arrondi, à 6,5 sous le mot.
+                    Text(v.title, maxLines = 1, style = style.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (on) IgorColors.texte else IgorColors.pale))
+                    Spacer(Modifier.height(6.5.dp))
+                    Box(Modifier.height(2.5.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
+                }
             }
         }
     }
@@ -300,13 +362,16 @@ private sealed interface Onglet {
 @Composable
 fun AskBar(onAsk: () -> Unit, label: String = "Demander à Igor…") {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(IgorColors.carte)
-            .clickable(role = Role.Button, onClick = onAsk).padding(horizontal = 9.dp),
+        // Croquis 175, planche A (`.saisie`) : 58 de haut, à 14 des bords et 16 du bas, l'œil à 9 du bord, le micro de 22 à 21.
+        Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp).fillMaxWidth().height(58.dp).verre(29.dp)
+            .clickable(role = Role.Button, onClick = onAsk).padding(start = 9.dp, end = 21.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Eye(34.dp)
-        Spacer(Modifier.size(10.dp))
-        Text(label, style = style.copy(color = IgorColors.sourd, fontSize = 15.sp))
+        EyePlein(42.dp)
+        Spacer(Modifier.size(12.dp))
+        Text(label, style = style.copy(color = IgorColors.pale, fontSize = 16.sp), modifier = Modifier.weight(1f))
+        // Croquis 172 : le micro dit que la barre écoute dès qu'on la touche (le micro du téléphone).
+        MdiIcon("microphone", IgorColors.pale, 22.dp)
     }
 }
 

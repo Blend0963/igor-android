@@ -1,5 +1,7 @@
 package work.igor.telephone.montre
 
+import work.igor.theme.defileSansCouper
+import work.igor.theme.verre
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -101,7 +103,7 @@ fun EntreesIgorSport(onPage: (PageSport) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PageSport.entries.filter { it != PageSport.BILAN }.forEach { p ->
                 Text(p.titre, style = sport.copy(fontSize = 17.sp), maxLines = 1,
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(IgorColors.carte2)
+                    modifier = Modifier.weight(1f).verre(12.dp)
                         .clickable(role = Role.Button) { onPage(p) }.padding(horizontal = 10.dp, vertical = 12.dp))
             }
         }
@@ -156,7 +158,7 @@ private fun Casier(client: ClientSport) {
         edite = Materiel(Materiel.nouvelId(materiel.map { it.id }.toSet()), "", Categorie.Course, System.currentTimeMillis(), null, false, null,
             onglet?.places?.firstOrNull() ?: PlaceCasier.PIEDS)
     }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         // La planche E : CASIER et « + AJOUTER », les onglets par sport, la grille, « prêt pour… ».
         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("CASIER", style = sport.copy(fontSize = 30.sp), modifier = Modifier.weight(1f))
@@ -255,7 +257,7 @@ private fun FicheMateriel(m: Materiel, nouveau: Boolean, onAnnule: () -> Unit, o
     var cat by remember { mutableStateOf(m.sport) }
     var kmMax by remember { mutableStateOf(m.kmMax?.toInt()?.toString().orEmpty()) }
     var retire by remember { mutableStateOf(m.retire) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(if (nouveau) "Nouvel objet" else "Modifier", style = sport.copy(fontSize = 22.sp))
         Spacer(Modifier.height(8.dp))
         Champ(marque, { marque = it.take(40) }, "Marque (Hoka, Salomon… facultatif)")
@@ -307,7 +309,7 @@ private fun Sommets(client: ClientSport) {
         }
     }
     val jour = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.FRENCH) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         erreur?.let { Sous("    $it", IgorColors.ambre) }
         val x = c ?: run { if (erreur == null) Sous("    Chargement…"); return@Column }
         Tuile(null, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {
@@ -321,7 +323,7 @@ private fun Sommets(client: ClientSport) {
         }
         if (x.sommets.isEmpty()) work.igor.telephone.coeur.Vide("Aucun sommet pour l'instant", "Un sommet compte quand une de vos traces passe à moins de 60 m de lui (sommets d'OpenStreetMap dont l'altitude est connue).")
         x.sommets.forEach { s ->
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(IgorColors.carte).padding(horizontal = 14.dp, vertical = 10.dp),
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().verre(14.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("▲", style = txt.copy(fontSize = 16.sp, color = IgorColors.ambre))
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -373,7 +375,7 @@ private fun TerritoireVue(client: ClientSport) {
             delay(12_000)
         }
     }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
         erreur?.let { Sous("    $it", IgorColors.ambre) }
         if (sansMaison) { Sous("    La maison n'a pas de position dans Home Assistant (zone.home) : pas de territoire."); return@Column }
         val x = t ?: run { if (erreur == null) Sous("    Chargement…"); return@Column }

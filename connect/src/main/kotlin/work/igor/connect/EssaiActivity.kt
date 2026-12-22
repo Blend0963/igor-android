@@ -214,11 +214,11 @@ class EssaiActivity : Activity() {
         /** Ouvrir l'écran et montrer tout de suite le choix de la montre (ordre Appairer d'Igor). */
         const val ACTION_APPAIRER = work.igor.connect.contrat.Canal.ACTION_APPAIRER
         private const val DEMANDE_PERMISSIONS = 1
-        private val FOND = Color.parseColor("#131211")
-        private val CARTE = Color.parseColor("#1B1A18")
+        private val FOND = Color.parseColor("#191C20")
+        private val CARTE = Color.parseColor("#1F2021")
         private val TEXTE = Color.parseColor("#ECE7DE")
         private val PALE = Color.parseColor("#9A948A")
         private val AMBRE = Color.parseColor("#E2A94A")
-        private val ROUGE = Color.parseColor("#E0372F")
+        private val ROUGE = Color.parseColor("#E5323B")
     }
 }
