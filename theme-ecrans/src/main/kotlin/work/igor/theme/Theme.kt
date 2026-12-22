@@ -9,12 +9,16 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.Font
@@ -114,25 +118,33 @@ fun Modifier.fondIgor(matiere: Matiere, large: Boolean = false): Modifier = draw
     }
 }
 
-/** Un palier par pixel d'étalement (entre 6 et 20) : assez fin pour qu'aucune marche ne se voie, même sur fond clair. */
-private fun nombreDePaliers(etalementPx: Float): Int = etalementPx.toInt().coerceIn(6, 20)
+/** Un palier par pixel de flou (entre 7 et 21) : assez fin pour qu'aucune marche ne se voie, même sur fond clair. */
+private fun nombreDePaliers(flouPx: Float): Int = flouPx.toInt().coerceIn(7, 21)
 
-/** Une ombre portée dessinée sans flou : des rectangles arrondis de plus en plus larges, qui s'additionnent. */
-private fun DrawScope.ombrePortee(c: Color, dx: Float, dy: Float, etalement: Float, rayon: Float) {
-    val n = nombreDePaliers(etalement)
+/**
+ * Une ombre portée dessinée sans flou, aux cotes d'une ombre CSS : décalage ([dx], [dy]), [flou], et [retrait] (l'ombre
+ * part d'une forme rentrée d'autant). Des rectangles arrondis de même poids, posés sur une cloche de Gauss d'écart-type
+ * flou / 2, donnent le même fondu, traîne comprise.
+ */
+private fun DrawScope.ombrePortee(c: Color, dx: Float, dy: Float, flou: Float, rayon: Float, retrait: Float = 0f) {
+    val n = nombreDePaliers(flou)
     val part = c.copy(alpha = c.alpha / n)
-    for (t in ThemeIgor.paliers(n)) {
-        // L'étalement est centré sur le bord de la forme décalée, comme le flou d'une ombre CSS (croquis 175).
-        val g = etalement * (t.toFloat() - 0.5f)
+    for (q in ThemeIgor.paliersCloche(n)) {
+        val g = flou / 2 * q.toFloat() - retrait
         val l = size.width + 2 * g; val h = size.height + 2 * g
         if (l > 0f && h > 0f) drawRoundRect(part, Offset(dx - g, dy - g), Size(l, h), CornerRadius((rayon + g).coerceAtLeast(0f)))
     }
 }
 
+private fun DrawScope.contour(rayon: Float, dx: Float = 0f, dy: Float = 0f, rentre: Float = 0f): Path = Path().apply {
+    addRoundRect(RoundRect(dx + rentre, dy + rentre, dx + size.width - rentre, dy + size.height - rentre, CornerRadius((rayon - rentre).coerceAtLeast(0f))))
+}
+
 /**
  * La matière d'une carte (croquis 175). Sans [allume] : un RELIEF, la carte sort de la matière (dégradé en biais, une
  * ombre sombre en bas à droite, une ombre claire en haut à gauche, pas de filet). Avec [allume] : une plaque de VERRE
- * que traverse la couleur de l'état (halo du coin haut gauche, liseré teinté, reflet en haut, lueur autour).
+ * translucide (le fond et ses lueurs se voient à travers) que traverse la couleur de l'état : halo du coin haut gauche,
+ * liseré teinté, reflet qui suit l'arrondi du haut, ombre douce et lueur autour. Les valeurs sont celles de `.tu.on`.
  * Rien de flou ni d'animé : la même matière tient sur l'autoradio. Les ombres débordent de la carte.
  */
 fun Modifier.verre(rayon: Dp = 20.dp, allume: Color? = null, matiere: Matiere = Matiere.Igor): Modifier {
@@ -145,29 +157,40 @@ fun Modifier.verre(rayon: Dp = 20.dp, allume: Color? = null, matiere: Matiere = 
             if (allume == null) {
                 ombrePortee(Matiere.sombre, 6.dp.toPx() * k, 6.dp.toPx() * k, 14.dp.toPx() * k, r)
                 ombrePortee(matiere.lumiere, -5.dp.toPx() * k, -5.dp.toPx() * k, 12.dp.toPx() * k, r)
-            } else {
-                ombrePortee(Matiere.sombre.copy(alpha = 0.40f), 0f, 8.dp.toPx() * k, 12.dp.toPx() * k, r)
-                ombrePortee(allume.copy(alpha = 0.16f), 0f, 0f, 12.dp.toPx() * k, r)
+            } else clipPath(contour(r), ClipOp.Difference) {
+                // La plaque est translucide : ni l'ombre ni la lueur ne doivent se voir à travers elle.
+                ombrePortee(Color.Black.copy(alpha = 0.70f), 0f, 16.dp.toPx() * k, 30.dp.toPx() * k, r, retrait = 14.dp.toPx() * k)
+                ombrePortee(allume.copy(alpha = 0.55f), 0f, 0f, 26.dp.toPx() * k, r, retrait = 8.dp.toPx() * k)
             }
         }
         .clip(forme)
         .then(if (allume == null) Modifier.background(matiere.bosse) else Modifier.drawBehind {
-            val plaque = Color(ThemeIgor.PLAQUE)
-            drawRect(Brush.linearGradient(listOf(plaque, melange(plaque, matiere.fond, 0.35f))))
-            val r = size.maxDimension * 1.4f
-            drawRect(Brush.radialGradient(0f to allume.copy(alpha = 0.34f), 0.62f to allume.copy(alpha = 0.06f), 1f to allume.copy(alpha = 0.06f), center = Offset.Zero, radius = r))
+            // Le voile blanc de la plaque, à 160° (de haut en bas, un peu vers la droite).
+            val vx = 0.342f; val vy = 0.940f
+            val demi = (vx * size.width + vy * size.height) / 2
+            val c = Offset(size.width / 2, size.height / 2)
+            drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.04f)),
+                start = Offset(c.x - vx * demi, c.y - vy * demi), end = Offset(c.x + vx * demi, c.y + vy * demi)))
+            // Le halo : une ellipse partie du coin haut gauche, de rayons 140 % de la largeur et 120 % de la hauteur.
+            val rx = size.width * 1.4f; val ry = size.height * 1.2f
+            scale(1f, ry / rx, pivot = Offset.Zero) {
+                drawRect(Brush.radialGradient(0f to allume.copy(alpha = 0.30f), 0.62f to allume.copy(alpha = 0.05f), 1f to allume.copy(alpha = 0.05f), center = Offset.Zero, radius = rx),
+                    size = Size(size.width, size.height * rx / ry))
+            }
         })
-        .then(if (allume == null) Modifier else Modifier.border(1.dp, allume.copy(alpha = 0.45f), forme).drawWithContent {
+        .then(if (allume == null) Modifier else Modifier.border(1.dp, allume.copy(alpha = 0.42f), forme).drawWithContent {
             drawContent()
-            // Le reflet : un trait d'un pixel sous le bord du haut, entre les deux arrondis.
+            // Le reflet : un croissant d'un pixel sous le bord du haut, qui suit les deux arrondis.
             val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-            drawRect(Teintes.reflet, Offset(r, 1.dp.toPx()), Size((size.width - 2 * r).coerceAtLeast(0f), 1.dp.toPx()))
+            val un = 1.dp.toPx()
+            clipPath(contour(r, dy = un, rentre = un), ClipOp.Difference) { drawPath(contour(r, rentre = un), Teintes.reflet) }
         })
 }
 
 /**
  * Un CREUX (croquis 175) : la gorge d'une jauge, d'un interrupteur, d'un sélecteur ou d'un champ. Le fond est un peu plus
- * sombre que la matière, avec une ombre intérieure en haut à gauche et un filet de lumière en bas à droite.
+ * sombre que la matière, avec une ombre intérieure en haut à gauche et un filet de lumière en bas à droite
+ * (`--gorge` : 4 4 9 sombre, −3 −3 7 clair).
  */
 fun Modifier.creux(rayon: Dp = 20.dp, matiere: Matiere = Matiere.Igor): Modifier {
     val forme = RoundedCornerShape(rayon)
@@ -175,17 +198,19 @@ fun Modifier.creux(rayon: Dp = 20.dp, matiere: Matiere = Matiere.Igor): Modifier
         val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
         val k = (size.minDimension / 40.dp.toPx()).coerceIn(0.3f, 1f)
         // Un anneau décalé, dont seul le bord qui rentre dans la forme se voit : l'ombre intérieure, en paliers.
-        fun dedans(c: Color, sens: Float, profondeur: Float) {
-            val n = nombreDePaliers(profondeur)
+        fun dedans(c: Color, decalage: Float, flou: Float) {
+            val n = nombreDePaliers(flou)
             val part = c.copy(alpha = c.alpha / n)
             val e = size.maxDimension
-            for (t in ThemeIgor.paliers(n)) {
-                val d = profondeur * t.toFloat() * sens
-                drawRoundRect(part, Offset(d - e / 2, d - e / 2), Size(size.width + e, size.height + e), CornerRadius(r + e / 2), style = Stroke(e))
+            for (q in ThemeIgor.paliersCloche(n)) {
+                // L'anneau se resserre ou s'élargit de g autour de la forme décalée : le bord intérieur de l'ombre.
+                val g = flou / 2 * q.toFloat()
+                val l = size.width + 2 * g; val h = size.height + 2 * g
+                if (l > 0f && h > 0f) drawRoundRect(part, Offset(decalage - g - e / 2, decalage - g - e / 2), Size(l + e, h + e), CornerRadius((r + g).coerceAtLeast(0f) + e / 2), style = Stroke(e))
             }
         }
-        dedans(Matiere.sombre, 1f, 8.dp.toPx() * k)
-        dedans(matiere.lumiere, -1f, 6.dp.toPx() * k)
+        dedans(Matiere.sombre, 4.dp.toPx() * k, 9.dp.toPx() * k)
+        dedans(matiere.lumiere, -3.dp.toPx() * k, 7.dp.toPx() * k)
     }
 }
 
