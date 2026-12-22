@@ -1,8 +1,6 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- L'icône d'Igor Connect : l'œil d'Igor posé sur un trait ambre qui bat (la montre, le pouls) ; une couleur pour les
-     icônes à thème. Même construction que celle d'Igor Liaison. -->
+<!-- Igor Connect : l'œil est le cadran d'une montre, sur le verre fumé (croquis 173, A). Fabriqué par outils/icones_lanceur.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/igor_fond" />
+    <background android:drawable="@drawable/ic_fond_verre" />
     <foreground android:drawable="@drawable/ic_launcher_oeil" />
     <monochrome android:drawable="@drawable/ic_launcher_mono" />
 </adaptive-icon>
