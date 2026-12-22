@@ -1,6 +1,11 @@
 package work.igor.fleches
 
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import work.igor.theme.Teintes
+import work.igor.theme.Matiere
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -232,10 +237,33 @@ fun DrawScope.peinsVoies(
 }
 
 /**
- * Les voies du GPS du téléphone (croquis 172, planche F : « f-voies ») : une tuile arrondie par voie, 4 dp entre
+ * Les voies du GPS du téléphone (croquis 175, planche F : « f-voies ») : une tuile arrondie par voie, 4 dp entre
  * elles, sans fond commun ni tireté. La voie à prendre est une tuile plus claire, liserée, sa flèche en [couleur] ;
- * les autres flèches restent grises. Aucun soulignement.
+ * les autres sont en creux, leurs flèches grises. Aucun soulignement.
  */
+/**
+ * La gorge d'une tuile de voie (« inset 4px 4px 9px » sombre, « inset -3px -3px 7px » clair) : l'ombre du dedans vient
+ * du coin haut gauche, la lumière du coin bas droit. Des anneaux décalés, découpés à la tuile : rien de flou.
+ */
+private fun DrawScope.gorge(coin: Offset, taille: Size, rayon: Float) {
+    val k = density
+    val forme = Path().apply { addRoundRect(RoundRect(Rect(coin, taille), CornerRadius(rayon))) }
+    clipPath(forme) {
+        fun dedans(c: Color, sens: Float, profondeur: Float) {
+            val part = c.copy(alpha = c.alpha / PALIERS_GORGE)
+            val e = maxOf(taille.width, taille.height)
+            for (i in 1..PALIERS_GORGE) {
+                val d = profondeur * i / PALIERS_GORGE * sens
+                drawRoundRect(part, Offset(coin.x + d - e / 2, coin.y + d - e / 2), Size(taille.width + e, taille.height + e), CornerRadius(rayon + e / 2), style = Stroke(e))
+            }
+        }
+        dedans(Color.Black.copy(alpha = 0.52f), 1f, 8.5f * k)
+        dedans(Matiere.Igor.lumiere, -1f, 6.5f * k)
+    }
+}
+
+private const val PALIERS_GORGE = 8
+
 /** La part de la tuile que prend sa flèche. */
 private const val PART_FLECHE = 0.7
 
@@ -260,10 +288,11 @@ private fun DrawScope.peinsVoiesEnTuiles(
     for (l in b.voies) {
         val coin = Offset(cx + jeu, y)
         val taille = Size(w - 2 * jeu, h)
-        if (l.conseillee) {
-            drawRoundRect(couleur.copy(alpha = 0.16f), coin, taille, rayon)
-            drawRoundRect(couleur.copy(alpha = 0.30f), Offset(coin.x + k / 2, coin.y + k / 2), Size(taille.width - k, taille.height - k), rayon, style = Stroke(k))
-        } else drawRoundRect(Color.White.copy(alpha = 0.04f), coin, taille, rayon)
+        // Croquis 175 (« f-voies ») : chaque voie est une gorge creusée dans le verre ; celle à prendre s'éclaire
+        // (ivoire à 16 %, filet à 30 %), les autres gardent le fond sombre du creux.
+        drawRoundRect(if (l.conseillee) couleur.copy(alpha = 0.16f) else Matiere.Igor.creux, coin, taille, rayon)
+        gorge(coin, taille, rayon.x)
+        if (l.conseillee) drawRoundRect(couleur.copy(alpha = 0.30f), Offset(coin.x + k / 2, coin.y + k / 2), Size(taille.width - k, taille.height - k), rayon, style = Stroke(k))
         // La flèche, fine, dans les deux tiers de la tuile (croquis 172 : 25 dp dans 36 × 38), centrée.
         val fw = b.case * PART_FLECHE; val fh = b.hauteur * PART_FLECHE
         for ((s, d) in CaseVoie.fleches(l.dessus, fw, fh)) {

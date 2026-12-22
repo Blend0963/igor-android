@@ -49,7 +49,15 @@ def lis(dossier):
     for f in sorted(glob.glob(dossier + "/icones.html") + glob.glob(dossier + "/sections/*.html")):
         for m in re.finditer(r'<symbol id="([a-z0-9-]+)"[^>]*>(.*?)</symbol>', open(f, encoding="utf-8").read(), re.S):
             sym.setdefault(m.group(1), m.group(2))
+    for nom, dessin in COMPLEMENTS.items(): sym.setdefault(nom, dessin)
     return sym
+
+# Les dessins que le croquis ne donne pas, tirés de l'un des siens pour rester de la même famille (grille de 24, au trait) :
+# le haut-parleur de « son » avec une seule onde (les alertes seulement) ou une croix (muet).
+COMPLEMENTS = {
+    "son-moyen": '<path d="M4 9.500h3l4.500-4v13l-4.500-4H4zM15 9a4 4 0 0 1 0 6"/>',
+    "son-muet": '<path d="M4 9.500h3l4.500-4v13l-4.500-4H4zM15.500 9.500l5 5M20.500 9.500l-5 5"/>',
+}
 
 # Explorer et Igor Sport : le nom du pictogramme (Pictos.kt) -> le symbole du croquis. Les épingles de la carte ne changent pas.
 EXPLORER = {
@@ -67,6 +75,8 @@ EXPLORER = {
     "bed": "e-lit", "binoculars": "e-jumelles", "heart": "e-coeur", "heart-outline": "e-coeur", "briefcase": "e-mallette",
     "clock-outline": "e-horloge", "tree": "e-arbre", "baguette": "e-pain", "pillar": "e-musee", "home": "maison",
     "flag-checkered": "f-drapeau", "flag-variant": "f-drapeau", "arrow-right": "e-fleche",
+    # L'onglet « Voix » : les alertes seulement, muet (dessins de complément, ci-dessus).
+    "volume-medium": "son-moyen", "volume-off": "son-muet",
 }
 
 # Le téléphone et la tablette : le nom de l'icône que donne le site (« mdi:… », sans le préfixe) -> le symbole du croquis.

@@ -128,7 +128,7 @@ fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String)
     val arrets = remember(vueFrise, debut, arrivee) {
         // Croquis 172 (« f-fr ») : un filet neutre ; seuls les ralentis et les bouchons le colorent, sur leur longueur.
         (if (vueFrise != null) CouleursTrajet.frise(vueFrise, FILET_FRISE, FILET_FRISE, avecTrafic = true)
-        else listOf(0.0 to FILET_FRISE, 1.0 to FILET_FRISE)).map { (x, c) -> x.toFloat() to hex(c) }
+        else listOf(0.0 to FILET_FRISE, 1.0 to FILET_FRISE)).map { (x, c) -> x.toFloat() to couleurFrise(c) }
     }
     BoxWithConstraints(modifier.height(HAUT)) {
         val l = maxWidth

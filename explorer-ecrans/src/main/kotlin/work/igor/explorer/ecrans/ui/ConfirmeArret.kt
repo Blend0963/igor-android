@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.layout.layout
+import work.igor.theme.verre
 import work.igor.theme.Teintes
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
@@ -36,9 +38,13 @@ import androidx.compose.ui.unit.sp
 fun ConfirmeArret(onContinuer: () -> Unit, onArreter: () -> Unit) {
     // Croquis 172 (« f-voile », « f-dlg ») : le voile, puis la question sur un verre opaque ; les deux boutons de même taille.
     Box(Modifier.fillMaxSize().background(Color(0xA808090A))
-        .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onContinuer), contentAlignment = Alignment.Center) {
+        .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onContinuer), contentAlignment = Alignment.TopCenter) {
         val forme = RoundedCornerShape(28.dp)
-        Column(Modifier.padding(22.dp).widthIn(max = 420.dp).fillMaxWidth().clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF2A2C30), Color(0xFF1A1B1D))))
+        // Croquis 175 (« f-dlg ») : le haut de la boîte à 338 sur 892, à proportion de l'écran, sans jamais en sortir.
+        Column(Modifier.layout { m, c ->
+            val p = m.measure(c.copy(minHeight = 0))
+            layout(p.width, c.maxHeight) { p.place(0, minOf(c.maxHeight * 338 / 892 - 22.dp.roundToPx(), c.maxHeight - p.height).coerceAtLeast(0)) }
+        }.padding(22.dp).widthIn(max = 420.dp).fillMaxWidth().clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF2A2C30), Color(0xFF1A1B1D))))
             .border(1.dp, Color.White.copy(alpha = .12f), forme).clickable(remember { MutableInteractionSource() }, indication = null) {}
             .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -50,14 +56,13 @@ fun ConfirmeArret(onContinuer: () -> Unit, onArreter: () -> Unit) {
             Texte("La voix, la notification et l'autoradio s'arrêtent aussi.", Couleurs.pale, 15.sp, hauteurLigne = 21.sp)
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val bouton = RoundedCornerShape(27.dp)
-                Box(Modifier.weight(1f).height(54.dp).clip(bouton).background(Color.White.copy(alpha = .06f)).border(1.dp, Teintes.lisere, bouton)
+                Box(Modifier.weight(1f).height(54.dp).verre(27.dp)
                     .clickable(role = Role.Button, onClick = onContinuer), contentAlignment = Alignment.Center) {
-                    Texte("Continuer", Couleurs.texte, 16.5.sp, poids = FontWeight.Medium)
+                    Texte("Continuer", Couleurs.texte, 16.sp, poids = FontWeight.Medium)
                 }
-                Box(Modifier.weight(1f).height(54.dp).clip(bouton).background(Brush.verticalGradient(RougeArret))
+                Box(Modifier.weight(1f).height(54.dp).rougePlein(RoundedCornerShape(27.dp))
                     .clickable(role = Role.Button, onClick = onArreter), contentAlignment = Alignment.Center) {
-                    Texte("Arrêter", Color.White, 16.5.sp, poids = FontWeight.Medium)
+                    Texte("Arrêter", Color.White, 16.sp, poids = FontWeight.Medium)
                 }
             }
         }

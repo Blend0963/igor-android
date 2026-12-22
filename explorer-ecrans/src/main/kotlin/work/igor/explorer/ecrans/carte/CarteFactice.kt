@@ -26,6 +26,11 @@ class CarteFactice : Carte {
     val journal = mutableListOf<String>()
     private var ecouteur: EcouteurCarte? = null
 
+    private val monReflet = androidx.compose.runtime.mutableStateOf<RefletCarte?>(null)
+    override val reflet: androidx.compose.runtime.State<RefletCarte?> get() = monReflet
+    /** Le reflet du dessin de la carte factice (FondFactice le calcule une fois, pour les captures). */
+    fun montreReflet(r: RefletCarte?) { monReflet.value = r }
+
     override fun lumiere(eclairage: Eclairage) {
         require(eclairage != Eclairage.AUTO) { "un éclairage résolu, jamais AUTO" }
         this.eclairage = eclairage; journal += "lumiere $eclairage"

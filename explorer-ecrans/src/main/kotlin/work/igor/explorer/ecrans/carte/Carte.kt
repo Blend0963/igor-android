@@ -19,6 +19,12 @@ import work.igor.commun.explorer.PointGeo
  */
 interface Carte {
     /**
+     * Le reflet de la carte, pour le flou derrière le verre (RefletCarte) : ce qu'elle montre, réduit et déjà flouté ;
+     * rien (la valeur par défaut) : pas de flou. Un état Compose, changé sur le fil principal.
+     */
+    val reflet: androidx.compose.runtime.State<RefletCarte?> get() = Reflets.AUCUN
+
+    /**
      * La lumière de Mapbox Standard ([eclairage] déjà résolu selon le soleil : jamais AUTO ; croquis 119, sans choix de
      * thème). Le moteur prend seul la carte de secours d'Igor s'il ne peut pas montrer Mapbox.
      */

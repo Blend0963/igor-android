@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.creux
 import work.igor.theme.verre
 import android.content.Context
 import android.content.Intent
@@ -76,7 +77,7 @@ fun BoutonTuile(nom: String, picto: String, modifier: Modifier = Modifier, princ
     if (!principal) return Tuile(nom, picto, modifier, actif, 58.dp, onClick)
     val encre = Color(0xFF1A1408)
     Column(
-        modifier.height(58.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.ambre)
+        modifier.height(58.dp).plein(16.dp)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom },
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -85,10 +86,10 @@ fun BoutonTuile(nom: String, picto: String, modifier: Modifier = Modifier, princ
     }
 }
 
-/** La phrase d'Igor, marquée de l'œil (croquis 172, « e-mot ») : un fond à peine éclairci, l'œil rouge au trait. */
+/** La phrase d'Igor, marquée de l'œil (croquis 175, « e-mot ») : un creux, l'œil rouge au trait. */
 @Composable
 fun BulleIgor(texte: String, couleur: Color = Couleurs.texte, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.045f)).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Row(modifier.fillMaxWidth().creux(16.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
         OeilTrait(20.dp, Modifier.padding(top = 1.dp), trait = 2.dp, pupille = 7.dp)
         Spacer(Modifier.width(12.dp))
         Texte(texte, couleur, 14.5.sp, hauteurLigne = 20.sp)
@@ -137,9 +138,11 @@ fun CaseMesLieux(
         modifier.height(70.dp).tuile(actif)
             .combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick).padding(horizontal = 12.dp)
             .semantics { contentDescription = "$nom, $detail" },
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+        // Croquis 172 (« e-ml ») : le pictogramme et le nom au milieu ; la seconde ligne calée à gauche, à 40 dp du bord
+        // de la tuile (12 de marge, 28 de retrait), pas au milieu.
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Start,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             Picto(picto, Couleurs.pale, 19.dp)
             Spacer(Modifier.width(9.dp))
             Texte(nom, Couleurs.texte, 15.sp, poids = FontWeight.Medium, lignes = 1)

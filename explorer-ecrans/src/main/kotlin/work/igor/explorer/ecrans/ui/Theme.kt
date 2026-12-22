@@ -40,7 +40,18 @@ data class Teinte(
     val texte: Color,
     val pale: Color,
     val sourd: Color,
+    /** Sur une carte claire ([surCarteClaire]) : la teinte d'origine, que les feuilles opaques reprennent. */
+    val base: Teinte? = null,
 ) {
+    /**
+     * Ce qui flotte sur une carte de JOUR (croquis 175, « e-jour », « f-jour ») : le verre fumé reste le même, l'écriture
+     * principale reste claire ; l'écriture secondaire, grise, ne s'y lisait plus : elle passe au clair (#E2DDD4).
+     */
+    fun surCarteClaire(): Teinte = if (base != null) this else copy(pale = Color(0xFFE2DDD4), sourd = Color(0xFFE2DDD4), base = this)
+
+    /** La teinte d'une feuille opaque (panneau, boîte) : celle d'origine, à toute heure. */
+    fun opaque(): Teinte = base ?: this
+
     companion object {
         /** Le thème « verre fumé » (croquis 172) : les neutres du socle ; PaletteExplorer reste la palette de la carte. */
         val SOMBRE = Teinte(Teintes.fond[1], Teintes.verreBas, Teintes.verreHaut, melange(Color.White, Teintes.verreHaut, 0.075f), Teintes.texte, Teintes.pale, Teintes.sourd)
@@ -61,6 +72,10 @@ object Couleurs {
     val texte: Color @Composable @ReadOnlyComposable get() = LocalTeinte.current.texte
     val pale: Color @Composable @ReadOnlyComposable get() = LocalTeinte.current.pale
     val sourd: Color @Composable @ReadOnlyComposable get() = LocalTeinte.current.sourd
+    /** Le filet d'un verre posé sur la carte (« --line ») : blanc à 22 % sur une carte de jour. */
+    val filetVerre: Color @Composable @ReadOnlyComposable get() = if (LocalTeinte.current.base != null) Color(0x38FFFFFF) else Teintes.lisere
+    /** Vrai sur une carte de jour (les éléments posés sur la carte y passent leur écriture secondaire au clair). */
+    val carteClaire: Boolean @Composable @ReadOnlyComposable get() = LocalTeinte.current.base != null
     val rouge = Teintes.rouge
     val ambre = Teintes.ambre
     val vert = Teintes.vert

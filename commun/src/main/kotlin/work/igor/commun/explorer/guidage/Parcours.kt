@@ -58,6 +58,9 @@ class Parcours(val itineraire: Itineraire) {
         return if (n.a - v.a <= 200) "puis ${n.consigne.court.replaceFirstChar { it.lowercase() }} · ${Manoeuvres.metres(n.a - v.a)}" else ""
     }
 
+    /** Le pictogramme de la manœuvre que [puis] annonce ; vide quand [puis] l'est. */
+    fun puisPicto(v: Virage): String = if (puis(v).isEmpty()) "" else suivant(v)?.consigne?.picto.orEmpty()
+
     fun reste(a: Double): Double = max(0.0, total - a)
 
     /** Les secondes qui restent, à la part du chemin qui reste (comme la barre d'arrivée du site). */

@@ -1,5 +1,23 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.ColumnScope
+import work.igor.fleches.Manoeuvre
+import work.igor.theme.melange
+import work.igor.theme.verre
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -99,6 +117,10 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
     val destination by etat.itineraires.destination.collectAsState()
     val chemin = couleurTroncon(destination?.etapes.orEmpty().isNotEmpty())
     val barreNav = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    // Où sont, dans la fenêtre (px), le haut de l'écran, celui de la carte des parkings et celui du bandeau du bas.
+    var hautEcran by remember { mutableFloatStateOf(0f) }
+    var hautParkings by remember { mutableFloatStateOf(Float.NaN) }
+    var hautBas by remember { mutableFloatStateOf(Float.MAX_VALUE / 4) }
     BoxWithConstraints(Modifier.fillMaxWidth().fillMaxHeight()) {
         // Où est la barre (les marges et les boutons ci-dessous) : la frise et la vignette s'y règlent dès la première image.
         val geo = if (large) GeometrieBarre(54.dp, maxWidth - 172.dp, 28.dp) else GeometrieBarre(18.dp, maxWidth - 36.dp, barreNav + 11.dp + 24.dp)
@@ -107,48 +129,67 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
         Column(haut.widthIn(max = if (large) 330.dp else 520.dp)) {
             BandeauVirage(bandeau ?: Bandeau("timer-sand", "", "Calcul de l'itinéraire…", sorte = "attente"), Modifier.masqueLaCarte(o, "bandeau"), chemin, compact = large)
             Spacer(Modifier.height(if (large) 6.dp else 10.dp))
-            Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.masqueLaCarte(o, "vitesse")) { VitesseEtLimite(etat) }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f).masqueLaCarte(o, "cartons"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Croquis 86 : la carte posée à plat sur la jonction ; la toucher rend la 3D.
-                    PuceCarrefour(etat, Modifier.align(Alignment.End))
-                    radar?.let { r ->
-                        val k = if (r.respecte) Couleurs.ambre else Couleurs.rouge
-                        Carton(k, barre = r.barre.toFloat().coerceIn(0f, 1f)) {
-                            Picto("cctv", k, 22.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Texte(r.titre, Couleurs.texte, 16.5.sp, Modifier.weight(1f), FontWeight.Medium, lignes = 1)
+            // Les alertes (radar, message, pause, parkings), empilées ; la puce « 2D carrefour » se range à droite.
+            val cartons: @Composable ColumnScope.() -> Unit = {
+                // Croquis 86 : la carte posée à plat sur la jonction ; la toucher rend la 3D.
+                PuceCarrefour(etat, Modifier.align(Alignment.End).then(if (large) Modifier else Modifier.padding(top = 2.dp)))
+                radar?.let { r ->
+                    val k = if (r.respecte) Couleurs.ambre else Couleurs.rouge
+                    Carton(k, barre = r.barre.toFloat().coerceIn(0f, 1f)) {
+                        Picto("cctv", k, 22.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Texte(r.titre, Couleurs.texte, 16.5.sp, Modifier.weight(1f), FontWeight.Medium, lignes = 1)
+                    }
+                }
+                message?.let { m ->
+                    // Croquis 175 (« f-al », le péage) : son jeton au trait, ambre, et le liseré ambre ; un autre mot reste neutre.
+                    val peage = m.startsWith("Péage")
+                    Carton(if (peage) Couleurs.ambre else null) {
+                        if (peage) { Picto("boom-gate", Couleurs.ambre, 22.dp); Spacer(Modifier.width(12.dp)) }
+                        Texte(m, Couleurs.texte, if (peage) 16.5.sp else 15.sp, Modifier.weight(1f), FontWeight.Medium, lignes = if (peage) 1 else Int.MAX_VALUE)
+                    }
+                }
+                pause?.let { p ->
+                    Carton(Couleurs.ambre, onClick = g::fermePause) {
+                        Picto("coffee", Couleurs.ambre, 22.dp); Spacer(Modifier.width(12.dp)); Texte(p, Couleurs.texte, 15.sp, Modifier.weight(1f), FontWeight.Medium)
+                    }
+                }
+                // Montrés d'eux-mêmes près de l'arrivée : repliés pendant le zoom de jonction (ils masquaient le carrefour).
+                if (parkings.isNotEmpty() && zoomJonction == null) Column(Modifier.fillMaxWidth().onGloballyPositioned { hautParkings = it.boundsInWindow().top }.verreCarte(RoundedCornerShape(22.dp)).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+                    Row(Modifier.padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Texte("SE GARER PRÈS DE L'ARRIVÉE", Couleurs.pale, 11.sp, Modifier.weight(1f), FontWeight.Medium, espacement = 1.98.sp, lignes = 1)
+                        // La croix (17 dp sur le croquis) : sa zone de 48 dp déborde de la ligne sans l'agrandir, jusqu'au coin de la carte.
+                        Box(Modifier.layout { m, _ ->
+                            val p = m.measure(Constraints.fixed(48.dp.roundToPx(), 48.dp.roundToPx()))
+                            layout(17.dp.roundToPx(), 17.dp.roundToPx()) { p.place(-15.dp.roundToPx(), -12.dp.roundToPx()) }
+                        }.clickable(role = Role.Button, onClick = g::fermeParkings).semantics { contentDescription = "Fermer" }) {
+                            Picto("close", Couleurs.pale, 17.dp, Modifier.padding(start = 15.dp, top = 12.dp))
                         }
                     }
-                    message?.let { m -> Carton(null) { Texte(m, Couleurs.texte, 15.sp, Modifier.weight(1f), FontWeight.Medium) } }
-                    pause?.let { p ->
-                        Carton(Couleurs.ambre, onClick = g::fermePause) {
-                            Picto("coffee", Couleurs.ambre, 22.dp); Spacer(Modifier.width(12.dp)); Texte(p, Couleurs.texte, 15.sp, Modifier.weight(1f), FontWeight.Medium)
-                        }
-                    }
-                    // Montrés d'eux-mêmes près de l'arrivée : repliés pendant le zoom de jonction (ils masquaient le carrefour).
-                    if (parkings.isNotEmpty() && zoomJonction == null) Column(Modifier.fillMaxWidth().verreCarte(RoundedCornerShape(22.dp)).padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Texte("SE GARER PRÈS DE L'ARRIVÉE", Couleurs.pale, 11.sp, Modifier.weight(1f), FontWeight.Medium, espacement = 1.98.sp, lignes = 1)
-                            Box(Modifier.size(48.dp, 40.dp).clickable(role = Role.Button, onClick = g::fermeParkings).semantics { contentDescription = "Fermer" }, contentAlignment = Alignment.Center) {
-                                Picto("close", Couleurs.pale, 17.dp)
-                            }
-                        }
-                        parkings.forEachIndexed { i, (pk, d) ->
-                            if (i > 0) Box(Modifier.fillMaxWidth().padding(end = 12.dp).height(1.dp).background(Teintes.lisere))
-                            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { etat.itineraires.versParking(i) }.padding(end = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Picto("parking", Couleurs.bleu, 24.dp)
-                                Spacer(Modifier.width(13.dp))
-                                Column {
-                                    Texte(pk.nom, Couleurs.texte, 15.sp, poids = FontWeight.Medium, lignes = 1)
-                                    Texte("${Manoeuvres.metres(d)} de l'arrivée · ${Math.round(d / 75.0).coerceAtLeast(1)} min à pied", Couleurs.pale, 12.5.sp, lignes = 1)
-                                }
+                    parkings.forEachIndexed { i, (pk, d) ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Couleurs.filetVerre))
+                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { etat.itineraires.versParking(i) },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Picto("parking", Couleurs.bleu, 24.dp)
+                            Spacer(Modifier.width(13.dp))
+                            Column {
+                                Texte(pk.nom, Couleurs.texte, 15.sp, poids = FontWeight.Medium, lignes = 1)
+                                Texte("${Manoeuvres.metres(d)} de l'arrivée · ${Math.round(d / 75.0).coerceAtLeast(1)} min à pied", Couleurs.pale, 12.5.sp, lignes = 1)
                             }
                         }
                     }
                 }
+            }
+            // Sur l'autoradio, les alertes restent à droite du panneau (la hauteur manque).
+            if (large) Row(verticalAlignment = Alignment.Top) {
+                Box(Modifier.masqueLaCarte(o, "vitesse")) { VitesseEtLimite(etat) }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f).masqueLaCarte(o, "cartons"), verticalArrangement = Arrangement.spacedBy(8.dp), content = cartons)
+            } else {
+                // Croquis 175, planche F (« f-sig ») : le panneau et la vitesse, puis, 4 dp dessous (bord à bord), les alertes sur toute
+                // la largeur ; la puce « 2D carrefour » s'y range à droite, sous la vitesse.
+                Box(Modifier.masqueLaCarte(o, "vitesse")) { VitesseEtLimite(etat) }
+                Column(Modifier.padding(top = 3.dp).fillMaxWidth().masqueLaCarte(o, "cartons"), verticalArrangement = Arrangement.spacedBy(8.dp), content = cartons)
             }
         }
         if (large) {
@@ -158,7 +199,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
                 }
                 boutons(Modifier.padding(top = 18.dp))
             }
-            Row(bas.fillMaxWidth().height(56.dp).masqueLaCarte(o, "bas").background(Couleurs.carte).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(bas.fillMaxWidth().height(56.dp).masqueLaCarte(o, "bas").verreCarte(RectangleShape, ombre = false).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Oeil(26.dp)
                 Spacer(Modifier.width(14.dp))
                 if (trajet != null) BarreTrajetVoiture(frise, reperes, onPoint, Modifier.width(geo.largeur), chemin) else BarreDuTrajet(reperes, Modifier.weight(1f), chemin)
@@ -166,10 +207,19 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
                 BoutonsDuGuidage(etat, 40.dp)
             }
         } else {
-            boutons(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).masqueLaCarte(o, "boutons"))
+            // Les boutons de la carte (croquis 175, planche F : « f-out ») : à 384 sur 892 de haut, à proportion ; à 470
+            // quand les parkings sont montrés, et toujours sous leur croix, sans jamais passer sur le bandeau du bas.
+            val montres = parkings.isNotEmpty() && zoomJonction == null
+            boutons(Modifier.align(Alignment.TopEnd).onGloballyPositioned { hautEcran = it.boundsInWindow().top }.layout { m, c ->
+                val p = m.measure(c.copy(minHeight = 0))
+                val plancher = (hautBas - hautEcran).roundToInt() - 8.dp.roundToPx() - p.height
+                val y = (if (!montres || hautParkings.isNaN()) minOf(c.maxHeight * 384 / 892, plancher)
+                else minOf(maxOf(c.maxHeight * 470 / 892, (hautParkings - hautEcran).roundToInt() + 36.dp.roundToPx()), plancher)).coerceAtLeast(0)
+                layout(p.width, c.maxHeight) { p.place(0, y) }
+            }.padding(end = 12.dp).masqueLaCarte(o, "boutons"))
             // Le bas (croquis 172, « f-bas ») : le verre, 28 dp de rayon en haut ; la frise à 16 dp sous les chiffres.
             val formeBas = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-            Column(bas.fillMaxWidth().masqueLaCarte(o, "bas").clip(formeBas).background(Brush.verticalGradient(VerreCarte)).border(1.dp, Teintes.lisere, formeBas)
+            Column(bas.fillMaxWidth().onGloballyPositioned { hautBas = it.boundsInWindow().top }.masqueLaCarte(o, "bas").verreCarte(formeBas, ombre = false)
                 .clickable(role = Role.Button) { etat.panneaux.ouvre(Panneau.GUIDAGE) }
                 .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 11.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -200,11 +250,33 @@ private fun Arrivee(r: Restant?, enLigne: Boolean = true) {
     Row(Modifier.padding(top = 2.dp)) {
         Chiffres(r?.let { Formats.duree(it.secondes) } ?: "", Couleurs.texte, 19.sp, Modifier.alignByBaseline())
         Chiffres(r?.let { Formats.distance(it.metres) } ?: "", Couleurs.pale, 14.sp, Modifier.alignByBaseline().padding(start = 9.dp))
-        if (enLigne && (r?.bouchonsMin ?: 0) > 0) Texte("+${r!!.bouchonsMin} min de bouchons", Teintes.rougeClair, 13.sp, Modifier.alignByBaseline().padding(start = 11.dp), FontWeight.Medium, lignes = 1)
+        if (enLigne && (r?.bouchonsMin ?: 0) > 0) Bouchons(r!!.bouchonsMin, Modifier.alignByBaseline().padding(start = if (Couleurs.carteClaire) 13.dp else 11.dp))
     }
     // Sur l'autoradio (la carte étroite de l'arrivée), les bouchons ont leur ligne.
-    if (!enLigne && (r?.bouchonsMin ?: 0) > 0) Texte("+${r!!.bouchonsMin} min de bouchons", Teintes.rougeClair, 13.sp, poids = FontWeight.Medium, lignes = 1)
+    if (!enLigne && (r?.bouchonsMin ?: 0) > 0) Bouchons(r!!.bouchonsMin)
     r?.etape?.let { (nom, a) -> Texte("étape ${nom.ifBlank { "" }} · ${Formats.heure(a)}", Couleurs.pale, 12.5.sp, lignes = 1) }
+}
+
+/**
+ * « +6 min de bouchons » (croquis 175, « f-bas .l2 em ») : de nuit, en rouge clair ; sur une carte de jour, où ce rouge
+ * se perd sur le verre fumé, une pastille rouge pleine (#D9202A, rayon 7, marges 2 × 8) à écriture blanche.
+ * Jamais coupé par des points de suspension : si le texte entier ne tient pas dans la place qui reste sur la ligne
+ * (écran étroit), c'est la forme courte « +6 min » qui s'affiche (le rouge suffit à dire « bouchons »).
+ */
+@Composable
+private fun Bouchons(minutes: Int, modifier: Modifier = Modifier) {
+    val jour = Couleurs.carteClaire
+    val etiquette: @Composable (String) -> Unit = { t ->
+        Texte(t, if (jour) Color.White else Teintes.rougeClair, 13.sp,
+            if (jour) Modifier.background(Color(0xFFD9202A), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier, FontWeight.Medium, lignes = 1)
+    }
+    // Deux variantes, la première qui tient ; une seule est mesurée et posée. La lecture d'écran dit toujours la phrase entière.
+    Layout({ etiquette("+$minutes min de bouchons"); etiquette("+$minutes min") },
+        modifier.clearAndSetSemantics { contentDescription = "+$minutes min de bouchons" }) { m, c ->
+        val entier = !c.hasBoundedWidth || m[0].maxIntrinsicWidth(c.maxHeight) <= c.maxWidth
+        val p = (if (entier) m[0] else m[1]).measure(c.copy(minWidth = 0, minHeight = 0))
+        layout(p.width, p.height, mapOf(FirstBaseline to p[FirstBaseline], LastBaseline to p[LastBaseline])) { p.place(0, 0) }
+    }
 }
 
 /** La voix (Tout, Alertes, Muet : un appui passe au suivant) et Arrêter. */
@@ -218,14 +290,10 @@ internal fun BoutonsDuGuidage(etat: ExplorerEtat, taille: Dp) {
     }
 }
 
-/** Le rouge plein d'« Arrêter » (croquis 172 : « stop »), le seul rouge du bas d'écran. */
-internal val RougeArret = listOf(Color(0xFFEF4049), Color(0xFFD42630))
-
-/** Un bouton rond du guidage (« f-rd ») : neutre, ou rouge plein pour Arrêter. */
+/** Un bouton rond du guidage (« f-rd ») : en relief sur le verre du bandeau ; neutre, ou rouge plein (sans relief) pour Arrêter. */
 @Composable
 private fun Rond(picto: String, nom: String, c: Color, taille: Dp, onClick: () -> Unit, rouge: Boolean = false) =
-    Box(Modifier.size(taille).clip(CircleShape)
-        .then(if (rouge) Modifier.background(Brush.verticalGradient(RougeArret)) else Modifier.background(Color.White.copy(alpha = 0.07f)).border(1.dp, Teintes.lisere, CircleShape))
+    Box(Modifier.size(taille).then(if (rouge) Modifier.rougePlein(CircleShape) else Modifier.verre(taille / 2))
         .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom }, contentAlignment = Alignment.Center) {
         Picto(picto, c, taille * 0.44f)
     }
@@ -251,11 +319,11 @@ internal fun procheDe(distance: String): Boolean {
     return t.dropLast(2).trim().toIntOrNull()?.let { it <= 50 } ?: false
 }
 
-/** La case de la manœuvre (« f-fx ») : 7 % de blanc sur le verre ; sa couleur opaque, pour le liseré du dessin. */
-private val FondCase = Color(0xFF393B3E)
+/** La case de la manœuvre (« f-fx ») : un relief sur le verre ; sa couleur moyenne, pour le liseré du dessin. */
+private val FondCase = melange(Teintes.verreHaut, Teintes.verreBas, 0.5f)
 
 /**
- * Le virage en grand (croquis 172, planche F : « f-ban ») : la case de verre et la manœuvre au trait, ivoire ; la
+ * Le virage en grand (croquis 175, planche F : « f-ban ») : la plaque de verre, la case en relief et la manœuvre au trait, ivoire ; la
  * distance en Rubik fin, la rue, les panneaux et la direction ; sous un filet, « puis … » et les voies. La couleur est
  * réservée à l'état : seul le calcul (le sablier) est ambre. [chemin] (la couleur du tronçon, croquis 116) reste sur la
  * carte et n'habille plus le bandeau. [compact] : l'autoradio (600 dp de haut), les mêmes éléments en plus petit, pour
@@ -267,9 +335,9 @@ fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, @Suppress("UNUSED_P
     val c = if (attente) Couleurs.ambre else Couleurs.texte
     Column(modifier.fillMaxWidth().verreCarte(RoundedCornerShape(26.dp)).padding(start = if (compact) 12.dp else 14.dp, end = 16.dp, top = if (compact) 10.dp else 14.dp, bottom = if (compact) 10.dp else 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val forme = RoundedCornerShape(if (compact) 18.dp else 22.dp)
-            // Sans `clip` : la pastille du rond-point déborde du coin de la case.
-            Box(Modifier.size(if (compact) 62.dp else 76.dp).background(Color.White.copy(alpha = 0.07f), forme).border(1.dp, Teintes.lisere, forme), contentAlignment = Alignment.Center) {
+            // Le relief est une couche sous le dessin, qui n'est pas découpé : la pastille du rond-point déborde du coin de la case.
+            Box(Modifier.size(if (compact) 62.dp else 76.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.matchParentSize().verre(if (compact) 18.dp else 22.dp))
                 if (attente) Picto(b.picto, c, 40.dp)
                 // Comme sur l'autoradio (croquis 78) : à chaque nouvelle manœuvre le trait se trace du pied vers la
                 // pointe, et il luit une fois à 50 m. Rien en boucle, rien si Android demande des animations réduites.
@@ -280,8 +348,14 @@ fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, @Suppress("UNUSED_P
             }
             Spacer(Modifier.width(15.dp))
             Column(Modifier.weight(1f)) {
-                if (b.distance.isNotEmpty()) Mesure(b.distance, if (compact) 32.sp else 44.sp, unite = if (compact) 16.sp else 20.sp)
-                Texte(b.texte, Couleurs.texte, if (compact) 16.5.sp else 17.5.sp, Modifier.padding(top = if (b.distance.isNotEmpty()) 1.dp else 0.dp), FontWeight.Medium, lignes = if (compact) 2 else 3, hauteurLigne = if (compact) 20.sp else 21.5.sp)
+                // Croquis 175 (« f-ban b ») : la distance tient dans une ligne de 44 dp (« line-height:1 »), les chiffres
+                // centrés dedans ; la rue 5 dp dessous. L'autoradio garde sa ligne naturelle.
+                if (b.distance.isNotEmpty()) Mesure(b.distance, if (compact) 32.sp else 44.sp, if (compact) Modifier else Modifier.layout { m, c ->
+                    val p = m.measure(c)
+                    val h = minOf(44.dp.roundToPx(), p.height)
+                    layout(p.width, h) { p.place(0, (h - p.height) / 2) }
+                }, unite = if (compact) 16.sp else 20.sp)
+                Texte(b.texte, Couleurs.texte, if (compact) 16.5.sp else 17.5.sp, Modifier.padding(top = if (b.distance.isEmpty()) 0.dp else if (compact) 1.dp else 5.dp), FontWeight.Medium, lignes = if (compact) 2 else 3, hauteurLigne = if (compact) 20.sp else 21.5.sp)
                 if (b.numeros.isNotEmpty() || b.direction.isNotEmpty()) Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     b.numeros.take(3).forEach { n -> Ecusson(n); Spacer(Modifier.width(8.dp)) }
                     if (b.direction.isNotEmpty()) Texte(b.direction, Couleurs.pale, 13.5.sp, lignes = 1)
@@ -289,8 +363,14 @@ fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, @Suppress("UNUSED_P
             }
         }
         if (b.puis.isNotEmpty() || b.voies != null) {
-            Box(Modifier.padding(top = if (compact) 9.dp else 12.dp).fillMaxWidth().height(1.dp).background(Teintes.lisere))
-            if (b.puis.isNotEmpty()) Texte(b.puis, Couleurs.pale, 13.5.sp, Modifier.padding(top = if (compact) 8.dp else 11.dp), lignes = 1)
+            Box(Modifier.padding(top = if (compact) 9.dp else 12.dp).fillMaxWidth().height(1.dp).background(Couleurs.filetVerre))
+            val hautPuis = Modifier.padding(top = if (compact) 8.dp else 11.dp)
+            // Croquis 175 (« p ») : « puis », la flèche de la manœuvre d'après au trait (19 dp, en clair), puis ses mots.
+            if (b.puisPicto.isNotEmpty() && b.puis.startsWith("puis ")) Row(hautPuis, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Texte("puis", Couleurs.pale, 13.5.sp, lignes = 1)
+                Manoeuvre(b.puisPicto, Couleurs.texte, 19.dp, etape = Couleurs.texte, arrivee = Couleurs.texte)
+                Texte(b.puis.removePrefix("puis "), Couleurs.pale, 13.5.sp, Modifier.weight(1f), lignes = 1)
+            } else if (b.puis.isNotEmpty()) Texte(b.puis, Couleurs.pale, 13.5.sp, hautPuis, lignes = 1)
             b.voies?.let { Voies(it, c, haut = if (b.puis.isNotEmpty()) 9.dp else 11.dp) }
         }
     }
@@ -300,7 +380,7 @@ fun BandeauVirage(b: Bandeau, modifier: Modifier = Modifier, @Suppress("UNUSED_P
 @Composable
 private fun Ecusson(n: String) {
     val (fond, texte) = when (n.trim().firstOrNull()?.uppercaseChar()) {
-        'A' -> Couleurs.rouge to Color.White
+        'A' -> Color(0xFFD9202A) to Color.White
         'E' -> Color(0xFF2F9E5B) to Color.White
         'D' -> Color(0xFFF2C230) to Color(0xFF141516)
         else -> Color.White to Color(0xFF141516)
@@ -310,14 +390,16 @@ private fun Ecusson(n: String) {
     }
 }
 
-/** Les voies (« f-voies ») : une tuile par voie, toutes leurs flèches ; la voie à prendre est une tuile plus claire, sans trait dessous. */
+/** Les voies (« f-voies ») : une tuile en creux par voie, toutes leurs flèches ; la voie à prendre est une tuile claire et liserée, sans trait dessous. */
 @Composable
 private fun Voies(v: VoiesTroncon, k: Color, haut: Dp) {
     val voies = CodeVoies.lire(ConversionGuidage.codeVoies(v))
     if (voies.isEmpty()) return
     // Les tuiles débordent de 2 dp de chaque côté de leur case : la première s'aligne sur le texte.
+    // Sur une carte de jour, les flèches des voies non prises passent au clair, comme le reste de l'écriture secondaire.
+    val teintes = work.igor.fleches.TeintesVoies.SOMBRE.let { if (Couleurs.carteClaire) it.copy(gris = Couleurs.pale) else it }
     BoxWithConstraints(Modifier.padding(top = haut).fillMaxWidth()) {
-        BarreDeVoies(voies, maxWidth, k, Modifier.offset(x = (-2).dp), police = Barlow, teintes = work.igor.fleches.TeintesVoies.SOMBRE, tuiles = true)
+        BarreDeVoies(voies, maxWidth, k, Modifier.offset(x = (-2).dp), police = Barlow, teintes = teintes, tuiles = true)
     }
 }
 
@@ -328,14 +410,14 @@ private fun VitesseEtLimite(etat: ExplorerEtat) {
     val v by etat.guidage.vitesseKmh.collectAsState()
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         lim?.kmh?.let { k ->
-            // Le panneau : blanc, cerclé de rouge, un fin bord blanc autour (2 dp).
-            Box(Modifier.size(64.dp).clip(CircleShape).background(Color.White).padding(2.dp).border(7.dp, Color(0xFFD9202A), CircleShape).semantics { contentDescription = "Limitée à $k" },
+            // Le panneau (60 dp dans la mise en page) : blanc, cerclé de rouge, un fin bord blanc autour (2 dp, qui déborde) ; son ombre (« 0 10px 20px -8px », sous le rond de 60) en paliers.
+            Box(Modifier.size(60.dp).requiredSize(64.dp).drawBehind { ombreEnPaliers(Color.Black.copy(alpha = 0.7f), 10.dp.toPx(), 20.dp.toPx(), -10.dp.toPx(), size.minDimension / 2) }.clip(CircleShape).background(Color.White).padding(2.dp).border(7.dp, Color(0xFFD9202A), CircleShape).semantics { contentDescription = "Limitée à $k" },
                 contentAlignment = Alignment.Center) { Chiffres("$k", Color(0xFF111111), if (k >= 100) 20.sp else 23.sp, poids = FontWeight.Medium) }
         }
         val trop = lim?.depassee == true
         val clignote = if (trop) rememberInfiniteTransition(label = "vitesse").animateFloat(1f, 0.35f, infiniteRepeatable(tween(450), RepeatMode.Reverse), label = "a").value else 1f
         val forme = RoundedCornerShape(20.dp)
-        Column(Modifier.size(60.dp).then(if (trop) Modifier.clip(forme).background(Brush.verticalGradient(RougeArret)) else Modifier.verreCarte(forme)),
+        Column(Modifier.size(60.dp).then(if (trop) Modifier.rougePlein(forme, ombre = true) else Modifier.verreCarte(forme)),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Chiffres(v?.toString() ?: "–", if (trop) Color.White else Couleurs.texte, 25.sp, Modifier.alpha(clignote))
             Texte("km/h", if (trop) Color.White.copy(alpha = .8f) else Couleurs.pale, 10.5.sp, lignes = 1)
@@ -353,7 +435,7 @@ fun BarreDuTrajet(reperes: List<Repere>, modifier: Modifier = Modifier, debut: C
     val arrivee = Couleurs.trajetArrivee
     val etape = Couleurs.trajetEtape
     // Croquis 172 (« f-fr ») : un filet neutre ; seuls les ralentis et les bouchons le colorent, sur leur longueur.
-    val arrets = remember(reperes) { CouleursTrajet.barre(reperes, FILET_FRISE, FILET_FRISE).map { (f, c) -> f.toFloat() to hex(c) } }
+    val arrets = remember(reperes) { CouleursTrajet.barre(reperes, FILET_FRISE, FILET_FRISE).map { (f, c) -> f.toFloat() to couleurFrise(c) } }
     BoxWithConstraints(modifier.height(30.dp)) {
         val l = maxWidth
         Canvas(Modifier.fillMaxWidth().height(30.dp)) {
@@ -374,8 +456,11 @@ fun BarreDuTrajet(reperes: List<Repere>, modifier: Modifier = Modifier, debut: C
     }
 }
 
-/** Le filet de la frise (14 % de blanc sur le bas d'écran), en couleur opaque pour les dégradés du trafic. */
+/** Le filet de la frise, tel que le nomment les dégradés du trafic ; à l'écran c'est du blanc à 14 %, translucide ([couleurFrise]). */
 internal const val FILET_FRISE = "#3a3b3e"
+
+/** La couleur d'un arrêt du dégradé de la frise : le filet neutre est translucide (croquis 172, « f-fr »), le trafic opaque. */
+internal fun couleurFrise(c: String): Color = if (c == FILET_FRISE) Color(0x24FFFFFF) else hex(c)
 
 /**
  * Une pastille de la frise (« f-fr i ») : 30 dp, sombre, cerclée et dessinée de sa couleur [c] (le gris pour ce qui
@@ -383,9 +468,13 @@ internal const val FILET_FRISE = "#3a3b3e"
  */
 @Composable
 internal fun Marque(picto: String, c: Color, modifier: Modifier, plein: Boolean = false) {
-    val neutre = c == Teintes.pale
+    // Les cernes du croquis : le gris neutre, le rouge du bouchon (« r »), l'ivoire de l'arrivée (« fin »), sinon la couleur à 60 %.
+    val cerne = when (c) {
+        Teintes.pale -> Color.White.copy(alpha = .2f); Teintes.rougeClair -> Color(0xB3E5323B); Couleurs.texte -> c.copy(alpha = .5f)
+        else -> c.copy(alpha = .6f)
+    }
     Box(modifier.size(30.dp).clip(CircleShape).background(if (plein) Couleurs.texte else Color(0xFF1E1F22))
-        .then(if (plein) Modifier else Modifier.border(1.5.dp, if (neutre) Color.White.copy(alpha = .2f) else c.copy(alpha = .6f), CircleShape)), contentAlignment = Alignment.Center) {
+        .then(if (plein) Modifier else Modifier.border(1.5.dp, cerne, CircleShape)), contentAlignment = Alignment.Center) {
         Picto(picto, if (plein) Color(0xFF141516) else c, 16.dp)
     }
 }

@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,8 +33,7 @@ import work.igor.explorer.ecrans.etat.AppuiDeporte
 @Composable
 fun VignetteAppui(a: AppuiDeporte, onPrendre: () -> Unit, onAnnuler: () -> Unit, modifier: Modifier = Modifier) {
     val forme = RoundedCornerShape(20.dp)
-    Column(modifier.widthIn(max = 420.dp).fillMaxWidth().clip(forme).background(Couleurs.carte)
-        .border(1.dp, Couleurs.trait, forme).clickable(remember { MutableInteractionSource() }, indication = null) {}.padding(16.dp)) {
+    Column(modifier.widthIn(max = 420.dp).fillMaxWidth().verreCarte(forme).clickable(remember { MutableInteractionSource() }, indication = null) {}.padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Picto(if (a.etape) "map-marker-plus" else "directions", Couleurs.accent, 22.dp)
             Spacer(Modifier.padding(start = 10.dp))
@@ -43,7 +43,7 @@ fun VignetteAppui(a: AppuiDeporte, onPrendre: () -> Unit, onAnnuler: () -> Unit,
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val bouton = RoundedCornerShape(16.dp)
-            Box(Modifier.weight(1f).height(52.dp).clip(bouton).background(Couleurs.carte2).border(1.dp, Couleurs.trait, bouton)
+            Box(Modifier.weight(1f).height(52.dp).verre(16.dp)
                 .clickable(role = Role.Button, onClick = onAnnuler), contentAlignment = Alignment.Center) {
                 Texte("Annuler", Couleurs.texte, 17.sp, poids = FontWeight.Medium)
             }

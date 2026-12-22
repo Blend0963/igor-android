@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,7 +54,7 @@ fun BoxScope.RepriseSurLaCarte() {
 @Composable
 fun EncartRepriseCarte(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val forme = RoundedCornerShape(20.dp)
-    val fond = modifier.clip(forme).background(Couleurs.carte).border(1.5.dp, Couleurs.cyan.copy(alpha = if (e.question) 0.75f else 0.5f), forme)
+    val fond = modifier.verreCarte(forme).border(1.5.dp, Couleurs.cyan.copy(alpha = if (e.question) 0.75f else 0.5f), forme)
     if (e.question) {
         Column(fond.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -81,7 +82,7 @@ fun EncartRepriseCarte(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier:
 private fun BoutonReprise(b: BoutonReprise, modifier: Modifier, onReponse: (Boolean) -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Box(
-        modifier.clip(forme).background(Couleurs.carte2).border(1.dp, if (b.principal) Couleurs.cyan.copy(alpha = 0.55f) else Couleurs.trait, forme)
+        modifier.verre(12.dp).then(if (b.principal) Modifier.border(1.dp, Couleurs.cyan.copy(alpha = 0.55f), forme) else Modifier)
             .clickable(role = Role.Button, onClickLabel = b.texte) { onReponse(b.reprendre) }.padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {

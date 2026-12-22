@@ -51,7 +51,7 @@ fun EcranTransports(etat: ExplorerEtat, vu: EnRouteTransports?, large: Boolean, 
         }
         boutons(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).masqueLaCarte(o, "boutons"))
         Row(bas.widthIn(max = if (large) 560.dp else maxWidth).fillMaxWidth().masqueLaCarte(o, "bas")
-            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Couleurs.carte)
+            .verreCarte(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), ombre = false)
             .clickable(role = Role.Button, onClickLabel = "Voir tout le trajet") { etat.panneaux.ouvre(Panneau.GUIDAGE) }
             .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -77,7 +77,7 @@ internal fun restant(v: EnRouteTransports): String {
 @Composable
 fun BandeauTransports(v: EnRouteTransports?, modifier: Modifier = Modifier) {
     val k = v?.couleur?.let(::hex) ?: Couleurs.accent
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Couleurs.carte.copy(alpha = 0xF5 / 255f)).padding(14.dp)) {
+    Column(modifier.fillMaxWidth().verreCarte(RoundedCornerShape(18.dp)).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val p = v?.pastille
             when {

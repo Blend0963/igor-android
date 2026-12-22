@@ -78,5 +78,7 @@ object PictosTrait {
         "flag-checkered" to Trace("M6 21V4M6 5h11.500L15 8.500l2.500 3.500H6", ""),
         "flag-variant" to Trace("M6 21V4M6 5h11.500L15 8.500l2.500 3.500H6", ""),
         "arrow-right" to Trace("M5 12h14M13 6l6 6-6 6", ""),
+        "volume-medium" to Trace("M4 9.500h3l4.500-4v13l-4.500-4H4zM15 9a4 4 0 0 1 0 6", ""),
+        "volume-off" to Trace("M4 9.500h3l4.500-4v13l-4.500-4H4zM15.500 9.500l5 5M20.500 9.500l-5 5", ""),
     )
 }

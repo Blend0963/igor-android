@@ -155,9 +155,8 @@ fun VueLieu(
     }
     // L'en-tête (croquis 172, « e-tete ») : la pastille du genre, le nom et le genre, la distance et le temps à pied.
     // La couleur ne reste qu'à un incident de la route (une alerte) ; un lieu est neutre.
-    val formePic = RoundedCornerShape(16.dp)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(50.dp).clip(formePic).background(Color.White.copy(alpha = 0.07f)).border(1.dp, Teintes.lisere, formePic), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(50.dp).verre(16.dp), contentAlignment = Alignment.Center) {
             Picto(genre.picto, if (sorte == SorteFiche.INCIDENT) k else Couleurs.texte, 24.dp)
         }
         Spacer(Modifier.width(13.dp))

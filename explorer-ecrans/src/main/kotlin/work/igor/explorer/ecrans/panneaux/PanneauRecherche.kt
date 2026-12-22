@@ -157,7 +157,7 @@ fun PanneauRecherche(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: Loca
 /** La saisie : la loupe, le texte, l'effacement, l'œil (« Demander à Igor »). */
 @Composable
 fun ChampRecherche(texte: String, onTexte: (String) -> Unit, onChercher: () -> Unit, onIgor: () -> Unit) {
-    // Croquis 172, « e-champ » : une pilule sombre de 52 dp, le curseur rouge, l'œil au trait.
+    // Croquis 175, « e-champ » : une pilule sombre de 52 dp, son filet (la même qu'au croquis 172), le curseur rouge, l'œil au trait.
     val forme = RoundedCornerShape(26.dp)
     Row(
         Modifier.fillMaxWidth().height(52.dp).clip(forme).background(Color.Black.copy(alpha = 0.28f)).border(1.dp, Teintes.lisere, forme).padding(start = 16.dp, end = 2.dp),
