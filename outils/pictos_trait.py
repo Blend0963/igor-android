@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fabrique IconesTrait.kt : les pictogrammes au trait de l'autoradio (croquis 172, planche J).
 
-Usage : python3 outils/pictos_trait.py <dossier du croquis 172> [explorer|telephone]
+Usage : python3 outils/pictos_trait.py <dossier du croquis 172> [explorer|telephone|sport]
 Le croquis vit dans le dépôt privé de travail ; ce script en lit les symboles SVG (grille de 24) et écrit leurs tracés.
 """
 import glob, re, sys
@@ -77,6 +77,34 @@ TELEPHONE = {
     "apps": "grille", "volume-high": "son", "compass": "boussole", "compass-outline": "boussole", "map-marker": "e-lieu",
 }
 
+# Igor Sport (planches G et H) : le nom du pictogramme (commun ou écran) -> le symbole du croquis. À part d'Explorer :
+# ces dessins ne valent que dans Igor Sport (PictoSport), les autres écrans gardent les leurs.
+SPORT = {
+    "home-outline": "maison", "terrain": "g-mont", "history": "recents", "tshirt-crew": "g-mail", "tshirt-crew-outline": "g-mail",
+    "medaille": "g-med", "course-pied": "g-course", "hiking": "g-rando", "bike": "g-velo", "ski": "g-ski", "ski-cross-country": "g-fond",
+    "walk": "g-pas", "shoe-sneaker": "g-chau", "watch": "g-montre", "bag-personal-outline": "g-sac", "magnify": "g-loupe",
+    "crosshairs-gps": "g-cible", "star": "g-etoile", "alerte": "g-alerte", "coeur": "g-coeur", "dots-horizontal": "g-pts", "monte": "g-monte",
+    "refuge": "g-abri", "goutte": "g-goutte", "jouer": "g-jouer", "chevron-right": "g-chd", "chevron-left": "g-chg", "fleche": "g-fl",
+    "soleil": "soleil", "compass-outline": "boussole", "check": "coche", "plus": "plus", "minus": "moins", "col": "g-mont",
+}
+
+def arcs(d):
+    """Sépare les drapeaux d'arc collés (« a5 5 0 0110 0 » -> « a5 5 0 0 1 10 0 ») : l'analyseur de tracés d'Android les veut séparés."""
+    nombre = re.compile(r"[\s,]*(-?(?:\d*\.\d+|\d+))")
+    drapeau = re.compile(r"[\s,]*([01])")
+    def un(m):
+        t = m.group(2); i = 0; sortie = []
+        while True:
+            arc = []
+            for motif in (nombre, nombre, nombre, drapeau, drapeau, nombre, nombre):
+                x = motif.match(t, i)
+                if not x: break
+                arc.append(x.group(1)); i = x.end()
+            if len(arc) < 7: break
+            sortie += arc
+        return m.group(1) + " ".join(sortie) + t[i:].strip()
+    return re.sub(r"([aA])([^a-zA-Z]*)", un, d)
+
 def traces(table, sym):
     lignes = []
     for nom, s in table.items():
@@ -107,6 +135,23 @@ object PictosTrait {
 
     val TRACES: Map<String, Trace> = mapOf(
 """ + traces(EXPLORER, sym) + """
+    )
+}""")
+        return
+    if len(sys.argv) > 2 and sys.argv[2] == "sport":
+        print("""package work.igor.explorer.ecrans.sport
+
+/*
+ * Les pictogrammes au trait d'Igor Sport (croquis 172, planches G et H) : dessins d'Igor, grille de 24, trait de 1,9
+ * aux bouts ronds. FABRIQUÉ par outils/pictos_trait.py (mode « sport ») depuis le croquis : ne pas modifier à la main.
+ * Un pictogramme absent d'ici garde le dessin d'Explorer (Picto).
+ */
+internal object PictosSportTrait {
+    const val LARGEUR = 1.9f
+
+    /** Le nom du pictogramme -> ce qui se trace. */
+    val TRACES: Map<String, String> = mapOf(
+""" + "\n".join(arcs(l.replace(' to Trace(', ' to ').replace(', ""),', ',')) for l in traces(SPORT, sym).split("\n")) + """
     )
 }""")
         return
