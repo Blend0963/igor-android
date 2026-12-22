@@ -53,7 +53,8 @@ import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.guidage.EtatColonne
 import work.igor.fleches.BarreDeVoies
 import work.igor.fleches.Manoeuvre
-import work.igor.fleches.ManoeuvreAnimee
+import work.igor.fleches.ManoeuvreEnFondu
+import work.igor.fleches.distanceVive
 import work.igor.fleches.couleurDe
 import work.igor.voiture.guidage.VoieFleche
 import work.igor.voiture.guidage.VueArrivee
@@ -154,12 +155,13 @@ fun BlocVirage(v: VueVirage, k: Color = CouleursRoute.arrivee) {
             // la case pleine de la couleur du trajet, le dessin dans le noir d'Igor (croquis 116).
             val tuile = couleurDe(v.picto, k, CouleursRoute.etape, CouleursRoute.arrivee)
             Box(Modifier.size(58.dp).background(CouleursRoute.tuile(tuile), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                ManoeuvreAnimee(
+                ManoeuvreEnFondu(
                     v.picto, CouleursRoute.encre, 42.dp, cle = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle, proche = (v.metres ?: Int.MAX_VALUE) <= PROCHE_M,
                     fond = tuile, rang = v.rang, angle = v.angle, police = Barlow, plein = true,
                 )
             }
-            if (v.distance.isNotEmpty()) Distance(v.distance, v.approx, Modifier.padding(start = 13.dp))
+            // Croquis 176 : la distance décompte au mètre entre deux trames (pas en mode dégradé, où elle est approchée).
+            if (v.distance.isNotEmpty()) Distance(if (v.approx) v.distance else distanceVive(v.picto + "|" + v.rang + "|" + v.angle, v.metres, v.distance), v.approx, Modifier.padding(start = 13.dp))
         }
         // Après la jonction (la vue de jonction est au milieu) : « après la sortie » en petit, puis ce qui vient.
         val (avant, consigne) = if (v.apresJonction && " · " in v.texte) v.texte.substringBefore(" · ") to v.texte.substringAfter(" · ") else "" to v.texte
@@ -191,7 +193,7 @@ private fun Distance(d: String, approx: Boolean, modifier: Modifier = Modifier) 
             if (approx) withStyle(SpanStyle(color = Couleurs.ambre, fontSize = 22.sp)) { append("≈ ") }
             // Quatre signes et plus (« 1,2 », « ≈ 420 ») : un peu plus petit, pour tenir à côté de la tuile.
             val taille = if (chiffre.length + (if (approx) 2 else 0) > 3) 40 else 50
-            withStyle(SpanStyle(fontSize = taille.sp, fontWeight = FontWeight.Light, fontFamily = Lettres.rubik, letterSpacing = (-0.03f * taille).sp)) { append(chiffre) }
+            withStyle(SpanStyle(fontSize = taille.sp, fontWeight = FontWeight.Light, fontFamily = Lettres.rubik, letterSpacing = (-0.03f * taille).sp, fontFeatureSettings = "tnum")) { append(chiffre) }
             if (unite.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale, fontSize = 17.sp)) { append(" $unite") }
         },
         modifier, maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.texte, fontFamily = Barlow, lineHeight = 52.sp),
