@@ -91,7 +91,9 @@ fun ConversationView(
     LaunchedEffect(lines.size, busy, keyboard) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size - 1 + if (busy != null) 1 else 0) }
     CompositionLocalProvider(LocalIcons provides icons) {
         Column(Modifier.fillMaxSize().background(fondEcran()).statusBarsPadding().navigationBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.widthIn(max = READING).fillMaxWidth().weight(1f)) {
+            // Croquis 172, planche B : sur une tablette, la phrase à gauche et les pièces à droite, sur toute la largeur.
+            val large = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900
+            Column(Modifier.widthIn(max = if (large) 1180.dp else READING).fillMaxWidth().weight(1f)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("‹", style = style.copy(fontSize = 28.sp, color = IgorColors.pale),
                         modifier = Modifier.semantics { contentDescription = "Retour au tableau" }.clickable(role = Role.Button, onClick = onBack).padding(horizontal = 12.dp, vertical = 4.dp))
@@ -99,11 +101,14 @@ fun ConversationView(
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val cardWidth = min(maxWidth, READING) - 32.dp
+                    val pleine = maxWidth - 32.dp
                     LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (lines.isEmpty()) item { Text("Écrivez, ou touchez l'œil pour parler.", style = style.copy(color = IgorColors.sourd, fontSize = 15.sp), modifier = Modifier.padding(top = 24.dp)) }
                         itemsIndexed(lines) { i, s ->
-                            Column(Modifier.fillMaxWidth(), horizontalAlignment = if (s.fromMe) Alignment.End else Alignment.Start) {
-                                Text(
+                            val enPieces = large && !s.fromMe && s.composition?.vide == false
+                            // En large, les bulles restent dans la colonne de gauche : celle de droite est aux pièces.
+                            Column(Modifier.fillMaxWidth().padding(end = if (large && !enPieces) pleine * 0.4565f + 28.dp * 0.5435f else 0.dp), horizontalAlignment = if (s.fromMe) Alignment.End else Alignment.Start) {
+                                if (!enPieces) Text(
                                     s.text,
                                     style = style.copy(fontSize = 15.sp, lineHeight = 21.sp, color = if (s.failed) IgorColors.ambre else IgorColors.texte),
                                     modifier = Modifier.widthIn(max = cardWidth * 0.82f).clip(RoundedCornerShape(16.dp))
@@ -125,7 +130,7 @@ fun ConversationView(
                                     }
                                 }
                                 s.scene.forEach { c -> Box(Modifier.padding(top = 8.dp)) { AnyCard(c, env, cardWidth) } }
-                                s.composition?.let { work.igor.telephone.coeur.pieces.CompositionIgor(it, i == lines.lastIndex && busy == null, pieces, Modifier.padding(top = 8.dp), cardWidth) }
+                                s.composition?.let { work.igor.telephone.coeur.pieces.CompositionIgor(it, i == lines.lastIndex && busy == null, pieces, Modifier.padding(top = 8.dp), if (large) pleine else cardWidth, large = large, phrase = s.text) }
                             }
                         }
                         if (busy != null) item {
