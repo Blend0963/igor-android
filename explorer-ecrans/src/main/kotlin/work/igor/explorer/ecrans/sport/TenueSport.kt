@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport
 
+import androidx.compose.foundation.verticalScroll
 import work.igor.explorer.ecrans.ui.refletCarte
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -260,15 +261,37 @@ fun Modifier.debordeDroite(d: Dp): Modifier = layout { m, c ->
     layout(l, p.height) { p.place(0, 0) }
 }
 
+/**
+ * Un défilement vertical qui ne coupe pas ce qui dépasse de sa première ligne (le halo d'une plaque du casier, la lumière
+ * d'un relief) : la zone qui défile remonte de [air], son contenu redescend d'autant. Rien ne bouge dans la page ; ce qui
+ * est au-dessus doit rester devant pour le doigt (zIndex).
+ */
+@Composable
+fun Modifier.defileSansCouper(air: Dp = 20.dp): Modifier = layout { m, c ->
+    val d = air.roundToPx()
+    // Une hauteur imposée grandit d'autant, pour que la zone rende exactement la place qu'on lui donne.
+    val p = m.measure(if (c.hasBoundedHeight) c.copy(minHeight = if (c.minHeight == c.maxHeight) c.minHeight + d else c.minHeight, maxHeight = c.maxHeight + d) else c)
+    layout(p.width, (p.height - d).coerceAtLeast(0)) { p.place(0, -d) }
+}.verticalScroll(rememberScrollState()).padding(top = air)
+
 /** Coupe le dessin (les ombres) aux bords de la rangée, comme sur la planche, sans couper la zone tactile. */
 fun Modifier.coupe(): Modifier = drawWithContent { clipRect { this@drawWithContent.drawContent() } }
 
-/** Le bouton plein d'Igor Sport : l'orange, plus clair en haut, son reflet qui suit le contour et sa lueur orange diffuse dessous. */
+/**
+ * Le bouton plein d'Igor Sport : l'orange, plus clair en haut, et sa lueur orange diffuse dessous. Comme sur la planche,
+ * le dégradé tient dans le cadre d'1 dp (transparent) du bouton et s'y répète : le rang du haut reprend le ton du bas,
+ * celui du bas le ton clair du haut ; le reflet blanc est juste sous le cadre, en retrait d'1 dp, et suit les arrondis.
+ */
 fun Modifier.pleinSport(rayon: Dp): Modifier = drawBehind {
-    ombreBoite(Teintes.orange.copy(alpha = 0.65f), 0f, 12.dp.toPx(), 24.dp.toPx(), -10.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2))
-}.clip(RoundedCornerShape(rayon)).background(TenueSport.plein).drawWithContent {
+    ombreBoite(Teintes.orange.copy(alpha = 0.78f), 0f, 12.dp.toPx(), 24.dp.toPx(), -10.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2))
+}.clip(RoundedCornerShape(rayon)).drawBehind {
+    val un = 1.dp.toPx()
+    drawRect(Brush.verticalGradient(listOf(Color(0xFFFF7A40), Color(0xFFF25A1C)), startY = un, endY = size.height - un))
+    drawRect(Color(0xFFF25A1C), Offset.Zero, Size(size.width, un))
+    drawRect(Color(0xFFFF7A40), Offset(0f, size.height - un), Size(size.width, un))
+}.drawWithContent {
     drawContent()
-    refletHaut(Color(0x4DFFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2))
+    refletHaut(Color(0x4DFFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2), 1.dp.toPx())
 }
 
 /** La discipline choisie sur le rail de la carte : un rond orange uni et sa lueur diffuse dessous. */
@@ -294,8 +317,9 @@ fun Modifier.plaqueSport(rayon: Dp = 22.dp, c: Color = Color(0xFF9A948A), forceH
     val forme = RoundedCornerShape(rayon)
     return drawBehind {
         val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-        ombreBoite(Color(0xB3000000), 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), r)
+        // L'ordre de la planche : l'ombre noire passe DEVANT le halo de couleur (elle est citée la première).
         ombreBoite(c.copy(alpha = 0.55f), 0f, 0f, 26.dp.toPx(), -8.dp.toPx(), r)
+        ombreBoite(Color(0xB3000000), 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), r)
     }.drawWithContent {
         drawContent()
         // Le trait de couleur : à cheval sur le bord du haut, entre les deux arrondis, éteint aux deux bouts.
@@ -324,7 +348,7 @@ fun Modifier.plaqueSport(rayon: Dp = 22.dp, c: Color = Color(0xFF9A948A), forceH
  */
 fun Modifier.barreDeVerre(): Modifier = drawBehind {
     drawRect(Brush.horizontalGradient(listOf(Color(0xFF383E4A), Color(0xFF303644), Color(0xFF2A3549))))
-    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x24000000))))
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x3B000000))))
     drawRect(Brush.horizontalGradient(listOf(Color(0xFF3E4558), Color(0xFF373E51), Color(0xFF313C5A))), Offset.Zero, Size(size.width, 1.dp.toPx()))
     drawRect(Brush.horizontalGradient(listOf(Color(0xFF697080), Color(0xFF626A77), Color(0xFF5E697F))), Offset(0f, 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
 }
@@ -376,11 +400,15 @@ fun Etiquette(t: String, modifier: Modifier = Modifier, couleur: Color = TenueSp
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 
-/** Un chiffre : Rubik, chasse fixe. */
+/**
+ * Un chiffre : Rubik. [aligne] : la chasse fixe (« tnum »), que la planche ne met que sur ses grands chiffres (« .num »),
+ * les cases de mesure, le chrono et les quatre chiffres du volet d'une séance ; ailleurs le « 1 » garde sa chasse étroite.
+ * [espace] : l'interlettrage, quand ce n'est ni 0 ni celui de [serre] (−0,02 em).
+ */
 @Composable
-fun Chiffre(t: String, taille: TextUnit, couleur: Color = TenueSport.texte, modifier: Modifier = Modifier, poids: FontWeight = FontWeight.Normal, serre: Boolean = false, interligne: Float = 1.15f, aligne: Boolean = true) =
+fun Chiffre(t: String, taille: TextUnit, couleur: Color = TenueSport.texte, modifier: Modifier = Modifier, poids: FontWeight = FontWeight.Normal, serre: Boolean = false, interligne: Float = 1.15f, aligne: Boolean = false, espace: TextUnit? = null) =
     Text(t, modifier, style = TextStyle(fontFamily = Lettres.rubik, fontWeight = poids, fontSize = taille, color = couleur, fontFeatureSettings = if (aligne) "tnum" else null,
-        letterSpacing = if (serre) (-0.02).em else 0.em, lineHeight = taille * interligne), maxLines = 1)
+        letterSpacing = espace ?: if (serre) (-0.02).em else 0.em, lineHeight = taille * interligne), maxLines = 1)
 
 /** Le texte courant d'Igor Sport : Barlow. */
 @Composable
@@ -436,7 +464,8 @@ fun Pilule(
             choisie -> Modifier.ombresDouces(h / 2).clip(forme).background(TenueSport.orange.copy(alpha = 0.15f)).border(1.dp, TenueSport.orange.copy(alpha = 0.55f), forme)
             else -> Modifier.reliefSport(h / 2, doux = true)
         })
-        .padding(horizontal = if (petite) 10.dp else 14.dp)
+        // La planche : 14 de marge (10 pour une petite) PLUS le filet d'1 dp de chaque côté, que le relief ne dessine pas.
+        .padding(start = if (petite) 11.dp else 15.dp, end = if (petite) 11.dp else 14.5.dp)
     val contenu: @Composable () -> Unit = {
         Row(corps, verticalAlignment = Alignment.CenterVertically) {
             avant?.invoke()
@@ -459,8 +488,8 @@ fun CaseMesure(titre: String, valeur: String, modifier: Modifier = Modifier, uni
         Text(titre.uppercase(), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 10.sp, color = TenueSport.pale, letterSpacing = 0.14.em, lineHeight = 12.sp),
             maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
         Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.Bottom) {
-            if (sport) TitreSport(valeur, couleur, 17.sp, lignes = 1) else Chiffre(valeur, 18.sp, couleur)
-            unite?.let { Courant(it, TenueSport.pale, 12.sp, Modifier.padding(start = 3.dp, bottom = 1.dp), lignes = 1) }
+            if (sport) TitreSport(valeur, couleur, 17.sp, Modifier.offset(y = 1.dp), lignes = 1) else Chiffre(valeur, 18.sp, couleur, aligne = true)
+            unite?.let { Courant(it, TenueSport.pale, 12.sp, Modifier.padding(start = 3.dp, bottom = 2.dp), lignes = 1) }
         }
     }
 }
@@ -492,7 +521,7 @@ fun BoutonTenue(t: String, modifier: Modifier = Modifier, principal: Boolean = f
             // Les marges de la planche : 20 ; 16 pour un bouton court ; « Retour » serre son chevron (8 à gauche, 14 à droite).
             // Sur un écran étroit, les marges cèdent (jusqu'à 8) plutôt que de couper le texte.
             .layout { m, c ->
-                val g = (if (retour) 8.dp else if (court) 16.dp else 20.dp).roundToPx(); val d = (if (retour) 14.dp else if (court) 16.dp else 20.dp).roundToPx()
+                val g = (if (retour) 10.5.dp else if (court) 16.dp else 20.dp).roundToPx(); val d = (if (retour) 14.dp else if (court) 16.dp else 20.dp).roundToPx()
                 val mini = 8.dp.roundToPx()
                 val q = m.measure(c.copy(minWidth = 0, maxWidth = if (c.hasBoundedWidth) (c.maxWidth - 2 * mini).coerceAtLeast(0) else c.maxWidth))
                 val voulu = q.width + g + d
@@ -500,7 +529,7 @@ fun BoutonTenue(t: String, modifier: Modifier = Modifier, principal: Boolean = f
                 layout(l, q.height) { q.place(if (l == voulu) g else (l - q.width) / 2, 0) }
             },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            picto?.let { PictoSport(it, encre, 18.dp, Modifier.padding(end = if (retour) 3.dp else 9.dp)) }
+            picto?.let { PictoSport(it, encre, if (retour) 15.dp else 18.dp, Modifier.padding(end = if (retour) 3.5.dp else 9.dp)) }
             val bouts = t.split("→").map { it.trim() }
             bouts.forEachIndexed { i, b ->
                 if (i > 0) PictoSport("fleche", encre, 18.dp, Modifier.padding(horizontal = if (b.isEmpty() || bouts[i - 1].isEmpty()) 0.dp else 9.dp).padding(end = if (bouts[i - 1].isEmpty()) 9.dp else 0.dp))
@@ -532,7 +561,12 @@ fun InterrupteurSport(allume: Boolean, nom: String, onChange: (Boolean) -> Unit,
 @Composable
 fun SegmentsSport(noms: List<String>, choisi: Int, modifier: Modifier = Modifier, etendu: Boolean = false, onChoix: (Int) -> Unit) {
     val forme = RoundedCornerShape(15.dp)
-    val bande = Modifier.clip(forme).background(Color(0x38000000)).border(1.dp, TenueSport.filet, forme).padding(4.dp)
+    // Le cadre de la planche fait 44 : 34 de case, 4 de marge et le filet d'1 dp. Il dépasse d'1 dp en haut et en bas de
+    // la place qu'il prend dans la page (42), pour ne rien déplacer autour.
+    val bande = Modifier.layout { m, c ->
+        val p = m.measure(c); val un = 1.dp.roundToPx()
+        layout(p.width, (p.height - 2 * un).coerceAtLeast(0)) { p.place(0, -un) }
+    }.clip(forme).background(Color(0x38000000)).border(1.dp, TenueSport.filet, forme).padding(5.dp)
     @Composable fun RowScope.cases() = noms.forEachIndexed { i, n ->
         val oui = i == choisi
         Box((if (etendu) Modifier.weight(1f) else Modifier).height(34.dp).clip(RoundedCornerShape(11.dp)).background(if (oui) Color(0x1CFFFFFF) else Color.Transparent)
@@ -554,6 +588,12 @@ fun SegmentsSport(noms: List<String>, choisi: Int, modifier: Modifier = Modifier
             }.then(bande), horizontalArrangement = Arrangement.spacedBy(2.dp)) { cases() }
         }
     }
+}
+
+/** Prend [d] de moins dans la page sans bouger : ce qui SUIT remonte de [d] (une « marge négative » du bas). */
+fun Modifier.remonteApres(d: Dp): Modifier = layout { m, c ->
+    val p = m.measure(c); val r = d.roundToPx()
+    layout(p.width, (p.height - r).coerceAtLeast(0)) { p.place(0, 0) }
 }
 
 /** Remonte ce qui suit de [d] (la « marge négative » d'une planche) : l'élément garde sa taille, il prend [d] de moins. */

@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import androidx.compose.ui.zIndex
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -115,7 +116,8 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
     if (nouveauSet || setOuvert != null) { FicheSet(appli, moteur, setOuvert) { nouveauSet = false; setOuvert = null }; return }
     val casier by appli.casier.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        TitrePage("Casier") {
+        // Le titre reste devant la liste, qui remonte sous lui pour ne pas couper le halo de ses premières plaques.
+        TitrePage("Casier", Modifier.zIndex(1f)) {
             BoutonTenue("Ajouter", principal = true, hauteur = 40.dp, picto = "plus") { ajout = true }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -123,7 +125,7 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
             val ouvert = maxWidth >= 600.dp
             Row(Modifier.fillMaxSize()) {
                 val l = casier
-                Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 6.dp)) {
+                Column(Modifier.weight(1f).fillMaxSize().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 6.dp)) {
                     when {
                         l == null -> TexteCourant("Le casier se lit au cœur d'Igor…")
                         l.isEmpty() -> TexteCourant("Le casier est vide : ajoutez vos chaussures, votre sac, vos bâtons… Igor compte leurs kilomètres avec vos séances.")
@@ -153,10 +155,10 @@ private fun CaseObjet(ctx: ContexteExplorer, o: ObjetCasier, modifier: Modifier,
     val c = teintePalier(o.palier)
     val commun = o.palier == Palier.COMMUN
     Box(modifier.plaqueSport(22.dp, c, forceHalo = if (commun) 0f else if (o.palier == Palier.LEGENDAIRE) 0.18f else 0.14f, filetHaut = if (commun) 0f else 0.9f)
-        .clickable(role = Role.Button, onClick = onClick).padding(start = 14.dp, end = 14.dp, top = 15.dp, bottom = 17.dp)) {
+        .clickable(role = Role.Button, onClick = onClick).padding(start = 15.dp, end = 15.dp, top = 15.dp, bottom = 17.dp)) {
         Column {
             Etiquette(o.palier.nom, couleur = c, picto = o.place.picto.takeIf { Pictos.CHEMINS.containsKey(it) || PictosSportTrait.TRACES.containsKey(it) } ?: "tshirt-crew", teintePicto = c)
-            LogoMarque(ctx, o.marque, Modifier.padding(top = 12.dp, bottom = 9.dp).fillMaxWidth().height(46.dp))
+            LogoMarque(ctx, o.marque, Modifier.padding(top = 12.dp, bottom = 11.dp).fillMaxWidth().height(44.dp))
             TitreSport(o.nom, TenueSport.texte, 18.sp, lignes = 1)
             Courant(listOfNotNull(o.marque, o.compteur()).joinToString(" · "), TenueSport.pale, 13.sp, Modifier.padding(top = 4.dp), lignes = 1)
             o.usurePct?.let { u ->

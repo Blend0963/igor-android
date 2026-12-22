@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +55,7 @@ internal fun OngletPistes(c: CollectionSommets?) {
         Column {
             Etiquette("Pistes descendues")
             GrandChiffre("${l.size}")
-            Row(Modifier.padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 for (n in listOf("vert", "bleu", "rouge", "noir")) {
                     val k = l.count { it.niveau == n }
                     val exemple = PisteDescendue("", "", "alpin", n, "", "", 0, 1)
@@ -70,7 +71,7 @@ internal fun OngletPistes(c: CollectionSommets?) {
     if (l.isEmpty()) TexteCourant("Aucune piste pour l'instant : une séance de ski ou de snowboard qui suit une piste d'OpenStreetMap la gagne. Les remontées ne comptent pas.",
         modifier = Modifier.padding(top = 12.dp))
     // Toutes les pistes dans une seule carte, séparées par un filet (planche G).
-    else Column(Modifier.padding(top = 9.dp).fillMaxWidth().verreSport(22.dp).padding(horizontal = 19.dp, vertical = 7.dp)) {
+    else Column(Modifier.padding(top = 10.dp).fillMaxWidth().verreSport(22.dp).padding(horizontal = 19.dp, vertical = 7.dp)) {
         l.forEachIndexed { i, p ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(TenueSport.filet))
             // Le pas de la planche : 60, filet compris.
@@ -81,7 +82,7 @@ internal fun OngletPistes(c: CollectionSommets?) {
                     val date = if (p.debut > 0) "1re descente le " + jourMois.format(Instant.ofEpochMilli(p.debut).atZone(ZoneId.systemDefault())) else null
                     Courant(listOfNotNull(nomNiveau(p), date).joinToString(" · "), TenueSport.pale, 13.sp, Modifier.padding(top = 3.dp), lignes = 1)
                 }
-                Chiffre("×${p.fois}", 17.sp, if (p.fois > 1) TenueSport.texte else TenueSport.pale, Modifier.padding(start = 14.dp))
+                Chiffre("×${p.fois}", 17.sp, if (p.fois > 1) TenueSport.texte else TenueSport.pale, Modifier.padding(start = 14.dp).offset(y = 1.dp))
             }
         }
     }

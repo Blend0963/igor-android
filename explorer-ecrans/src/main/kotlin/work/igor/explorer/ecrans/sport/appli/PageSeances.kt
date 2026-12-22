@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import androidx.compose.foundation.layout.offset
 import work.igor.theme.Matiere
 import work.igor.theme.verre
 
@@ -118,9 +119,9 @@ internal fun LigneDeSeance(r: SeanceResume, enAvant: Boolean, modifier: Modifier
     Panneau(modifier.fillMaxWidth(), bord = if (enAvant) TenueSport.orange.copy(alpha = 0.42f) else TeintesAppli.trait, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             MiniTraceSport(r.apercu, c, Modifier.size(56.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp).offset(y = (-1.5).dp)) {
                 TitreSport(nomSport(r.sport, r.activite) + (r.nom?.let { " · $it" } ?: ""), TenueSport.texte, 19.sp, lignes = 1)
-                Courant(LigneSeance.sous(r, ZoneId.systemDefault()), TenueSport.pale, 13.sp, Modifier.padding(top = 4.dp), lignes = 1)
+                Courant(LigneSeance.sous(r, ZoneId.systemDefault()), TenueSport.pale, 13.sp, Modifier.padding(top = 3.dp), lignes = 1)
             }
             val te = LigneSeance.te(r.teAerobie)
             if (te != null) Column(horizontalAlignment = Alignment.End) {

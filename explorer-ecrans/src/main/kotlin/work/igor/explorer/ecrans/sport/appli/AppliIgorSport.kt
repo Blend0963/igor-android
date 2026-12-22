@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.activity.compose.BackHandler
@@ -276,7 +277,7 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
         avis?.let { a -> Courant(a, TenueSport.pale, 14.sp, col.padding(bottom = 12.dp)) }
         if (appaire) EntreeSorties(col.fillMaxWidth()) { appli.sortiesOuvertes.value = true }
         // Les tuiles côte à côte ont la même hauteur (retour du 20 décembre).
-        Row(col.padding(top = 10.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(col.padding(top = 12.dp).fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             (collection ?: donnees?.collection)?.let { c -> TuileSaison(c, Modifier.weight(1f).fillMaxHeight()) { appli.onglet.value = OngletSport.COLLECTION } }
             (territoire ?: donnees?.territoire)?.let { t ->
                 Panneau(Modifier.weight(1f).fillMaxHeight(), onClick = { appli.ongletCollection.value = OngletCollection.TERRITOIRE; appli.onglet.value = OngletSport.COLLECTION }) {
@@ -320,8 +321,8 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
 @Composable
 internal fun GrandChiffre(valeur: String, suite: String? = null, modifier: Modifier = Modifier) {
     Row(modifier.padding(top = 4.5.dp, bottom = 7.dp), verticalAlignment = Alignment.Bottom) {
-        Chiffre(valeur, 36.sp, TenueSport.texte, poids = androidx.compose.ui.text.font.FontWeight.Light, serre = true, interligne = 1f)
-        suite?.let { Courant(it, TenueSport.pale, 14.sp, Modifier.padding(start = 7.dp, bottom = 5.dp), lignes = 1) }
+        Chiffre(valeur, 36.sp, TenueSport.texte, poids = androidx.compose.ui.text.font.FontWeight.Light, serre = true, interligne = 1f, aligne = true)
+        suite?.let { Courant(it, TenueSport.pale, 14.sp, Modifier.padding(start = 5.5.dp, bottom = 6.dp), lignes = 1) }
     }
 }
 
@@ -380,7 +381,7 @@ private fun PageCollection(appli: EtatAppliSport, moteur: MoteurAppliSport, expl
                                 Row(Modifier.padding(top = 12.dp).cibleDebordante(40.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Etiquette("Objectif", Modifier.weight(1f))
                                     RondObjectif("minus", "Baisser l'objectif") { portee.launch { moteur.objectif(c.objectif?.let { if (it <= 5) null else it - 5 }) } }
-                                    Box(Modifier.widthIn(min = 46.dp), contentAlignment = Alignment.Center) { Chiffre(c.objectif?.toString() ?: "aucun", 20.sp) }
+                                    Box(Modifier.widthIn(min = 54.dp), contentAlignment = Alignment.Center) { Chiffre(c.objectif?.toString() ?: "aucun", 20.sp) }
                                     RondObjectif("plus", "Monter l'objectif") { portee.launch { moteur.objectif(((c.objectif ?: 0) + 5).coerceAtMost(1000)) } }
                                 }
                             }
@@ -391,11 +392,11 @@ private fun PageCollection(appli: EtatAppliSport, moteur: MoteurAppliSport, expl
                         val autour = lieux.filter { it.sorte == SorteMontagne.SOMMET && it.id !in ids && !it.nom.isNullOrBlank() }.take(9)
                         val cases = atteints.map { Triple(it.nom, it.alt, true) } + autour.map { Triple(it.nom!!, it.alt, false) }
                         if (cases.isEmpty()) Courant("Aucun sommet pour l'instant : une séance qui passe à moins de 60 m d'un sommet le gagne.", TenueSport.pale, 14.sp, Modifier.padding(top = 12.dp))
-                        for ((rang, ligne) in cases.chunked(3).withIndex()) Row(Modifier.fillMaxWidth().padding(top = if (rang == 0) 22.5.dp else 19.5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((rang, ligne) in cases.chunked(3).withIndex()) Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for ((nom, alt, gagne) in ligne) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Piece(66.dp, gagne)
-                                TitreSport(nom, if (gagne) TenueSport.texte else TenueSport.sourd, 15.sp, Modifier.padding(top = 8.5.dp), lignes = 1)
-                                alt?.let { Chiffre("${LigneSeance.milliers(it)} m", 12.5.sp, if (gagne) TenueSport.pale else TenueSport.sourd, Modifier.padding(top = 2.dp, bottom = 2.5.dp)) }
+                                TitreSport(nom, if (gagne) TenueSport.texte else TenueSport.sourd, 15.sp, Modifier.padding(top = 10.dp), lignes = 1)
+                                alt?.let { Chiffre("${LigneSeance.milliers(it)} m", 12.5.sp, if (gagne) TenueSport.pale else TenueSport.sourd, Modifier.padding(top = 2.dp), interligne = 1.2f) }
                             }
                             repeat(3 - ligne.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -444,9 +445,12 @@ private fun CarteRecord(r: Record) {
 /** « − » et « + » de l'objectif : un rond de verre de 40 dp, dans une cible de 48. */
 @Composable
 private fun RondObjectif(picto: String, nom: String, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(40.dp).reliefSport(20.dp, doux = true), contentAlignment = Alignment.Center) {
-            PictoSport(picto, TenueSport.texte, 17.dp)
+    // Le rond fait 40 dans la rangée (planche G) ; sa zone tactile de 48 déborde, invisible.
+    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.requiredSize(48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).reliefSport(20.dp, doux = true), contentAlignment = Alignment.Center) {
+                PictoSport(picto, TenueSport.texte, 17.dp)
+            }
         }
     }
 }

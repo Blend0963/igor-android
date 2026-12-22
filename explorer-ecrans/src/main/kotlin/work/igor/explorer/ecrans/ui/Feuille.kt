@@ -173,6 +173,6 @@ private fun FeuilleOpaque(
             }
             .verticalScroll(rememberScrollState())
             .padding(start = marge, top = AIR_OMBRES, end = marge, bottom = if (pied == null) 16.dp else 10.dp)) { contenu() }
-        pied?.let { p -> Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { p() } }
+        pied?.let { p -> Column(Modifier.fillMaxWidth().padding(start = marge, end = marge, bottom = 16.dp)) { p() } }
     }
 }

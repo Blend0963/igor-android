@@ -167,6 +167,19 @@ class CapturesAppliSport {
     @Test fun pistes() = paparazzi.snapshot { Appli(OngletSport.COLLECTION, pistes = true) }
 }
 
+/** L'autoradio 1024 × 600 : les pages longues défilent sous la barre d'onglets, qui reste en bas. */
+class CapturesAppliSportAutoradio {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(
+        screenWidth = 1024, screenHeight = 600, xdpi = 160, ydpi = 160, density = com.android.resources.Density.MEDIUM,
+        orientation = com.android.resources.ScreenOrientation.LANDSCAPE,
+    ))
+    @org.junit.Before fun heure() { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris")) }
+
+    @Test fun accueil() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) }
+    @Test fun casier() = paparazzi.snapshot { Appli(OngletSport.CASIER) }
+    @Test fun collection() = paparazzi.snapshot { Appli(OngletSport.COLLECTION) }
+}
+
 /** Croquis 149 sur le pliant ouvert : la séance à droite de la carte (planche D). */
 class CapturesAppliSportPliant {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(

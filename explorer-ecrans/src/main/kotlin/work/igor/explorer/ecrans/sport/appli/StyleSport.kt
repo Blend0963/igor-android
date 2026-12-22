@@ -113,22 +113,25 @@ fun TuileChiffre(titre: String, valeur: String, modifier: Modifier = Modifier, c
 fun Piece(taille: Dp, gagnee: Boolean, picto: String = "col") {
     // Les cotes de la planche G, pour un médaillon de 66 : deux brins de 15 penchés de 24°, d'un trait de 1,5.
     val k = taille / 66.dp
-    val ruban = 13.7.dp * k
+    // Le haut de l'anneau est à 13 du haut de la case ; les brins du ruban montent de 13,7 depuis 1 dp sous ce haut.
+    val ruban = 13.dp * k
     Box(Modifier.size(taille, taille + ruban), contentAlignment = Alignment.BottomCenter) {
         Canvas(Modifier.size(taille, taille + ruban)) {
-            val r = size.width / 2; val c = Offset(r, size.height - r); val t = 1.5.dp.toPx()
+            // L'anneau fait 1 dp (le « border » de la planche, qui s'affiche à 1) ; les brins du ruban 1,5.
+            val r = size.width / 2; val c = Offset(r, size.height - r); val t = 1.dp.toPx(); val brinL = 1.5.dp.toPx()
             val teinte = if (gagnee) TenueSport.ambre else Color.White
             if (gagnee) {
                 // Le halo diffus autour de l'anneau (dehors seulement), le fond qui s'éteint vers le bord, l'anneau.
-                haloRond(teinte.copy(alpha = 0.55f), c, r, 26.dp.toPx() * k, -6.dp.toPx() * k)
+                haloRond(teinte.copy(alpha = 0.55f * 0.8f), c, r, 26.dp.toPx() * k, -6.dp.toPx() * k)
                 drawCircle(Brush.radialGradient(0f to teinte.copy(alpha = 0.20f), 1f to teinte.copy(alpha = 0.03f), center = c, radius = r), r, c)
                 drawCircle(teinte.copy(alpha = 0.8f), r - t / 2, c, style = Stroke(t))
-            } else drawCircle(teinte.copy(alpha = 0.2f), r - t / 2, c, style = Stroke(t, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.96.dp.toPx()))))
+            } else drawCircle(teinte.copy(alpha = 0.2f), r - t / 2, c, style = Stroke(t, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), (2 * Math.PI.toFloat() * (r - t / 2) / kotlin.math.round(2 * Math.PI.toFloat() * (r - t / 2) / 4.dp.toPx())) - 2.dp.toPx()))))
             // Le ruban : deux brins qui partent du haut de l'anneau et s'écartent.
             val brin = teinte.copy(alpha = if (gagnee) 0.7f else 0.16f); val h = size.height - 2 * r
-            val pied = 5.25.dp.toPx() * k; val ecart = 6.1.dp.toPx() * k
-            drawLine(brin, Offset(r - pied, h), Offset(r - pied - ecart, 0f), t)
-            drawLine(brin, Offset(r + pied, h), Offset(r + pied + ecart, 0f), t)
+            val pied = 4.25.dp.toPx() * k; val ecart = 6.1.dp.toPx() * k
+            val bas = h + 1.dp.toPx() * k; val haut = bas - 13.7.dp.toPx() * k
+            drawLine(brin, Offset(r - pied, bas), Offset(r - pied - ecart, haut), brinL)
+            drawLine(brin, Offset(r + pied, bas), Offset(r + pied + ecart, haut), brinL)
         }
         Box(Modifier.size(taille), contentAlignment = Alignment.Center) { PictoSport(picto, if (gagnee) TenueSport.ambre else TenueSport.sourd, taille * 27f / 66f) }
     }

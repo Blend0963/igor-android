@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import androidx.compose.ui.layout.layout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -225,7 +226,7 @@ fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties) {
         BasicTextField(texte, { etat.texte.value = it.take(80) }, Modifier.offset(y = (-6).dp).padding(horizontal = 16.dp).fillMaxWidth().height(60.dp)
             .then(if (ecrit) Modifier.border(4.dp, TenueSport.orange.copy(alpha = 0.08f), RoundedCornerShape(30.dp)) else Modifier).padding(4.dp)
             .clip(forme).background(Color(0x38000000))
-            .border(1.dp, if (ecrit) TenueSport.orange.copy(alpha = 0.6f) else TenueSport.filet, forme).padding(horizontal = 18.dp),
+            .border(1.dp, if (ecrit) TenueSport.orange.copy(alpha = 0.6f) else TenueSport.filet, forme).padding(horizontal = 19.dp),
             singleLine = true, cursorBrush = SolidColor(TeintesAppli.orange),
             textStyle = TextStyle(fontFamily = work.igor.explorer.ecrans.ui.Barlow, fontSize = 16.sp, color = TeintesAppli.texte),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { portee.launch { moteur.cherche() } }),
@@ -277,11 +278,15 @@ private val DEUX_CINQ = 120..300
 private fun LigneSortie(s: Sortie, onClick: () -> Unit) {
     Panneau(Modifier.fillMaxWidth().padding(bottom = 11.dp), onClick = onClick) {
         // Le contenu est un rien au-dessus du milieu (planche H).
-        Row(Modifier.offset(y = (-1.5).dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.offset(y = (-2.5).dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                TitreSport(s.nom, TenueSport.texte, 18.sp, lignes = 2)
+                // Un titre sur deux lignes prend 3 dp de trop (les deux lignes de la planche font 39,6) : il les rend.
+                TitreSport(s.nom, TenueSport.texte, 18.sp, Modifier.layout { m, c ->
+                    val p = m.measure(c); val trop = if (p.height > 30.dp.roundToPx()) 3.dp.roundToPx() else 0
+                    layout(p.width, p.height - trop) { p.place(0, 0) }
+                }, lignes = 2)
                 // Le réseau (un sigle d'OpenStreetMap en capitales, un nom tel quel), la distance, la montée (sa flèche au trait), puis le reste.
-                Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     val avant = listOfNotNull(s.reseau.let { r -> if (r.length <= 4 && ' ' !in r) r.uppercase() else r }.takeIf { it.isNotEmpty() }, "${LigneSeance.nombre(s.distanceKm)} km").joinToString(" · ")
                     val apres = listOfNotNull(if (s.boucle) "boucle" else null, if (!s.complet) "tracé incomplet" else null).joinToString(" · ")
                     val m = s.monteeM
@@ -292,7 +297,7 @@ private fun LigneSortie(s: Sortie, onClick: () -> Unit) {
             }
             Column(Modifier.padding(start = 14.dp).offset(y = 2.5.dp), horizontalAlignment = Alignment.End) {
                 s.tempsMin?.let { Chiffre(heures(it), 21.sp, TenueSport.texte) }
-                s.eloignementKm?.let { Courant("à ${LigneSeance.nombre(it)} km", TenueSport.pale, 12.5.sp, Modifier.padding(top = 2.5.dp), lignes = 1) }
+                s.eloignementKm?.let { Courant("à ${LigneSeance.nombre(it)} km", TenueSport.pale, 12.5.sp, Modifier.padding(top = 2.dp), lignes = 1) }
             }
         }
     }
@@ -327,20 +332,20 @@ fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplor
             androidx.compose.foundation.layout.Spacer(Modifier.height(8.5.dp))
             etapes.forEachIndexed { i, e ->
                 if (i > 0) Box(col.fillMaxWidth().height(1.dp).background(TenueSport.filet))
-                Row(col.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(col.fillMaxWidth().heightIn(min = if (i > 0) 31.dp else 32.dp), verticalAlignment = Alignment.CenterVertically) {
                     TitreSport("Jour ${e.jour}", TenueSport.texte, 16.sp, Modifier.weight(1f), espace = 0.03.em)
                     Chiffre("${LigneSeance.nombre(e.km)} km · ${heures(e.minutes)}", 13.sp, TenueSport.pale)
                 }
             }
         }
         if (f.abris.isNotEmpty()) {
-            Etiquette("Eau et abris · refuges.info", col.padding(top = 11.5.dp, bottom = 9.dp))
+            Etiquette("Eau et abris · refuges.info", col.padding(top = 13.dp, bottom = 9.dp))
             f.abris.take(8).forEachIndexed { i, a ->
                 if (i > 0) Box(col.fillMaxWidth().height(1.dp).background(TenueSport.filet))
-                Row(col.fillMaxWidth().heightIn(min = 31.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(col.fillMaxWidth().heightIn(min = if (i > 0) 31.dp else 32.dp), verticalAlignment = Alignment.CenterVertically) {
                     PictoSport(if (a.sorte == "pt_eau") "goutte" else "refuge", TenueSport.sourd, 16.dp)
                     Courant(a.nom, TenueSport.texte, 14.5.sp, Modifier.weight(1f).padding(start = 9.dp), lignes = 1)
-                    Courant("${nomAbri(a.sorte)} · ${a.distanceM} m", TenueSport.pale, 14.sp, lignes = 1)
+                    Courant("${nomAbri(a.sorte)} · ${a.distanceM} m", TenueSport.pale, 13.sp, lignes = 1)
                 }
             }
         }
@@ -402,12 +407,12 @@ fun EntreeSorties(modifier: Modifier, onClick: () -> Unit) {
                     center = Offset.Zero, radius = 1.3f * size.width), 4f * size.width, Offset.Zero)
             }
         }.border(1.dp, TenueSport.orange.copy(alpha = 0.42f), RoundedCornerShape(22.dp))
-        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 21.5.dp), verticalAlignment = Alignment.CenterVertically) {
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(start = 19.dp, end = 19.dp, top = 16.dp, bottom = 19.5.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             TitreSport("Trouver une sortie", TenueSport.texte, 21.sp)
             androidx.compose.material3.Text("Un lieu, un sport : les parcours d'OpenStreetMap, à votre rythme.", Modifier.padding(top = 4.dp),
                 style = TextStyle(fontFamily = work.igor.explorer.ecrans.ui.Barlow, fontSize = 13.sp, color = TenueSport.pale, lineHeight = 17.sp))
         }
-        PictoSport("chevron-right", TenueSport.orange, 22.dp, Modifier.padding(start = 14.dp))
+        PictoSport("chevron-right", TenueSport.orange, 22.dp, Modifier.padding(start = 14.dp).offset(y = 1.dp))
     }
 }

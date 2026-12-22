@@ -32,6 +32,7 @@ object EpinglesSport {
         StyleDepartsSport.epingleDe(nom)?.let { (famille, fait) -> return depart(famille, fait, densite) }
         StyleDepartsSport.epingleNeutreDe(nom)?.let { return depart(it, false, densite, neutre = true) }
         StyleDepartsSport.groupeDe(nom)?.let { (parts, fait) -> return groupe(parts, fait, densite) }
+        if (nom == StyleDepartsSport.NOM_GROUPE_NEUTRE) return groupe(emptyList(), false, densite)
         return null
     }
 
@@ -85,9 +86,10 @@ object EpinglesSport {
                 drawPath(o, plein(0x12000000))
             }
             drawPath(goutte, plein(0xFF101829.toInt()))
-            // Le liseré est à l'intérieur du contour (le « border » de la planche).
+            // Le liseré est à l'intérieur du contour (le « border » de la planche, qui s'affiche à 1 dp) : un trait de 2 à
+            // cheval sur le contour, dont la découpe ne garde que la moitié du dedans.
             // Fait : le liseré passe à l'or (la goutte garde sa forme et sa taille).
-            save(); clipPath(goutte); drawPath(goutte, trait(if (fait) Color.parseColor(FamilleSport.OR) else lisere, 3f)); restore()
+            save(); clipPath(goutte); drawPath(goutte, trait(if (fait) Color.parseColor(FamilleSport.OR) else lisere, 2f)); restore()
             val k = 15f / 24f
             val place = android.graphics.Path()
             val auTrait = work.igor.explorer.ecrans.sport.PictosSportTrait.TRACES[f.picto]
@@ -112,6 +114,8 @@ object EpinglesSport {
             val rayon = r + 3.5f
             val cadre = RectF(-rayon, -h - rayon, rayon, -h + rayon)
             var depuis = -90f
+            // Sans part : le groupe neutre (aucun départ de la discipline choisie), anneau du liseré d'une épingle neutre.
+            if (parts.isEmpty()) drawArc(cadre, 0f, 360f, false, trait(0x73ECE7DE, 5f))
             for ((f, n) in parts) {
                 val angle = 360f * n / 8
                 drawArc(cadre, depuis, angle, false, trait(Color.parseColor(f.couleur), 5f).apply { strokeCap = Paint.Cap.BUTT })
