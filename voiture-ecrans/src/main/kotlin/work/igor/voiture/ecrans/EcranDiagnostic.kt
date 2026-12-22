@@ -48,10 +48,12 @@ internal fun EcranDiagnostic(v: Vue) {
             Row(Modifier.fillMaxWidth().height(84.dp).verreBandeau(RAYON_CARTE, k).padding(horizontal = 23.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Le rouge du compte est le rouge clair du croquis (#FF6B73) : le rouge d'Igor se lit mal sur le verre.
                 val encre = if (k == Couleurs.rouge) Teintes.rougeClair else k
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Chiffre("${bilan.bons}", 50, encre, modifier = Modifier.alignByBaseline())
-                    Chiffre("/${bilan.total}", 31, encre.copy(alpha = 0.6f), modifier = Modifier.alignByBaseline())
-                }
+                // Le compte et son total d'un seul trait (« 4/4 ») : pas de point perdu entre les deux.
+                Chiffre(androidx.compose.ui.text.buildAnnotatedString {
+                    append("${bilan.bons}")
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = 31.sp, color = encre.copy(alpha = 0.6f), letterSpacing = (-0.62f).sp))
+                    append("/${bilan.total}")
+                }, 50, encre)
                 Column(Modifier.padding(start = 20.dp)) {
                     Text(bilan.titre, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(24).copy(lineHeight = 29.sp))
                     Text(bilan.sousTitre, Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(14, Couleurs.pale).copy(lineHeight = 17.5.sp))

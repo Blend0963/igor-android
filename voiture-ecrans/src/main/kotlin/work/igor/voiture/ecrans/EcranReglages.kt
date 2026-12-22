@@ -488,7 +488,7 @@ private fun Igor(v: Vue) {
         Ligne("État", mot, couleurValeur = k, hauteur = 46.dp)
         Filet()
         // Les deux lignes du micro, assez haut pour se voir sans défiler (le réglage à essayer sur place).
-        Ligne("Micro de Parler à Igor", motMicro(r.micro.source.nom) + " ›", detail = ChoixMicro.AIDE, onClick = { v.etat.ouvre(PageReglages.Micro) })
+        Ligne("Micro de Parler à Igor", motMicro(r.micro.source.nom), detail = ChoixMicro.AIDE, onClick = { v.etat.ouvre(PageReglages.Micro) })
         Filet()
         Ligne("Méthode", motMicro(r.micro.methode.nom), detail = r.micro.methode.detail,
             onClick = { v.etat.ouvre(PageReglages.Micro) })

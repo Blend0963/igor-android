@@ -89,8 +89,14 @@ fun OeilIgor(s: SortieIgor, taille: Dp = 26.dp, onTouche: (() -> Unit)? = null) 
     // La zone tactile (60, invisible) déborde de l'œil sans déplacer « Igor » à côté de lui (croquis 175 : 10 entre les deux).
     Box(contentAlignment = Alignment.Center) {
         if (onTouche != null && s.pointNonLu != null) Box(Modifier.matchParentSize().wrapContentSize(unbounded = true).size(CIBLE).cible("Message d'Igor non lu", onClick = onTouche))
-        // Croquis 175 : quand Igor parle, l'œil reste à sa place, sans onde autour ; « IGOR PARLE » le dit à côté.
-        Box {
+        // Quand Igor parle : les deux ondes autour de l'œil, dessinées en débord (elles ne poussent pas « Igor » à côté).
+        Box(Modifier.drawBehind {
+            if (s.parle) {
+                val r = taille.toPx() * 1.7f / 2
+                drawCircle(Couleurs.rouge.copy(alpha = 0.25f), radius = r * 0.98f, style = Stroke(r * 0.06f))
+                drawCircle(Couleurs.rouge.copy(alpha = 0.5f), radius = r * 0.8f, style = Stroke(r * 0.06f))
+            }
+        }) {
             Oeil(taille, anneau = taille * 0.125f, pupille = taille * (10f / 28f))
             val p = s.pointNonLu
             if (p != null && !s.parle) Box(

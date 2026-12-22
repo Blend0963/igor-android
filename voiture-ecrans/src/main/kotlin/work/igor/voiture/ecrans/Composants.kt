@@ -180,6 +180,13 @@ fun styleChiffre(taille: Int, couleur: Color = Couleurs.texte, poids: FontWeight
 fun Chiffre(
     t: String, taille: Int, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Light, modifier: Modifier = Modifier,
     interligne: Float = 1f, serre: Float = -0.02f,
+) = Chiffre(androidx.compose.ui.text.AnnotatedString(t), taille, couleur, poids, modifier, interligne, serre)
+
+/** Le même, pour un chiffre et sa suite plus petite d'un seul trait (« 4/4 » : une seule ligne de texte, comme dans la page). */
+@Composable
+fun Chiffre(
+    t: androidx.compose.ui.text.AnnotatedString, taille: Int, couleur: Color = Couleurs.texte, poids: FontWeight = FontWeight.Light,
+    modifier: Modifier = Modifier, interligne: Float = 1f, serre: Float = -0.02f,
 ) {
     val style = styleChiffre(taille, couleur, poids).copy(letterSpacing = (serre * taille).sp)
     androidx.compose.ui.layout.Layout(content = { Text(t, maxLines = 1, softWrap = false, style = style) }, modifier = modifier) { mesurables, c ->
@@ -326,7 +333,8 @@ val ENCRE_AMBRE = Color(0xFF1A1408)
  * sur une cloche de Gauss d'écart-type flou / 2. [etalement] négatif : l'ombre part d'une forme rentrée d'autant.
  */
 fun DrawScope.ombreCss(c: Color, rayon: Float, dx: Float = 0f, dy: Float = 0f, flou: Float, etalement: Float = 0f) {
-    val n = flou.toInt().coerceIn(7, 24)
+    // Le compte du socle : un palier par pixel de flou, jamais sous 2/255 d'opacité chacun (la lumière du relief se peint).
+    val n = ThemeIgor.nombreDePaliers(flou, c.alpha.toDouble())
     val part = c.copy(alpha = c.alpha / n)
     for (q in ThemeIgor.paliersCloche(n)) {
         val g = flou / 2 * q.toFloat() + etalement
