@@ -260,7 +260,7 @@ private fun Pastilles(o: Option.Hue, chosen: (Hs) -> Unit, onOpen: (String) -> U
                         .drawBehind {
                             if (on) {
                                 drawCircle(IgorColors.texte, size.minDimension / 2 + 4.dp.toPx())
-                                drawCircle(Color(0xFF1C1D20), size.minDimension / 2 + 2.dp.toPx())
+                                drawCircle(work.igor.theme.Teintes.jeton, size.minDimension / 2 + 2.dp.toPx())
                             }
                         }
                         .clip(CircleShape).background(Color(p.argb)).border(2.dp, Color.White.copy(alpha = 0.14f), CircleShape),

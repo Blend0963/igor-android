@@ -482,7 +482,7 @@ fun BarreDuTrajet(reperes: List<Repere>, modifier: Modifier = Modifier, debut: C
 }
 
 /** Le filet de la frise, tel que le nomment les dégradés du trafic ; à l'écran c'est du blanc à 14 %, translucide ([couleurFrise]). */
-internal const val FILET_FRISE = "#3a3b3e"
+internal const val FILET_FRISE = "#3b3b3b"
 
 /** La couleur d'un arrêt du dégradé de la frise : le filet neutre est translucide (croquis 172, « f-fr »), le trafic opaque. */
 internal fun couleurFrise(c: String): Color = if (c == FILET_FRISE) Color(0x24FFFFFF) else hex(c)
@@ -498,7 +498,7 @@ internal fun Marque(picto: String, c: Color, modifier: Modifier, plein: Boolean 
         Teintes.pale -> Color.White.copy(alpha = .2f); Teintes.rougeClair -> Color(0xB3E5323B); Couleurs.texte -> c.copy(alpha = .5f)
         else -> c.copy(alpha = .6f)
     }
-    Box(modifier.size(30.dp).clip(CircleShape).background(if (plein) Couleurs.texte else Color(0xFF1E1F22))
+    Box(modifier.size(30.dp).clip(CircleShape).background(if (plein) Couleurs.texte else work.igor.theme.Teintes.jeton)
         .then(if (plein) Modifier else Modifier.border(1.5.dp, cerne, CircleShape)), contentAlignment = Alignment.Center) {
         Picto(picto, if (plein) Color(0xFF141516) else c, 16.dp)
     }

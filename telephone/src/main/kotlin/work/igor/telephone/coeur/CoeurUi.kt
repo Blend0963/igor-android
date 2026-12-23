@@ -238,9 +238,9 @@ internal fun DeuxBoutons(gauche: String, onGauche: () -> Unit, droite: String, o
 }
 
 /** Le fond d'une feuille (croquis 175, `.feuille`, inchangé depuis le 172) : un dégradé sombre du haut vers le bas, opaque. */
-internal val fondFeuille = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF26282C), Color(0xFF17181A)))
+internal val fondFeuille = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(work.igor.theme.Teintes.feuilleHaut, work.igor.theme.Teintes.feuilleBas))
 /** La teinte moyenne d'une feuille, sous un bouton choisi posé dessus. */
-internal val feuilleMilieu = Color(0xFF1F2023)
+internal val feuilleMilieu = Color(work.igor.commun.theme.ThemeIgor.MATIERE)
 
 /** Une feuille qui monte du bas, sur un voile ; toucher le voile ferme. */
 @Composable

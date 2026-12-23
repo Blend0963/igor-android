@@ -8,8 +8,8 @@ import org.junit.Test
 class ThemeIgorTest {
     @Test fun `les trois niveaux de texte du croquis`() {
         assertEquals(0xFFECE7DEL, ThemeIgor.TEXTE)
-        assertEquals(0xFF9A948AL, ThemeIgor.PALE)
-        assertEquals(0xFF6F6A62L, ThemeIgor.SOURD)
+        assertEquals(0xFFA29C92L, ThemeIgor.PALE)
+        assertEquals(0xFF767168L, ThemeIgor.SOURD)
     }
 
     @Test fun `la couleur dit un état, valeurs du croquis`() {
@@ -63,12 +63,22 @@ class ThemeIgorTest {
         }
     }
 
-    @Test fun `la matière du croquis 175, relief, creux et lumière`() {
-        assertEquals(0xFF22262DL, ThemeIgor.MATIERE)
-        assertEquals(0xFF282D35L, ThemeIgor.BOSSE_HAUT)
-        assertEquals(0xFF1E2228L, ThemeIgor.BOSSE_BAS)
-        assertEquals(0xFF1C2026L, ThemeIgor.CREUX)
+    @Test fun `la matière du croquis 182, relief, creux et lumière`() {
+        assertEquals(0xFF202020L, ThemeIgor.MATIERE)
+        assertEquals(0xFF343434L, ThemeIgor.BOSSE_HAUT)
+        assertEquals(0xFF292929L, ThemeIgor.BOSSE_BAS)
+        assertEquals(0xFF171717L, ThemeIgor.CREUX)
         assertEquals(0xFF182033L, ThemeIgor.SPORT_MATIERE)
+    }
+
+    @Test fun `aucun gris bleuté dans la matière, hors Igor Sport`() {
+        val matieres = with(ThemeIgor) { listOf(MATIERE, BOSSE_HAUT, BOSSE_BAS, CREUX, OMBRE, LUMIERE, PLAQUE, CARTE, VERRE_HAUT, VERRE_BAS, FEUILLE_HAUT, FEUILLE_BAS, SOMBRE, JETON, LISERE, REFLET, VOILE,
+            FOND_HAUT, FOND_MILIEU, FOND_BAS, FOND_AUTO_HAUT, FOND_AUTO_MILIEU, FOND_AUTO_BAS) }
+        for (c in matieres) {
+            val r = (c shr 16) and 0xFF; val v = (c shr 8) and 0xFF; val b = c and 0xFF
+            assertTrue("%08X n'est pas neutre".format(c), r == v && v == b)
+        }
+        assertTrue(ThemeIgor.contraste(ThemeIgor.PALE, 0xFF343434L) >= 4.5)
     }
 
     @Test fun `le texte se lit sur le relief et dans le creux`() {
@@ -103,8 +113,8 @@ class ThemeIgorTest {
         assertEquals(7, ThemeIgor.nombreDePaliers(3f, 0.52))
         assertEquals(21, ThemeIgor.nombreDePaliers(21f, 0.52))
         assertEquals(48, ThemeIgor.nombreDePaliers(160f, 0.70))
-        // Une lumière à 7 % : chaque palier garde au moins 2/255, sinon rien n'est peint.
-        assertEquals(9, ThemeIgor.nombreDePaliers(31f, 0x12 / 255.0))
+        // Une lumière à 5,5 % : chaque palier garde au moins 2/255, sinon rien n'est peint.
+        assertEquals(7, ThemeIgor.nombreDePaliers(31f, 0x0E / 255.0))
         assertEquals(3, ThemeIgor.nombreDePaliers(31f, 0.01))
     }
 }

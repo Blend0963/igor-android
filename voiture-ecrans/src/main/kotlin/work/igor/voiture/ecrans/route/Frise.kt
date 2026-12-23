@@ -237,7 +237,7 @@ private fun Legende(modifier: Modifier) {
 }
 
 /** Le fond d'un jeton au trait et l'encre d'un jeton plein (« .c-li i » du croquis 175). */
-private val FOND_JETON = Color(0xFF232528)
+private val FOND_JETON = Color(0xFF252525)
 private val ENCRE_JETON = Color(0xFF141516)
 private val GRIS_JETON = Color(0xFF8D877E)
 

@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun ConfirmeArret(onContinuer: () -> Unit, onArreter: () -> Unit) {
     // Croquis 172 (« f-voile », « f-dlg ») : le voile, puis la question sur un verre opaque ; les deux boutons de même taille.
-    Box(Modifier.fillMaxSize().background(Color(0xA808090A))
+    Box(Modifier.fillMaxSize().background(Color(0xA8090909))
         .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onContinuer), contentAlignment = Alignment.TopCenter) {
         val forme = RoundedCornerShape(28.dp)
         // Croquis 175 (« f-dlg ») : le haut de la boîte à 338 sur 892, à proportion de l'écran, sans jamais en sortir.
@@ -47,7 +47,7 @@ fun ConfirmeArret(onContinuer: () -> Unit, onArreter: () -> Unit) {
             layout(p.width, c.maxHeight) { p.place(0, minOf(c.maxHeight * 338 / 892 - 22.dp.roundToPx(), c.maxHeight - p.height).coerceAtLeast(0)) }
         }.padding(22.dp).widthIn(max = 420.dp).fillMaxWidth()
             // « 0 40px 70px -20px #000 » : l'ombre sous la boîte (opaque : rien à découper), sans flou.
-            .drawBehind { ombreEnDegrades(Color.Black, 40.dp.toPx(), 70.dp.toPx(), -20.dp.toPx(), 28.dp.toPx()) }.clip(forme).background(Brush.verticalGradient(listOf(Color(0xFF2A2C30), Color(0xFF1A1B1D))))
+            .drawBehind { ombreEnDegrades(Color.Black, 40.dp.toPx(), 70.dp.toPx(), -20.dp.toPx(), 28.dp.toPx()) }.clip(forme).background(Brush.verticalGradient(listOf(work.igor.theme.Teintes.feuilleHaut, work.igor.theme.Teintes.feuilleBas)))
             .border(1.dp, Color.White.copy(alpha = .12f), forme).drawBehind { refletDuHaut(forme, Color.White.copy(alpha = .08f), 1.dp.toPx()) }.clickable(remember { MutableInteractionSource() }, indication = null) {}
             .padding(start = 23.dp, end = 23.dp, top = 23.dp, bottom = 21.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

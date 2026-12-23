@@ -290,8 +290,8 @@ class Dessin(private val ctx: Context, private val densite: Float = ctx.resource
         val CARTE2 = ThemeIgor.VERRE_HAUT.toInt()
         val TRAIT = ThemeIgor.melange(0xFFFFFFFFL, ThemeIgor.VERRE_HAUT, 0.075).toInt()
         /** Croquis 175 : le relief d'un bloc (les mêmes tons que `widget_bosse.xml`) et le fond d'une jauge fine. */
-        val BOSSE_HAUT = 0xFF282D35.toInt()
-        val BOSSE_BAS = 0xFF1E2228.toInt()
+        val BOSSE_HAUT = ThemeIgor.BOSSE_HAUT.toInt()
+        val BOSSE_BAS = ThemeIgor.BOSSE_BAS.toInt()
         val CREUX = ThemeIgor.CREUX.toInt()
         const val ROUGE = ThemeIgor.ROUGE.toInt()
         const val PLUIE = 0xFF3F8FA0.toInt()

@@ -87,10 +87,10 @@ import work.igor.theme.verre
 
 /**
  * Le verre posé sur la carte (croquis 175, « e-v », « f-v », « e-nav ») : un verre FUMÉ translucide, le même de nuit et
- * de jour : « linear-gradient(160deg, blanc 15 %, blanc 4 %) » sur « rgba(24,27,32,.55) », posé sur le flou de la carte
+ * de jour : « linear-gradient(160deg, blanc 15 %, blanc 4 %) » sur « rgba(27,27,27,.55) », posé sur le flou de la carte
  * ([refletCarte]) quand la carte en donne un ; sinon la carte se voit nette à travers.
  */
-private val FumeVerre = Color(0x8C181B20)
+private val FumeVerre = Color(0x8C1B1B1B)
 
 /** Le reflet du haut d'une plaque posée sur la carte (« inset 0 1px 0 », blanc à 26 %) : il suit les coins et s'éteint en descendant. */
 private val RefletCarte = Color(0x42FFFFFF)

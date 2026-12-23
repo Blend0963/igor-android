@@ -575,8 +575,8 @@ fun Bouton(
 @Composable
 fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier = Modifier, large: Boolean = false, onClick: () -> Unit) {
     // Au repos : le relief d'un bouton. Allumé ([k], « .c-b.jeu » au croquis 175) : le même relief, rempli du halo de sa
-    // couleur qui vient du haut (ellipse de 120 % : 26 % puis 6 %) sur #1A1B1D, et un filet teinté à 45 %.
-    val fond = if (k == null) Modifier.verreBouton() else Modifier.relief(RAYON_BOUTON, filet = k.copy(alpha = 0.45f), fond = SolidColor(Color(0xFF1A1B1D))).drawBehind {
+    // couleur qui vient du haut (ellipse de 120 % : 26 % puis 6 %) sur un fond sombre, et un filet teinté à 45 %.
+    val fond = if (k == null) Modifier.verreBouton() else Modifier.relief(RAYON_BOUTON, filet = k.copy(alpha = 0.45f), fond = SolidColor(work.igor.theme.Teintes.sombre)).drawBehind {
         haloCss(1.2f, 1.2f, 0.5f, 0f, 0f to k.copy(alpha = 0.26f), 1f to k.copy(alpha = 0.06f))
     }
     Box(
@@ -655,7 +655,7 @@ fun Bascule(allume: Boolean) {
     }
 }
 
-private val BILLE_ARRET = listOf(Color(0xFF565B63), Color(0xFF3A3E45))
+private val BILLE_ARRET = listOf(Color(0xFF5B5B5B), Color(0xFF3E3E3E))
 
 @Composable
 fun Pastille(couleur: Color, taille: Dp = 8.dp, modifier: Modifier = Modifier) = Box(modifier.size(taille).clip(CircleShape).background(couleur))

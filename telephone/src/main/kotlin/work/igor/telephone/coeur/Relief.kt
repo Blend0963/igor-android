@@ -113,12 +113,12 @@ internal fun Modifier.ombre(couleur: Color, dy: Dp, flou: Dp, etale: Dp, rayon: 
 
 /**
  * Une carte dont l'état s'allume SANS devenir du verre (croquis 175 : `.sonne`, `.a-vig`) : en relief, un fond presque
- * noir (#1A1B1C), le halo de la couleur parti du coin haut gauche (de [fort] à 3 % à [arret] du rayon, ellipse de
+ * noir ([work.igor.theme.Teintes.sombre]), le halo de la couleur parti du coin haut gauche (de [fort] à 3 % à [arret] du rayon, ellipse de
  * [rx] × [ry] fois la carte) et un filet net de 1 dp. Ni reflet ni lueur autour.
  */
 internal fun Modifier.carteAllumee(rayon: Dp, couleur: Color, fort: Float, bord: Float, rx: Float, ry: Float, arret: Float): Modifier =
     verre(rayon).drawBehind {
-        drawRect(Color(0xFF1A1B1C))
+        drawRect(work.igor.theme.Teintes.sombre)
         val w = size.width * rx
         scale(1f, (size.height * ry) / w, Offset.Zero) {
             drawRect(Brush.radialGradient(0f to couleur.copy(alpha = fort), arret to couleur.copy(alpha = 0.03f), 1f to couleur.copy(alpha = 0.03f), center = Offset.Zero, radius = w),

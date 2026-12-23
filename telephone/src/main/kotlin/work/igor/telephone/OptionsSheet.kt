@@ -162,7 +162,7 @@ fun OptionsPanel(
 
     Column(
         if (aCote) Modifier.width(work.igor.commun.TableauTablette.FEUILLE.dp).ombre(Color.Black, 30.dp, 60.dp, (-20).dp, 26.dp).clip(RoundedCornerShape(26.dp)).background(work.igor.telephone.coeur.fondFeuille)
-            // (Croquis 175 : le liseré est sombre en haut (#2e2f31) et clair en bas (#3c3d41).)
+            // (Croquis 175 : le liseré est sombre en haut (#2f2f2f) et clair en bas (#3d3d3d).)
             .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.037f), Color.White.copy(alpha = 0.16f))), RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState()).padding(22.dp)
         else Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(work.igor.telephone.coeur.fondFeuille)
             .border(1.dp, work.igor.theme.Teintes.lisere, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))

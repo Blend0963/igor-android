@@ -209,7 +209,7 @@ internal fun FriseTransports(pas: List<PasFrise>, deplies: Set<Int> = emptySet()
 /** Un arrêt traversé, déplié : un petit rond sur le rail, son nom et son heure. */
 @Composable
 private fun ArretFrise(a: ArretTrajet, k: Color) {
-    val fond = Color(0xFF1C1D1F)
+    val fond = work.igor.theme.Teintes.jeton
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         Canvas(Modifier.width(16.dp).fillMaxHeight()) {
             val x = 7.dp.toPx()
@@ -232,7 +232,7 @@ private fun ArretFrise(a: ArretTrajet, k: Color) {
 @Composable
 @Suppress("UNUSED_PARAMETER")
 private fun RailFrise(anneau: Color, dessous: Color?, pointille: Boolean, premier: Boolean, dernier: Boolean) {
-    val fond = Color(0xFF1C1D1F)
+    val fond = work.igor.theme.Teintes.jeton
     val marche = Couleurs.sourd
     Canvas(Modifier.width(16.dp).fillMaxHeight()) {
         val x = 7.dp.toPx()

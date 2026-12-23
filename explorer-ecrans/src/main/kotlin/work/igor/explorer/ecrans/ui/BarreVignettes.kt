@@ -186,7 +186,7 @@ private fun DrawScope.pastilleAuTrait(i: IconeFrise, centre: Offset, rayon: Floa
         TeinteFrise.Etape, TeinteFrise.Arrivee, TeinteFrise.Neige -> Teintes.texte to Teintes.texte.copy(alpha = .5f)
         else -> Teintes.pale to Color.White.copy(alpha = .2f)
     }
-    val fond = Color(0xFF1E1F22)
+    val fond = work.igor.theme.Teintes.jeton
     val trait = (if (bat) 3f else 1.5f) * density
     drawCircle(fond, rayon, centre, alpha = alpha)
     drawCircle(cercle, rayon - trait / 2, centre, alpha = alpha, style = Stroke(trait))
