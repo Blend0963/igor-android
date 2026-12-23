@@ -58,9 +58,20 @@ class StationsSkiTest {
         val lac = l.single { it.id == "w2" }
         assertEquals(listOf(listOf(a, b, c)), lac.traces)
         assertEquals(6, l.size)
-        assertEquals("4 pistes · 2 remontées", StationsSki.resume(l, emptySet()))
-        assertEquals("3 pistes montrées", StationsSki.resume(l, setOf(Piste.Niveau.BLEU)))
-        assertEquals(mapOf(Piste.Niveau.BLEU to 3, Piste.Niveau.NOIR to 1), StationsSki.comptes(l))
+        // Les deux morceaux sans nom sont dessinés, pas comptés.
+        assertEquals("2 pistes · 2 remontées", StationsSki.resume(l, emptySet()))
+        assertEquals("1 piste montrée", StationsSki.resume(l, setOf(Piste.Niveau.BLEU)))
+        assertEquals(mapOf(Piste.Niveau.BLEU to 1, Piste.Niveau.NOIR to 1), StationsSki.comptes(l))
+    }
+
+    @Test fun `les morceaux sans nom ne comptent que faute de mieux`() {
+        val sans = (1..9).map { piste("s$it", "", Piste.Niveau.VERT, a, b) }
+        assertEquals("9 pistes", StationsSki.resume(sans, emptySet()))
+        assertEquals("presque rien n'est nommé : tout compte", "10 pistes", StationsSki.resume(sans + piste("n", "Le Lac", Piste.Niveau.BLEU, a, b), emptySet()))
+        val l = sans.take(2) + listOf("A", "B", "C").map { piste(it, it, Piste.Niveau.ROUGE, a, b) }
+        assertEquals("3 pistes", StationsSki.resume(l, emptySet()))
+        // Une couleur qui n'a que des morceaux sans nom garde son bouton : on peut toujours la trier.
+        assertEquals(mapOf(Piste.Niveau.VERT to 2, Piste.Niveau.ROUGE to 3), StationsSki.comptes(l))
     }
 
     private fun domaine(filtre: Set<Piste.Niveau>, choisie: String? = null) = Json.parseToJsonElement(StationsSki.domaine(listOf(

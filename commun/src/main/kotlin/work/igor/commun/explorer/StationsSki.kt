@@ -108,15 +108,27 @@ object StationsSki {
 
     private fun Piste.descend() = sorte != Piste.Sorte.REMONTEE
 
+    /**
+     * Combien de pistes parmi celles que [choix] retient : celles qui ont un nom. Les morceaux sans nom (liaisons, variantes)
+     * sont dessinés mais pas comptés, sauf si presque aucune piste du domaine n'a de nom (moins d'un quart), ou aucune de
+     * celles retenues. La même règle qu'igor-geo pour les épingles (stations.py, compte).
+     */
+    private fun compte(l: List<Piste>, choix: (Piste) -> Boolean): Int {
+        val toutes = l.filter { it.descend() }
+        val prises = toutes.filter(choix)
+        val nommees = prises.count { it.nom.isNotBlank() }
+        return if (nommees == 0 || 4 * toutes.count { it.nom.isNotBlank() } < toutes.size) prises.size else nommees
+    }
+
     /** Combien de pistes de chaque couleur, dans l'ordre vertes, bleues, rouges, noires ; aucune : la couleur n'y est pas. */
     fun comptes(l: List<Piste>): Map<Piste.Niveau, Int> =
-        listOf(Piste.Niveau.VERT, Piste.Niveau.BLEU, Piste.Niveau.ROUGE, Piste.Niveau.NOIR).associateWith { n -> l.count { it.descend() && it.niveau == n } }.filterValues { it > 0 }
+        listOf(Piste.Niveau.VERT, Piste.Niveau.BLEU, Piste.Niveau.ROUGE, Piste.Niveau.NOIR).associateWith { n -> compte(l) { it.niveau == n } }.filterValues { it > 0 }
 
     fun garde(p: Piste, filtre: Set<Piste.Niveau>): Boolean = p.descend() && (filtre.isEmpty() || p.niveau in filtre)
 
     /** Le mot de la barre du bas : « 82 pistes · 24 remontées », ou « 27 pistes montrées » quand on trie. */
     fun resume(l: List<Piste>, filtre: Set<Piste.Niveau>): String {
-        val n = l.count { garde(it, filtre) }
+        val n = compte(l) { garde(it, filtre) }
         if (filtre.isNotEmpty()) return pistes(n) + if (n > 1) " montrées" else " montrée"
         val r = l.count { !it.descend() }
         return pistes(n) + if (r > 0) " · $r remontée" + (if (r > 1) "s" else "") else ""
