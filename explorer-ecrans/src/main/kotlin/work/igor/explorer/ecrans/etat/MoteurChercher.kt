@@ -540,7 +540,7 @@ class MoteurChercher(
             // Un appui long ne sert ici qu'à définir Maison ou Travail (la recherche l'attend).
             is Touche.Long -> if (etat.attendMonLieu()) carteTouchee(t.point)
             // La carte Igor Sport s'en charge (MoteurIgorSport).
-            is Touche.DepartSport, is Touche.GroupeSport, is Touche.Station -> {}
+            is Touche.DepartSport, is Touche.GroupeSport, is Touche.Station, is Touche.DepartPistes -> {}
         }
     }
 

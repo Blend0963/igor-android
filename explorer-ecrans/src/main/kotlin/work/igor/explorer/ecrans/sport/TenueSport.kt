@@ -167,7 +167,19 @@ internal fun partOmbre(d: Float, sigma: Float): Float {
  * dégradé droit, quatre coins en dégradé rond, un cœur plein : aucun anneau, même pour une lueur très légère (des
  * paliers d'alpha trop faibles s'arrondiraient à rien).
  */
-internal fun DrawScope.ombreBoite(c: Color, dx: Float, dy: Float, flou: Float, etendue: Float, rayon: Float) {
+internal fun DrawScope.ombreBoite(c: Color, dx: Float, dy: Float, flou: Float, etendue: Float, rayon: Float) =
+    OmbreEnImage.pose(this, c, dx, dy, flou, etendue, rayon)
+
+/** Une boîte plus petite que son flou n'atteint jamais la pleine ombre : la part qui en reste. */
+internal fun forceDeBoite(s: Size, dx: Float, dy: Float, flou: Float, etendue: Float): Float {
+    val l = kotlin.math.round(dx + s.width + etendue) - kotlin.math.round(dx - etendue); val h = kotlin.math.round(dy + s.height + etendue) - kotlin.math.round(dy - etendue)
+    if (l <= 0f || h <= 0f) return 0f
+    val sigma = kotlin.math.round(flou.coerceAtLeast(1f)) / 2
+    return (1f - 2f * partOmbre(l / 2f, sigma)) * (1f - 2f * partOmbre(h / 2f, sigma))
+}
+
+/** L'ombre elle-même, à la force de [c], sans tenir compte de la taille de la boîte ([forceDeBoite]) : pour [OmbreEnImage]. */
+internal fun DrawScope.ombrePeinte(c: Color, dx: Float, dy: Float, flou: Float, etendue: Float, rayon: Float) {
     val x0 = kotlin.math.round(dx - etendue); val y0 = kotlin.math.round(dy - etendue)
     val x1 = kotlin.math.round(dx + size.width + etendue); val y1 = kotlin.math.round(dy + size.height + etendue)
     if (x1 <= x0 || y1 <= y0) return
@@ -176,9 +188,7 @@ internal fun DrawScope.ombreBoite(c: Color, dx: Float, dy: Float, flou: Float, e
     val sigma = f / 2
     // Le flou arrondit les coins : la bande fondue rentre du plus grand des deux, rayon ou flou, sans passer le milieu.
     val m = kotlin.math.floor(maxOf(rayon + etendue, f).coerceAtMost(demi)).coerceAtLeast(0f)
-    // Une boîte plus petite que son flou n'atteint jamais la pleine ombre.
-    fun plein(demiCote: Float) = 1f - 2f * partOmbre(demiCote, sigma)
-    val force = c.alpha * plein((x1 - x0) / 2f) * plein((y1 - y0) / 2f)
+    val force = c.alpha
     val n = 18
     val arrets = Array(n + 1) { i ->
         val d = -m + (m + f) * i / n

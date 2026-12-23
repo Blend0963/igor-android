@@ -136,6 +136,8 @@ class CarteMapbox(
     context: Context,
     private val geo: Geo?,
     private val scope: CoroutineScope,
+    /** Faux pour Igor Sport : rien n'y est en verre, copier et flouter la carte huit fois par seconde ne servait à rien (23 décembre). */
+    private val avecReflet: Boolean = true,
 ) : Carte {
     val vue: MapView = MapView(context, MapInitOptions(context, styleUri = null))
     private val carte get() = vue.mapboxMap
@@ -243,7 +245,7 @@ class CarteMapbox(
         // La flèche debout est replacée une fois l'image de la carte dessinée, pas au changement de caméra : Mapbox dessine
         // sur son propre fil, un peu après ; replacée trop tôt, la flèche partait seule quand le doigt glissait la carte,
         // et la carte suivait ensuite (défaut du 18 décembre, écran déporté).
-        carte.subscribeRenderFrameFinished { placeFleche(); refletDeCarte.imageDessinee() }
+        carte.subscribeRenderFrameFinished { placeFleche(); if (avecReflet) refletDeCarte.imageDessinee() }
         vue.gestures.addOnShoveListener(object : OnShoveListener {
             override fun onShoveBegin(detector: ShoveGestureDetector) { penchage = true }
             override fun onShove(detector: ShoveGestureDetector) {}

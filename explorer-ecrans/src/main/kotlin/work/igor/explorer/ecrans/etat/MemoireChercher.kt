@@ -19,7 +19,8 @@ interface MemoireChercher {
         const val FAMILLES = "familles-eteintes"
         const val GARDES = "lieux-gardes"
         const val MODES_TRANSPORT = "modes-transport"
-        const val STATION_SKI = "station-ski"
+        /** « Ma station », choisie par l'étoile (« station-ski », d'avant, était la dernière ouverte : elle ne compte plus). */
+        const val STATION_SKI = "ma-station-ski"
         /** La liste des stations, pour les montrer sans attendre igor-geo. */
         const val STATIONS_SKI = "stations-ski"
     }

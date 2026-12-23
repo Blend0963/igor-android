@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import work.igor.commun.explorer.ClientCarteSport
+import work.igor.commun.explorer.DepartPistes
+import work.igor.commun.explorer.DepartsPistes
 import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.MouvementCarte
 import work.igor.commun.explorer.Piste
@@ -21,6 +23,7 @@ import work.igor.commun.explorer.StationSki
 import work.igor.commun.explorer.StationsSki
 import work.igor.commun.explorer.SurvolTrace
 import work.igor.commun.explorer.TransitionsSport
+import work.igor.commun.explorer.TriPistes
 import work.igor.explorer.ecrans.carte.CameraCarte
 import work.igor.explorer.ecrans.carte.Carte
 import work.igor.explorer.ecrans.carte.MemoireCamera
@@ -42,16 +45,33 @@ class EtatStationsSki {
     val couleurs = MutableStateFlow<Set<Piste.Niveau>>(emptySet())
     val fond = MutableStateFlow(false)
     val proche = MutableStateFlow(false)
-    /** « Ma station » : la dernière ouverte, gardée sur le téléphone. */
+    /** « Ma station » : celle que l'étoile de sa barre désigne, gardée sur le téléphone ; null : aucune. */
     val mienne = MutableStateFlow<String?>(null)
+    /** L'altitude aux deux bouts de chaque piste (IGN) ; vide tant qu'elles ne sont pas lues (croquis 189). */
+    val altitudes = MutableStateFlow<Map<String, Pair<Double, Double>>>(emptyMap())
+    /** Le départ touché, à plusieurs pistes ; ou la liste de toutes les pistes : l'un, l'autre, ou aucun. */
+    private val _depart = MutableStateFlow<DepartPistes?>(null)
+    val depart: StateFlow<DepartPistes?> = _depart.asStateFlow()
+    private val _listeOuverte = MutableStateFlow(false)
+    val listeOuverte: StateFlow<Boolean> = _listeOuverte.asStateFlow()
+    val tri = MutableStateFlow(TriPistes.LONGUE)
 
     fun choisis(s: StationSki?) {
         if (s?.id == _choisie.value?.id) return
-        domaine.value = null; muet.value = false; couleurs.value = emptySet()
-        if (s != null) mienne.value = s.id
+        domaine.value = null; muet.value = false; couleurs.value = emptySet(); altitudes.value = emptyMap(); tri.value = TriPistes.LONGUE
+        fermeFeuille()
         _choisie.value = s
     }
     fun bascule(n: Piste.Niveau) { couleurs.value = couleurs.value.let { if (n in it) it - n else it + n } }
+    /** L'étoile : la station regardée devient « Ma station », ou ne l'est plus. */
+    fun etoile() { val id = _choisie.value?.id ?: return; mienne.value = if (mienne.value == id) null else id }
+    fun ouvreDepart(d: DepartPistes) { _listeOuverte.value = false; _depart.value = d }
+    fun ouvreListe() { _depart.value = null; _listeOuverte.value = true }
+    /** Le départ ou la liste se ferme ; vrai s'il y avait quelque chose. */
+    fun fermeFeuille(): Boolean { val oui = _depart.value != null || _listeOuverte.value; _depart.value = null; _listeOuverte.value = false; return oui }
+    /** Les départs montrés, dans les couleurs montrées. */
+    fun departs(): List<DepartPistes> = DepartsPistes.de(domaine.value.orEmpty(), couleurs.value, altitudes.value)
+    fun choix(p: Piste) = ChoixSport.UnePiste(p, DepartsPistes.haut(p, altitudes.value[p.id]))
     fun maStation(): StationSki? = liste.value.firstOrNull { it.id == mienne.value }
 }
 
@@ -64,8 +84,9 @@ internal class MoteurStationsSki(
     private val vue = MemoireCamera()
 
     suspend fun suis(enSport: Flow<Boolean>) = coroutineScope {
+        launch { suisDepart() }
         if (s.mienne.value == null) s.mienne.value = memoire?.lis(MemoireChercher.STATION_SKI)?.takeIf { it.isNotBlank() }
-        launch { s.mienne.collect { id -> if (id != null) runCatching { memoire?.ecris(MemoireChercher.STATION_SKI, id) } } }
+        launch { s.mienne.collect { id -> runCatching { memoire?.ecris(MemoireChercher.STATION_SKI, id.orEmpty()) } } }
         launch {
             // La liste gardée d'abord, puis la fraîche dès qu'Igor Sport s'ouvre : elle est là avant qu'on touche « Ski ».
             if (s.liste.value.isEmpty()) memoire?.lis(MemoireChercher.STATIONS_SKI)?.let { t ->
@@ -108,10 +129,22 @@ internal class MoteurStationsSki(
                     if (t?.enAttente != true) break
                     delay(StationsSki.REESSAI_MS)
                 }
+                // Le haut et le bas de chaque piste (IGN) : son dénivelé, sa pente, et le vrai haut d'une piste tracée à l'envers.
+                for (l in DepartsPistes.pistes(s.domaine.value.orEmpty()).chunked(DepartsPistes.PISTES_PAR_LECTURE)) {
+                    val z = client?.let { k -> ou { k.altitudes(DepartsPistes.bouts(l)) } } ?: break
+                    s.altitudes.value += DepartsPistes.altitudes(l, z)
+                }
             }
         }
     }
     private var lue = false
+
+    /** Un départ à plusieurs s'ouvre : ses pistes en entier, au-dessus de sa feuille. */
+    suspend fun suisDepart(): Nothing = s.depart.collectLatest { d ->
+        if (d == null || etat.sport.choix.value != null) return@collectLatest
+        val pts = d.pistes.flatMap { DepartsPistes.trace(it) }
+        if (pts.size >= 2) carte.glisseVers(pts, taille().let { (l, h) -> SurvolTrace.marges(l, h, 124 + 73 * d.pistes.size) }, TransitionsSport.de(MouvementCarte.PORTION, carte.animationsReduites).dureeMs)
+    }
 
     private fun cadre(points: List<PointGeo>, m: MouvementCarte) =
         carte.glisseVers(points, taille().let { (l, h) -> SurvolTrace.marges(l, h, BARRE_DP) }, TransitionsSport.de(m, carte.animationsReduites).dureeMs)

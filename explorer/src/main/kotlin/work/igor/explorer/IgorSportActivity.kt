@@ -148,7 +148,7 @@ class IgorSportActivity : ComponentActivity(), ActionsExplorer {
     @Composable
     private fun Carte() {
         val scope = rememberCoroutineScope()
-        val carte = remember { CarteMapbox(this, geo, scope) }
+        val carte = remember { CarteMapbox(this, geo, scope, avecReflet = false) }
         DisposableEffect(carte) { onDispose { carte.ferme() } }
         var permise by remember { mutableStateOf(positionPermise()) }
         val lanceur = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permise = positionPermise() }

@@ -61,17 +61,17 @@ class SortiesReessaiTest {
         assertEquals("osm-r2", etat.liste.value!!.sorties.single().id); assertEquals(false, etat.enCours.value)
     }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    @Test fun `la fiche s'ouvre des l'appui, et une fiche fermee ne revient pas`() = runTest {
-        val s = work.igor.commun.sorties.LecturesSorties.liste(uneSortie(7))!!.sorties.single()
-        val porte = Porte { _, _, _ -> kotlinx.coroutines.delay(3_000); Answer(500, "{}") }
-        val etat = EtatSorties(); val m = MoteurSorties(etat, ClientSorties(porte), { null }, null, { null })
-        launch { m.ouvre(s) }; runCurrent()
-        assertEquals("osm-r7", etat.fiche.value?.sortie?.id); assertTrue(etat.ficheEnCours.value)
-        advanceUntilIdle()
-        assertEquals(false, etat.ficheEnCours.value); assertNotNull(etat.avisFiche.value)
-        m.fermeFiche(); launch { m.ouvre(s) }; runCurrent(); m.fermeFiche(); advanceUntilIdle()
-        assertNull(etat.fiche.value); assertNull(etat.avisFiche.value)
+    @Test fun `trier ne relit rien, un autre rayon relit, le ski en station ne demande rien`() = runTest {
+        val appels = mutableListOf<String>()
+        val (etat, m) = moteur(listOf(Answer(200, uneSortie(1))), appels)
+        m.charge(); m.filtre(work.igor.commun.sorties.Filtres(tri = work.igor.commun.sorties.TriSorties.LONGUE, type = work.igor.commun.sorties.TypeRando.PR))
+        assertEquals(1, appels.size); assertTrue("rayon_km=15" in appels[0])
+        m.filtre(etat.filtres.value.copy(rayonKm = 30))
+        assertEquals(2, appels.size); assertTrue("rayon_km=30" in appels[1])
+        m.sport(work.igor.commun.sorties.SportSortie.VTT)
+        assertNull("le type de randonnée ne vaut qu'à pied", etat.filtres.value.type); assertEquals(3, appels.size)
+        m.sport(work.igor.commun.sorties.SportSortie.SKI_STATION)
+        assertEquals(3, appels.size); assertNull(etat.liste.value); assertEquals(false, etat.enCours.value)
     }
 
     @Test fun `un refus du role ne redemande pas`() = runTest {

@@ -148,7 +148,10 @@ private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean
         a.cranSeance.value = work.igor.explorer.ecrans.sport.appli.CranFiche.HAUTE
     }
     Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
-        AppliIgorSport(explorer(), a, ContexteExplorer(null, CarteFactice(), RienAppli, igor = IgorAppli())) { FondFactice(Eclairage.CREPUSCULE) }
+        AppliIgorSport(explorer().also { e ->
+            fun st(id: String, nom: String, lat: Double, alpin: Int, fond: Int) = work.igor.commun.explorer.StationSki(id, nom, PointGeo(lat, 5.56), alpin, fond, listOf(PointGeo(lat, 5.5), PointGeo(lat + 0.1, 5.6)))
+            if (sorties != null) { e.sport.ski.liste.value = listOf(st("w1", "Val des Crêtes", 45.2, 82, 0), st("w2", "Les Trois Combes", 45.0, 31, 6), st("w3", "Plateau Blanc", 44.95, 0, 6)); e.sport.ski.mienne.value = "w1" }
+        }, a, ContexteExplorer(null, CarteFactice(), RienAppli, igor = IgorAppli())) { FondFactice(Eclairage.CREPUSCULE) }
     }
 }
 
@@ -202,33 +205,25 @@ class CapturesAppliSportPliant {
     @Test fun accueil() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) }
 }
 
+/** Les sorties du croquis 189, et de quoi en écarter ; tout est inventé. */
 private val sortiesVercors = listOf(
-    Sortie("osm-r101", "Tour du Mont Aiguille", "lwn", 13.4, true, true, PointGeo(44.84, 5.55), 2.1, 290, 820, "osm"),
-    Sortie("gt-1-55", "Les Crêtes du Vercors par le Grand Veymont", "Parc du Vercors", 21.0, false, true, PointGeo(44.87, 5.52), 6.4, 410, 1250, "geotrek"),
+    Sortie("osm-r101", "Tour du Mont Aiguille", "lwn", 13.4, true, true, PointGeo(44.84, 5.55), 2.1, 290, 820, "osm", "pr"),
+    Sortie("gt-1-55", "Les Crêtes par le Grand Veymont", "nwn", 21.0, true, true, PointGeo(44.87, 5.52), 6.4, 410, 1250, "geotrek", "gr"),
+    Sortie("osm-r103", "Tour des hauts plateaux", "rwn", 38.2, true, true, PointGeo(44.8, 5.5), 8.2, 720, 1640, "osm", "grp"),
+    Sortie("osm-r104", "Boucle des Bergers", "lwn", 11.8, true, true, PointGeo(44.88, 5.6), 4.7, 235, 540, "osm", "pr"),
     Sortie("osm-r102", "Sentier des Pas", "", 7.2, true, false, PointGeo(44.9, 5.6), 9.8, 140, null, "osm"),
+    Sortie("osm-r105", "La Traversée des Balcons", "lwn", 16.0, false, true, PointGeo(44.9, 5.6), 3.0, 320, 700, "osm"),
 )
 
-private fun EtatSorties.liste() {
+private fun EtatSorties.liste(filtree: Boolean = true) {
     lieu.value = LieuSortie("Gresse-en-Vercors", "Isère, France", 44.9, 5.56); texte.value = "Gresse-en-Vercors"
     recents.value = listOf(lieu.value!!, LieuSortie("Chamrousse", "Isère, France", 45.1, 5.9))
     allure.value = 11.5
-    filtres.value = Filtres(boucle = null, loinMaxKm = 10.0)
+    if (filtree) filtres.value = Filtres(work.igor.commun.sorties.TriSorties.LONGUE, work.igor.commun.sorties.LongueurSortie.LONGUE, boucle = true)
     liste.value = ListeSorties(sortiesVercors, listOf("© OpenStreetMap", "Geotrek"))
 }
 
-private fun EtatSorties.fiche(complet: Boolean) {
-    liste()
-    val s = if (complet) sortiesVercors[1] else sortiesVercors[2]
-    if (complet) sport.value = SportSortie.TREKKING
-    fiche.value = FicheSortie(s, boucle(44.87, 5.52), (0..80).map { if (it == 40) null else 1200.0 + 900 * kotlin.math.sin(it / 14.0) },
-        s.monteeM, s.monteeM, if (complet) 2341 else null,
-        if (complet) listOf(AbriSortie("Cabane des Aiguillettes", "cabane", PointGeo(44.86, 5.53), 350, "https://www.refuges.info/point/1"),
-            AbriSortie("Fontaine de la Grande Cabane", "pt_eau", PointGeo(44.86, 5.54), 120, null)) else emptyList(),
-        complet, listOf("© OpenStreetMap", "refuges.info"))
-    if (complet) etapes.value = listOf(EtapeSortie(1, 0.0, 7.4, 7.4, 180, null), EtapeSortie(2, 7.4, 14.1, 6.7, 170, null), EtapeSortie(3, 14.1, 21.0, 6.9, 160, null))
-}
-
-/** Croquis 145 D dans Igor Sport : la liste, le lieu à choisir, une fiche complète (trekking) et un tracé incomplet. */
+/** Croquis 145 D dans Igor Sport : la liste triée, la feuille des réglages (croquis 189), le lieu à choisir, les stations de ski. */
 class CapturesSortiesSport {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
 
@@ -237,6 +232,7 @@ class CapturesSortiesSport {
         texte.value = "Saint-Pierre"
         choix.value = listOf(LieuSortie("Saint-Pierre-de-Chartreuse", "Isère, France", 45.34, 5.81), LieuSortie("Saint-Pierre", "La Réunion, France", -21.34, 55.48))
     } }
-    @Test fun sortiesFicheTrek() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { fiche(true) } }
-    @Test fun sortiesFicheIncomplete() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { fiche(false) } }
+    @Test fun sortiesSansFiltre() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { liste(filtree = false) } }
+    @Test fun sortiesReglages() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { liste(); reglages.value = true } }
+    @Test fun sortiesStations() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { liste(); sport.value = SportSortie.SKI_STATION } }
 }

@@ -77,6 +77,10 @@ object StationsSki {
     fun montrees(l: List<StationSki>, fond: Boolean, proche: Boolean, ici: PointGeo?): List<StationSki> =
         l.filter { (!fond || it.fond > 0) && (!proche || ici == null || minutes(ici, it) <= PROCHE_MIN) }
 
+    /** « Ski en station » dans les Sorties : la plus proche d'abord, ou celle qui a le plus de pistes ([grandes], ou sans lieu). */
+    fun autourDe(l: List<StationSki>, ici: PointGeo?, grandes: Boolean, fond: Boolean): List<StationSki> =
+        montrees(l, fond, false, null).let { m -> if (grandes || ici == null) m.sortedByDescending { it.alpin + it.fond } else m.sortedBy { Sentiers.distanceM(ici, it.point) } }
+
     /**
      * Celles que l'on regarde, [EN_VUE_MAX] au plus : chacune a son image (son nom), donc pas la France entière d'un coup.
      * Réparties sur la vue : sans cela, les Alpes prenaient toutes les places et le Massif central semblait vide.
@@ -161,19 +165,21 @@ object StationsSki {
     /**
      * Le domaine à dessiner : les pistes gardées par [filtre] (vide : toutes) à leur couleur, les autres en gris pâle, les
      * remontées fines et grises, et le nom de chaque piste gardée. [choisie] : une piste est touchée, elle est dessinée à
-     * part ([TracesSport.geojson]) ; ici, il ne reste que les remontées.
+     * part ([TracesSport.geojson]) ; ici, il ne reste que les remontées. [seules] : un départ est touché, les autres pistes pâlissent.
      */
-    fun domaine(l: List<Piste>, filtre: Set<Piste.Niveau>, choisie: String? = null): String = collection {
+    fun domaine(l: List<Piste>, filtre: Set<Piste.Niveau>, choisie: String? = null, seules: Set<String>? = null): String = collection {
+        fun vue(p: Piste) = garde(p, filtre) && (seules == null || p.id in seules)
+        val pale = filtre.isNotEmpty() || seules != null
         // Le gris d'abord : une piste gardée passe par-dessus.
-        for (p in l.sortedBy { if (!it.descend()) 0 else if (!garde(it, filtre)) 1 else 2 }) {
+        for (p in l.sortedBy { if (!it.descend()) 0 else if (!vue(it)) 1 else 2 }) {
             if (choisie != null && p.descend()) continue
-            val gardee = garde(p, filtre)
+            val gardee = vue(p)
             val t = TracesSport.piste(p)
             for (tr in p.traces.filter { it.size >= 2 }) trait(p.id) {
                 tr to when {
-                    !p.descend() -> props("rgba(236,231,222,${if (choisie != null) 0.3 else if (filtre.isNotEmpty()) 0.32 else 0.5})", "remontee", 1.6)
+                    !p.descend() -> props("rgba(236,231,222,${if (choisie != null) 0.3 else if (pale) 0.32 else 0.5})", "remontee", 1.6)
                     !gardee -> props(GRIS, "gris", 2.5)
-                    else -> props(t.couleur, t.motif.cle, if (filtre.isEmpty()) LARGEUR else LARGEUR_TRIEE, t.lisere, t.lisereDp)
+                    else -> props(t.couleur, t.motif.cle, if (pale) LARGEUR_TRIEE else LARGEUR, t.lisere, t.lisereDp)
                 }
             }
             val nom = p.nom.trim()

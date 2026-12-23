@@ -82,6 +82,8 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
     /** La page Sorties, ouverte par-dessus l'accueil (croquis 145 D) ; son état survit aux changements d'onglet. */
     val sortiesOuvertes = MutableStateFlow(false)
     val sortiesEtat = EtatSorties()
+    /** La sortie ouverte sur la carte depuis la liste (l'identifiant de son choix, ou de sa station) : la fermer ramène à la liste. */
+    val sortieVue = MutableStateFlow<String?>(null)
 
     /** Le dernier tracé survolé et quand : pas de second survol du même tracé dans la minute (planche C). */
     private var dernierSurvol: Pair<String, Long>? = null

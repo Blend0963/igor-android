@@ -114,6 +114,9 @@ fun BoxScope.EcranIgorSport(
     val enStations = sportMontre == FamilleSport.SKI && stations.isNotEmpty()
     val station by s.ski.choisie.collectAsState()
     val legende by s.legende.collectAsState()
+    val departPistes by s.ski.depart.collectAsState()
+    val listePistes by s.ski.listeOuverte.collectAsState()
+    val feuillePistes = departPistes != null || listePistes
     val position by etat.carte.position.collectAsState()
     val ficheOuverte by s.ficheOuverte.collectAsState()
     // Retour : la fiche complète se réduit, puis la feuille se ferme et tout revient (croquis 178, planche B).
@@ -146,7 +149,7 @@ fun BoxScope.EcranIgorSport(
             if (st != null) { s.recherche.value = emptyList(); s.ski.choisis(st) } else { s.vaA(p); ctx.carte.recentre(p, 12.0) }
         } }
         BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
-        val puces = enStations && choix == null && !legende && resultats.isEmpty()
+        val puces = enStations && choix == null && !legende && !feuillePistes && resultats.isEmpty()
         if (puces) (Modifier.padding(top = 12.dp).widthIn(max = largeurMax).fillMaxWidth()).let { m -> if (station == null) PucesStations(s.ski, position != null, m) else PucesCouleurs(s.ski, m) }
         // 68 dp sous la recherche (planche A) ; moins sur un écran bas, où la place manque.
         boutons(Modifier.align(Alignment.End).padding(top = if (large) 9.5.dp else if (puces) 22.dp else 68.dp))
@@ -182,10 +185,24 @@ fun BoxScope.EcranIgorSport(
         choix?.let { gardee = it }
         gardee?.let { c -> BarreDepartSport(c, Modifier.widthIn(max = largeurPanneau), s::ouvreFiche) { s.ferme() } }
     }
-    AnimatedVisibility(station != null && choix == null && !legende, Modifier.align(Alignment.BottomStart), enter = fadeIn(tween(dureeFeuille)), exit = fadeOut(tween(dureeFeuille / 2))) {
+    AnimatedVisibility(station != null && choix == null && !legende && !feuillePistes, Modifier.align(Alignment.BottomStart), enter = fadeIn(tween(dureeFeuille)), exit = fadeOut(tween(dureeFeuille / 2))) {
         var gardee by remember { mutableStateOf(station) }
         station?.let { gardee = it }
         gardee?.let { BarreStation(it, s.ski, Modifier.widthIn(max = largeurPanneau)) }
+    }
+    val versLeHaut = if (reduit) fadeIn(tween(dureeFeuille)) else androidx.compose.animation.slideInVertically(tween(dureeFeuille, easing = work.igor.theme.CourbeIgor)) { it }
+    val versLeBas = if (reduit) fadeOut(tween(dureeFeuille)) else androidx.compose.animation.slideOutVertically(tween(dureeFeuille, easing = work.igor.theme.CourbeIgor)) { it }
+    // Les pistes d'un départ, ou toutes (croquis 189) ; une piste ouverte passe devant, la refermer y ramène.
+    AnimatedVisibility(departPistes != null && choix == null && !legende, Modifier.align(Alignment.BottomStart), enter = versLeHaut, exit = versLeBas) {
+        var garde by remember { mutableStateOf(departPistes) }
+        departPistes?.let { garde = it }
+        garde?.let { d -> FeuilleDepartPistes(d, s.ski, hauteurPanneau, Modifier.widthIn(max = largeurPanneau)) { s.choisis(s.ski.choix(it)) } }
+    }
+    AnimatedVisibility(listePistes && station != null && choix == null && !legende, Modifier.align(Alignment.BottomStart), enter = versLeHaut, exit = versLeBas) {
+        var garde by remember { mutableStateOf(station) }
+        station?.let { garde = it }
+        // Plus haute que les autres (croquis 189 : 89 % de l'écran), pour en lire assez d'un coup.
+        garde?.let { st -> FeuilleListePistes(st, s.ski, hauteurPanneau / 0.8f * 0.89f, Modifier.widthIn(max = largeurPanneau)) { s.choisis(s.ski.choix(it)) } }
     }
     AnimatedVisibility(legende, Modifier.align(Alignment.BottomStart),
         enter = if (reduit) fadeIn(tween(dureeFeuille)) else androidx.compose.animation.slideInVertically(tween(dureeFeuille, easing = work.igor.theme.CourbeIgor)) { it },

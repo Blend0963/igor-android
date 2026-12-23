@@ -87,8 +87,10 @@ internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: C
         Row(Modifier.coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
             for (f in FiltreSeance.entries) PuceSport(f.titre, f == filtre) { appli.filtre.value = f }
         }
-        Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val l = seances?.let(filtre::de)
+        val l = remember(seances, filtre) { seances?.let(filtre::de) }
+        // Une liste paresseuse : l'historique importé compte des centaines de séances, seules celles de l'écran se dessinent.
+        work.igor.theme.ListeSansCouper(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          item(key = "tete") { Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when {
                 l == null -> TexteCourant(avis ?: "Les séances de la montre se lisent au cœur d'Igor…")
                 l.isEmpty() -> TexteCourant("Aucune séance ${if (filtre == FiltreSeance.TOUT) "de sport" else "de ce sport"} reçue de la montre.")
@@ -98,10 +100,12 @@ internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: C
                     val maintenant = remember(seances) { System.currentTimeMillis() }
                     val semaine = remember(seances) { work.igor.commun.sport.ChiffresSeance.semaine(seances.orEmpty(), maintenant, zone) }
                     PanneauSemaine(semaine, Instant.ofEpochMilli(maintenant).atZone(zone).dayOfWeek.value - 1)
-                    l.forEachIndexed { i, r -> LigneDeSeance(r, i == 0) { portee.launch { moteur.ouvre(r) } } }
-                    TexteCourant("Touchez une séance : la carte va droit à elle ; « Voir sur la carte » la rejoue en 3D.", TeintesAppli.pale, 13.sp, Modifier.padding(top = 4.dp))
                 }
             }
+          } }
+          items(l?.size ?: 0) { i -> val r = l!![i]; LigneDeSeance(r, i == 0) { portee.launch { moteur.ouvre(r) } } }
+          item(key = "pied") { Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!l.isNullOrEmpty()) TexteCourant("Touchez une séance : la carte va droit à elle ; « Voir sur la carte » la rejoue en 3D.", TeintesAppli.pale, 13.sp, Modifier.padding(top = 4.dp))
             if (suite != null && seances != null) {
                 if (lecture) TexteCourant("Lecture des séances plus anciennes…", TeintesAppli.pale, 13.sp)
                 else PlusAnciennes { lecture = true; portee.launch { moteur.plus(); lecture = false } }
@@ -109,6 +113,7 @@ internal fun PageSeances(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: C
             if (filtre == FiltreSeance.TOUT) DetecteParLaMontre(detections, ZoneId.systemDefault())
             // Envoyer un GPX à la montre : l'écran d'envoi de l'application Igor (Igor Connect).
             if (ctx != null && ctx.actions.montrePossible()) BoutonSport("Envoyer un GPX à la montre", Modifier.fillMaxWidth().padding(top = 8.dp)) { ctx.actions.envoieGpx() }
+          } }
         }
     }
 }

@@ -120,6 +120,9 @@ object StyleDepartsSport {
     const val SOURCE_DOMAINE = "igor-sport-domaine"
     const val SOURCE_STATIONS = "igor-sport-stations"
     const val CALQUE_STATIONS = "sport-stations"
+    /** Le départ de chaque piste du domaine ([DepartsPistes], croquis 189). */
+    const val SOURCE_DEPARTS_PISTES = "igor-sport-pistes-departs"
+    const val CALQUE_DEPARTS_PISTES = "sport-pistes-departs"
     const val COUCHE_DEPARTS = "departs"
     const val COUCHE_TRACES = "traces"
         private const val BLANC = "#FFFFFF"
@@ -133,11 +136,11 @@ object StyleDepartsSport {
         "sport-traces-faites", "sport-traces-lisere", "sport-traces", "sport-traces-tirets", "sport-traces-points",
         "sport-choisi-lueur", "sport-choisi-or", "sport-choisi-lisere", "sport-choisi-fond", "sport-choisi-trace", "sport-choisi-tirets", "sport-choisi-points", "sport-choisi-point",
         "sport-groupes-fond", "sport-groupes", "sport-departs", "sport-noms",
-        "sport-moi-groupes-fond", "sport-moi-groupes", "sport-moi-departs", CALQUE_STATIONS, CALQUE_CHOISI,
+        "sport-moi-groupes-fond", "sport-moi-groupes", "sport-moi-departs", CALQUE_STATIONS, CALQUE_DEPARTS_PISTES, CALQUE_CHOISI,
     )
 
     /** Les calques que le doigt peut toucher : la zone est toute l'image de l'épingle (tête, tige et point). */
-    val TOUCHABLES = listOf("sport-groupes", "sport-departs", "sport-moi-groupes", "sport-moi-departs", CALQUE_STATIONS, CALQUE_CHOISI)
+    val TOUCHABLES = listOf("sport-groupes", "sport-departs", "sport-moi-groupes", "sport-moi-departs", CALQUE_STATIONS, CALQUE_DEPARTS_PISTES, CALQUE_CHOISI)
 
     // La géométrie des épingles (croquis 164, planche A), en dp, partagée entre les calques et le dessin des images.
     /** La marge sous le point posé au sol (l'ombre) : l'image ancrée en bas est redescendue d'autant. */
@@ -210,6 +213,7 @@ object StyleDepartsSport {
             SOURCE_CHOISI to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
             SOURCE_DOMAINE to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
             SOURCE_STATIONS to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
+            SOURCE_DEPARTS_PISTES to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
         )
     }
 
@@ -346,6 +350,11 @@ object StyleDepartsSport {
             calque(CALQUE_STATIONS, "symbol", SOURCE_STATIONS, null, null, null,
                 m("icon-image" to get("image"), "icon-anchor" to "bottom-left", "icon-offset" to a(-SOL_STATION_DP, MARGE_SOL_DP), "icon-padding" to 4,
                     "symbol-sort-key" to get("rang"), "visibility" to if (ski) "visible" else "none"), m(*devant)),
+            // Les départs des pistes : deux qui se gênent, le plus grand groupe reste (l'autre vient en se rapprochant) ; le nom, s'il a la place.
+            calque(CALQUE_DEPARTS_PISTES, "symbol", SOURCE_DEPARTS_PISTES, null, null, null,
+                m("icon-image" to get("image"), "symbol-sort-key" to get("rang"), "icon-padding" to 0, "text-field" to get("nom"), "text-size" to 11.5,
+                    "text-anchor" to "left", "text-offset" to a(1.55, 0), "text-optional" to true),
+                m("text-color" to PaletteExplorer.TEXTE, "text-halo-color" to PaletteExplorer.FOND, "text-halo-width" to 1.5, "text-emissive-strength" to 1, *devant)),
             // La piste d'un domaine n'a que son point blanc, en haut (croquis 188, écran 4).
             calque(CALQUE_CHOISI, "symbol", SOURCE_CHOISI, null, null, a("==", a("geometry-type"), "Point"),
                 epingle(get("image"), "visibility" to if (ski) "none" else "visible"), m(*devant)),

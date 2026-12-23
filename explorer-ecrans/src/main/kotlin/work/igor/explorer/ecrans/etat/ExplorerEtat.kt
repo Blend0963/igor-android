@@ -27,6 +27,8 @@ sealed interface Touche {
      */
     /** Une station de ski touchée (croquis 188). */
     data class Station(val id: String) : Touche
+    /** Le départ d'une ou de plusieurs pistes (croquis 189). */
+    data class DepartPistes(val id: String) : Touche
     data class DepartSport(
         val id: String, val famille: work.igor.commun.explorer.FamilleSport, val nom: String, val km: Double,
         val boucle: Boolean, val point: PointGeo, val balise: String? = null,

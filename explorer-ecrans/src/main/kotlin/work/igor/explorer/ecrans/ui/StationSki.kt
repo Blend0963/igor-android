@@ -83,29 +83,42 @@ internal fun PucesStations(s: EtatStationsSki, position: Boolean, modifier: Modi
 /** Les couleurs du domaine et leur nombre ; touchées, elles seules restent en couleur. */
 @Composable
 internal fun PucesCouleurs(s: EtatStationsSki, modifier: Modifier = Modifier) {
+    Row(modifier.defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { PucesDuDomaine(s) }
+}
+
+/** Les pastilles elles-mêmes, en ligne sur la carte ou sur plusieurs rangs dans la liste des pistes. */
+@Composable
+internal fun PucesDuDomaine(s: EtatStationsSki) {
     val domaine by s.domaine.collectAsState(); val couleurs by s.couleurs.collectAsState()
     val comptes = androidx.compose.runtime.remember(domaine) { StationsSki.comptes(domaine.orEmpty()) }
-    Row(modifier.defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for ((n, k) in comptes) {
-            val on = n in couleurs
-            PuceCarte("Pistes ${n.mot}s, $k", on, { s.bascule(n) }, Modifier.alpha(if (couleurs.isEmpty() || on) 1f else 0.42f), marge = 8.dp, pleine = false) {
-                PastillePiste(Pistes.couleur(Piste.Sorte.ALPIN, n))
-                TitreSport("${n.mot}s", TenueSport.texte, 12.sp, lignes = 1, espace = 0.05.em)
-                Chiffre("$k", 12.sp, TenueSport.pale, poids = FontWeight.Medium)
-            }
+    for ((n, k) in comptes) {
+        val on = n in couleurs
+        PuceCarte("Pistes ${n.mot}s, $k", on, { s.bascule(n) }, Modifier.alpha(if (couleurs.isEmpty() || on) 1f else 0.42f), marge = 8.dp, pleine = false) {
+            PastillePiste(Pistes.couleur(Piste.Sorte.ALPIN, n))
+            TitreSport("${n.mot}s", TenueSport.texte, 12.sp, lignes = 1, espace = 0.05.em)
+            Chiffre("$k", 12.sp, TenueSport.pale, poids = FontWeight.Medium)
         }
     }
 }
 
-/** La barre du bas : la station, ce qu'elle a ou ce qui est montré, et la croix qui rend toutes les stations. */
+/**
+ * La barre du bas : l'étoile qui en fait « Ma station », son nom, ce qu'elle a ou ce qui est montré, la liste de ses pistes,
+ * et la croix qui rend toutes les stations.
+ */
 @Composable
 internal fun BarreStation(st: StationSki, s: EtatStationsSki, modifier: Modifier = Modifier) {
-    val domaine by s.domaine.collectAsState(); val couleurs by s.couleurs.collectAsState(); val muet by s.muet.collectAsState()
-    val mot = when { domaine != null -> StationsSki.resume(domaine.orEmpty(), couleurs); muet -> "pistes illisibles"; else -> "lecture des pistes…" }
-    Row(modifier.padding(start = 16.dp, end = 16.dp, bottom = 22.dp).fillMaxWidth().height(56.dp).flottant(28.dp).padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        PictoSport("ski", teinteSport(FamilleSport.SKI), 20.dp)
-        TitreSport(st.nom, TenueSport.texte, 17.sp, Modifier.padding(start = 11.dp).weight(1f), lignes = 1, espace = 0.03.em)
+    val domaine by s.domaine.collectAsState(); val couleurs by s.couleurs.collectAsState(); val muet by s.muet.collectAsState(); val mienne by s.mienne.collectAsState()
+    val mot = when { domaine != null -> StationsSki.resume(domaine.orEmpty(), couleurs).substringBefore(" · "); muet -> "pistes illisibles"; else -> "lecture des pistes…" }
+    Row(modifier.padding(start = 16.dp, end = 16.dp, bottom = 22.dp).fillMaxWidth().height(56.dp).flottant(28.dp).padding(start = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val amienne = mienne == st.id
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Checkbox) { s.etoile() }.semantics { contentDescription = if (amienne) "Ma station, l'enlever" else "En faire ma station"; selected = amienne }, contentAlignment = Alignment.Center) {
+            PictoSport("star", if (amienne) TenueSport.ambre else TenueSport.sourd, 21.dp)
+        }
+        TitreSport(st.nom, TenueSport.texte, 17.sp, Modifier.padding(start = 2.dp).weight(1f), lignes = 1, espace = 0.03.em)
         Courant(mot, TenueSport.pale, 12.5.sp, Modifier.padding(start = 10.dp), lignes = 1)
+        if (domaine?.any { it.sorte != Piste.Sorte.REMONTEE } == true) Box(Modifier.padding(start = 12.dp).cibleDebordante(34.dp).clickable(role = Role.Button) { s.ouvreListe() }.semantics { contentDescription = "La liste des pistes" }, contentAlignment = Alignment.Center) {
+            Box(Modifier.height(34.dp).creuxSport(17.dp).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) { TitreSport("Liste", TenueSport.orangeClair, 13.sp, lignes = 1, espace = 0.05.em) }
+        }
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { s.choisis(null) }.semantics { contentDescription = "Toutes les stations" }, contentAlignment = Alignment.Center) {
             PictoSport("x", TenueSport.texte.copy(alpha = 0.7f), 16.dp)
         }

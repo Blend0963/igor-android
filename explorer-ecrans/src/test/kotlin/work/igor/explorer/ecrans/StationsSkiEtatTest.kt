@@ -53,7 +53,11 @@ class StationsSkiEtatTest {
                 else -> "{}"
             })
         }
-        override suspend fun post(chemin: String, corps: JsonElement): JsonElement = Json.parseToJsonElement("""{"ok":true,"z":[2000,1700,1500],"up":0,"down":500}""")
+        override suspend fun post(chemin: String, corps: JsonElement): JsonElement {
+            // Quatre points : les deux bouts des deux pistes ; sinon, le profil d'une seule.
+            val n = ((corps as JsonObject)["points"] as kotlinx.serialization.json.JsonArray).size
+            return Json.parseToJsonElement("""{"ok":true,"z":${if (n == 4) "[2000,1500,1400,1900]" else "[2000,1700,1500]"},"up":0,"down":500}""")
+        }
         override suspend fun appel(service: String, donnees: JsonObject): JsonObject = throw UnsupportedOperationException()
         override suspend fun octets(chemin: String, parametres: Map<String, String>): ByteArray? = null
         override fun entetes(methode: String, url: String): Map<String, String>? = null
@@ -98,17 +102,21 @@ class StationsSkiEtatTest {
         assertNull(b.vue.ski); assertEquals(1, b.g.appels.count { it == "stations" }); assertTrue("pistes" in b.g.appels)
     }
 
-    @Test fun `une station touchee - son domaine seul, retenue comme la mienne, puis tout revient`() = runTest {
+    @Test fun `une station touchee - son domaine seul, l'etoile en fait la mienne, puis tout revient`() = runTest {
         val b = enSki()
         b.e.touche(Touche.Station("w1")); runCurrent()
-        assertEquals("w1", b.ski.choisie.value?.id); assertEquals("w1", b.m.lis(MemoireChercher.STATION_SKI))
+        assertEquals("w1", b.ski.choisie.value?.id); assertNull("ouverte, pas choisie", b.ski.maStation())
+        b.ski.etoile(); runCurrent(); assertEquals("w1", b.m.lis(MemoireChercher.STATION_SKI))
         assertEquals("""{"type":"FeatureCollection","features":[]}""", b.vue.ski!!.stations)
         assertTrue("Le Couloir" in b.vue.ski!!.domaine)
         assertTrue("les sentiers se taisent", b.f.lignes[Couche.SENTIERS].orEmpty().isEmpty()); assertFalse("pistes" in b.g.appels)
         assertTrue(b.e.retour()); runCurrent()
         assertNull(b.ski.choisie.value); assertTrue("Val des Crêtes" in b.vue.ski!!.stations); assertEquals("w1", b.ski.maStation()?.id)
         // Au prochain lancement, « Ma station » est encore là.
-        assertEquals("w1", enSki(m = b.m).ski.maStation()?.id)
+        val c = enSki(m = b.m)
+        assertEquals("w1", c.ski.maStation()?.id)
+        c.ski.choisis(c.ski.liste.value.first { it.id == "w1" }); c.ski.etoile(); runCurrent()
+        assertNull("retouchée, elle ne l'est plus", c.ski.maStation()); assertNull(enSki(m = b.m).ski.maStation())
     }
 
     @Test fun `une piste touchee reste seule, avec sa pente, et la station revient`() = runTest {
@@ -119,6 +127,31 @@ class StationsSkiEtatTest {
         assertFalse("Le Lac" in b.vue.ski!!.domaine); assertEquals("#D7372F", b.vue.choisi!!.trace!!.couleur)
         assertTrue(b.e.retour()); runCurrent()
         assertNull(b.e.sport.choix.value); assertEquals("w1", b.ski.choisie.value?.id); assertTrue("Le Lac" in b.vue.ski!!.domaine)
+    }
+
+    @Test fun `chaque piste a son depart, un seul touche ouvre sa fiche`() = runTest {
+        val b = enSki()
+        b.e.touche(Touche.Station("w1")); runCurrent()
+        assertTrue("Le Couloir" in b.vue.ski!!.departs); assertEquals(2, b.ski.departs().size)
+        // « Le Lac » est tracé à l'envers dans OpenStreetMap : les altitudes le remettent à l'endroit.
+        val lac = b.ski.departs().first { it.pistes[0].nom == "Le Lac" }
+        assertEquals(PointGeo(45.10, 6.02), lac.point)
+        b.e.touche(Touche.DepartPistes(lac.id)); advanceTimeBy(1_200); runCurrent()
+        assertEquals("piste:w11", b.e.sport.choix.value?.id); assertEquals(PointGeo(45.10, 6.02), b.e.sport.choix.value?.depart)
+        assertFalse("seule, les autres départs s'en vont", "Couloir" in b.vue.ski!!.departs)
+    }
+
+    @Test fun `la liste - une piste ouverte puis fermee y ramene, retour apres retour`() = runTest {
+        val b = enSki()
+        b.e.touche(Touche.Station("w1")); runCurrent()
+        b.ski.ouvreListe(); b.e.sport.choisis(b.ski.choix(b.ski.domaine.value!![0])); runCurrent()
+        assertTrue(b.e.retour()); assertTrue(b.ski.listeOuverte.value); assertNull(b.e.sport.choix.value)
+        assertTrue(b.e.retour()); assertFalse(b.ski.listeOuverte.value); assertEquals("w1", b.ski.choisie.value?.id)
+        // Un départ à plusieurs : ses pistes restent en couleur, la carte touchée à côté le referme.
+        b.ski.ouvreDepart(work.igor.commun.explorer.DepartPistes("w10", PointGeo(45.11, 6.0), listOf(b.ski.domaine.value!![0]))); runCurrent()
+        assertTrue("0.26" in b.vue.ski!!.domaine); assertTrue("/c" in b.vue.ski!!.departs)
+        b.e.touche(Touche.Carte(PointGeo(45.3, 6.4))); runCurrent()
+        assertNull(b.ski.depart.value); assertEquals("w1", b.ski.choisie.value?.id)
     }
 
     @Test fun `une piste cachee par le tri ne se touche pas`() = runTest {
