@@ -5,7 +5,7 @@ import work.igor.theme.creux
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -164,7 +163,7 @@ fun ReglageLanceurs(
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Section("Écrans d'Igor et applications de l'autoradio", Modifier.padding(end = 10.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp).defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (f in Catalogue.filtres(applications)) Filtre(f.nom, f == etat.filtre) { etat.filtre = f }
         }
         val entrees = Catalogue.entrees(applications, etat.filtre)

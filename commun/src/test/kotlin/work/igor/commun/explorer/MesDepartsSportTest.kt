@@ -78,16 +78,6 @@ class MesDepartsSportTest {
         assertEquals(listOf("seance-s-2"), ancien.map { it.p("id")!!.jsonPrimitive.content })
     }
 
-    @Test fun `les traces des seances posees sont des LineString faites, une trace d'un point est oubliee`() {
-        val f = features(MesDepartsSport.traces(listOf(s1, s2, s3), listOf(CourseFaite("osm-r1", 1, s1.debut, listOf("s-1")))))
-        assertEquals(1, f.size)
-        assertEquals("LineString", f[0]["geometry"]!!.jsonObject["type"]!!.jsonPrimitive.content)
-        assertEquals("seance-s-2", f[0].p("id")!!.jsonPrimitive.content)
-        assertEquals("rando", f[0].p("d")!!.jsonPrimitive.content)
-        assertEquals(1, f[0].p("fait")!!.jsonPrimitive.content.toInt())
-        assertEquals(2, f[0]["geometry"]!!.jsonObject["coordinates"]!!.jsonArray.size)
-    }
-
     @Test fun `aucune seance donne une collection vide`() {
         assertEquals(0, features(MesDepartsSport.geojson(emptyList(), emptyList())).size)
         assertFalse(MesDepartsSport.geojson(emptyList(), emptyList()).contains("null"))

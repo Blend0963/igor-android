@@ -36,6 +36,8 @@ fun BoutonsDeCarteSport(etat: ExplorerEtat, positionPermise: Boolean, actions: A
         BoutonFlottant(if (en3d) "Passer en 2D" else "Passer en 3D", onClick = etat.carte::basculeVue3d) {
             Chiffre(if (en3d) "3D" else "2D", 14.sp, TenueSport.texte, poids = FontWeight.Medium)
         }
+        // La légende du sport affiché (croquis 188).
+        BoutonFlottant("Légende de la carte", onClick = { etat.sport.legende.value = !etat.sport.legende.value }) { Chiffre("?", 18.sp, TenueSport.texte, poids = FontWeight.Medium) }
         val nord = orientation == Orientation.NORD
         val cap = camera?.cap ?: 0.0
         if (nord || minOf(((cap % 360) + 360) % 360, 360 - ((cap % 360) + 360) % 360) > 1.0) {

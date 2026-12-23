@@ -13,7 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -301,7 +300,7 @@ internal fun ProfilRelie(etat: EtatCarteSport, modifier: Modifier, onTouche: (Do
 private fun Vignettes(etat: EtatCarteSport) {
     if (etat.photos.isEmpty()) return
     Etiquette("Photos de la sortie", Modifier.padding(top = 12.dp, bottom = 8.dp))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         etat.photos.forEach { ph ->
             val v = etat.vignettes[ph.photo.id]
             Box(Modifier.size(64.dp).reliefSport(14.dp, doux = true)

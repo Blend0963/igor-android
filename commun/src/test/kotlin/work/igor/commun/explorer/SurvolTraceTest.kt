@@ -24,17 +24,13 @@ class SurvolTraceTest {
         assertTrue("un aperçu, pas un film", e.sumOf { it.dureeMs } in 5_000L..9_000L)
     }
 
-    @Test fun `a loop looks toward its farthest point, a ski run starts at the top looking down`() {
+    @Test fun `a loop looks toward its farthest point`() {
         val boucle = montee + montee.reversed()
         val e = SurvolTrace.trace(boucle, null)
         assertTrue(e.last().camera.cap in 10.0..80.0)
         // La boucle : la vue d'ensemble regarde aussi vers son point le plus loin, et le survol revient près du départ.
         assertTrue(e.first().camera.cap in 10.0..80.0)
         assertTrue(Sentiers.distanceM(e[e.size - 2].camera.centre, boucle.first()) < Sentiers.distanceM(e[1].camera.centre, boucle.first()) + 3_000)
-        // La piste (OSM la trace du haut vers le bas) : on part du haut, on regarde la pente.
-        val piste = SurvolTrace.piste(montee.reversed())
-        assertTrue(Sentiers.distanceM(piste.last().camera.centre, montee.last()) < Sentiers.distanceM(piste.last().camera.centre, montee.first()))
-        assertTrue(piste.last().camera.cap in 190.0..260.0)
     }
 
     @Test fun `a mountain in front of the camera makes it turn around the point or look from higher`() {

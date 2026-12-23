@@ -138,6 +138,7 @@ private fun Chips(chips: List<Chip>, env: CardEnv) {
                     .semantics { contentDescription = "${c.label}, ${c.value}" }
                     .then(
                         if (tile != null) Modifier.combinedClickable(
+                            interactionSource = null, indication = work.igor.theme.AppuiIgor.Muet, // (Le geste a son propre coup.)
                             role = Role.Button,
                             onClick = { env.onTap(tile) },
                             // (La vibration est la nôtre : celle de Compose ferait un second coup.)

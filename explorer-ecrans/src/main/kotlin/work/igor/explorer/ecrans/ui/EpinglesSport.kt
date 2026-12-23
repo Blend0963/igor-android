@@ -1,14 +1,19 @@
 package work.igor.explorer.ecrans.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import androidx.compose.ui.graphics.asAndroidPath
 import work.igor.commun.explorer.FamilleSport
+import androidx.core.content.res.ResourcesCompat
+import work.igor.commun.explorer.StationsSki
 import work.igor.commun.explorer.StyleDepartsSport
+import work.igor.explorer.ecrans.R
 import kotlin.math.ceil
 
 /**
@@ -34,7 +39,42 @@ object EpinglesSport {
         StyleDepartsSport.epingleNeutreDe(nom)?.let { return depart(it, false, densite, neutre = true) }
         StyleDepartsSport.groupeDe(nom)?.let { (parts, fait) -> return groupe(parts, fait, densite) }
         if (nom == StyleDepartsSport.NOM_GROUPE_NEUTRE) return groupe(emptyList(), false, densite)
+        StationsSki.imageDe(nom)?.let { (titre, mot) -> return station(titre, mot, densite) }
         return null
+    }
+
+    private var policeTitre: Typeface? = null
+    private var policeMot: Typeface? = null
+
+    /** L'écriture des stations (Barlow Condensed italique, Barlow), chargée une fois. */
+    fun polices(c: Context) {
+        if (policeTitre == null) policeTitre = runCatching { ResourcesCompat.getFont(c, R.font.barlow_condensed_semibold_italic) }.getOrNull()
+        if (policeMot == null) policeMot = runCatching { ResourcesCompat.getFont(c, R.font.barlow_regular) }.getOrNull()
+    }
+
+    /** Une station (croquis 188) : l'épingle du ski, puis son nom et le mot dessous, au milieu de la goutte. */
+    private fun station(titre: String, mot: String, densite: Float): Bitmap {
+        val halo = 0xFF0C1322.toInt()
+        val nom = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = policeTitre ?: Typeface.DEFAULT_BOLD; textSize = 17f; letterSpacing = 0.03f }
+        val petit = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = policeMot ?: Typeface.DEFAULT; textSize = 12f }
+        val t = android.text.TextUtils.ellipsize(titre.uppercase(), android.text.TextPaint(nom), 190f, android.text.TextUtils.TruncateAt.END).toString()
+        val epingle = depart(FamilleSport.SKI, false, densite)
+        val d = densite.coerceAtLeast(1f)
+        val x = epingle.width / d + 6f
+        val largeur = x + maxOf(nom.measureText(t), petit.measureText(mot)) + 6f
+        val b = Bitmap.createBitmap(ceil(largeur * d).toInt(), epingle.height, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply {
+            drawBitmap(epingle, 0f, 0f, null)
+            scale(d, d)
+            // Le centre de la goutte.
+            val cy = epingle.height / d - StyleDepartsSport.MARGE_SOL_DP.toFloat() - (15f * 1.4142f - 4f * 0.4142f)
+            fun ecris(s: String, p: Paint, y: Float, c: Int) {
+                p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.strokeJoin = Paint.Join.ROUND; p.color = halo; drawText(s, x, y, p)
+                p.style = Paint.Style.FILL; p.color = c; drawText(s, x, y, p)
+            }
+            ecris(t, nom, cy - 1.5f, 0xFFECE7DE.toInt()); ecris(mot, petit, cy + 13.5f, DIM)
+        }
+        return b
     }
 
     /** Une image de [largeur] sur [hauteur] dp ; [dessine] reçoit la toile en dp, l'origine au point posé au sol. */

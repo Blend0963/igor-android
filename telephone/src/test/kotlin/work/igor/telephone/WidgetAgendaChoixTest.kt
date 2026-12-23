@@ -22,18 +22,15 @@ class WidgetAgendaChoixTest {
     @Test fun `the content follows the size, as far as it is stretched`() {
         assertEquals(FormeWidget.PETIT, WidgetAgendaChoix.forme(110f, 110f))
         assertEquals(FormeWidget.PETIT, WidgetAgendaChoix.forme(320f, 90f))
+        assertEquals(FormeWidget.PETIT, WidgetAgendaChoix.forme(166f, 166f))
         assertEquals(FormeWidget.PETIT, WidgetAgendaChoix.forme(120f, 400f))
-        assertEquals(FormeWidget.MOYEN, WidgetAgendaChoix.forme(250f, 180f))
-        assertEquals(FormeWidget.GRAND, WidgetAgendaChoix.forme(250f, 300f))
-        assertEquals(FormeWidget.GRAND, WidgetAgendaChoix.forme(200f, 600f))
-        assertEquals(FormeWidget.TRES_GRAND, WidgetAgendaChoix.forme(300f, 420f))
+        // Croquis 186, planche B : 4 × 2, 4 × 3, 4 × 4, 4 × 5 et plus.
+        assertEquals(FormeWidget.MOYEN, WidgetAgendaChoix.forme(346f, 176f))
+        assertEquals(FormeWidget.SEMAINE, WidgetAgendaChoix.forme(346f, 276f))
+        assertEquals(FormeWidget.GRAND, WidgetAgendaChoix.forme(346f, 428f))
+        assertEquals(FormeWidget.GRAND, WidgetAgendaChoix.forme(250f, 600f))
+        assertEquals(FormeWidget.TRES_GRAND, WidgetAgendaChoix.forme(346f, 540f))
         assertEquals(FormeWidget.TRES_GRAND, WidgetAgendaChoix.forme(400f, 800f))
-        // Deux cellules de haut et toute la largeur : la semaine en cours, avec des points (croquis 98).
-        assertEquals(FormeWidget.SEMAINE, WidgetAgendaChoix.forme(320f, 180f))
-        assertEquals(FormeWidget.SEMAINE, WidgetAgendaChoix.forme(280f, 120f))
-        // Plus on l'étire, plus il montre de lignes ; jamais moins d'une.
-        assertEquals(1, WidgetAgendaChoix.lignes(40f))
-        assertTrue(WidgetAgendaChoix.lignes(600f) > WidgetAgendaChoix.lignes(300f))
     }
 
     @Test fun `the next appointment, the one under way or the next to come, a whole day only if nothing else today`() {
@@ -49,29 +46,24 @@ class WidgetAgendaChoixTest {
         assertNull(WidgetAgendaChoix.prochain(l, a(11, 1), zone))
     }
 
-    @Test fun `the days to come, cut to the lines that fit, empty days left out`() {
+    @Test fun `the cards that fit, the day first, then the next days under their title`() {
         val l = listOf(
             o("a", "A", a(10, 9), a(10, 10)), o("b", "B", a(10, 11), a(10, 12)),
             o("c", "C", a(12, 9), a(12, 10)), o("d", "D", a(13, 9), a(13, 10)),
         )
-        val j = WidgetAgendaChoix.aVenir(l, jeudi, zone, lignes = 20)
-        assertEquals(listOf(jeudi, jeudi.plusDays(2), jeudi.plusDays(3)), j.map { it.first })
-        // Chaque jour prend une ligne de titre : 5 lignes = jeudi (1 + 2) et samedi (1 + 1).
-        val c = WidgetAgendaChoix.aVenir(l, jeudi, zone, lignes = 5)
-        assertEquals(listOf(listOf("a", "b"), listOf("c")), c.map { d -> d.second.map { it.id } })
-        // Ce qui est fini aujourd'hui n'est plus montré.
-        assertEquals(listOf("b"), WidgetAgendaChoix.aVenir(l, jeudi, zone, lignes = 20, maintenant = a(10, 10, 30)).first().second.map { it.id })
-    }
-
-    @Test fun `a widget column never holds more than ten children (Glance drops the rest)`() {
-        assertEquals(emptyList<IntRange>(), WidgetAgendaChoix.paquets(0))
-        assertEquals(listOf(0..6), WidgetAgendaChoix.paquets(7))
-        assertEquals(listOf(0..9, 10..10), WidgetAgendaChoix.paquets(11))
-        val p = WidgetAgendaChoix.paquets(250)
-        assertTrue(p.size <= WidgetAgendaChoix.ENFANTS_MAX)
-        assertTrue(p.all { it.count() <= WidgetAgendaChoix.ENFANTS_MAX })
-        assertEquals(0, p.first().first)
-        assertEquals(99, p.last().last) // au-delà de 100 lignes, rien ne tiendrait à l'écran de toute façon
+        fun c(place: Float, t: Long = a(10, 8), choisi: LocalDate? = null) = WidgetAgendaChoix.cartes(l, t, zone, place, choisi).map { k -> k.jour?.dayOfMonth to k.rdv.map { it.id } }
+        assertEquals(listOf(null to listOf("a", "b"), 12 to listOf("c"), 13 to listOf("d")), c(400f))
+        assertEquals(listOf(null to listOf("a")), c(60f))
+        // Une seule ligne de libre : elle va dans la carte du jour, sans titre.
+        assertEquals(listOf(null to listOf("a", "b", "c")), c(150f))
+        // Ce qui est fini ne se montre plus ; une journée vide garde sa ligne pour le dire.
+        assertEquals(listOf(null to listOf("b"), 12 to listOf("c")), c(140f, a(10, 10, 30)))
+        assertEquals(null to emptyList<String>(), c(400f, a(10, 13)).first())
+        // Un jour touché : lui seul.
+        assertEquals(listOf(null to listOf("d")), c(400f, choisi = jeudi.plusDays(3)))
+        // Rien ne dépasse jamais la place.
+        for (p in 50..700 step 7) { val k = WidgetAgendaChoix.cartes(l, a(10, 8), zone, p.toFloat())
+            assertTrue("$p", k.sumOf { it.rdv.size.coerceAtLeast(1) } * WidgetAgendaChoix.LIGNE_MIN + k.size * WidgetAgendaChoix.BORDS + k.count { it.jour != null } * WidgetAgendaChoix.TITRE <= p + 0.1f) }
     }
 
     @Test fun `the period the widget reads covers the month grid and two weeks ahead`() {

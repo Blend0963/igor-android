@@ -19,6 +19,7 @@ interface MemoireChercher {
         const val FAMILLES = "familles-eteintes"
         const val GARDES = "lieux-gardes"
         const val MODES_TRANSPORT = "modes-transport"
+        const val STATION_SKI = "station-ski"
     }
 }
 

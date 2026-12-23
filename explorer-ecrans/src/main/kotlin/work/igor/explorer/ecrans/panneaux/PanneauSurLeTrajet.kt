@@ -4,7 +4,7 @@ import androidx.compose.ui.layout.layout
 import work.igor.theme.Teintes
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.draw.alpha
+import work.igor.theme.palit
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.heightIn
 import work.igor.explorer.ecrans.ui.*
@@ -12,7 +12,7 @@ import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -102,11 +101,11 @@ fun PanneauSurLeTrajet(etat: ExplorerEtat, ctx: ContexteExplorer) {
     choisi?.let { FicheLeLong(etat, it); return }
     TitrePanneau("Sur le trajet", dessous = 12.dp, surLaLigne = true) { Texte("les 150 prochains km", Couleurs.pale, 13.sp, lignes = 1) }
     // Croquis 172 (« f-ps nw ») : les rangées de puces filent jusqu'au bord de l'écran (la marge droite de la feuille, 16 dp, rendue).
-    Row(Modifier.jusquAuBord().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.jusquAuBord().defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         GenreLeLong.PUCES.forEach { g -> PuceEtat(g.libelle, if (g == genre) TonPuce.CHOISIE else TonPuce.NEUTRE, picto = pictoLeLong(g)) { s.choisisGenre(g) } }
     }
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.jusquAuBord().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.jusquAuBord().defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Case("Ouvert à mon passage", ouvert, s::basculeOuvert)
         Case("Sans détour", sansDetour, s::basculeSansDetour)
         if (genre == GenreLeLong.CARBURANT) {
@@ -189,7 +188,7 @@ private fun BoutonEtape(etat: ExplorerEtat, l: LieuLeLong, compact: Boolean) {
                 Picto("plus", if (plein) Couleurs.sourd else Couleurs.texte, 19.dp)
             }
         }
-    } else if (plein) Bouton(texte, Modifier.fillMaxWidth().alpha(0.5f)) {}
+    } else if (plein) Bouton(texte, Modifier.fillMaxWidth().palit(0.5f)) {}
     else Bouton(texte, Modifier.fillMaxWidth(), picto = "plus", plein = true) { action() }
 }
 

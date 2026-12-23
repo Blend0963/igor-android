@@ -1,9 +1,11 @@
 <!-- Igor Connect : l'œil est le cadran d'une montre, en une couleur pour les icônes à thème. Fabriqué par outils/icones_lanceur.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
-        android:pathData="M44,30l2.5,-9h15l2.5,9M44,78l2.5,9h15l2.5,-9" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6.68" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
-        android:pathData="M54,34.35a19.65,19.65 0 1,0 0.01,0z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M54,45.35a8.65,8.65 0 1,0 0.01,0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M46,37L47.8,28.5h12.4L62,37zM46,71l1.8,8.5h12.4L62,71z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M46,37L47.8,28.5h12.4L62,37zM46,71l1.8,8.5h12.4L62,71z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M75.8,51v6" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M54,33.5a20.5,20.5 0 1,0 0.01,0zM54,42.88a11.12,11.12 0 1,0 0.01,0zM54,46.12a7.88,7.88 0 1,0 0.01,0zM54,49.82a4.18,4.18 0 1,0 0.01,0z" />
 </vector>

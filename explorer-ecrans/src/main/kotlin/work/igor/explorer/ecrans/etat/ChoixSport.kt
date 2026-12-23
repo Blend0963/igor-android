@@ -71,8 +71,11 @@ fun choixDeSortie(f: FicheSortie, s: SportSortie): ChoixSport.Depart {
 
 /** Ce que la carte montre du choix : son épingle tout de suite, son tracé dès qu'il est lu ([fiche] pour un départ). */
 fun ChoixSport.surLaCarte(fiche: FicheCourse?, faites: List<CourseFaite>): ChoisiSport = when (this) {
-    is ChoixSport.Depart -> ChoisiSport(id, famille, faites.any { it.id == id }, depart, d.nom,
-        fiche?.takeIf { it.id == id }?.points?.takeIf { it.size >= 2 }?.let { TracesSport.course(famille, it, vtt = precis && d.sport == SportCourse.VTT) })
+    is ChoixSport.Depart -> {
+        val lue = fiche?.takeIf { it.id == id }
+        fun trace(pts: List<PointGeo>) = TracesSport.course(famille, pts, vtt = precis && d.sport == SportCourse.VTT, balise = lue?.balise ?: d.balise)
+        ChoisiSport(id, famille, faites.any { it.id == id }, depart, d.nom, lue?.points?.takeIf { it.size >= 2 }?.let(::trace), style = trace(emptyList()))
+    }
     is ChoixSport.Seance -> ChoisiSport(id, famille, true, depart, "", seance.trace.takeIf { it.size >= 2 }?.let(TracesSport::seance))
     is ChoixSport.UnePiste -> ChoisiSport(id, famille, false, depart, piste.nom, TracesSport.piste(piste))
 }

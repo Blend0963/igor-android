@@ -7,30 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.glance.GlanceModifier
 import androidx.glance.action.Action
-import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.updateAll
-import androidx.glance.background
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.layout.width
-import androidx.glance.semantics.contentDescription
-import androidx.glance.semantics.semantics
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -230,93 +209,6 @@ class RafraichitFavoris : BroadcastReceiver() {
     }
 }
 
-/** La place de la bande (dp) : sa tête, une ligne par favori, « + 1 autre », ses marges. */
-object PlaceFavoris {
-    const val TETE = 20f
-    const val LIGNE = 24f
-    const val AUTRE = 16f
-    const val MARGES = 16f
-    /** Ce qu'il faut laisser au reste du widget (en-tête, deux lignes de phrase au plus petit, marges). */
-    const val RESTE_MIN = 100f
-
-    /** Ce qui tient en [max] dp : les premières lignes, les autres comptées dans « + N autres » ; null si pas même une. */
-    fun ajuste(b: BandeFavoris.Bande, max: Float): BandeFavoris.Bande? {
-        if (hauteur(b) <= max) return b
-        val n = ((max - MARGES - TETE - AUTRE) / LIGNE).toInt().coerceAtMost(b.lignes.size)
-        if (n < 1) return null
-        val gardees = b.lignes.take(n)
-        val compte = b.autres + b.lignes.size - n
-        val direct = gardees.any { it.premier.direct || it.suivant?.direct == true }
-        return b.copy(lignes = gardees, autres = compte, autre = BandeFavoris.resume(b.lignes.drop(n), compte), direct = direct)
-    }
-
-    /** Ce que lit TalkBack : la station, puis chaque ligne avec ses heures et si elles sont en direct. */
-    fun description(b: BandeFavoris.Bande): String = buildString {
-        append("Transports favoris, ${b.station}, ${b.distance}. ")
-        b.lignes.forEach { l ->
-            fun dit(p: BandeFavoris.Passage) = p.texte + if (p.direct) " en direct" else " prévu"
-            append("${l.favori.ligne} vers ${l.favori.direction}, ${dit(l.premier)}")
-            l.suivant?.let { append(", puis ${dit(it)}") }
-            append(". ")
-        }
-        b.autre?.let { append(it) }
-    }.trim()
-
-    fun hauteur(b: BandeFavoris.Bande?): Float =
-        if (b == null) 0f else MARGES + TETE + b.lignes.size * LIGNE + (if (b.autre != null) AUTRE else 0f)
-}
-
-private fun couleurHex(s: String, defaut: Color): Color = runCatching {
-    val h = s.trim().removePrefix("#")
-    if (h.length != 6 || !h.all { it in "0123456789abcdefABCDEF" }) defaut else Color(0xFF000000 or h.toLong(16))
-}.getOrDefault(defaut)
-
-/** Toucher la bande : Explorer (s'il est dans l'application), sinon l'application. */
-private fun ouvreExplorer(ctx: Context): Action =
+/** Toucher les transports : Explorer (s'il est dans l'application), sinon l'application. */
+internal fun ouvreExplorer(ctx: Context): Action =
     if (Explorer.present(ctx)) actionStartActivity(Intent().setComponent(ComponentName(ctx.packageName, Explorer.ACTIVITE))) else OuvreWidget.application()
-
-/**
- * La bande : la station et sa distance, « ● direct » quand une heure montrée est en temps réel ; une ligne par favori,
- * sa pastille (ronde pour le métro, carrée pour le tram et le train), son sens, ses deux passages : en vert les heures
- * du direct, en blanc cassé les heures prévues ; un départ à 2 min ou moins en gras.
- */
-@Composable
-/** [hauteur] : celle de la boîte, les marges du relief comprises (8 de plus que la bande d'avant). */
-internal fun BandeTransports(b: BandeFavoris.Bande, hauteur: Float) {
-    val ctx = androidx.glance.LocalContext.current
-    Column(S.relief(GlanceModifier.fillMaxWidth().height(hauteur.dp))
-        .padding(horizontal = 6.dp, vertical = 3.dp).clickable(ouvreExplorer(ctx))
-        .semantics { contentDescription = PlaceFavoris.description(b) }) {
-        Row(GlanceModifier.fillMaxWidth().height(PlaceFavoris.TETE.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(b.station, style = S.t(13, S.texte, FontWeight.Medium), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-            Text(b.distance, style = S.t(11, S.pale), maxLines = 1)
-            Spacer(GlanceModifier.width(8.dp))
-            if (b.direct) Text("● direct", style = S.t(11, S.vert, FontWeight.Medium), maxLines = 1)
-            else Text("horaires prévus", style = S.t(11, S.sourd), maxLines = 1)
-        }
-        b.lignes.forEach { l ->
-            Row(GlanceModifier.fillMaxWidth().height(PlaceFavoris.LIGNE.dp), verticalAlignment = Alignment.CenterVertically) {
-                val p = l.pastille
-                Box(GlanceModifier.height(20.dp).width(if (p.texte.length <= 2) 20.dp else (12 + 7 * p.texte.length).dp)
-                    .background(ColorProvider(couleurHex(p.couleur, Color(0xFF6E8494)))).cornerRadius(if (p.carree) 5.dp else 10.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text(p.texte, style = S.t(11, ColorProvider(couleurHex(p.couleurTexte, Color.White)), FontWeight.Medium), maxLines = 1)
-                }
-                Spacer(GlanceModifier.width(7.dp))
-                Text(l.favori.direction, style = S.t(13, S.texte), maxLines = 1, modifier = GlanceModifier.defaultWeight())
-                Spacer(GlanceModifier.width(6.dp))
-                Heure(l.premier, 15)
-                l.suivant?.let { Spacer(GlanceModifier.width(6.dp)); Heure(it, 12) }
-            }
-        }
-        b.autre?.let { Text(it, style = S.t(11, S.pale), maxLines = 1, modifier = GlanceModifier.height(PlaceFavoris.AUTRE.dp)) }
-    }
-}
-
-/** Une heure : verte quand elle vient du direct, blanc cassé quand elle est prévue ; grasse quand le départ est tout proche. */
-@Composable
-private fun Heure(p: BandeFavoris.Passage, taille: Int) {
-    val couleur = if (p.direct) S.vert else S.texte
-    Text(p.texte, style = S.t(taille, couleur, if (p.proche || taille >= 15) FontWeight.Medium else FontWeight.Normal), maxLines = 1,
-        modifier = GlanceModifier.semantics { contentDescription = p.texte + if (p.direct) ", en direct" else ", horaire prévu" })
-}

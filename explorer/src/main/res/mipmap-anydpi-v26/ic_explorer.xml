@@ -1,6 +1,6 @@
-<!-- Explorer : l'œil est la tête d'une épingle posée, sur le verre fumé (croquis 173, A). Fabriqué par outils/icones_lanceur.py. -->
+<!-- Explorer : l'œil est la tête d'une épingle, sur le gris du thème (croquis 184, A). Fabriqué par outils/icones_lanceur.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_fond_verre" />
+    <background android:drawable="@drawable/ic_fond_icone" />
     <foreground android:drawable="@drawable/ic_explorer_carte" />
     <monochrome android:drawable="@drawable/ic_explorer_mono" />
 </adaptive-icon>

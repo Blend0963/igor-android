@@ -43,71 +43,31 @@ import work.igor.telephone.R
 
 internal object S {
     val fond = ColorProvider(IgorColors.fond)
-    val carte = ColorProvider(IgorColors.carte)
-    val carte2 = ColorProvider(IgorColors.carte2)
-    val trait = ColorProvider(IgorColors.trait)
-    /**
-     * Croquis 176, § 4 : dans la plaque mate, ce qui compte est en RELIEF, la suite en CREUX ; des fonds dessinés. Le relief
-     * porte ses deux ombres douces dans la marge transparente de son dessin : le bloc visible est en retrait de 8 en haut et
-     * à gauche, de 10 en bas et à droite ([relief] pose le fond et rend cette marge au contenu). Une boîte en relief
-     * occupe donc toute la largeur utile de la plaque ; ce qui n'est pas en relief se pose à [DEBUT] et s'arrête à [FIN]
-     * du bord de cette largeur, pour s'aligner sur les blocs visibles (à 18 du bord de la plaque). Jamais de `cornerRadius`
-     * sur un bloc en relief : il rognerait ses ombres.
-     */
-    val bosse = ImageProvider(R.drawable.widget_bosse)
-    val bosseRond = ImageProvider(R.drawable.widget_bosse_rond)
-    const val DEBUT = 8f
-    const val FIN = 10f
-    /** [DEBUT] + [FIN] : ce qu'une boîte en relief a de plus que son bloc visible, en largeur comme en hauteur. */
-    const val MARGES = 18f
-    fun relief(m: GlanceModifier): GlanceModifier = m.background(bosse).padding(start = DEBUT.dp, top = DEBUT.dp, end = FIN.dp, bottom = FIN.dp)
-    /** Ce qui n'est pas en relief, aligné sur les blocs visibles. */
-    fun dedans(m: GlanceModifier = GlanceModifier): GlanceModifier = m.padding(start = DEBUT.dp, end = FIN.dp)
-    val creux = ImageProvider(R.drawable.widget_creux)
-    val creuxPetit = ImageProvider(R.drawable.widget_creux_petit)
-    /** Le fond d'une jauge fine : la couleur du creux. */
-    val rail = ColorProvider(Color(work.igor.commun.theme.ThemeIgor.CREUX))
     val texte = ColorProvider(IgorColors.texte)
     val pale = ColorProvider(IgorColors.pale)
-    val sourd = ColorProvider(IgorColors.sourd)
     val rouge = ColorProvider(IgorColors.rouge)
     val ambre = ColorProvider(IgorColors.ambre)
     val orange = ColorProvider(IgorColors.orange)
     val cyan = ColorProvider(IgorColors.cyan)
     val vert = ColorProvider(IgorColors.vert)
-    val fondClair = ColorProvider(IgorColors.texte)
-    val texteSombre = ColorProvider(IgorColors.fond)
 
     fun t(size: Int, color: ColorProvider = texte, weight: FontWeight = FontWeight.Normal) = TextStyle(color = color, fontSize = size.sp, fontWeight = weight)
 
     fun ton(t: TonOeil): ColorProvider = when (t) {
-        TonOeil.ROUGE -> rouge; TonOeil.AMBRE -> ambre; TonOeil.ORANGE -> orange; TonOeil.VERT -> vert; TonOeil.CYAN -> cyan
+        TonOeil.ROUGE -> rouge; TonOeil.AMBRE -> ambre; TonOeil.VERT -> vert; TonOeil.CYAN -> cyan; TonOeil.VIOLET -> ColorProvider(IgorColors.violet)
     }
-
-    /** La couleur du point d'un moment (« Aussi »). */
-    fun point(n: NiveauMoment): ColorProvider = when (n) {
-        NiveauMoment.SECURITE, NiveauMoment.ALERTE -> orange
-        NiveauMoment.SAVOIR -> ambre
-        NiveauMoment.LOISIRS -> cyan
-        NiveauMoment.JOURNEE -> pale
-    }
-
-    /** Le cadre d'une alerte : la couleur mêlée au fond (Glance n'a pas de bordure). */
-    fun bord(t: TonOeil): ColorProvider = ColorProvider(when (t) {
-        TonOeil.ORANGE -> Color(0xFF5A3620)
-        else -> IgorColors.trait
-    })
 }
 
-/** La carte d'un widget : la plaque mate d'Igor (croquis 175), les coins ronds ; [bord] dessine un liseré (une alerte). */
+/** La carte d'un widget sans contenu dessiné (« Ouvrez Igor », une erreur) : la plaque mate, 18 de marge. */
 @Composable
-internal fun CarteWidget(modifier: GlanceModifier = GlanceModifier, bord: ColorProvider? = null, content: @Composable () -> Unit) {
-    // Croquis 176, § 4 : 18 de marge autour de ce qui se voit. Les blocs en relief portent 8 et 10 de marge dans leur
-    // dessin : la plaque garde donc 10 à gauche, 8 à droite et en bas, 18 en haut (l'en-tête n'est pas en relief).
-    if (bord == null) Box(modifier.background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(28.dp).padding(start = 10.dp, top = 18.dp, end = 8.dp, bottom = 8.dp)) { content() }
-    else Box(modifier.background(bord).cornerRadius(28.dp).padding(2.dp)) {
-        Box(GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(26.dp).padding(start = 8.dp, top = 16.dp, end = 6.dp, bottom = 6.dp)) { content() }
-    }
+internal fun CarteWidget(modifier: GlanceModifier = GlanceModifier, content: @Composable () -> Unit) {
+    Box(modifier.background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(28.dp).padding(18.dp)) { content() }
+}
+
+/** La plaque seule, bord à bord : la toile ([ToileWidget]) porte ses marges elle-même. */
+@Composable
+internal fun PlaqueWidget(content: @Composable () -> Unit) {
+    Box(GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(28.dp)) { content() }
 }
 
 /** L'étiquette d'un widget : le point rouge d'Igor et le nom, petit et pâle. */
@@ -171,6 +131,9 @@ internal object OuvreWidget {
 
     fun application(): Action = actionStartActivity<MainActivity>()
     fun meteo(lieu: String, jeton: String): Action = actionStartActivity<MainActivity>(actionParametersOf(METEO to lieu, JETON to jeton))
+    fun bourse(ctx: android.content.Context): Action = androidx.glance.appwidget.action.actionStartActivity(
+        android.content.Intent(ctx, MainActivity::class.java).putExtra(Ouverture.EXTRA_OUVRE, "panneau/bourse")
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
     fun conversation(): Action = actionStartActivity<MainActivity>(actionParametersOf(PARLER to true))
     fun agenda(): Action = actionStartActivity<MainActivity>(actionParametersOf(AGENDA to true))
     fun tableau(nom: String, jeton: String): Action = actionStartActivity<MainActivity>(actionParametersOf(TABLEAU to nom, JETON to jeton))
@@ -186,19 +149,4 @@ internal object OuvreWidget {
         OuvreMoment.Demander -> demander(phrase)
         is OuvreMoment.Tableau -> tableau(o.nom, jeton)
     }
-}
-
-/**
- * Une image dessinée par [Dessin], posée dans le widget. À la finesse de l'écran ([nette]), elle est posée pixel pour
- * pixel (`centerInside` : jamais agrandie, réduite seulement si le lanceur donne moins de place qu'annoncé) ; l'`Image`
- * de Glance, elle, ajuste toujours l'image à sa boîte et la rééchantillonne, d'où un texte baveux (23 décembre 2026).
- * Réduite par la mémoire permise, elle est agrandie à sa boîte comme avant. [modifier] porte la taille et le toucher.
- */
-@Composable
-internal fun ImageNette(image: android.graphics.Bitmap, description: String?, nette: Boolean, modifier: GlanceModifier = GlanceModifier) {
-    val ctx = androidx.glance.LocalContext.current
-    val rv = android.widget.RemoteViews(ctx.packageName, if (nette) R.layout.widget_image_nette else R.layout.widget_image_ajustee)
-    rv.setImageViewBitmap(R.id.image, image)
-    if (description != null) rv.setContentDescription(R.id.image, description)
-    androidx.glance.appwidget.AndroidRemoteViews(rv, modifier)
 }

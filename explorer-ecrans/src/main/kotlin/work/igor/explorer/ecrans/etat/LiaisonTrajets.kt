@@ -276,7 +276,7 @@ class LiaisonTrajets(
         // Au demi-zoom près : la largeur et les noms suivent le zoom sans tout redessiner à chaque geste.
         val zoom = etat.carte.camera.map { Math.floor((it?.zoom ?: 14.0) * 2) / 2 }.distinctUntilChanged()
         // En Sport, un départ choisi : les autres tracés s'effacent, le sien est seul (croquis 178, planche B).
-        val seul = etat.sport.choix.map { it != null }.distinctUntilChanged()
+        val seul = etat.sport.seul
         combine(s.visibles, s.choisi, zoom, seul) { _, _, z, c -> z to c }.collect { (z, c) ->
             if (c) { carte.lignes(Couche.SENTIERS, emptyList()); return@collect }
             val choisi = s.choisi.value?.id
@@ -296,11 +296,12 @@ class LiaisonTrajets(
     // --- pistes de ski (pistes?t=10/x/y, Igor Sport, croquis 148) ---
     private val tuilesPistes = ConcurrentHashMap<String, Carreau<work.igor.commun.explorer.PistesTuile>>()
 
-    /** Les pistes des carrés de la vue, comme les sentiers : igor-geo les demande à OpenStreetMap en fond, on redemande. */
+    /** Les pistes des carrés de la vue, seulement avec le filtre Ski (sinon la carte ne montre que des départs) : igor-geo les demande à OpenStreetMap en fond, on redemande. */
     private suspend fun pistes() {
         val g = geo
         val s = etat.sentiers
-        combine(allume(Calque.PISTES), etat.carte.camera) { on, cam -> if (on) cam else null }.collectLatest { cam ->
+        // (Les stations sont là : le domaine choisi vient d'elles, les carreaux ne servent plus. Croquis 188.)
+        combine(allume(Calque.PISTES), etat.sport.filtre, etat.carte.camera, etat.sport.ski.liste) { on, f, cam, st -> if (on && f == work.igor.commun.explorer.FamilleSport.SKI && st.isEmpty()) cam else null }.collectLatest { cam ->
             if (cam == null || g == null || cam.zoom < work.igor.commun.explorer.Pistes.ZOOM_MIN) { s.pistes.value = emptyList(); s.pistesAvis.value = null; return@collectLatest }
             delay(DELAI_MS)
             while (true) {
@@ -342,7 +343,7 @@ class LiaisonTrajets(
     /** Mes tracés GPX affichés, sur leur couche, chacun dans sa couleur sur un liseré blanc ; le tracé choisi en halo. */
     private suspend fun dessineTraces() {
         val s = etat.sentiers
-        val seul = etat.sport.choix.map { it != null }.distinctUntilChanged()
+        val seul = etat.sport.seul
         combine(s.gardees, s.trace, seul) { l, choisi, c -> (if (c) emptyList() else l) to choisi?.nom }.distinctUntilChanged().collect { (l, choisi) ->
             carte.lignes(Couche.TRACES_GPX, l.withIndex().filter { it.value.visible }.flatMap { (i, t) ->
                 t.lignes.mapIndexed { j, tr -> LigneCarte("gpx-$i-$j", tr, t.couleur, 4f, halo = t.nom == choisi, lisere = "#FFFFFF") }

@@ -103,6 +103,11 @@ class ReseauShots {
     @Test fun schemaTelephone() = paparazzi.snapshot { Cartes(Reseau.lu, Reseau.schemaCarte) }
     @Test fun mondeTelephone() = paparazzi.snapshot { Cartes(Reseau.lu, Reseau.mondeCarte) }
     @Test fun lecture() = paparazzi.snapshot { Cartes(Reseau.vide, Reseau.schemaCarte, Reseau.mondeCarte) }
+    /** Un lecteur injoignable : la rangée des favoris pâlit sans que l'ombre des pastilles soit coupée (retour du 23 décembre 2026). */
+    @Test fun musiqueInjoignable() = paparazzi.snapshot {
+        Cartes(Reseau.vide, work.igor.commun.MusicCard("musique", listOf("media_player.salon"),
+            listOf("Deezer · Top France", "Deezer · Top Monde", "FIP", "France Inter").map { work.igor.commun.Favorite(it, it, "playlist", null) }), Reseau.schemaCarte)
+    }
     @Test fun panne() = paparazzi.snapshot { Cartes(Reseau.panne, Reseau.schemaCarte, Reseau.mondeCarte) }
 }
 

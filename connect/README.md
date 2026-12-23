@@ -20,7 +20,7 @@ Le protocole Garmin et la lecture des fichiers FIT sont repris de [Gadgetbridge]
 
 ## Licence
 
-GNU Affero General Public License, version 3 ou ultérieure (`LICENSE`), comme Gadgetbridge. Les sources d'Igor Connect sont publiques, dans ce dépôt. Le reste du dépôt ne change pas de licence ; `connect-contrat` est sous licence MIT.
+GNU Affero General Public License, version 3 ou ultérieure (`LICENSE`), comme Gadgetbridge. Les sources d'Igor Connect sont publiques, dans ce dépôt. Le reste du dépôt ne change pas de licence ; `connect-contrat` et `compagnon-vues` (l'habillage de l'écran, partagé avec Igor Liaison) sont sous licence MIT.
 
 ## Construire
 

@@ -1,6 +1,6 @@
-<!-- Igor Sport : l'œil se lève derrière un sommet, sur le verre fumé (croquis 173, A). Fabriqué par outils/icones_lanceur.py. -->
+<!-- Igor Sport : l'œil se lève au-dessus d'un sommet, sur le gris du thème (croquis 184, A). Fabriqué par outils/icones_lanceur.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_fond_verre" />
-    <foreground android:drawable="@drawable/ic_igor_sport_flamme" />
+    <background android:drawable="@drawable/ic_fond_icone" />
+    <foreground android:drawable="@drawable/ic_igor_sport_sommet" />
     <monochrome android:drawable="@drawable/ic_igor_sport_mono" />
 </adaptive-icon>

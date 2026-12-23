@@ -4,6 +4,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -135,3 +136,57 @@ fun Modifier.fonduBas(hauteur: Dp = 28.dp, air: Dp = AIR_DEFILEMENT): Modifier =
         )
     }
     .padding(top = air)
+
+/** Le masque des deux côtés d'une rangée qui défile de côté, en chiffres (essayés dans DefilementTest). */
+object MasqueCotes {
+    /**
+     * Ce qui reste visible (0 à 1) à l'abscisse [x] d'une zone de [largeur] pixels élargie de [air] de chaque côté, quand la
+     * rangée a [avant] pixels cachés à gauche et [apres] à droite. Un côté où rien n'est caché n'est jamais masqué.
+     */
+    fun alpha(x: Float, largeur: Float, air: Float, fondu: Float, avant: Float, apres: Float): Float =
+        MasqueHaut.alpha(x, air, fondu, MasqueHaut.part(avant, fondu)) * MasqueHaut.alpha(largeur - x, air, fondu, MasqueHaut.part(apres, fondu))
+}
+
+/**
+ * Une rangée qui défile de côté sans couper l'ombre de ses pastilles (retour du 23 décembre 2026 : des TRAITS droits au bord
+ * des boutons, sur le schéma du réseau et les favoris de la musique). Un défilement ordinaire rogne net à ses deux bouts,
+ * et un appareil injoignable (la rangée pâlie) rognait aussi au-dessus et au-dessous. Ici la zone dépasse de [air] de tous
+ * les côtés, sans rien déplacer ; ce qui sort de la rangée s'efface en fondu au lieu d'être coupé. [opacite] : pour pâlir
+ * la rangée entière ; ne jamais lui ajouter un `alpha`, qui rogne les ombres.
+ */
+@Composable
+fun Modifier.defileEnLigne(etat: ScrollState = rememberScrollState(), opacite: Float = 1f, air: Dp = AIR_DEFILEMENT, fondu: Dp = 24.dp): Modifier = this
+    .zoneElargie(air)
+    .graphicsLayer {
+        alpha = opacite
+        compositingStrategy = if (etat.canScrollBackward || etat.canScrollForward) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    }
+    .drawWithContent {
+        drawContent()
+        val f = fondu.toPx(); val a = kotlin.math.round(air.toPx())
+        val avant = etat.value.toFloat(); val apres = (etat.maxValue - etat.value).toFloat()
+        // Au bord exact de la zone, puis en fondu vers l'intérieur : de chaque côté, seulement s'il y a une suite.
+        fun cote(debut: Float, sens: Float, cache: Float) {
+            if (cache <= 0f) return
+            val t = MasqueHaut.part(cache, f)
+            val arrets = (0..PALIERS).map { Color.Black.copy(alpha = MasqueHaut.alpha(a + f * it / PALIERS, a, f, t)) }
+            val x0 = debut + sens * a; val x1 = debut + sens * (a + f)
+            drawRect(Color.Black.copy(alpha = 1f - t), Offset(minOf(debut, x0), 0f), Size(a, size.height), blendMode = BlendMode.DstIn)
+            drawRect(Brush.horizontalGradient(arrets, startX = x0, endX = x1), Offset(minOf(x0, x1), 0f), Size(f, size.height), blendMode = BlendMode.DstIn)
+        }
+        cote(0f, 1f, avant); cote(size.width, -1f, apres)
+    }
+    // La hauteur ajoutée ne sert qu'au dessin : le doigt, lui, garde les lignes du dessus et du dessous.
+    .padding(vertical = air).horizontalScroll(etat).padding(horizontal = air)
+
+/** Pâlit une pièce entière sans couper son ombre (un `alpha` ordinaire rogne au bord de la pièce). */
+fun Modifier.palit(opacite: Float, air: Dp = AIR_DEFILEMENT): Modifier =
+    if (opacite >= 1f) this else zoneElargie(air).graphicsLayer { alpha = opacite }.padding(air)
+
+/** La zone dépasse de [air] de tous les côtés sans rien déplacer autour d'elle (son contenu revient d'autant, par une marge). */
+private fun Modifier.zoneElargie(air: Dp): Modifier = layout { m, c ->
+    val d = air.roundToPx(); val e = 2 * d
+    fun plus(v: Int) = if (v == androidx.compose.ui.unit.Constraints.Infinity) v else v + e
+    val p = m.measure(androidx.compose.ui.unit.Constraints(c.minWidth + e, plus(c.maxWidth), c.minHeight + e, plus(c.maxHeight)))
+    layout((p.width - e).coerceAtLeast(0), (p.height - e).coerceAtLeast(0)) { p.place(-d, -d) }
+}

@@ -1,5 +1,6 @@
 package work.igor.telephone.maison
 
+import work.igor.theme.interrupteur
 import work.igor.theme.verre
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -78,7 +79,7 @@ fun CarteMaisonVue(e: EtatMaison, refus: String?, onActiverInvite: () -> Unit, o
             }
             // L'interrupteur d'Igor, le même que partout (il s'enfonce, sans l'ondulation de Material).
             Box(Modifier.size(52.dp, 48.dp).semantics { contentDescription = "Mode invité"; stateDescription = "éteint" }
-                .clickable(role = Role.Switch, onClick = onActiverInvite), contentAlignment = Alignment.Center) { work.igor.telephone.coeur.Interrupteur(false) }
+                .interrupteur(false, onClick = onActiverInvite), contentAlignment = Alignment.Center) { work.igor.telephone.coeur.Interrupteur(false) }
         }
         e.sourdine?.let { s ->
             Row(

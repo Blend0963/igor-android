@@ -125,7 +125,7 @@ fun EntitiesView(card: EntitiesCard, env: CardEnv) {
             val name = r.name ?: s?.name ?: r.entity
             var menu by remember { mutableStateOf(false) }
             Row(
-                Modifier.fillMaxWidth().clickable(enabled = s != null && act != RowAct.Text, role = Role.Button) {
+                Modifier.fillMaxWidth().clickable(interactionSource = null, indication = if (act == RowAct.Toggle || act == RowAct.Press) work.igor.theme.AppuiIgor.Muet else work.igor.theme.AppuiIgor, enabled = s != null && act != RowAct.Text, role = Role.Button) {
                     when (act) {
                         RowAct.Toggle, RowAct.Press -> env.onTap(TileSpec(r.entity, name, r.icon, service = if (s?.domain == "input_button") "input_button.press" else null))
                         RowAct.Choose -> menu = true
@@ -155,7 +155,7 @@ fun HaTileView(card: HaTileCard, env: CardEnv) {
     val name = card.name ?: s?.name ?: card.entity
     Frame(null) {
         Row(
-            Modifier.fillMaxWidth().clickable(enabled = s != null, role = Role.Button) {
+            Modifier.fillMaxWidth().clickable(interactionSource = null, indication = if (rowAct(s) in setOf(RowAct.Toggle, RowAct.Press)) work.igor.theme.AppuiIgor.Muet else work.igor.theme.AppuiIgor, enabled = s != null, role = Role.Button) {
                 if (rowAct(s) in setOf(RowAct.Toggle, RowAct.Press)) env.onTap(TileSpec(card.entity, name, card.icon)) else env.onLong(TileSpec(card.entity, name, card.icon))
             },
             verticalAlignment = Alignment.CenterVertically,

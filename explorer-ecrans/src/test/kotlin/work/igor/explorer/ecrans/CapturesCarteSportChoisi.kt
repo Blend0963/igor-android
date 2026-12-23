@@ -128,7 +128,6 @@ class CapturesCarteSportChoisi {
             fond()
             trait("M318 220c-50 90-150 190-240 320", Color(0x57ECE7DE), 2f, StrokeCap.Butt, floatArrayOf(3f, 6f))
             trace("M300 230c-30 40-70 50-90 90s10 70-20 110-80 40-100 90", TracesSport.piste(p), 300f, 230f)
-            epingle(330f, 380f, StyleDepartsSport.nomEpingleNeutre("ski"), 0.55f); epingle(70f, 250f, StyleDepartsSport.nomEpingleNeutre("ski"), 0.55f)
             epingle(300f, 230f, StyleDepartsSport.nomEpingleChoisie("ski", false))
         }
     }
@@ -136,10 +135,36 @@ class CapturesCarteSportChoisi {
     /** Planche B : un trail. */
     @Test fun trailChoisi() = trail(complete = false)
 
+    /** La fiche se lit encore : le bouton le dit, sans orange sali. */
+    @Test fun departEnLecture() = paparazzi.snapshot {
+        val e = etat()
+        e.sport.choisis(DepartCourse("osm-r7", "Boucle des Vals", SportCourse.VTT, 35.6, null, true, true, PointGeo(45.1, 5.8), 4.2, null, "", "osm", "vtt"))
+        e.sport.ouvreFiche()
+        Ecran(e) { fond() }
+    }
+
+    /** Un GR : ses deux traits peints dans la feuille, son tracé blanc et rouge, loin d'ici. */
+    @Test fun grChoisi() = rando("Tour des Puys", "gr")
+    @Test fun prChoisi() = rando("Boucle des Moulins", "pr")
+    private fun rando(nom: String, balise: String) = paparazzi.snapshot {
+        val e = etat(); val pts = (0..40).map { PointGeo(45.1 + it * 0.001, 5.8) }
+        e.sport.choisis(DepartCourse("osm-r8", nom, SportCourse.RANDONNEE, 49.6, 1072.0, true, true, pts[0], 308.6, null, "x", "osm", balise))
+        e.sport.fiche.value = FicheCourse("osm-r8", nom, pts, profil(), 1072.0, 1072.0, 686, emptyList(), true, true, listOf("© OpenStreetMap"), "x", balise)
+        e.sport.ouvreFiche()
+        Ecran(e) {
+            fond()
+            trace("M110 440c-40-60-20-140 40-170s130-30 160 30 10 130-50 160-110 20-150-20z", TracesSport.course(FamilleSport.RANDO, pts, balise = balise), 110f, 440f)
+            epingle(110f, 440f, StyleDepartsSport.nomEpingleChoisie("rando", false))
+        }
+    }
+
+    /** La feuille tirée vers le bas : une barre, et le tracé reste. */
+    @Test fun trailRange() = trail(complete = false, range = true)
+
     /** Le même, « Fiche complète » touchée. */
     @Test fun trailFicheComplete() = trail(complete = true)
 
-    private fun trail(complete: Boolean) = paparazzi.snapshot {
+    private fun trail(complete: Boolean, range: Boolean = false) = paparazzi.snapshot {
         val e = etat()
         val pts = (0..40).map { PointGeo(45.1 + it * 0.001, 5.8) }
         e.sport.choisis(DepartCourse("osm-r12", "Les Crêtes", SportCourse.TRAIL, 14.2, 1120.0, true, true, PointGeo(45.1, 5.8), 4.2, 125, "jaune", "osm"))
@@ -147,10 +172,10 @@ class CapturesCarteSportChoisi {
         e.sport.fantomeS.value = 6720
         e.sport.ouvreFiche()
         e.sport.ficheComplete.value = complete
+        if (range) e.sport.reduis()
         Ecran(e) {
             fond()
             trace("M110 440c-40-60-20-140 40-170s130-30 160 30 10 130-50 160-110 20-150-20z", TracesSport.course(FamilleSport.COURSE, pts), 110f, 440f)
-            epingle(330f, 180f, StyleDepartsSport.nomEpingleNeutre("course"), 0.55f); epingle(40f, 250f, StyleDepartsSport.nomEpingleNeutre("rando"), 0.55f)
             epingle(110f, 440f, StyleDepartsSport.nomEpingleChoisie("course", false))
         }
     }
@@ -166,7 +191,6 @@ class CapturesCarteSportChoisi {
         Ecran(e) {
             fond()
             trace("M130 430c-50-40-60-120-10-170s120-60 170-20 60 110 20 160-130 70-180 30z", TracesSport.seance(pts), 130f, 430f)
-            epingle(340f, 420f, StyleDepartsSport.nomEpingleNeutre("rando"), 0.55f); epingle(60f, 180f, StyleDepartsSport.nomEpingleNeutre("course"), 0.55f)
             epingle(130f, 430f, StyleDepartsSport.nomEpingleChoisie("course", true))
         }
     }
@@ -176,8 +200,10 @@ class CapturesCarteSportChoisi {
         fun piste(n: Piste.Niveau, s: Piste.Sorte = Piste.Sorte.ALPIN) = TracesSport.piste(Piste("p", "", s, n, "", listOf(emptyList())))
         val noms = FamilleSport.entries.map { it.nom to TracesSport.course(it, emptyList()) } + listOf(
             "Piste verte" to piste(Piste.Niveau.VERT), "Piste bleue" to piste(Piste.Niveau.BLEU), "Piste rouge" to piste(Piste.Niveau.ROUGE), "Piste noire" to piste(Piste.Niveau.NOIR),
+            "GR" to TracesSport.course(FamilleSport.RANDO, emptyList(), balise = "gr"), "GR de Pays" to TracesSport.course(FamilleSport.RANDO, emptyList(), balise = "grp"),
+            "PR" to TracesSport.course(FamilleSport.RANDO, emptyList(), balise = "pr"), "Balisage bleu" to TracesSport.course(FamilleSport.RANDO, emptyList(), balise = "bleu"),
             "Ski de fond" to piste(Piste.Niveau.BLEU, Piste.Sorte.FOND), "Ski de rando" to piste(Piste.Niveau.AUCUN, Piste.Sorte.RANDO), "Ma séance" to TracesSport.seance(emptyList()))
-        Column(Modifier.fillMaxSize().background(Color(0xFF0A1020)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF0A1020)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             FamilleSport.entries.forEach { f ->
                 Canvas(Modifier.size(380.dp, 66.dp)) {
                     listOf(StyleDepartsSport.nomEpingle(f.cle, false), StyleDepartsSport.nomEpingle(f.cle, true), StyleDepartsSport.nomEpingleChoisie(f.cle, false),
@@ -219,6 +245,7 @@ class CapturesCarteSportChoisi {
         val c = couleur(t.couleur); val l = t.largeur.toFloat()
         if (t.lueur) for (i in 1..6) trait(d, c.copy(alpha = 0.05f), l + 3f * i, k = k)
         trait(d, couleur(t.lisere), l + t.lisereDp.toFloat(), k = k)
+        t.fond?.let { trait(d, couleur(it), l, k = k) }
         when (t.motif) {
             MotifTrace.PLEIN -> trait(d, c, l, k = k)
             MotifTrace.TIRETS -> trait(d, c, l, StrokeCap.Butt, floatArrayOf(1.5f * l, l), k)

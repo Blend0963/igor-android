@@ -4,6 +4,7 @@
 // Elle n'a pas Internet ; elle n'obéit qu'à l'application Igor signée de la même clé (permission de signature).
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.paparazzi)
 }
 
 // La même numérotation que l'application Igor (module telephone).
@@ -56,5 +57,7 @@ android {
 dependencies {
     // Le contrat (ordres, adresse, résultats), partagé avec l'application Igor.
     implementation(project(":commun"))
+    // L'habillage des deux petites applications (vues d'Android dans le thème d'Igor, MIT).
+    implementation(project(":compagnon-vues"))
     testImplementation(libs.junit)
 }

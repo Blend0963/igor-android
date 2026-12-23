@@ -16,9 +16,9 @@ import java.time.ZoneId
 /*
  * Le widget de l'agenda (chantier « agenda et notes », § 3), étirable autant qu'on veut : ce qu'il montre selon sa
  * taille, et ce qu'il en prend. Pur (essayé dans WidgetAgendaChoixTest).
- *   petit : le prochain rendez-vous et son heure ; moyen : la journée ; semaine (deux cellules de haut, toute la
- *   largeur, croquis 98) : la semaine en cours avec des points, et le prochain rendez-vous ; grand : les jours à venir ;
- *   très grand : la grille du mois et la liste du jour choisi.
+ *   (croquis 186, planche B) petit : le prochain, puis le suivant ; moyen (4 × 2) : le jour en grand et les prochains ;
+ *   semaine (4 × 3) : la semaine et les prochains, ou le rendez-vous en cours ; grand (4 × 4) : la semaine, la journée,
+ *   puis les jours suivants ; très grand : la grille du mois et la liste du jour choisi.
  */
 enum class FormeWidget { PETIT, MOYEN, SEMAINE, GRAND, TRES_GRAND }
 
@@ -32,50 +32,56 @@ object WidgetAgendaChoix {
     /** Le jour touché à [choisiA] vaut encore à [maintenant] (moins de 5 min, horloge qui n'a pas reculé). */
     fun choixValide(choisiA: Long?, maintenant: Long): Boolean = choisiA != null && maintenant - choisiA in 0 until CHOIX_MS
 
-    /** La hauteur d'une ligne d'événement (dp), titre de jour compris. */
-    const val LIGNE = 30f
-
     fun forme(largeur: Float, hauteur: Float): FormeWidget = when {
-        hauteur < 120f || largeur < 150f -> FormeWidget.PETIT
-        hauteur < 220f -> if (largeur >= 280f) FormeWidget.SEMAINE else FormeWidget.MOYEN
-        largeur >= 280f && hauteur >= 400f -> FormeWidget.TRES_GRAND
-        else -> FormeWidget.GRAND
+        hauteur < 120f || largeur < 220f -> FormeWidget.PETIT
+        hauteur < 230f -> FormeWidget.MOYEN
+        hauteur < 360f -> FormeWidget.SEMAINE
+        hauteur < 480f || largeur < 280f -> FormeWidget.GRAND
+        else -> FormeWidget.TRES_GRAND
     }
 
+    /** Une carte de rendez-vous : son titre (« DEMAIN »), sinon la suite de ce qui la précède. */
+    data class Carte(val jour: LocalDate?, val rdv: List<OccurrenceAgenda>)
+
+    const val LIGNE_MIN = 45f
+    const val BORDS = 4f
+    /** Le titre d'une carte et les écarts qui l'entourent. */
+    const val TITRE = 34f
+
     /**
-     * Glance ne garde que [ENFANTS_MAX] enfants par colonne (ou ligne, ou boîte) et jette les suivants sans rien dire :
-     * c'est ce qui faisait disparaître la liste du jour sous la grille du mois. Une liste se range donc en paquets de
-     * 10 au plus, 10 paquets au plus (100 éléments, bien plus que ce que l'écran montre).
+     * Les cartes qui tiennent dans [place] dp : la journée d'abord (ce qui n'est pas fini), puis chaque jour suivant sous
+     * son titre ; s'il ne reste de la place que pour une ligne, elle va dans la carte d'avant. [choisi] : ce jour seul.
      */
-    const val ENFANTS_MAX = 10
-
-    fun paquets(n: Int): List<IntRange> =
-        (0 until n.coerceIn(0, ENFANTS_MAX * ENFANTS_MAX)).chunked(ENFANTS_MAX).map { it.first()..it.last() }
-
-    /** Combien de lignes tiennent dans [hauteur] dp (l'en-tête du widget retiré) ; au moins une. */
-    fun lignes(hauteur: Float): Int = ((hauteur - 56f) / LIGNE).toInt().coerceAtLeast(1)
+    fun cartes(l: List<OccurrenceAgenda>, maintenant: Long, zone: ZoneId, place: Float, choisi: LocalDate? = null, sans: String? = null): List<Carte> {
+        val aujourdhui = jour(maintenant, zone)
+        fun lignes(p: Float) = ((p - BORDS) / LIGNE_MIN).toInt().coerceAtLeast(0)
+        if (choisi != null && choisi != aujourdhui) return listOf(Carte(null, duJour(l, choisi, zone).take(lignes(place).coerceAtLeast(1))))
+        val journee = duJour(l, aujourdhui, zone).filter { it.fin > maintenant && it.id != sans }
+        var tete = journee.take(lignes(place).coerceAtLeast(1))
+        // (Une journée sans plus rien garde sa ligne pour le dire.)
+        var reste = place - BORDS - tete.size.coerceAtLeast(1) * LIGNE_MIN
+        val suite = mutableListOf<Carte>()
+        if (tete.size == journee.size) for (i in 1L..14L) {
+            val j = aujourdhui.plusDays(i)
+            val du = duJour(l, j, zone).filter { jour(it.debut, zone) == j }
+            if (du.isEmpty()) continue
+            val n = lignes(reste - TITRE)
+            if (n < 1) {
+                val plus = du.take((reste / LIGNE_MIN).toInt())
+                if (plus.isNotEmpty() && tete.isNotEmpty()) { if (suite.isEmpty()) tete = tete + plus }
+                break
+            }
+            suite += Carte(j, du.take(n))
+            reste -= TITRE + BORDS + LIGNE_MIN * minOf(n, du.size)
+        }
+        return listOf(Carte(null, tete)) + suite
+    }
 
     /** Le rendez-vous en cours ou le prochain ; une journée entière d'aujourd'hui seulement s'il n'y a rien d'autre. */
     fun prochain(l: List<OccurrenceAgenda>, maintenant: Long, zone: ZoneId): OccurrenceAgenda? {
         val aVenir = l.filter { it.fin > maintenant }
         aVenir.filter { !it.journee }.minWithOrNull(compareBy({ it.debut }, { it.titre }))?.let { return it }
         return aVenir.filter { it.journee && it.debut <= maintenant }.minByOrNull { it.debut }
-    }
-
-    /** Les jours à venir à partir de [de], sans les jours vides ni ce qui est fini, coupés à [lignes] (un titre de jour compte une ligne). */
-    fun aVenir(l: List<OccurrenceAgenda>, de: LocalDate, zone: ZoneId, lignes: Int, jours: Int = 14, maintenant: Long = Long.MIN_VALUE): List<Pair<LocalDate, List<OccurrenceAgenda>>> {
-        var reste = lignes
-        val sortie = mutableListOf<Pair<LocalDate, List<OccurrenceAgenda>>>()
-        for (i in 0 until jours) {
-            if (reste < 2) break
-            val d = de.plusDays(i.toLong())
-            val duJour = duJour(l, d, zone).filter { it.fin > maintenant }
-            if (duJour.isEmpty()) continue
-            val pris = duJour.take(reste - 1)
-            sortie += d to pris
-            reste -= 1 + pris.size
-        }
-        return sortie
     }
 
     /** Ce qui touche le jour [d] : journées entières d'abord, puis par heure. */

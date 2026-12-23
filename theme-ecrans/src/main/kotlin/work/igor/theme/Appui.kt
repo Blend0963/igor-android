@@ -1,5 +1,9 @@
 package work.igor.theme
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
@@ -48,8 +52,8 @@ import work.igor.commun.theme.Mouvement
  * ressort en 220 ms avec un léger rebond). Elle ne peint RIEN : aucun voile, aucun rectangle, aucun pixel hors de la forme.
  * Une pièce en relief se CREUSE en même temps ([PartAppui]) : ses ombres du dehors s'effacent, celles du dedans montent.
  *
- * Et le doigt la sent (téléphone seulement : rien sans vibreur) : un coup net quand il se pose, un plus léger quand la
- * pièce ressort ([AppuiHaptique]). Tout ce qui se touche passe par ici : aucun écran n'a à le demander.
+ * Et le doigt la sent (téléphone seulement : rien sans vibreur) : UN coup net quand il se pose, et rien au relâcher (retour
+ * du 23 décembre 2026 : le second coup se sentait comme une double vibration). Tout ce qui se touche passe par ici : aucun écran n'a à le demander.
  */
 object AppuiIgor : IndicationNodeFactory {
     /** La taille de la pièce sous le doigt, et celle du rebond quand elle ressort. */
@@ -67,11 +71,29 @@ object AppuiIgor : IndicationNodeFactory {
         override fun hashCode(): Int = 1_761
     }
 
+    /**
+     * L'appui sans son coup, pour une pièce dont le geste a déjà le sien : une tuile (allumer, éteindre), un interrupteur
+     * ([interrupteur]), une action importante (rien avant la réponse). Un geste, UNE vibration.
+     */
+    val Muet: IndicationNodeFactory = object : IndicationNodeFactory {
+        override fun create(interactionSource: InteractionSource): DelegatableNode = Noeud(interactionSource, sonne = false)
+        override fun equals(other: Any?): Boolean = other === this
+        override fun hashCode(): Int = 1_762
+    }
+
+    /** Ni dessin ni coup : l'œil qui écoute, dont le micro donne le coup quand il s'ouvre. */
+    val MuetSansDessin: IndicationNodeFactory = object : IndicationNodeFactory {
+        override fun create(interactionSource: InteractionSource): DelegatableNode = Noeud(interactionSource, dessine = false, sonne = false)
+        override fun equals(other: Any?): Boolean = other === this
+        override fun hashCode(): Int = 1_763
+    }
+
     /** Le même appui, et la pièce s'éclaircit de [voile] (coins de [arrondi]) quand une molette ou un bouton physique la désigne. */
     fun avecFocus(interactionSource: InteractionSource, voile: Float, arrondi: Dp): DelegatableNode = Noeud(interactionSource, voileFocus = voile, arrondi = arrondi)
 
     private class Noeud(
         private val source: InteractionSource, private val dessine: Boolean = true, private val voileFocus: Float = 0f, private val arrondi: Dp = 0.dp,
+        private val sonne: Boolean = true,
     ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode, LayoutAwareModifierNode {
         private val echelle = Animatable(1f)
         private var enCours: Job? = null
@@ -83,18 +105,15 @@ object AppuiIgor : IndicationNodeFactory {
         private var creusees: List<PieceNoeud> = emptyList()
 
         override fun onAttach() {
-            // La vue est retenue ici : le coup du relâcher se joue même si l'écran change dans l'intervalle.
-            val vue = currentValueOf(LocalView)
-            val retour = Retour(vue)
-            val doigt = AppuiHaptique(retour::joue, { ms, suite -> vue.postDelayed(suite, ms) })
+            val retour = Retour(currentValueOf(LocalView))
             coroutineScope.launch {
                 val presses = mutableListOf<PressInteraction.Press>()
                 source.interactions.collect { i ->
                     val avant = presses.isNotEmpty()
                     when (i) {
-                        is PressInteraction.Press -> { presses += i; doigt.pose() }
-                        is PressInteraction.Release -> { presses -= i.press; doigt.leve() }
-                        is PressInteraction.Cancel -> { presses -= i.press; doigt.annule() }
+                        is PressInteraction.Press -> { presses += i; if (sonne) coupDuDoigt(i)?.let(retour::joue) }
+                        is PressInteraction.Release -> presses -= i.press
+                        is PressInteraction.Cancel -> presses -= i.press
                         is FocusInteraction.Focus -> if (voileFocus > 0f) { focus++; invalidateDraw() }
                         is FocusInteraction.Unfocus -> if (voileFocus > 0f) { focus--; invalidateDraw() }
                     }
@@ -166,23 +185,26 @@ object AppuiIgor : IndicationNodeFactory {
 
 private object ClePiece
 
+/** Le coup d'un appui : un seul, quand le doigt se pose. Relâcher, faire défiler ou sortir de la pièce : rien. */
+internal fun coupDuDoigt(i: PressInteraction): MotifRetour.Geste? = if (i is PressInteraction.Press) MotifRetour.Geste.APPUI else null
+
 /**
- * Les deux coups d'un vrai bouton : l'appui quand le doigt se pose, puis, plus léger, le relâcher quand la pièce ressort.
- * Un toucher bref laisse à la pièce le temps d'arriver au fond ([Mouvement.APPUI_MS]) : le second coup l'attend, comme à
- * l'œil, sinon il effacerait le premier. Annulé (le doigt fait défiler, ou sort) : rien de plus.
+ * Un interrupteur qui se touche (sa ligne entière, ou lui seul) : la bille roule, et le coup vient quand elle arrive au bout :
+ * franc s'il s'allume, plus doux s'il s'éteint. Rien à l'appui : ce serait une double vibration.
  */
-internal class AppuiHaptique(
-    private val joue: (MotifRetour.Geste) -> Unit, private val plusTard: (ms: Long, suite: () -> Unit) -> Unit,
-    private val horloge: () -> Long = { System.nanoTime() / 1_000_000 },
-) {
-    private var pose = 0L
-    fun pose() { pose = horloge(); joue(MotifRetour.Geste.APPUI) }
-    fun leve() {
-        val reste = Mouvement.APPUI_MS - (horloge() - pose)
-        if (reste <= 0) joue(MotifRetour.Geste.RELACHER) else plusTard(reste) { joue(MotifRetour.Geste.RELACHER) }
+@Composable
+fun Modifier.interrupteur(allume: Boolean, actif: Boolean = true, onClick: () -> Unit): Modifier {
+    val retour = retour()
+    val portee = rememberCoroutineScope()
+    val fige = LocalAnimationsReduites.current ?: animationsSupprimees(LocalContext.current)
+    return clickable(interactionSource = null, indication = AppuiIgor.Muet, enabled = actif, role = Role.Switch) {
+        onClick()
+        portee.launch { if (!fige) delay(BOUT_MS); if (allume) retour.eteint() else retour.allume() }
     }
-    fun annule() {}
 }
+
+/** Quand la bille touche le bout de son creux : elle ralentit sur la fin de ses 220 ms, l'œil la voit arrivée un peu avant. */
+private const val BOUT_MS = 150L
 
 /** La pièce ressort-elle avec un rebond ? Pas sur l'autoradio ([Mouvement.rebondit]). */
 private fun rebondit(ctx: android.content.Context): Boolean = Mouvement.rebondit(aUnVibreur(ctx), ctx.resources.configuration.smallestScreenWidthDp)

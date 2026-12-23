@@ -230,6 +230,7 @@ class AskActivity : ComponentActivity() {
         }
         // MediaRecorder a pris la main : pas de direct, l'onde seule, le texte à la fin.
         direct = if (d != null && a?.direct == true) d else { d?.annule(); null }
+        work.igor.theme.Retour(window.decorView).allume() // Igor écoute.
         state = AskState.Listening("")
         listening = lifecycleScope.launch {
             // Seulement la sienne : une écoute relancée par-dessus a déjà posé la nouvelle oreille.
@@ -297,6 +298,7 @@ class AskActivity : ComponentActivity() {
         val d = direct
         direct = null
         val audio = micro.stop() ?: run { d?.annule(); state = Micro.repli(autoradio, "C'était trop court."); return }
+        work.igor.theme.Retour(window.decorView).eteint() // La phrase est prise.
         // Dite au micro : la réponse sera dite à voix haute.
         parole.envoiParLaVoix()
         state = AskState.Thinking((state as? AskState.Listening)?.partial?.ifBlank { null } ?: "…")
@@ -443,19 +445,17 @@ internal fun AskVolet(
     val still = LocalInspectionMode.current
     // « Le ressort » (croquis 53, A): the panel rises, goes a little past its place, and settles.
     val lift = remember { Animatable(if (still) 1f else 0f) }
-    var posee by remember { mutableStateOf(still) }
-    LaunchedEffect(Unit) { if (lift.value < 1f) lift.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f)); posee = true }
-    // Croquis 183 : Android floute toute la fenêtre. Pendant qu'il monte, le volet reste donc presque plein, sans flou ; une
-    // fois posé, la fenêtre se resserre sur lui ([SPRING_ROOM] rendu), puis le verre s'éclaircit pendant que le flou vient.
+    LaunchedEffect(Unit) { if (lift.value < 1f) lift.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f)) }
+    // Croquis 183 : Android floute toute la fenêtre, à sa place. Le verre ne glisse donc pas : il apparaît là où il sera, son
+    // flou avec lui dès la première image (retour du 23 décembre : le flou arrivait une demi-seconde après), et c'est son
+    // contenu qui monte avec le ressort. Sans flou, le volet entier monte, comme avant.
     val flou = palier == work.igor.commun.theme.PalierVerre.Flou
-    val verre = remember { Animatable(verreFige ?: 0f) }
-    val serre = posee && flou && !still
-    LaunchedEffect(serre) {
-        if (still) return@LaunchedEffect
-        if (!serre) { verre.snapTo(0f); return@LaunchedEffect }
-        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
-        verre.animateTo(1f, androidx.compose.animation.core.tween(if (reduit) 0 else work.igor.commun.theme.VerreAssistant.POSE_MS))
+    val entree = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!still) entree.animateTo(1f, androidx.compose.animation.core.tween(if (reduit) 0 else work.igor.commun.theme.VerreAssistant.POSE_MS))
     }
+    val floute by androidx.compose.runtime.rememberUpdatedState(flou)
+    fun teinte() = verreFige ?: if (floute) 1f else 0f
     // Le centre de l'œil et le coin de ce dessin, dans la fenêtre : la fin part de l'œil, dans ce dessin.
     var oeil by remember { mutableStateOf<Offset?>(null) }
     var origine by remember { mutableStateOf(Offset.Zero) }
@@ -470,27 +470,29 @@ internal fun AskVolet(
     }
     val presence by androidx.compose.runtime.rememberUpdatedState(opacite)
     val dis by androidx.compose.runtime.rememberUpdatedState(onFlou)
-    LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { work.igor.commun.theme.VerreAssistant.rayon(verre.value, presence) }.collect { dis(it) } }
+    LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { work.igor.commun.theme.VerreAssistant.rayon(if (floute) entree.value else 0f, presence) }.collect { dis(it) } }
     Box(Modifier.onGloballyPositioned { origine = it.positionInRoot() }) {
-        Column(Modifier.graphicsLayer { alpha = opacite }) {
+        Column(Modifier.graphicsLayer { alpha = opacite * if (floute) entree.value else 1f }) {
             // Room above, for the panel to go past its place (the window is only as tall as its content).
-            if (!serre) Spacer(Modifier.height(SPRING_ROOM))
+            if (!flou || still) Spacer(Modifier.height(SPRING_ROOM))
             Box(
                 Modifier
                     .graphicsLayer {
+                        if (floute) return@graphicsLayer
                         val v = lift.value
                         // Below its place it comes up its whole height; past it, only a little (a third).
                         translationY = if (v <= 1f) (1f - v) * size.height else (-(v - 1f) * size.height / 3f).coerceAtLeast(-SPRING_ROOM.toPx())
                     }
                     // While past its place, its own colour fills the bottom: nothing of the window shows under it.
-                    .drawBehind { if (lift.value > 1f) drawRect(teinteVolet(0f), Offset(0f, size.height), Size(size.width, SPRING_ROOM.toPx())) }
+                    .drawBehind { if (lift.value > 1f && !floute) drawRect(teinteVolet(0f), Offset(0f, size.height), Size(size.width, SPRING_ROOM.toPx())) }
                     .clickable(interactionSource = null, indication = null, onClick = onTouch)
                     .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag > 18) onDragDown() } },
             ) {
                 AskPanel(
                     state, onTyped = onTyped, onSend = onSend, onListen = onListen,
                     voice = voice, pop = true, onKeyboard = onKeyboard, clavier = clavier,
-                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer, pieces = pieces, onAnnuler = onDragDown, verre = { verre.value },
+                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer, pieces = pieces, onAnnuler = onDragDown, verre = ::teinte,
+                    monte = { if (floute) (1f - lift.value) * work.igor.commun.theme.VerreAssistant.MONTEE_DP else 0f },
                 )
             }
         }

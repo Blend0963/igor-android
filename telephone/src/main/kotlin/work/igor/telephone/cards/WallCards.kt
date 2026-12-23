@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.theme.interrupteur
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -179,7 +180,7 @@ fun AlarmClockView(card: AlarmClockCard, env: CardEnv) {
             }
             look.enabled?.let { sw ->
                 work.igor.telephone.coeur.Interrupteur(look.on, Modifier.clip(RoundedCornerShape(13.dp))
-                    .clickable(role = Role.Switch) { env.onCall(ServiceCall("switch.toggle", sw)) }, largeur = 46.dp, hauteur = 26.dp)
+                    .interrupteur(look.on) { env.onCall(ServiceCall("switch.toggle", sw)) }, largeur = 46.dp, hauteur = 26.dp)
             }
         }
         if (look.ringing) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -291,8 +292,8 @@ fun PlanView(card: PlanCard, env: CardEnv) {
         Canvas(
             Modifier.fillMaxWidth().height(240.dp).pointerInput(floors) {
                 detectTapGestures(
-                    onTap = { p -> hit(p)?.let { r -> Haptics.touch(view); env.onTap(TileSpec(r.light, r.name, "mdi:lightbulb")) } },
-                    onLongPress = { p -> hit(p)?.let { r -> env.onLong(TileSpec(r.light, r.name, "mdi:lightbulb")) } },
+                    onTap = { p -> hit(p)?.let { r -> env.onTap(TileSpec(r.light, r.name, "mdi:lightbulb")) } },
+                    onLongPress = { p -> hit(p)?.let { r -> Haptics.long(view); env.onLong(TileSpec(r.light, r.name, "mdi:lightbulb")) } },
                 )
             },
         ) {

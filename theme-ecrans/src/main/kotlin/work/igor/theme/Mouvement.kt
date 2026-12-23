@@ -149,7 +149,7 @@ class Retour(private val vue: View) {
     }
 
     /**
-     * Un appui. Les boutons, tuiles et onglets n'ont PAS à le demander : [AppuiIgor] joue les deux coups tout seul. Pour
+     * Un appui. Les boutons, tuiles et onglets n'ont PAS à le demander : [AppuiIgor] joue leur coup tout seul. Pour
      * un toucher qui ne passe pas par un `clickable` (la carte).
      */
     fun appui() = joue(MotifRetour.Geste.APPUI)
@@ -159,37 +159,93 @@ class Retour(private val vue: View) {
     fun cran() = joue(MotifRetour.Geste.CRAN)
     /** La butée d'un curseur, ou un interrupteur qui arrive au bout de sa course. */
     fun bascule() = joue(MotifRetour.Geste.BUTEE)
+    /** Quelque chose s'allume, ou Igor se met à écouter : un coup franc. */
+    fun allume() = joue(MotifRetour.Geste.ALLUME)
+    /** Quelque chose s'éteint, ou Igor a compris la phrase : le même coup, plus doux. */
+    fun eteint() = joue(MotifRetour.Geste.ETEINT)
     /** La maison a confirmé (l'état demandé est arrivé) ou une action importante est faite. */
     fun confirme() = joue(MotifRetour.Geste.CONFIRME)
     /** Refus : code faux, ordre refusé. Rien avant Android 11, plutôt qu'une vibration qui dirait « oui ». */
     fun refus() = joue(MotifRetour.Geste.REFUS)
 
-    /** Le curseur est passé de [avant] à [apres] (de 0 à 1) : un cran s'il en a franchi un, la butée s'il y arrive. */
-    fun curseur(avant: Float, apres: Float, pas: Float = 0.1f) {
-        if (Mouvement.buteeAtteinte(avant, apres)) bascule() else if (Mouvement.cranFranchi(avant, apres, pas)) cran()
-    }
 }
 
-/** Ce que fait un curseur de Material sous le doigt : [onChange], et le cran ou la butée qu'il vient de passer ([valeur] : celle montrée). */
+/**
+ * Une barre sous le doigt (intensité, chaleur, couleur, volume, vitesse, consigne…) : un cran tous les cinq pour cent, un
+ * coup plus net aux deux bouts, un seul coup pour un toucher, et RIEN au lâcher. Un glissé très rapide ne fait pas un
+ * bourdonnement : jamais deux crans à moins de [ECART_MS] l'un de l'autre.
+ */
+class CransBarre internal constructor(private val joue: (MotifRetour.Geste) -> Unit, private val horloge: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    constructor(retour: Retour) : this(retour::joue)
+    private var place = Float.NaN
+    private var dernier = Long.MIN_VALUE / 2
+    /** L'écart entre deux crans, en part de la barre : cinq pour cent, sauf un réglage qui a le sien (un demi-degré de consigne). */
+    var pas = PAS
+
+    /** La barre a bougé d'elle-même (la maison a répondu) : sa nouvelle place, sans rien jouer. */
+    fun pose(part: Float) { place = part.coerceIn(0f, 1f) }
+
+    /** Le doigt a touché la barre sans glisser. */
+    fun touche() = joue(MotifRetour.Geste.APPUI)
+
+    /** Le doigt glisse jusqu'à [part] (de 0 à 1). */
+    fun glisse(part: Float) {
+        val apres = part.coerceIn(0f, 1f); val avant = place
+        place = apres
+        if (avant.isNaN()) return
+        if (Mouvement.buteeAtteinte(avant, apres)) { dernier = horloge(); joue(MotifRetour.Geste.BUTEE) }
+        else if (Mouvement.cranFranchi(avant, apres, pas)) cran()
+    }
+
+    /** Le doigt glisse sur la roue des couleurs : un cran tous les quinze degrés de teinte, ou tous les dix pour cent vers le bord. */
+    fun roue(avantTeinte: Int, avantSaturation: Int, teinte: Int, saturation: Int) {
+        // Près du centre, la teinte saute au moindre mouvement et la couleur reste blanche : seul l'éloignement compte.
+        val tourne = saturation >= 15 && avantTeinte.mod(360) / 15 != teinte.mod(360) / 15
+        if (tourne || avantSaturation / 10 != saturation / 10) cran()
+    }
+
+    private fun cran() {
+        val t = horloge()
+        if (t - dernier < ECART_MS) return
+        dernier = t; joue(MotifRetour.Geste.CRAN)
+    }
+
+    companion object { const val PAS = 0.05f; const val ECART_MS = 30L }
+}
+
+/** Les crans d'une barre de l'écran en cours, remise à [part] (de 0 à 1 ; null : inconnue) quand elle change sans le doigt. */
 @Composable
-fun avecCrans(valeur: Float, plage: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit): (Float) -> Unit {
+fun crans(part: Float?, pas: Float = CransBarre.PAS): CransBarre {
     val retour = retour()
+    val c = remember(retour) { CransBarre(retour) }
+    androidx.compose.runtime.SideEffect { c.pas = pas; if (part != null && !part.isNaN()) c.pose(part) }
+    return c
+}
+
+/** Ce que fait un curseur de Material sous le doigt : [onChange], et le cran ou la butée qu'il vient de passer ([valeur] : celle montrée ; [cran] : l'écart entre deux crans, dans son unité). */
+@Composable
+fun avecCrans(valeur: Float, plage: ClosedFloatingPointRange<Float>, cran: Float? = null, onChange: (Float) -> Unit): (Float) -> Unit {
     val l = plage.endInclusive - plage.start
-    return { v -> if (l > 0f) retour.curseur((valeur - plage.start) / l, (v - plage.start) / l); onChange(v) }
+    val c = crans(if (l > 0f) (valeur - plage.start) / l else null, if (cran != null && l > 0f) cran / l else CransBarre.PAS)
+    return { v -> if (l > 0f) c.glisse((v - plage.start) / l); onChange(v) }
 }
 
 /** Quel motif d'Android pour quel geste, selon la version (la logique seule, sans appareil). */
 object MotifRetour {
-    enum class Geste { APPUI, RELACHER, APPUI_LONG, CRAN, BUTEE, CONFIRME, REFUS }
+    enum class Geste { APPUI, APPUI_LONG, CRAN, BUTEE, ALLUME, ETEINT, CONFIRME, REFUS }
 
     /** La constante de `HapticFeedbackConstants` à jouer ; null : rien (pas de vibreur, ou pas de motif juste sur cette version). */
     fun constante(geste: Geste, api: Int, vibreur: Boolean): Int? = if (!vibreur) null else when (geste) {
         Geste.APPUI -> HapticFeedbackConstants.VIRTUAL_KEY
-        // Le bouton qui remonte, plus léger ; le motif n'existe pas avant Android 8.1 : rien, plutôt qu'un second coup aussi fort.
-        Geste.RELACHER -> if (api >= 27) HapticFeedbackConstants.VIRTUAL_KEY_RELEASE else null
         Geste.APPUI_LONG -> HapticFeedbackConstants.LONG_PRESS
-        Geste.CRAN -> if (api >= 27) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.CLOCK_TICK
-        Geste.BUTEE -> HapticFeedbackConstants.CLOCK_TICK
+        // Le motif fait pour les crans d'une barre (Android 14) ; avant, le tic de l'horloge. (Celui des poignées de texte, essayé
+        // d'abord, ne se sentait presque pas.)
+        Geste.CRAN -> if (api >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+        // Plus net qu'un cran : on sent le bout.
+        Geste.BUTEE -> HapticFeedbackConstants.VIRTUAL_KEY
+        // Les deux motifs faits pour un interrupteur (Android 14) ; avant, l'appui d'une touche et son relâcher, plus doux (Android 8.1).
+        Geste.ALLUME -> if (api >= 34) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.VIRTUAL_KEY
+        Geste.ETEINT -> if (api >= 34) HapticFeedbackConstants.TOGGLE_OFF else if (api >= 27) HapticFeedbackConstants.VIRTUAL_KEY_RELEASE else HapticFeedbackConstants.CLOCK_TICK
         Geste.CONFIRME -> if (api >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
         Geste.REFUS -> if (api >= 30) HapticFeedbackConstants.REJECT else null
     }
