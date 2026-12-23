@@ -972,7 +972,6 @@ class MainActivity : FragmentActivity() {
         try {
             recorder.start { stopRecording(lifecycleScope) }
             recording = true
-            Haptics.touch(window.decorView)
             // The end of the sentence is heard: sent without touching again (one watcher at a time).
             silenceWatch?.cancel()
             silenceWatch = lifecycleScope.launch {
@@ -982,7 +981,7 @@ class MainActivity : FragmentActivity() {
                     delay(100)
                     when (silence.feed(recorder.amplitude(), android.os.SystemClock.elapsedRealtime() - t0)) {
                         work.igor.commun.Silence.Verdict.Go -> {}
-                        work.igor.commun.Silence.Verdict.Done -> stopRecording(lifecycleScope)
+                        work.igor.commun.Silence.Verdict.Done -> { Haptics.touch(window.decorView); stopRecording(lifecycleScope) } // (personne n'a touché : le doigt l'apprend)
                         work.igor.commun.Silence.Verdict.Nothing -> { recorder.stopQuietly(); recording = false; House.talk.heardNothing() }
                     }
                 }
@@ -996,7 +995,6 @@ class MainActivity : FragmentActivity() {
         recording = false
         silenceWatch?.cancel()
         val audio = recorder.stop() ?: return
-        Haptics.touch(window.decorView)
         scope.launch { House.talk.spoken(audio, Recorder.MIME) }
     }
 

@@ -47,4 +47,15 @@ class DefilementTest {
         // Une liste à l'envers (le fil de discussion) : son premier élément est en bas ; ce qui compte est qu'elle puisse remonter.
         assertEquals(0f, MasqueHaut.partListe(premier = 5, decalage = 12, peutRemonter = false, fondu = fondu), 0f)
     }
+
+    @Test fun `une rangee qui defile de cote s'efface aux bords ou il y a une suite, et la seulement`() {
+        fun a(x: Float, avant: Float, apres: Float) = MasqueCotes.alpha(x, 340f, air, fondu, avant, apres)
+        // Tout tient : l'ombre de la première et de la dernière pastille reste entière, jusque dans l'air.
+        for (x in listOf(0f, 10f, air, 170f, 330f, 340f)) assertEquals(1f, a(x, 0f, 0f), 0f)
+        // Une suite à droite : rien dans l'air de droite (jamais de coupe nette), la gauche intacte.
+        assertEquals(1f, a(5f, 0f, 300f), 0f); assertEquals(1f, a(170f, 0f, 300f), 0f)
+        assertEquals(0f, a(340f - air, 0f, 300f), 0f); assertTrue(a(340f - air - 8f, 0f, 300f) in 0.3f..0.7f)
+        // Au milieu : les deux bords.
+        assertEquals(0f, a(air, 300f, 300f), 0f); assertEquals(0f, a(330f, 300f, 300f), 0f)
+    }
 }

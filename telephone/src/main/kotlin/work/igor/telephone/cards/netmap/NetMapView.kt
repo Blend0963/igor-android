@@ -9,7 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -196,7 +195,7 @@ private fun Outils(
     onInternet: () -> Unit, onTrafic: () -> Unit, onRefuse: () -> Unit, onCherche: (String) -> Unit, onTrouve: () -> Unit, onReinitialiser: () -> Unit,
 ) {
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip("Par VLAN", on = r.mode == ModeSchema.Vlan) { onMode(ModeSchema.Vlan) }
             Chip("Arbre", on = r.mode == ModeSchema.Arbre) { onMode(ModeSchema.Arbre) }
             Chip("Libre", on = r.mode == ModeSchema.Libre) { onMode(ModeSchema.Libre) }
@@ -210,7 +209,7 @@ private fun Outils(
             Chip("refusé", on = r.refuse) { onRefuse() }
             Chip("réinitialiser") { onReinitialiser() }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Recherche(q, onCherche, onTrouve)
             modele?.vlans?.forEach { v ->
                 val c = CardColors.nets[modele.couleur(v).coerceAtLeast(0)]

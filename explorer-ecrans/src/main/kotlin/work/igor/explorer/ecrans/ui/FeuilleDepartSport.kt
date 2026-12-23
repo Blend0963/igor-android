@@ -3,7 +3,7 @@ package work.igor.explorer.ecrans.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -387,6 +386,6 @@ private fun Profil(p: List<Double?>, teinte: Color) {
 /** Une rangée qui défile, de bord à bord. */
 @Composable
 private fun Defile(contenu: @Composable () -> Unit) =
-    Row(Modifier.debordeDroite(20.dp).coupe().horizontalScroll(rememberScrollState()).padding(end = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { contenu() }
+    Row(Modifier.debordeDroite(20.dp).defileEnLigne().padding(end = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { contenu() }
 
 private fun chrono(s: Int) = if (s >= 3600) "%d:%02d".format(s / 3600, (s % 3600) / 60) else "%d:%02d".format(s / 60, s % 60)

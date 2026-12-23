@@ -108,9 +108,11 @@ fun BoxScope.EcranIgorSport(
     val ficheOuverte by s.ficheOuverte.collectAsState()
     // Retour : la fiche complète se réduit, puis la feuille se ferme et tout revient (croquis 178, planche B).
     androidx.activity.compose.BackHandler(enabled = choix != null) { etat.retour() }
-    // Une épingle choisie se sent sous le doigt (le motif léger du socle).
+    // Une épingle touchée sur la carte se sent sous le doigt, une fois ; une carte de la liste a déjà donné son coup de bouton.
     val retourHaptique = work.igor.theme.retour()
-    LaunchedEffect(choix?.id) { if (choix != null) retourHaptique.appui() }
+    val dejaTouchees = remember(s) { s.epingles.value }
+    val epingles by s.epingles.collectAsState()
+    LaunchedEffect(epingles) { if (epingles != dejaTouchees) retourHaptique.appui() }
     val resultat by etat.course.resultat.collectAsState()
     val maintenant = remember(donnees) { s.horloge() }
     val fenetre = remember(donnees) { donnees?.let { CarteSport.fenetre(it.heures, maintenant, java.time.ZoneId.systemDefault()) } }
@@ -167,18 +169,15 @@ fun BoxScope.EcranIgorSport(
     }
 }
 
-/** La bascule animée (planche A) : « IGOR SPORT » en grand pendant que la caméra se penche, et une vibration légère. */
+/** La bascule animée (planche A) : « IGOR SPORT » en grand pendant que la caméra se penche (le bouton touché a déjà vibré). */
 @Composable
 fun TitreBascule(etat: ExplorerEtat, modifier: Modifier = Modifier) {
     val mode by etat.carte.mode.collectAsState()
     var montre by remember { mutableStateOf(false) }
     var premier by remember { mutableStateOf(true) }
-    // Par le point d'entrée unique du socle (croquis 176) : le même motif léger, le réglage d'Android respecté.
-    val vibreur = work.igor.theme.retour()
     LaunchedEffect(mode) {
         if (premier) { premier = false; return@LaunchedEffect }
         if (mode != ModeCarte.SPORT) return@LaunchedEffect
-        vibreur.cran()
         montre = true; delay(work.igor.commun.explorer.ModeSport.DUREE_BASCULE_MS); montre = false
     }
     AnimatedVisibility(montre, modifier, enter = fadeIn(tween(250)), exit = fadeOut(tween(400))) {

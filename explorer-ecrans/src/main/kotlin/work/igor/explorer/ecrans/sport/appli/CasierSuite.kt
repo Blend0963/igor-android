@@ -8,7 +8,7 @@ import work.igor.explorer.ecrans.sport.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -173,7 +172,7 @@ internal fun FicheSet(appli: EtatAppliSport, moteur: MoteurAppliSport, set: SetM
         Section("Nom", col)
         ChampCasier(nom, col.fillMaxWidth(), indice = "Trail long, Bivouac…") { nom = it.take(40) }
         Section("Pour", col)
-        Row(col.horizontalScroll(rememberScrollState())) { for (c in SPORTS_SET) PuceSport(c.nom, c == sport) { sport = c } }
+        Row(col.defileEnLigne()) { for (c in SPORTS_SET) PuceSport(c.nom, c == sport) { sport = c } }
         Section("Ce qu'il réunit (${objets.size}/${SetMateriel.OBJETS_MAX})", col)
         // Les objets du sport d'abord, puis les autres (un sac sert à plusieurs sports).
         val proposes = materiel.filter { !it.retire || it.id in objets }.sortedBy { if (it.sport == sport) 0 else 1 }
@@ -242,7 +241,7 @@ internal fun EquipementDeLaSeance(appli: EtatAppliSport, moteur: MoteurAppliSpor
     if (!ouvert) return
     val col = Modifier.padding(top = 8.dp)
     val duSport = sets.filter { it.sport == r.categorie } + sets.filter { it.sport != r.categorie }
-    if (duSport.isNotEmpty()) Row(col.horizontalScroll(rememberScrollState())) {
+    if (duSport.isNotEmpty()) Row(col.defileEnLigne()) {
         for (s in duSport) PuceSport(s.nom, lu.source == SourceEquipement.SET && lu.set == s.id) { pose(s.id, null) }
     }
     val c = coches ?: lu.objets.toSet()
@@ -276,7 +275,7 @@ internal fun PrendreUnSet(ctx: ContexteExplorer, modifier: Modifier) {
     if (sets.isEmpty()) return
     Column(modifier) {
         Section("Je prends ce set")
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
+        Row(Modifier.defileEnLigne()) {
             for (s in sets) PuceSport(s.nom, pris == s.id) {
                 portee.launch {
                     avis = try { sport.prendsSet(java.time.LocalDate.now(), s.sport, s.id); pris = s.id; "Votre prochaine séance de ${s.sport.nom.lowercase()} aujourd'hui portera « ${s.nom} »." }

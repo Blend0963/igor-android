@@ -9,7 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -146,7 +145,7 @@ private fun PhotosSeance(moteur: MoteurAppliSport, ctx: ContexteExplorer?, o: Se
     val ajout = ctx != null && l.size < PhotosSortie.PAR_SEANCE_MAX
     if (l.isEmpty() && !ajout) return
     Section("Photos" + if (l.isNotEmpty()) " · ${l.size}" else "")
-    if (l.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (l.isNotEmpty()) Row(Modifier.fillMaxWidth().defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (p in l) Vignette(moteur, id, p, choisie = aRetirer == p.id) { aRetirer = if (aRetirer == p.id) null else p.id }
     }
     aRetirer?.let { pid ->

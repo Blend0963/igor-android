@@ -100,6 +100,10 @@ class EtatIgorSport(
         _choix.value = c
     }
     fun choisis(d: DepartCourse) = choisis(ChoixSport.Depart(d))
+    /** Combien d'épingles ont été touchées SUR LA CARTE : elle seule n'a pas le coup des boutons (une carte de la liste l'a déjà donné). */
+    val epingles: StateFlow<Int> get() = _epingles
+    private val _epingles = MutableStateFlow(0)
+    fun choisisSurLaCarte(c: ChoixSport) { _epingles.value++; choisis(c) }
     fun ouvreFiche() { if (_choix.value != null) ficheOuverte.value = true }
     fun ferme() = choisis(null as ChoixSport?)
     /** « Ouvrir la séance » : sa fiche dans Igor Sport, qui reprend la carte. */
@@ -284,14 +288,14 @@ class MoteurIgorSport(
                     }
                     // Seulement une séance que le téléphone a lue lui-même (jamais un identifiant venu des tuiles).
                     t is Touche.DepartSport && t.id.startsWith(PREFIXE_SEANCE) ->
-                        s.mesSeances.value.firstOrNull { PREFIXE_SEANCE + it.id == t.id }?.let { s.choisis(ChoixSport.Seance(it)) }
+                        s.mesSeances.value.firstOrNull { PREFIXE_SEANCE + it.id == t.id }?.let { s.choisisSurLaCarte(ChoixSport.Seance(it)) }
                     // L'épingle d'une piste choisie, retouchée : sa feuille.
                     t is Touche.DepartSport && t.id == s.choix.value?.id -> s.ouvreFiche()
-                    t is Touche.DepartSport -> s.choisis(ChoixSport.Depart(depart(t), precis = false))
+                    t is Touche.DepartSport -> s.choisisSurLaCarte(ChoixSport.Depart(depart(t), precis = false))
                     // (Une séance ouverte dans l'application a la carte pour elle seule.)
                     t is Touche.Carte && !s.epure.value -> carteTouchee(t.point)
                     t is Touche.Point && t.couche == Couche.DEPARTS ->
-                        t.id.removePrefix("depart:").let { id -> s.departs.value.firstOrNull { it.id == id }?.let { d -> s.choisis(d) } }
+                        t.id.removePrefix("depart:").let { id -> s.departs.value.firstOrNull { it.id == id }?.let { d -> s.choisisSurLaCarte(ChoixSport.Depart(d)) } }
                 }
             }
         }
@@ -321,7 +325,7 @@ class MoteurIgorSport(
     private fun carteTouchee(p: PointGeo) {
         val sous = etat.sentierSous(p)
         when {
-            sous is SentierSous.Piste -> s.choisis(ChoixSport.UnePiste(sous.piste))
+            sous is SentierSous.Piste -> s.choisisSurLaCarte(ChoixSport.UnePiste(sous.piste))
             s.choix.value != null -> s.ferme()
             sous is SentierSous.Trace -> etat.sentiers.choisisTrace(sous.trace)
             sous is SentierSous.Balise -> etat.sentiers.choisisSentier(sous.sentier)

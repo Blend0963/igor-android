@@ -62,7 +62,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -448,7 +447,7 @@ private fun Level(o: Option.Slider, color: Color, onCall: (ServiceCall) -> Unit)
     val value = r.valeur
     val o by rememberUpdatedState(o)
     val onCall by rememberUpdatedState(onCall)
-    val view = LocalView.current
+    val crans = work.igor.theme.crans((value - o.min) / (o.max - o.min))
     fun at(y: Float, h: Float) = (o.max - (y / h).coerceIn(0f, 1f) * (o.max - o.min)).coerceIn(o.min, o.max)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("${o.label} · ${value.roundToInt()} ${o.unit}", style = style.copy(color = IgorColors.pale, fontSize = 13.sp))
@@ -459,17 +458,15 @@ private fun Level(o: Option.Slider, color: Color, onCall: (ServiceCall) -> Unit)
                 // (La clé du geste est le NOM du réglage : l'objet change à chaque mise à jour d'état, ce qui coupait le geste.)
                 .pointerInput(o.label) {
                     detectVerticalDragGestures(
-                        onDragEnd = { Haptics.touch(view); onCall(o.call(r.lache())) },
+                        onDragEnd = { onCall(o.call(r.lache())) },
                         onDragCancel = { r.lache() },
-                        // Croquis 176 : un cran tous les dix pour cent sous le doigt, et la butée aux deux bouts ; rien d'autre.
                         onVerticalDrag = { change, _ ->
-                            val avant = (r.valeur - o.min) / (o.max - o.min)
                             r.prend(at(change.position.y, size.height.toFloat()))
-                            Haptics.slider(view, avant, (r.valeur - o.min) / (o.max - o.min))
+                            crans.glisse((r.valeur - o.min) / (o.max - o.min))
                         },
                     )
                 }
-                .pointerInput(o.label) { detectTapGestures { p -> r.prend(at(p.y, size.height.toFloat())); Haptics.touch(view); onCall(o.call(r.lache())) } },
+                .pointerInput(o.label) { detectTapGestures { p -> crans.touche(); r.prend(at(p.y, size.height.toFloat())); onCall(o.call(r.lache())) } },
             contentAlignment = Alignment.BottomCenter,
         ) {
             Box(Modifier.fillMaxWidth().fillMaxHeight(((value - o.min) / (o.max - o.min)).coerceIn(0.02f, 1f)).background(color))
@@ -499,13 +496,13 @@ private val HUES = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Colo
  */
 @Composable
 private fun HuePage(o: Option.Hue, recent: List<Hs>, onCall: (ServiceCall) -> Unit, chosen: (Hs) -> Unit) {
-    val view = LocalView.current
+    val crans = work.igor.theme.crans(null)
     val r = reglage(if (o.current != null && o.hue != null && o.saturation != null) Hs(o.hue!!.roundToInt().mod(360), o.saturation!!.roundToInt().coerceIn(0, 100)) else null)
     val mark = r.valeur
     val o by rememberUpdatedState(o)
     val onCall by rememberUpdatedState(onCall)
     val chosen by rememberUpdatedState(chosen)
-    fun send(hs: Hs) { Haptics.touch(view); chosen(hs); onCall(o.call(hs.hue.toDouble(), hs.saturation.toDouble())) }
+    fun send(hs: Hs) { chosen(hs); onCall(o.call(hs.hue.toDouble(), hs.saturation.toDouble())) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val side = 240.dp
         val radius = with(LocalDensity.current) { side.toPx() / 2 }
@@ -515,13 +512,17 @@ private fun HuePage(o: Option.Hue, recent: List<Hs>, onCall: (ServiceCall) -> Un
                 .semantics { contentDescription = "Roue des couleurs"; stateDescription = mark?.let { "teinte ${it.hue}°, ${it.saturation} %" } ?: "aucune" }
                 .pointerInput(o.label) {
                     detectDragGestures(
-                        onDragStart = { p -> r.prend(at(p)) },
+                        onDragStart = { p -> crans.touche(); r.prend(at(p)) },
                         onDragEnd = { r.lache()?.let(::send) },
                         onDragCancel = { r.lache() },
-                        onDrag = { change, _ -> r.prend(at(change.position)) },
+                        onDrag = { change, _ ->
+                            val avant = r.valeur; val apres = at(change.position)
+                            if (avant != null) crans.roue(avant.hue, avant.saturation, apres.hue, apres.saturation)
+                            r.prend(apres)
+                        },
                     )
                 }
-                .pointerInput(o.label) { detectTapGestures { p -> r.prend(at(p)); r.lache()?.let(::send) } },
+                .pointerInput(o.label) { detectTapGestures { p -> crans.touche(); r.prend(at(p)); r.lache()?.let(::send) } },
         ) {
             val r = size.minDimension / 2
             // The hues round the wheel (red on the right, clockwise), white towards the middle.
@@ -555,15 +556,16 @@ private fun HuePage(o: Option.Hue, recent: List<Hs>, onCall: (ServiceCall) -> Un
 /** The white page: a bar from warm (left) to cold (right), touched or dragged, sent when let go. */
 @Composable
 private fun WhitePage(o: Option.White, onCall: (ServiceCall) -> Unit) {
-    val view = LocalView.current
     val r = reglage(o.kelvin ?: -1)
     val kelvin = r.valeur
+    fun part(k: Int) = (k - o.min).toFloat() / (o.max - o.min).coerceAtLeast(1)
+    val crans = work.igor.theme.crans(if (kelvin > 0) part(kelvin) else null)
     val o by rememberUpdatedState(o)
     val onCall by rememberUpdatedState(onCall)
     val densite = LocalDensity.current
     // Le doigt et le curseur lisent la même piste ([PisteBlanc]) : la valeur est celle sous le milieu du curseur.
     fun at(x: Float, w: Float) = (o.min + PisteBlanc.part(x / densite.density, w / densite.density) * (o.max - o.min)).roundToInt()
-    fun send() { val k = r.lache(); if (k > 0) { Haptics.touch(view); onCall(o.call(k)) } }
+    fun send() { val k = r.lache(); if (k > 0) onCall(o.call(k)) }
     Column(Modifier.fillMaxWidth()) {
         Text(if (kelvin > 0) "${whiteWords(kelvin)} · $kelvin K" else "La lampe est en couleur.", style = style.copy(color = IgorColors.pale, fontSize = 14.sp))
         Spacer(Modifier.height(10.dp))
@@ -575,10 +577,10 @@ private fun WhitePage(o: Option.White, onCall: (ServiceCall) -> Unit) {
                     detectHorizontalDragGestures(
                         onDragEnd = { send() },
                         onDragCancel = { r.lache() },
-                        onHorizontalDrag = { change, _ -> r.prend(at(change.position.x, size.width.toFloat())) },
+                        onHorizontalDrag = { change, _ -> val k = at(change.position.x, size.width.toFloat()); crans.glisse(part(k)); r.prend(k) },
                     )
                 }
-                .pointerInput(o.label) { detectTapGestures { p -> r.prend(at(p.x, size.width.toFloat())); send() } },
+                .pointerInput(o.label) { detectTapGestures { p -> crans.touche(); r.prend(at(p.x, size.width.toFloat())); send() } },
         ) {
             if (kelvin > 0 && o.max > o.min) {
                 val f = ((kelvin - o.min).toFloat() / (o.max - o.min)).coerceIn(0f, 1f)

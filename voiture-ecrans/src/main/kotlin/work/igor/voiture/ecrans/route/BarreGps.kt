@@ -4,7 +4,7 @@ import work.igor.voiture.ecrans.pleinRouge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -116,7 +115,7 @@ fun BarreGps(vue: VueBoutons, onAction: (ActionBouton) -> Unit, modifier: Modifi
     BoxWithConstraints(modifier.fillMaxWidth().height(TailleBarreGps.HAUTEUR)) {
         val n = vue.boutons.size
         val tient = maxWidth >= CIBLE * n + 6.dp * (n - 1)
-        val rangee = if (tient) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState())
+        val rangee = if (tient) Modifier.fillMaxWidth() else Modifier.defileEnLigne()
         Row(rangee.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (b in vue.boutons) {
                 val m = if (tient) Modifier.weight(1f) else Modifier.width(CIBLE + 8.dp)
