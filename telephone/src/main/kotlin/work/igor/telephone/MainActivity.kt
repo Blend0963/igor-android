@@ -548,6 +548,7 @@ class MainActivity : FragmentActivity() {
         val roleMode = me?.roleDuMode ?: Store(applicationContext).role
         // The tablet's role (plan 5): full screen, always on, its way out behind the eye.
         val kiosk = DeviceRules.kiosk(roleMode)
+        val explorerPresent = remember { Explorer.present(this) }
         // La tablette et l'autoradio : les tuiles prennent tout l'écran, sans barres d'Android.
         val fills = tablet || DeviceRules.fillsScreen(roleMode)
         // « Maison verrouillée · remettez la clé » : la clé de la maison est retirée (le site le dit dans /me).
@@ -672,6 +673,8 @@ class MainActivity : FragmentActivity() {
             onLink = { if (!tablet && it.startsWith("https://")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
             // La carte météo du tableau ouvre l'écran Météo (la maison) : le téléphone seulement.
             onMeteo = if (wall) null else ({ meteoLieu = null; screen = Screen.Meteo }),
+            // Explorer (la carte), s'il est dans l'application : un bouton rond en haut de l'accueil (croquis 182), plus dans la barre du bas.
+            onExplorer = if (kiosk || !explorerPresent) null else ({ Explorer.ouvre(this@MainActivity) }),
             onBourse = if (wall || tablet) null else ({ screen = Screen.Bourse }),
             // Les musiques reconnues sous le lecteur (croquis 101, A) : le téléphone seulement.
             sousLecteur = if (wall) null else ({ p -> work.igor.telephone.musique.CarteReconnues(p, onToutVoir = { screen = Screen.Reconnues }) }),
@@ -681,28 +684,15 @@ class MainActivity : FragmentActivity() {
         // Posée sur le fond (vue d'en haut, rien n'est pris) : la tuile de ce coin répond toujours.
         val corner = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
         val exitCorner = if ((tablet || kiosk) && fullScreen && board != null) Modifier.cornerHold(5_000, corner, exit) else Modifier
-        // La barre du bas du tableau : aussi sous la page d'attente de la maison (Explorer et les réglages y restent).
+        // La barre du bas du tableau : aussi sous la page d'attente de la maison (les réglages y restent).
         val barreDuBas: @Composable () -> Unit = {
             // La tablette (rôle) : sa barre, comme celle du mur (l'heure et la date, « Demander à Igor », ⏻ Éteindre l'écran).
             if (kiosk) BarreTablette(onEteindre = Orders::voileManuel, demander = if (tablet) null else ({ screen = Screen.Talk }))
-            else Box {
-                AskBar(onAsk = { screen = Screen.Talk })
-                // Explorer (la carte), s'il est dans l'application : son icône, à gauche des « ⋯ » (croquis 63, B1).
-                val carte = remember { Explorer.icone(this@MainActivity) }
-                if (!kiosk && carte != null) androidx.compose.foundation.Image(carte, "Ouvrir Explorer, la carte",
-                    Modifier.align(Alignment.CenterEnd).padding(end = 76.dp).size(36.dp).clip(RoundedCornerShape(11.dp))
-                        .clickable { Explorer.ouvre(this@MainActivity) })
-                // L'autoradio : son écran « Téléphone » (piloter le téléphone du propriétaire), à gauche du reste.
-                if (DeviceRules.phoneRemote(me?.role ?: Store(applicationContext).role)) Text("Téléphone",
-                    style = TextStyle(fontFamily = Barlow, color = IgorColors.texte, fontSize = 17.sp),
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = if (carte != null) 124.dp else 76.dp).clip(RoundedCornerShape(20.dp))
-                        .background(IgorColors.carte2).clickable { work.igor.telephone.actions.CarPhoneActivity.open(this@MainActivity) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp))
-                // The tablet's settings are behind the eye and the lock, not here.
-                if (!kiosk) Text("⋯", style = TextStyle(fontFamily = Barlow, color = IgorColors.pale, fontSize = 22.sp),
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 24.dp).clip(RoundedCornerShape(20.dp))
-                        .clickable { screen = Screen.Settings }.padding(horizontal = 12.dp, vertical = 8.dp))
-            }
+            else BarreDuTableau(
+                onAsk = { screen = Screen.Talk }, onReglages = { screen = Screen.Settings },
+                // L'autoradio : son écran « Téléphone » (piloter le téléphone du propriétaire).
+                onTelephone = if (DeviceRules.phoneRemote(me?.role ?: Store(applicationContext).role)) ({ work.igor.telephone.actions.CarPhoneActivity.open(this@MainActivity) }) else null,
+            )
         }
         // Les pages de l'application parmi les onglets du tableau d'accueil (Santé, Sport, Agenda, Notes).
         val pagesAppli = PagesTableau.chemins(me?.role ?: Store(applicationContext).role, me?.admin == true, wall, igorSport)

@@ -55,6 +55,8 @@ data class CardEnv(
     val onLink: (String) -> Unit = {},
     /** Ouvre l'écran Météo (la carte météo, « dehors » de l'accueil) ; null : rien (la tablette, le mur). */
     val onMeteo: (() -> Unit)? = null,
+    /** La carte (Explorer), en bouton rond en haut de l'accueil (croquis 182) ; null : pas d'Explorer ici. */
+    val onExplorer: (() -> Unit)? = null,
     /** L'écran Bourse de l'application (croquis 138) : le téléphone seulement. */
     val onBourse: (() -> Unit)? = null,
     /**

@@ -45,10 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
@@ -368,17 +370,55 @@ private sealed interface Onglet {
 /** The bar at the bottom: the conversation with Igor (croquis 51). */
 @Composable
 fun AskBar(onAsk: () -> Unit, label: String = "Demander à Igor…") {
-    Row(
-        // Croquis 175, planche A (`.saisie`) : 58 de haut, à 14 des bords et 16 du bas, l'œil à 9 du bord, le micro de 22 à 21.
-        Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp).fillMaxWidth().height(58.dp).verre(29.dp)
-            .clickable(role = Role.Button, onClick = onAsk).padding(start = 9.dp, end = 21.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        EyePlein(42.dp)
-        Spacer(Modifier.size(12.dp))
-        Text(label, style = style.copy(color = IgorColors.pale, fontSize = 16.sp), modifier = Modifier.weight(1f))
-        // Croquis 172 : le micro dit que la barre écoute dès qu'on la touche (le micro du téléphone).
-        MdiIcon("microphone", IgorColors.pale, 22.dp)
+    // Croquis 175, planche A (`.saisie`) : 58 de haut, à 14 des bords et 16 du bas.
+    PiluleDemander(onAsk, label, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp).fillMaxWidth())
+}
+
+/** La pilule « Demander à Igor » : l'œil à 9 du bord, le micro de 22 à 21 ; tout se touche. */
+@Composable
+private fun PiluleDemander(onAsk: () -> Unit, label: String, modifier: Modifier) = Row(
+    modifier.height(58.dp).verre(29.dp).clickable(role = Role.Button, onClick = onAsk).padding(start = 9.dp, end = 21.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    EyePlein(42.dp)
+    Spacer(Modifier.size(12.dp))
+    Text(label, style = style.copy(color = IgorColors.pale, fontSize = 16.sp), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // Croquis 172 : le micro dit que la barre écoute dès qu'on la touche (le micro du téléphone).
+    MdiIcon("microphone", IgorColors.pale, 22.dp)
+}
+
+/**
+ * La barre du bas du tableau, tout entière (croquis 181) : la pilule « Demander à Igor », qui s'arrête avant ses voisins et
+ * garde son micro, puis « Téléphone » sur l'autoradio ([onTelephone]), puis les réglages, un bouton rond à part de la même
+ * hauteur. Les pièces sont CÔTE À CÔTE, jamais l'une sur l'autre : c'est la pilule qui cède la place. Sur un écran étroit ou
+ * avec une grande police, « Téléphone » se réduit à son icône.
+ */
+@Composable
+fun BarreDuTableau(
+    onAsk: () -> Unit, onReglages: () -> Unit, onTelephone: (() -> Unit)? = null,
+) = androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val large = maxWidth >= 480.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        PiluleDemander(onAsk, "Demander à Igor…", Modifier.weight(1f))
+        if (onTelephone != null) Box(
+            Modifier.height(58.dp).then(if (large) Modifier else Modifier.width(58.dp)).verre(29.dp).clickable(role = Role.Button, onClick = onTelephone)
+                .semantics { contentDescription = "Téléphone" }.padding(horizontal = if (large) 20.dp else 0.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (large) Text("Téléphone", style = style.copy(color = IgorColors.texte, fontSize = 17.sp), maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+            else androidx.compose.foundation.Canvas(Modifier.size(13.dp, 21.dp)) {
+                // Un téléphone au trait (1,9, bouts ronds), comme les autres icônes.
+                val t = 1.9.dp.toPx()
+                drawRoundRect(IgorColors.texte, androidx.compose.ui.geometry.Offset(t / 2, t / 2), androidx.compose.ui.geometry.Size(size.width - t, size.height - t),
+                    androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()), androidx.compose.ui.graphics.drawscope.Stroke(t))
+                drawLine(IgorColors.texte, androidx.compose.ui.geometry.Offset(size.width / 2 - 1.2.dp.toPx(), size.height - 4.dp.toPx()), androidx.compose.ui.geometry.Offset(size.width / 2 + 1.2.dp.toPx(), size.height - 4.dp.toPx()), t, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
+        Box(Modifier.size(58.dp).verre(29.dp).clickable(role = Role.Button, onClick = onReglages).semantics { contentDescription = "Réglages" }, contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.size(18.dp, 4.dp)) {
+                for (x in 0..2) drawCircle(IgorColors.pale, 1.6.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width * (1 + 3 * x) / 8f, size.height / 2))
+            }
+        }
     }
 }
 
