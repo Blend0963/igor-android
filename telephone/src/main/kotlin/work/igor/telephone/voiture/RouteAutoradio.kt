@@ -144,7 +144,9 @@ object RouteAutoradio {
     private var consigne = false
     private var maison: PointGeo? = null
     private var maisonLue = false
+    /** Le dernier essai de lecture au site, et s'il a donné la maison ([RepriseAutoradio.relireMaison]). */
     private var maisonA = 0L
+    private var maisonDonnee = false
 
     /** Démarré avec les écrans de l'autoradio (une fois par processus). */
     fun demarre(context: Context, m: Memoire, lieuxProteges: Memoire, h: HoteRoute) {
@@ -222,7 +224,7 @@ object RouteAutoradio {
         val lien = hote.lien()
         horsLigneDepuis = if (lien == EtatLien.EnDirect) null else horsLigneDepuis ?: a
         litMaison()
-        if (lien == EtatLien.EnDirect && (a - maisonA > RepriseAutoradio.MAISON_MS || a < maisonA)) { maisonA = a; chercheMaison() }
+        if (lien == EtatLien.EnDirect && RepriseAutoradio.relireMaison(a, maisonA, maisonDonnee && maison != null)) { maisonA = a; maisonDonnee = false; chercheMaison() }
         // La reprise du trajet tourne toujours (le réglage coupé ne fait que supprimer la question).
         val guidageReprise = RepriseAutoradio.guidage(pilote.guidage.destination(), _route.value.guidage.etat == EtatColonne.Arrivee)
         val pas: PasReprise? = if (Regles.enLecture(e) || e.trajet != null || e.dernierTrajet != null)
@@ -335,7 +337,8 @@ object RouteAutoradio {
                 val c = hote.client() ?: return@withContext null
                 try { c.states() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             } ?: return@launch
-            val m = RepriseAutoradio.maison(etats)
+            maisonDonnee = RepriseAutoradio.maison(etats) != null
+            val m = RepriseAutoradio.maisonGardee(maison, etats)
             if (m != maison) { maison = m; runCatching { lieux.ecrit(CLE_MAISON, RepriseAutoradio.ecritMaison(m)) } }
         }
     }
