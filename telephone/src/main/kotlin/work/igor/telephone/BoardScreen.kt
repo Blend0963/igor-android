@@ -4,7 +4,7 @@ import work.igor.theme.placeDuTrait
 import work.igor.theme.traitGlissant
 import work.igor.theme.defileSansCouper
 import work.igor.theme.fonduBas
-import work.igor.theme.fondIgor
+import work.igor.theme.fondDePageIgor
 import work.igor.theme.verre
 import work.igor.commun.TabScroll
 import androidx.compose.animation.core.tween
@@ -116,8 +116,8 @@ fun BoardView(
      */
     extraPages: List<ExtraPage> = emptyList(),
     /**
-     * La tenue de la tablette (croquis 172, planche B) : les onglets à gauche et l'heure à droite, les tuiles en grille
-     * de quatre à gauche (la feuille d'options s'ouvre à leur droite, voir [OptionsACote]). L'autoradio ne la prend pas.
+     * La tenue de la tablette : les tuiles sur tout l'écran, l'heure dans la barre du bas ; la feuille d'options s'ouvre
+     * à droite par-dessus (voir [OptionsACote]). L'autoradio ne la prend pas.
      */
     tablette: Boolean = false,
     /** Une capture : les pages figées à mi-glissement, de cette part de la largeur (0 : la page choisie seule). */
@@ -149,29 +149,20 @@ fun BoardView(
     }
     CompositionLocalProvider(LocalIcons provides board.icons) { Box(Modifier.fillMaxSize()) {
         // imePadding : un champ d'une carte (texte d'Home Assistant) touché, la page se raccourcit au-dessus du clavier.
-        Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().fondDePageIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column((if (fill) Modifier else Modifier.widthIn(max = READING)).fillMaxWidth().weight(1f)) {
                 if (onBack != null) Text(
                     "‹  ${board.title}", style = style.copy(fontSize = 20.sp),
                     modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 8.dp, vertical = 10.dp),
                 )
                 if (tablette) {
-                    // Croquis 172, planche B : 30 au-dessus, les onglets à gauche, l'heure à droite (elle ne se touche pas). La rangée
-                    // fait 36 de haut sur le croquis ; les onglets débordent de 5 au-dessus et au-dessous pour garder 48 de cible.
-                    Spacer(Modifier.height(if (onBack != null) 0.dp else 25.dp))
-                    Row(Modifier.fillMaxWidth().height(48.5.dp), verticalAlignment = Alignment.Top) {
-                        Box(Modifier.weight(1f)) {
-                            if (showTabs && allTabs.size > 1) Tabs(board, allTabs, pages.getOrNull(pager.targetPage)?.path ?: currentPath, onView, tablette = true)
-                        }
-                        Text(JourTablette.heure(clock), maxLines = 1, modifier = Modifier.padding(start = 16.dp, top = 5.dp, end = 28.dp),
-                            style = TextStyle(fontFamily = work.igor.theme.Lettres.rubik, color = IgorColors.texte, fontSize = 30.sp, lineHeight = 36.sp,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Light, letterSpacing = (-0.6).sp))
-                    }
+                    // Les onglets, s'il y en a, puis les tuiles sur tout l'écran ; l'heure est dans la barre du bas.
+                    if (showTabs && allTabs.size > 1) Tabs(board, allTabs, pages.getOrNull(pager.targetPage)?.path ?: currentPath, onView, tablette = true)
                 } else if (showTabs && allTabs.size > 1) Tabs(board, allTabs, pages.getOrNull(pager.targetPage)?.path ?: currentPath, onView)
                 val said = if (quiet) null else notice ?: freshnessText(freshness)
                 if (said != null) Text(said, style = style.copy(color = IgorColors.ambre, fontSize = 13.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 // Avec une barre posée dessous (« Demander à Igor »), ce qui défile se fond avant elle : aucune arête entre les deux.
-                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth().then(if (bottomBar != null) Modifier.fonduBas() else Modifier), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth().then(if (bottomBar != null && !tablette) Modifier.fonduBas() else Modifier), key = { pages[it].path }, beyondViewportPageCount = 1) { page ->
                     androidx.compose.runtime.CompositionLocalProvider(work.igor.telephone.cards.LocalCardsShown provides (page == pager.currentPage)) {
                         when (val o = pages[page]) {
                             is Onglet.Maison -> ViewPage(o.view, env, o.path == homePath, clock, fill, tablette)
@@ -267,24 +258,26 @@ private fun FilledTiles(cards: List<Card.Tiles>, env: CardEnv) {
 }
 
 /**
- * La tablette (croquis 172, planche B) : toutes les tuiles de la vue, sans titre ni étiquette de famille, en grille de
- * quatre à gauche, à la taille du croquis. La partie droite reste à la feuille d'options, qui ne couvre donc aucune
- * tuile ; trop nombreuses pour l'écran, les tuiles défilent.
+ * La tablette (23 décembre 2026) : toutes les tuiles de la vue, sans titre ni étiquette de famille, se partagent l'écran
+ * entier. La feuille d'options s'ouvre par-dessus, à droite ([OptionsACote]). Trop nombreuses pour rester lisibles,
+ * elles défilent.
  */
 @Composable
 private fun GrilleTablette(cards: List<Card.Tiles>, env: CardEnv) {
     val tiles = cards.flatMap { it.tiles }
+    val marge = work.igor.commun.TableauTablette.MARGE.dp
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val p = work.igor.commun.TableauTablette.partage(maxWidth.value)
+        val haut = 14.dp
+        val g = work.igor.commun.TableauTablette.grille(tiles.size, (maxWidth - marge * 2).value, (maxHeight - haut - 6.dp).value)
         val ecart = work.igor.commun.TableauTablette.ECART.dp
         Column(
-            Modifier.defileSansCouper().padding(start = work.igor.commun.TableauTablette.MARGE.dp, top = 22.5.dp, bottom = 12.dp).width(p.grille.dp),
+            Modifier.fillMaxWidth().defileSansCouper().padding(start = marge, end = marge, top = haut, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(ecart),
         ) {
-            tiles.chunked(p.colonnes).forEach { line ->
-                Row(horizontalArrangement = Arrangement.spacedBy(ecart)) {
-                    line.forEach { t -> Tile(t, TileSize.Big, env, Modifier.weight(1f), tablette = true) }
-                    repeat(p.colonnes - line.size) { Spacer(Modifier.weight(1f)) }
+            tiles.chunked(g.colonnes).forEach { line ->
+                Row(Modifier.height(g.hauteur.dp), horizontalArrangement = Arrangement.spacedBy(ecart)) {
+                    line.forEach { t -> Tile(t, TileSize.Big, env, Modifier.weight(1f), tablette = true, echelle = g.echelle) }
+                    repeat(g.colonnes - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

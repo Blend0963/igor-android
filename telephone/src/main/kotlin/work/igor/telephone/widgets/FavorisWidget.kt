@@ -38,6 +38,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import work.igor.commun.explorer.BandeFavoris
 import work.igor.commun.explorer.Depart
 import work.igor.commun.explorer.FavoriTransport
@@ -54,8 +56,8 @@ import java.util.Locale
 
 /*
  * Les transports favoris dans le widget (croquis 161) : près d'un arrêt favori, une bande au-dessus des cases avec
- * les prochains passages de ses favoris, en direct quand igor-geo l'a ; hors de la zone, rien. Les favoris et la
- * position restent dans le téléphone (la position en mémoire seulement) ; seule la demande des passages de l'arrêt
+ * les prochains passages de ses favoris, en direct quand igor-geo l'a ; hors de la zone, rien. La position reste dans
+ * le téléphone (en mémoire seulement) ; la liste des favoris part au site, pour le mur ([FavorisAuMur]) ; et seule la demande des passages de l'arrêt
  * part, par la porte des applications, comme la fiche d'Explorer.
  */
 
@@ -97,6 +99,31 @@ class MagasinFavorisApp(context: Context) : MagasinFavoris {
 
         @Volatile private var instance: MagasinFavorisApp? = null
         fun de(ctx: Context): MagasinFavorisApp = instance ?: synchronized(this) { instance ?: MagasinFavorisApp(ctx).also { instance = it } }
+    }
+}
+
+/**
+ * Les favoris envoyés au site d'Igor pour les « Prochains passages » du mur : au démarrage (s'il y en a) et à chaque
+ * changement. Un échec du réseau se retente trois fois ; un refus (un site plus ancien, un autre rôle), jamais.
+ */
+object FavorisAuMur {
+    internal val REPRISES_MS = longArrayOf(60_000L, 5 * 60_000L, 30 * 60_000L)
+
+    fun branche(portee: CoroutineScope, favoris: kotlinx.coroutines.flow.StateFlow<List<FavoriTransport>>, envoi: suspend (List<FavoriTransport>) -> work.igor.commun.Delivery?) {
+        portee.launch {
+            var premiere = true
+            favoris.collectLatest { l ->
+                // Un appareil sans favori n'efface pas, en démarrant, ceux d'un autre téléphone.
+                val rien = premiere && l.isEmpty()
+                premiere = false
+                if (rien) return@collectLatest
+                for (attente in longArrayOf(0L) + REPRISES_MS) {
+                    delay(attente)
+                    val d = try { envoi(l) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                    if (d == work.igor.commun.Delivery.Done || d == work.igor.commun.Delivery.NotAllowed) break
+                }
+            }
+        }
     }
 }
 

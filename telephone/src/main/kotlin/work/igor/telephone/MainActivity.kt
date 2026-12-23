@@ -723,12 +723,14 @@ class MainActivity : FragmentActivity() {
             // Croquis 176, le téléphone seulement : une page arrive par la droite (280 ms) et « retour » fait l'inverse (PageQuiGlisse) ;
             // sous la feuille d'options, l'écran recule un peu (320 ms). Rien si les animations sont supprimées.
             val enMouvement = !wall && autoradio == null
-            val aCoteTot = wall && work.igor.commun.TableauTablette.partage(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()).feuilleACote
+            val aCoteTot = wall && work.igor.commun.TableauTablette.feuilleACote(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat())
             val recul = work.igor.theme.partGlissante(if (enMouvement && !aCoteTot && sheet?.entity?.let(states::get) != null) 1f else 0f, work.igor.commun.theme.Mouvement.FEUILLE_MS)
-            PageQuiGlisse(screen, profondeur(screen), actif = enMouvement, Modifier.fillMaxSize().graphicsLayer {
+            // La tablette : l'écran se floute sous la feuille ouverte à droite.
+            val flou = work.igor.theme.partGlissante(if (aCoteTot && sheet?.entity?.let(states::get) != null) 1f else 0f, work.igor.commun.theme.Mouvement.ETAT_MS)
+            PageQuiGlisse(screen, profondeur(screen), actif = enMouvement, Modifier.fillMaxSize().then(if (aCoteTot) Modifier.floueSousFeuille { flou.value } else Modifier).graphicsLayer {
                 val r = work.igor.commun.theme.Mouvement.echelleSousFeuille(recul.value)
                 if (r != 1f) { scaleX = r; scaleY = r; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.3f) }
-            }) {
+            }) { androidx.compose.runtime.CompositionLocalProvider(work.igor.theme.LocalFondPose provides true) {
             when {
                 // Avant le tableau : les écrans de la voiture lisent la mémoire de l'application, ils marchent sans le site.
                 autoradio != null && screen == Screen.Board -> work.igor.telephone.voiture.DemarrageAutoradioEcran(autoradio)
@@ -741,7 +743,7 @@ class MainActivity : FragmentActivity() {
                     extraPages = listOf(ExtraPage(ONGLET_MAISON, "Maison") { Waiting(problem) { House.reload(this@MainActivity) } }) + pagesAppli,
                 )
                 tablet && screen == Screen.Board && b != null -> BoardView(b, landing?.view ?: "", {}, env, freshness, null, showTabs = false, fill = true, quiet = true, tablette = true,
-                    // La tablette des vues imposées ne parle pas : sa barre n'a que ⏻ (l'heure est en haut à droite).
+                    // La tablette des vues imposées ne parle pas : sa barre n'a que ⏻ et l'heure.
                     bottomBar = { BarreTablette(onEteindre = Orders::voileManuel) })
                 screen == Screen.Talk -> ConversationView(
                     lines, busy, recording, typed, { typed = it },
@@ -878,7 +880,7 @@ class MainActivity : FragmentActivity() {
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,
                     fill = fills,
                     quiet = wall,
-                    // La tablette de rôle : la tenue du croquis 172, planche B (onglets et heure, grille de quatre).
+                    // La tablette de rôle : les tuiles sur tout l'écran, l'heure en bas.
                     tablette = wall,
                     // Les onglets Santé et Sport (la montre), après le premier onglet du tableau d'accueil : le téléphone
                     // seulement, jamais la tablette, le mur ni l'autoradio.
@@ -887,7 +889,7 @@ class MainActivity : FragmentActivity() {
                     bottomBar = barreDuBas,
                 ) } }
             }
-            }
+            } }
             // L'ouverture de l'application (croquis 74, 3.4) : l'œil cligne, descend dans la barre « Demander à Igor », puis
             // une onde éveille l'accueil. Le téléphone seulement (ni tablette ni autoradio), une seule fois par lancement.
             if (autoradio == null && !tablet && screen == Screen.Board && board != null) OuvertureAppUneFois(actif = true)
@@ -896,9 +898,9 @@ class MainActivity : FragmentActivity() {
             // The long press: the options, over the board.
             val spec = sheet
             val st = spec?.entity?.let(states::get)
-            // La tablette (croquis 172, planche B) : la feuille s'ouvre à droite des tuiles, sans les couvrir, dès que l'écran
+            // La tablette : la feuille s'ouvre à droite, par-dessus les tuiles floutées, et se ferme seule ; dès que l'écran
             // est assez large ; sinon, et sur le téléphone, la feuille du bas.
-            val aCote = wall && work.igor.commun.TableauTablette.partage(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()).feuilleACote
+            val aCote = wall && work.igor.commun.TableauTablette.feuilleACote(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat())
             if (aCote) OptionsACote(spec, st, onFermer = { sheet = null },
                 onSources = { visibles -> st?.let { House.sourcesAffichees(this@MainActivity, it.entityId, visibles) } ?: work.igor.commun.Outcome.Failed("") },
                 others = states::get) { call -> scope.launch { House.run(this@MainActivity, call) } }

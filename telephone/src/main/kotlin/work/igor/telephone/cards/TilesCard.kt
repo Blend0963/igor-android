@@ -92,8 +92,8 @@ fun TilesCard(card: Card.Tiles, env: CardEnv, width: Dp) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifier, fill: Boolean = false, tablette: Boolean = false) {
-    if (tablette) return TuileCroquis(t, env, modifier, 118.dp, 15.dp)
+fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifier, fill: Boolean = false, tablette: Boolean = false, echelle: Float = 1f) {
+    if (tablette) return TuileCroquis(t, env, modifier.fillMaxHeight(), null, 15.dp * echelle, echelle)
     // Le téléphone (croquis 175, planche A) : la même tuile, de 96 de haut ; la tuile « grande » (84) garde sa hauteur, marges de 12.
     if (!fill && size != TileSize.Small) return TuileCroquis(t, env, modifier, if (size == TileSize.Giant) 96.dp else 84.dp, if (size == TileSize.Giant) 15.dp else 12.dp)
     val view = LocalView.current
@@ -156,7 +156,7 @@ fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifie
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TuileCroquis(t: TileSpec, env: CardEnv, modifier: Modifier, hauteur: Dp, marge: Dp) {
+private fun TuileCroquis(t: TileSpec, env: CardEnv, modifier: Modifier, hauteur: Dp?, marge: Dp, echelle: Float = 1f) {
     val view = LocalView.current
     val state = t.entity?.let(env.states::get)
     val look = if (t.alarm) work.igor.commun.TileLook(false, null, if (env.tablet) "sur le téléphone" else "régler") else tileLook(t, state)
@@ -167,7 +167,7 @@ private fun TuileCroquis(t: TileSpec, env: CardEnv, modifier: Modifier, hauteur:
     val icon = if (!look.on && t.iconOff != null) t.iconOff else t.icon ?: state?.attributes?.get("icon")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
     val domaine = state?.domain ?: t.entity?.substringBefore('.')
     Box(
-        modifier.height(hauteur).verreVivant(20.dp, lit)
+        (if (hauteur != null) modifier.height(hauteur) else modifier).verreVivant(20.dp, lit)
             .alpha(if (look.gone) .45f else if (t.entity in env.pending) .85f else 1f)
             .semantics { contentDescription = name; stateDescription = look.detail }
             .combinedClickable(
@@ -180,13 +180,13 @@ private fun TuileCroquis(t: TileSpec, env: CardEnv, modifier: Modifier, hauteur:
     ) {
         // Un volet a son dessin (croquis 175, `.lam`) : un cadre de 24 dont les lames pleines descendent autant qu'il est fermé.
         if (domaine == "cover") Lames(fermeture(state), Modifier.align(Alignment.TopStart).padding(marge))
-        else MdiIcon(icon, lit ?: IgorColors.pale, 24.dp, Modifier.align(Alignment.TopStart).padding(marge))
+        else MdiIcon(icon, lit ?: IgorColors.pale, 24.dp * echelle, Modifier.align(Alignment.TopStart).padding(marge))
         if (look.alarm) Box(Modifier.align(Alignment.TopEnd).padding(14.dp).size(8.dp).clip(CircleShape).background(IgorColors.rouge))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = marge, end = marge, bottom = marge + 1.5.dp)) {
-            Text(name, style = text.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = text.copy(fontSize = 15.sp * echelle, lineHeight = 18.sp * echelle, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
             // Une scène n'a pas d'état : le croquis dit ce qu'elle est.
-            Text(look.detail.ifBlank { if (domaine == "scene") "scène" else " " }, style = text.copy(color = sub, fontSize = 12.5.sp, lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(look.detail.ifBlank { if (domaine == "scene") "scène" else " " }, style = text.copy(color = sub, fontSize = 12.5.sp * echelle, lineHeight = 16.sp * echelle), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // Croquis 176 : « la jauge se remplit » (220 ms) quand la maison donne la nouvelle part.
         val plein = work.igor.theme.valeurGlissante(jauge ?: 0f)

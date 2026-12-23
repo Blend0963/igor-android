@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -68,9 +70,22 @@ import kotlin.math.roundToInt
 private val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 
 /**
- * La feuille d'options de la tablette (croquis 172, planche B) : à droite des tuiles, en carte de verre, sans les
- * couvrir ni les assombrir. Toucher hors de la feuille la ferme (comme le retour d'Android) ; la feuille défile si
- * l'appareil a beaucoup à régler. Les réglages et leurs appels sont ceux d'[OptionsPanel].
+ * L'écran de la tablette sous la feuille d'options, de sa [part] ouverte (0 à 1) : flouté si l'appareil sait le faire
+ * (Android 12 et plus) ; sinon le voile de la feuille suffit.
+ */
+@Composable
+internal fun Modifier.floueSousFeuille(part: () -> Float): Modifier {
+    if (work.igor.theme.LocalPalierDessin.current != work.igor.commun.theme.PalierVerre.Flou) return this
+    return graphicsLayer {
+        val r = 18.dp.toPx() * part()
+        renderEffect = if (r < 0.5f) null else androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Decal)
+    }
+}
+
+/**
+ * La feuille d'options de la tablette (23 décembre 2026) : elle s'ouvre à droite, par-dessus les tuiles floutées
+ * ([floueSousFeuille]) et un peu assombries. Toucher à côté la ferme (comme le retour d'Android), et elle se ferme seule
+ * après [TableauTablette.FERMETURE_MS] sans un geste. Les réglages et leurs appels sont ceux d'[OptionsPanel].
  */
 @Composable
 fun BoxScope.OptionsACote(
@@ -82,20 +97,39 @@ fun BoxScope.OptionsACote(
     others: (String) -> EntityState? = { null },
     onCall: (ServiceCall) -> Unit,
 ) {
-    if (state != null) Box(
-        Modifier.fillMaxSize().semantics { contentDescription = "Fermer les options" }
-            .clickable(interactionSource = null, indication = null, onClick = onFermer),
-    )
-    // Croquis 176 : la feuille se pose à droite en glissant de 24 avec un fondu (220 ms) ; les tuiles ne bougent pas.
     val reduit = work.igor.theme.animationsReduites()
-    val glisse = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
     val duree = work.igor.commun.theme.Mouvement.ETAT_MS
-    AnimatedVisibility(state != null, Modifier.align(Alignment.TopEnd),
+    AnimatedVisibility(state != null, enter = fadeIn(work.igor.theme.mouvementOuRien(duree, reduit)), exit = fadeOut(work.igor.theme.mouvementOuRien(duree, reduit))) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0x66101010)).semantics { contentDescription = "Fermer les options" }
+                .clickable(interactionSource = null, indication = null, onClick = onFermer),
+        )
+    }
+    // Un doigt posé retient la feuille ; levé, le délai repart de zéro.
+    var gestes by remember { mutableIntStateOf(0) }
+    var doigt by remember { mutableStateOf(false) }
+    val ferme by androidx.compose.runtime.rememberUpdatedState(onFermer)
+    androidx.compose.runtime.LaunchedEffect(state?.entityId, gestes, doigt) {
+        if (state == null || doigt) return@LaunchedEffect
+        kotlinx.coroutines.delay(TableauTablette.FERMETURE_MS)
+        ferme()
+    }
+    // Croquis 176 : la feuille se pose à droite en glissant de 24 avec un fondu (220 ms).
+    val glisse = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
+    AnimatedVisibility(state != null, Modifier.align(Alignment.CenterEnd),
         enter = fadeIn(work.igor.theme.mouvementOuRien(duree, reduit)) + androidx.compose.animation.slideInHorizontally(work.igor.theme.mouvementOuRien(duree, reduit)) { glisse },
         exit = fadeOut(work.igor.theme.mouvementOuRien(duree, reduit)) + androidx.compose.animation.slideOutHorizontally(work.igor.theme.mouvementOuRien(duree, reduit)) { glisse }) {
-        // 96 du haut (sous les onglets et l'heure), 28 du bord ; en bas, la barre « Demander à Igor » reste libre.
         if (state != null) Box(
-            Modifier.margeHaut().margeBas().padding(top = 96.dp, end = TableauTablette.MARGE.dp, bottom = 100.dp)
+            Modifier.margeHaut().margeBas().padding(vertical = 24.dp, horizontal = 24.dp)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            doigt = e.changes.any { it.pressed }
+                            gestes++
+                        }
+                    }
+                }
                 .clickable(interactionSource = null, indication = null) {},
         ) { OptionsPanel(spec, state, recent = recent, onSources = onSources, others = others, aCote = true, onCall = onCall) }
     }

@@ -95,6 +95,8 @@ class IgorApp : Application() {
         SourceGeo.ouvre = { Site.client(ctx)?.geo() }
         // Les transports favoris (croquis 161) : l'étoile de la fiche des passages les range ici, le widget les lit.
         work.igor.commun.explorer.SourceFavoris.magasin = work.igor.telephone.widgets.MagasinFavorisApp.de(ctx)
+        // Et le mur de la maison les montre au-dessus des prochains passages.
+        runCatching { work.igor.telephone.widgets.FavorisAuMur.branche(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO), work.igor.telephone.widgets.MagasinFavorisApp.de(ctx).favoris) { l -> Site.client(ctx)?.sendFavoris(l) } }
         // L'ordre « destination » mal formé : noté au journal (jamais le nom ni la position).
         work.igor.commun.explorer.TrajetsDemandes.journal = { android.util.Log.w("IgorDestination", it) }
         // La carte Sport : la porte signée du site (la séance, « Tous mes passages ») et les photos de la sortie.

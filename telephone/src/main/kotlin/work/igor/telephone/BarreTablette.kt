@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -26,11 +31,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** L'information du jour de la tablette : l'heure (en haut à droite du tableau) et la date, en français. */
+/** L'information du jour de la tablette : l'heure (en bas à gauche) et la date, en français. */
 object JourTablette {
     private val HEURE = DateTimeFormatter.ofPattern("HH:mm", Locale.FRENCH)
     private val DATE = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)
@@ -39,18 +45,22 @@ object JourTablette {
 }
 
 /**
- * La barre du bas de la tablette (croquis 172, planche B) : « Demander à Igor… » seule, sur toute la largeur (l'œil
- * plein, la phrase, le micro), si la tablette parle. L'heure est en haut à droite du tableau. « Éteindre l'écran » (⏻,
- * le voile noir ; un toucher le lève) n'est pas sur le croquis mais reste : un rond de verre discret au bout droit de
- * la barre, seul à droite quand la tablette ne parle pas.
+ * La barre du bas de la tablette : l'heure à gauche, « Demander à Igor… » (l'œil plein, la phrase, le micro) si la
+ * tablette parle, et « Éteindre l'écran » (⏻) au bout droit. [maintenant] : l'heure des captures ; sinon, celle de
+ * l'appareil, relue à chaque minute.
  */
 @Composable
-fun BarreTablette(onEteindre: () -> Unit, demander: (() -> Unit)? = null) {
+fun BarreTablette(onEteindre: () -> Unit, demander: (() -> Unit)? = null, maintenant: LocalDateTime? = null) {
     val texte = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
+    var lue by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(maintenant) { while (maintenant == null) { lue = LocalDateTime.now(); delay(60_000L - System.currentTimeMillis() % 60_000L) } }
     Row(
-        Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 10.dp, bottom = 22.dp),
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 8.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text(JourTablette.heure(maintenant ?: lue), maxLines = 1, modifier = Modifier.padding(end = 14.dp),
+            style = TextStyle(fontFamily = work.igor.theme.Lettres.rubik, color = IgorColors.texte, fontSize = 34.sp, lineHeight = 40.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Light, letterSpacing = (-0.6).sp))
         if (demander != null) Row(
             Modifier.weight(1f).height(58.dp).verre(29.dp)
                 .clickable(role = Role.Button, onClickLabel = "Demander à Igor", onClick = demander)

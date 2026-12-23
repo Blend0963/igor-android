@@ -67,26 +67,26 @@ class TableauTabletteShots {
         }
     }
 
-    /** La tablette de rôle : onglets, heure, grille de quatre, la feuille de la lampe à droite, « Demander à Igor ». */
+    /** La tablette de rôle : onglets, tuiles sur tout l'écran, la feuille de la lampe à droite sur l'écran flouté. */
     @Test fun lampeOuverte() = capture {
         Box(Modifier.fillMaxSize()) {
-            BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
-                bottomBar = { BarreTablette(onEteindre = {}, demander = {}) })
+            Box(Modifier.fillMaxSize().floueSousFeuille { 1f }) { BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
+                bottomBar = { BarreTablette(onEteindre = {}, demander = {}, maintenant = heure) }) }
             OptionsACote(TileSpec("light.salon", "Salon", "mdi:lightbulb"), etats["light.salon"], onFermer = {}, recent = emptyList()) {}
         }
     }
 
-    /** Sans feuille : les tuiles gardent leur place, à gauche. */
+    /** Sans feuille : les tuiles sur tout l'écran, l'heure en bas à gauche. */
     @Test fun ferme() = capture {
         BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
-            bottomBar = { BarreTablette(onEteindre = {}, demander = {}) })
+            bottomBar = { BarreTablette(onEteindre = {}, demander = {}, maintenant = heure) })
     }
 
     /** Un autre appareil dans la même feuille : le ventilateur (interrupteur en tête, vitesse, mode, oscillation). */
     @Test fun ventilateurOuvert() = capture {
         Box(Modifier.fillMaxSize()) {
-            BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
-                bottomBar = { BarreTablette(onEteindre = {}, demander = {}) })
+            Box(Modifier.fillMaxSize().floueSousFeuille { 1f }) { BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
+                bottomBar = { BarreTablette(onEteindre = {}, demander = {}, maintenant = heure) }) }
             OptionsACote(TileSpec("fan.ventilateur", "Ventilateur", "mdi:fan"), etats["fan.ventilateur"], onFermer = {}) {}
         }
     }
@@ -94,8 +94,8 @@ class TableauTabletteShots {
     /** Le lecteur : gestes de lecture, volume, sources. */
     @Test fun enceinteOuverte() = capture {
         Box(Modifier.fillMaxSize()) {
-            BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
-                bottomBar = { BarreTablette(onEteindre = {}, demander = {}) })
+            Box(Modifier.fillMaxSize().floueSousFeuille { 1f }) { BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
+                bottomBar = { BarreTablette(onEteindre = {}, demander = {}, maintenant = heure) }) }
             OptionsACote(TileSpec("media_player.enceinte", "Enceinte", "mdi:speaker"), etats["media_player.enceinte"], onFermer = {}) {}
         }
     }

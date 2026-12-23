@@ -1,41 +1,47 @@
 package work.igor.commun
 
 import kotlin.math.abs
-import kotlin.math.ceil
+import kotlin.math.ln
 import kotlin.math.roundToInt
 
 /**
- * Le tableau de la tablette (croquis 172, planche B) : les tuiles restent à gauche, à la taille du croquis, et la
- * feuille d'options d'un appareil s'ouvre à droite sans les couvrir. Les mesures sont celles du croquis (1 px = 1 dp).
+ * Le tableau de la tablette (demande du 23 décembre 2026, à la place de la grille à gauche du croquis 172) : les tuiles
+ * se partagent TOUT l'écran, et la feuille d'options d'un appareil s'ouvre à droite par-dessus, l'écran flouté derrière ;
+ * elle se ferme seule quand on n'y touche plus.
  */
 object TableauTablette {
     /** La marge des bords de l'écran. */
-    const val MARGE = 28f
+    const val MARGE = 20f
     /** L'écart entre deux tuiles. */
     const val ECART = 12f
-    /** La largeur d'une tuile du croquis (quatre sur 702), au-dessous de laquelle une colonne s'en va. */
-    const val TUILE = 166f
-    /** Au-delà, une tuile serait trop étirée : une colonne s'ajoute. */
-    const val TUILE_MAX = 240f
+    /** Au-dessous de cette hauteur, une tuile ne se lit plus : trop nombreuses, elles défilent. */
+    const val TUILE_MIN = 88f
+    /** La hauteur d'une tuile du croquis : au-delà, son dessin et ses lettres grandissent avec elle. */
+    const val TUILE = 118f
     /** La largeur de la feuille d'options. */
     const val FEUILLE = 366f
-    /** L'espace entre la grille et la feuille. */
-    const val ENTRE = 56f
-    /** Le nombre de colonnes du croquis. */
-    const val COLONNES = 4
+    /** Sans un geste sur la feuille pendant ce temps, elle se ferme. */
+    const val FERMETURE_MS = 15_000L
 
-    /** [colonnes] tuiles par ligne sur [grille] dp de large ; [feuilleACote] : la feuille tient à droite des tuiles. */
-    data class Partage(val colonnes: Int, val grille: Float, val feuilleACote: Boolean)
+    /** [colonnes] tuiles par ligne, de [hauteur] dp ; [echelle] : l'agrandissement de leur contenu (1 à 1,5). */
+    data class Grille(val colonnes: Int, val hauteur: Float, val echelle: Float)
 
-    /** Le partage d'un écran de [largeur] dp : la feuille à droite dès que trois tuiles du croquis tiennent à sa gauche. */
-    fun partage(largeur: Float): Partage {
-        val aGauche = largeur - 2 * MARGE - ENTRE - FEUILLE
-        val aCote = aGauche >= 3 * TUILE + 2 * ECART
-        val grille = (if (aCote) aGauche else largeur - 2 * MARGE).coerceAtLeast(0f)
-        val tiennent = ((grille + ECART) / (TUILE + ECART)).toInt()
-        val sansEtirer = ceil((grille + ECART) / (TUILE_MAX + ECART)).toInt()
-        return Partage(maxOf(minOf(tiennent, COLONNES), sansEtirer, 2), grille, aCote)
+    /** La grille de [n] tuiles sur [largeur] × [hauteur] dp (marges ôtées) : des cases proches de la forme d'une tuile, le moins de trous possible. */
+    fun grille(n: Int, largeur: Float, hauteur: Float): Grille {
+        fun haut(c: Int): Float { val rangs = (n + c - 1) / c; return (hauteur - (rangs - 1) * ECART) / rangs }
+        fun large(c: Int): Float = (largeur - (c - 1) * ECART) / c
+        val c = if (n <= 1) 1 else (1..n).minBy { c ->
+            val trous = ((n + c - 1) / c) * c - n
+            abs(ln(maxOf(large(c), 1f) / maxOf(haut(c), 1f) / 1.5f)) + 1.5f * trous / n
+        }
+        // Un petit écran : jamais plus de colonnes que la largeur n'en porte (130 dp chacune).
+        val colonnes = c.coerceAtMost(((largeur + ECART) / (130f + ECART)).toInt().coerceAtLeast(2)).coerceAtLeast(1)
+        val h = maxOf(haut(colonnes), TUILE_MIN)
+        return Grille(colonnes, h, (h / TUILE).coerceIn(1f, 1.5f))
     }
+
+    /** La feuille d'options à droite, dès que l'écran laisse voir la moitié des tuiles à côté ; sinon, celle du bas. */
+    fun feuilleACote(largeur: Float): Boolean = largeur >= 2 * FEUILLE
 
     /** Une pastille de couleur : la teinte envoyée à la lampe, et sa couleur dessinée (celle du croquis). */
     data class Pastille(val hs: Hs, val argb: Long)

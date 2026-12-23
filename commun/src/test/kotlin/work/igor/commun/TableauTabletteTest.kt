@@ -6,42 +6,40 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Le tableau de la tablette (croquis 172, planche B) : le partage entre la grille et la feuille, les pastilles, les curseurs. */
+/** Le tableau de la tablette (23 décembre 2026) : la grille sur tout l'écran, la feuille à droite, les pastilles, les curseurs. */
 class TableauTabletteTest {
-    @Test fun `a la largeur du croquis, quatre colonnes a gauche et la feuille a droite`() {
-        val p = TableauTablette.partage(1180f)
-        assertEquals(4, p.colonnes)
-        assertEquals(702f, p.grille, 0.01f)
-        assertTrue(p.feuilleACote)
+    /** Les tuiles tiennent toutes dans l'écran et le remplissent : la dernière rangée touche le bas. */
+    private fun remplit(n: Int, l: Float, h: Float): TableauTablette.Grille {
+        val g = TableauTablette.grille(n, l, h)
+        val rangs = (n + g.colonnes - 1) / g.colonnes
+        assertEquals("$n tuiles sur $l × $h", h, rangs * g.hauteur + (rangs - 1) * TableauTablette.ECART, 0.1f)
+        return g
     }
 
-    @Test fun `une tablette plus large garde quatre colonnes, les tuiles un peu plus larges`() {
-        val p = TableauTablette.partage(1333f)
-        assertEquals(4, p.colonnes)
-        assertEquals(855f, p.grille, 0.01f)
-        assertTrue(p.feuilleACote)
+    @Test fun `les tuiles remplissent tout l'ecran, sans trou quand leur nombre le permet`() {
+        assertEquals(6, remplit(24, 1293f, 680f).colonnes)
+        assertEquals(5, remplit(20, 1140f, 640f).colonnes)
+        assertEquals(4, remplit(12, 1140f, 640f).colonnes)
+        for (n in 1..30) remplit(n, 1293f, 680f)
     }
 
-    @Test fun `tres large, les tuiles ne s'etirent pas sans fin, une colonne s'ajoute`() {
-        // 1700 : la grille fait 1222 ; à quatre, une tuile ferait 296 de large (plus de 240) : cinq colonnes.
-        assertEquals(5, TableauTablette.partage(1700f).colonnes)
+    @Test fun `peu de tuiles, leur contenu grandit sans exces`() {
+        assertEquals(1.5f, TableauTablette.grille(6, 1293f, 680f).echelle, 0.001f)
+        assertEquals(1.2f, TableauTablette.grille(24, 1293f, 680f).echelle, 0.2f)
     }
 
-    @Test fun `une tablette de 1024 garde la feuille a droite, sur trois colonnes`() {
-        val p = TableauTablette.partage(1024f)
-        assertEquals(3, p.colonnes)
-        assertTrue(p.feuilleACote)
+    @Test fun `trop nombreuses, elles gardent une hauteur lisible et defilent`() {
+        val g = TableauTablette.grille(60, 740f, 400f)
+        assertEquals(TableauTablette.TUILE_MIN, g.hauteur, 0.001f)
+        assertEquals(1f, g.echelle, 0.001f)
+        assertTrue(g.colonnes in 2..5)
+        assertEquals(1, TableauTablette.grille(0, 740f, 400f).colonnes)
     }
 
-    @Test fun `debout ou etroite, la grille prend la largeur et la feuille revient en bas`() {
-        val p = TableauTablette.partage(800f)
-        assertFalse(p.feuilleACote)
-        assertEquals(744f, p.grille, 0.01f)
-        assertEquals(4, p.colonnes)
-        val etroite = TableauTablette.partage(393f)
-        assertFalse(etroite.feuilleACote)
-        assertEquals(2, etroite.colonnes)
-        assertEquals(2, TableauTablette.partage(0f).colonnes)
+    @Test fun `la feuille s'ouvre a droite sur une tablette, meme debout, en bas sur un ecran etroit`() {
+        assertTrue(TableauTablette.feuilleACote(1333f))
+        assertTrue(TableauTablette.feuilleACote(800f))
+        assertFalse(TableauTablette.feuilleACote(393f))
     }
 
     @Test fun `la pastille cerclee est celle de la couleur de la lampe, a peu pres`() {

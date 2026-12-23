@@ -97,7 +97,7 @@ internal val LocalPageTableau = androidx.compose.runtime.staticCompositionLocalO
  * couture entre deux pages glissées et une bande sous les onglets (retour du 23 décembre 2026).
  */
 @Composable
-internal fun Modifier.fondDePage(): Modifier = if (LocalPageTableau.current) this else fondIgor()
+internal fun Modifier.fondDePage(): Modifier = if (LocalPageTableau.current || work.igor.theme.LocalFondPose.current) this else fondIgor()
 
 /** « ← Igor », l'œil et le titre ; à droite, ce que la page ajoute. Dans le tableau : le titre et la droite seuls. */
 @Composable
