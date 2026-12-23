@@ -48,12 +48,15 @@ data class Teinte(
     val matiere: work.igor.theme.Matiere = work.igor.theme.Matiere.Igor,
     /** Vrai dans un volet de verre : le rouge d'un texte y passe au clair. */
     val volet: Boolean = false,
+    /** Le voile du verre posé sur la carte ([verreCarte]). */
+    val fume: Color = FUME,
 ) {
     /**
      * Ce qui flotte sur une carte de JOUR (croquis 175, « e-jour », « f-jour ») : le verre fumé reste le même, l'écriture
      * principale reste claire ; l'écriture secondaire, grise, ne s'y lisait plus : elle passe au clair (#E2DDD4).
      */
-    fun surCarteClaire(): Teinte = if (base != null) this else copy(pale = Color(0xFFE2DDD4), sourd = Color(0xFFE2DDD4), base = this)
+    fun surCarteClaire(autoradio: Boolean = false): Teinte =
+        if (base != null) this else copy(pale = Color(0xFFE2DDD4), sourd = Color(0xFFE2DDD4), base = this, fume = if (autoradio) FUME_PLEIN_SOLEIL else FUME)
 
     /** La teinte d'une feuille opaque (panneau, boîte) : celle d'origine, à toute heure. */
     fun opaque(): Teinte = base ?: this
@@ -65,6 +68,10 @@ data class Teinte(
     )
 
     companion object {
+        /** Le verre du croquis 175 : « rgba(27,27,27,.55) ». */
+        val FUME = Color(0x8C1B1B1B)
+        /** L'autoradio, de jour, en plein soleil : le même gris plus dense, l'écriture secondaire garde 4,5:1 même sur une rue blanche. */
+        val FUME_PLEIN_SOLEIL = Color(0xD41B1B1B)
         /** Le thème « verre fumé » (croquis 172) : les neutres du socle ; PaletteExplorer reste la palette de la carte. */
         val SOMBRE = Teinte(Teintes.fond[1], Teintes.verreBas, Teintes.verreHaut, melange(Color.White, Teintes.verreHaut, 0.075f), Teintes.texte, Teintes.pale, Teintes.sourd)
     }

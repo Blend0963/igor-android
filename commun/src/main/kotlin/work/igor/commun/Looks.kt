@@ -199,7 +199,9 @@ private fun ownLook(s: EntityState, sources: Map<String, String> = emptyMap()): 
         TileLook(on, color, if (on) listOfNotNull(what, s.num("temperature")?.let { "${decimal(it)} °" }).joinToString(" · ") else "arrêt")
     }
     "media_player" -> {
-        val on = s.state !in setOf("off", "standby")
+        // Croquis 177 et 182 : la tuile n'est allumée que si quelque chose joue, comme la lueur du bas ; en pause ou au repos,
+        // elle est grise. Un appareil qui ne dit que « on » (le projecteur) est allumé : sa tuile aussi.
+        val on = s.state in setOf("playing", "buffering", "on")
         val source = s.text("source")?.let { sources[it] ?: it }
         val title = s.text("media_title")?.let { t -> listOfNotNull(t, s.text("media_artist")).joinToString(" · ") }
         TileLook(on, null, when (s.state) {
@@ -207,6 +209,7 @@ private fun ownLook(s: EntityState, sources: Map<String, String> = emptyMap()): 
             "paused" -> listOfNotNull("en pause", title).joinToString(" · ")
             "standby" -> "en veille"
             "off" -> "éteint"
+            "idle" -> s.text("app_name") ?: source ?: "au repos"
             else -> s.text("app_name") ?: source ?: "allumé"
         })
     }

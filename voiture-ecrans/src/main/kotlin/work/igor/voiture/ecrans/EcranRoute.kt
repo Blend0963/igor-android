@@ -131,7 +131,7 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
                         ColonneDroite(v, r, horsLigne, Modifier.width(DROITE).fillMaxHeight())
                     }
                     val frise = r.frise.takeIf { horsLigne == null && !r.milieu.friseCachee }
-                    if (frise != null) FriseRoute(frise, Modifier.fillMaxWidth().height(HAUTEUR_FRISE), choisi = r.vignette?.id) { v.geste(GesteAutoradio.PointFrise(it)) }
+                    if (frise != null) FriseRoute(frise, Modifier.fillMaxWidth().height(HAUTEUR_FRISE), choisi = r.vignette?.id, versEtape = r.guidage.etape != null) { v.geste(GesteAutoradio.PointFrise(it)) }
                 }
                 val vignette = r.vignette
                 val place = vignette?.let { g -> r.frise?.place(g.id) }

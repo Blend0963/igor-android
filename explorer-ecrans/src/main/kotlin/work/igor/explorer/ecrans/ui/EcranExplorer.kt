@@ -92,7 +92,7 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     // Le reflet de la carte (le flou derrière le verre, croquis 175) : posé une fois ici pour tout ce qui flotte.
     val pose = remember(ctx.carte) { PoseReflet(ctx.carte.reflet) }
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalTeinte provides if (carteClaire) teinte.surCarteClaire() else teinte.opaque(), LocalRefletCarte provides pose, LocalCarteExplorer provides ctx.carte,
+        LocalTeinte provides if (carteClaire) teinte.surCarteClaire(autoradio = ecran.screenWidthDp > 600 && ecran.screenHeightDp < 800) else teinte.opaque(), LocalRefletCarte provides pose, LocalCarteExplorer provides ctx.carte,
     ) {
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { pose.origine = it.positionInRoot() }.carteIci(etat.carte.obstacles)) {
         vueCarte()

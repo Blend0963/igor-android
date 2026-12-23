@@ -97,7 +97,7 @@ private fun couleur(h: String) = Color(0xFF000000 or h.removePrefix("#").toLong(
 val HAUTEUR_FRISE = 106.dp
 
 @Composable
-internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: String? = null, legendeOuverte: Boolean = false, onPoint: (String) -> Unit = {}) {
+internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: String? = null, legendeOuverte: Boolean = false, versEtape: Boolean = true, onPoint: (String) -> Unit = {}) {
     var legende by remember { mutableStateOf(legendeOuverte) }
     if (legende && !legendeOuverte) LaunchedEffect(Unit) { delay(LEGENDE_MS); legende = false }
     Box(modifier) {
@@ -118,7 +118,7 @@ internal fun FriseRoute(vue: VueFrise, modifier: Modifier = Modifier, choisi: St
                 ) { Texte("?", 12, if (legende) Couleurs.fond else Couleurs.pale, FontWeight.Medium, lignes = 1) }
             }
             if (legende) Legende(Modifier.fillMaxWidth().weight(1f).clickable(onClickLabel = "Fermer la légende", role = Role.Button) { legende = false })
-            else Piste(vue, choisi, onPoint, Modifier.fillMaxWidth().weight(1f))
+            else Piste(vue, choisi, couleurTronconRoute(versEtape), onPoint, Modifier.fillMaxWidth().weight(1f))
         }
     }
 }
@@ -132,7 +132,7 @@ private val RANGEE = 52.dp
 private val RETRAIT_ROUTE = 15.dp
 
 @Composable
-private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, modifier: Modifier) {
+private fun Piste(vue: VueFrise, choisi: String?, trait: Color, onPoint: (String) -> Unit, modifier: Modifier) {
     val mesure = rememberTextMeasurer()
     // « .c-li » : la route va de 15 à 15 des bords du contenu, « vous » et l'arrivée posés sur ses deux bouts. Les parts
     // de [Frise] (ICI et BOUT) gardent leur sens : c'est la piste qui déborde un peu de chaque côté pour les y amener.
@@ -149,9 +149,10 @@ private fun Piste(vue: VueFrise, choisi: String?, onPoint: (String) -> Unit, mod
             fun px(part: Double) = (part * w).toFloat()
             val debut = px(Frise.ICI)
             val bout = px(Frise.BOUT)
-            // « .c-li » du croquis 175 : la route est un trait violet de 6 (la couleur du guidage) ; les ralentis et
+            // « .c-li » du croquis 175 : la route est un trait de 6, violet tant qu'une étape reste, sarcelle sinon
+            // (croquis 182, comme la flèche de la colonne) ; les ralentis et
             // bouchons se peignent par-dessus, aux bouts ronds.
-            drawRoundRect(Couleurs.violet, Offset(debut, y - e / 2), Size(bout - debut, e), CornerRadius(e / 2))
+            drawRoundRect(trait, Offset(debut, y - e / 2), Size(bout - debut, e), CornerRadius(e / 2))
             for (t in vue.troncons) {
                 val x0 = px(t.de); val x1 = px(t.a)
                 drawRoundRect(couleurJeton(t.teinte), Offset(x0, y - e / 2), Size((x1 - x0).coerceAtLeast(e), e), CornerRadius(e / 2))

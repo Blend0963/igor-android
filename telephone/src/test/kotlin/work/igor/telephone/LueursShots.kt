@@ -32,7 +32,8 @@ internal object MaisonLueurs {
         CompositionLocalProvider(LocalLueursFigees provides true) {
             SocleIgor {
                 LueursDuFond(LueursFond.maison(etats.values, enDirect = fraicheur == Freshness.Live || fraicheur == Freshness.Reading))
-                if (tablette) BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(states = etats, tablet = true), fraicheur, showTabs = false, fill = true, quiet = true, tablette = true, now = Maquette.evening)
+                if (tablette) BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(states = etats, tablet = true), fraicheur, showTabs = false, fill = true, quiet = true, tablette = true, now = Maquette.evening,
+                    bottomBar = { BarreTablette(onEteindre = {}, demander = {}) })
                 else BoardView(Maquette.board, "pieces", {}, Maquette.env.copy(states = etats), fraicheur, bottomBar = { AskBar({}) }, now = Maquette.evening)
             }
         }

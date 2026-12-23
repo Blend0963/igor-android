@@ -90,7 +90,7 @@ import work.igor.theme.verre
  * de jour : « linear-gradient(160deg, blanc 15 %, blanc 4 %) » sur « rgba(27,27,27,.55) », posé sur le flou de la carte
  * ([refletCarte]) quand la carte en donne un ; sinon la carte se voit nette à travers.
  */
-private val FumeVerre = Color(0x8C1B1B1B)
+private val FumeVerre = Teinte.FUME
 
 /** Le reflet du haut d'une plaque posée sur la carte (« inset 0 1px 0 », blanc à 26 %) : il suit les coins et s'éteint en descendant. */
 private val RefletCarte = Color(0x42FFFFFF)
@@ -132,16 +132,16 @@ fun Modifier.refletCarte(): Modifier = composed {
  * Le fond d'un verre posé sur la carte : le flou de la carte derrière (s'il y en a un), puis le voile fumé.
  * [haut], [cotes], [bas] : l'épaisseur du filet de chaque bord (voir [fondVerreFume]).
  */
-internal fun Modifier.fondDeVerre(haut: Dp = 0.dp, cotes: Dp = 0.dp, bas: Dp = cotes): Modifier =
-    refletCarte().drawBehind { fondVerreFume(haut.toPx(), cotes.toPx(), bas.toPx()) }
+internal fun Modifier.fondDeVerre(haut: Dp = 0.dp, cotes: Dp = 0.dp, bas: Dp = cotes, fume: Color = FumeVerre): Modifier =
+    refletCarte().drawBehind { fondVerreFume(haut.toPx(), cotes.toPx(), bas.toPx(), fume) }
 
 /**
  * Le fond du verre fumé : le voile sombre, puis le dégradé blanc à 160° (vers le bas, un peu vers la droite).
  * Comme en CSS, le dégradé est celui du DEDANS du filet et se répète dessous : sous le filet du haut passe donc sa fin,
  * la plus sombre (et sous celui de gauche, son bord droit). C'est ce qui rend le filet du croquis si discret.
  */
-internal fun DrawScope.fondVerreFume(haut: Float = 0f, cotes: Float = 0f, bas: Float = cotes) {
-    drawRect(FumeVerre)
+internal fun DrawScope.fondVerreFume(haut: Float = 0f, cotes: Float = 0f, bas: Float = cotes, fume: Color = FumeVerre) {
+    drawRect(fume)
     val l = size.width - 2 * cotes; val h = size.height - haut - bas
     if (l <= 0f || h <= 0f) return
     val dedans = Size(l, h)
@@ -175,11 +175,12 @@ fun Modifier.verreCarte(forme: Shape): Modifier = verreCarte(forme, ombre = true
  */
 fun Modifier.verreCarte(forme: Shape, ombre: Boolean): Modifier = composed {
     val filet = Couleurs.filetVerre
+    val fume = LocalTeinte.current.fume
     // Un bouton posé sur la carte s'enfonce comme les autres : son ombre s'efface, il se creuse (croquis 176).
     val appui = remember { PartAppui() }
     this
         .then(if (!ombre) Modifier else Modifier.piece(appui).drawBehind { ombreDuVerre(forme, 1f - appui.part) })
-        .clip(forme).then(if (ombre) Modifier.fondDeVerre(1.dp, 1.dp).drawBehind { if (appui.part > 0f) gorgeSousLeDoigt(rayonDe(forme), appui.part) }.border(1.dp, filet, forme) else Modifier.fondDeVerre(haut = 1.dp).drawBehind { refletDuHaut(forme, filet) })
+        .clip(forme).then(if (ombre) Modifier.fondDeVerre(1.dp, 1.dp, fume = fume).drawBehind { if (appui.part > 0f) gorgeSousLeDoigt(rayonDe(forme), appui.part) }.border(1.dp, filet, forme) else Modifier.fondDeVerre(haut = 1.dp, fume = fume).drawBehind { refletDuHaut(forme, filet) })
         .drawWithContent {
             drawContent()
             // Deux lignes, comme le croquis : le filet, puis le reflet juste dessous.

@@ -35,6 +35,8 @@ object JeuRoute {
         PointDevant(SortePoint.Meteo, 16_000, "Forte pluie", long = 8_000, sorte = "rain", conseil = "distances de freinage doublées"),
         PointDevant(SortePoint.Etape, 19_500, "Boulangerie du Marché"),
     )
+    /** Une maison inventée : l'autoradio la connaît, le bouton « Maison » est à portée. */
+    val MAISON = work.igor.voiture.guidage.Favori("Maison", 48.9, 2.3)
     val BUREAU = DestinationTrame("Bureau", 48.85, 2.35)
 
     val GUIDEE = TrameGuidage(
@@ -94,6 +96,6 @@ object JeuRoute {
         avant(p)
         for (t in trames) p.guidage(t, T, ModeVoix.TOUT)
         p.mesure(voiture, T)
-        return p.tour(entree(EntreeRoute(T, voiture, lien, moteur = Jeu.MOTEUR, largeurPx = 1024))).vue
+        return p.tour(entree(EntreeRoute(T, voiture, lien, moteur = Jeu.MOTEUR, largeurPx = 1024, maison = MAISON))).vue
     }
 }
