@@ -96,14 +96,16 @@ internal fun dort(r: NuitResume): Int {
  */
 @Composable
 fun SanteVue(d: DonneesSante, onglet: OngletSante, onOnglet: (OngletSante) -> Unit, onCoeur: () -> Unit, maintenant: Long, zone: ZoneId,
-             nuitId: String? = null, onNuit: (String) -> Unit = {}, onDetailNuit: (() -> Unit)? = null, enTete: (@Composable () -> Unit)? = null) {
+             nuitId: String? = null, onNuit: (String) -> Unit = {}, onDetailNuit: (() -> Unit)? = null, enTete: (@Composable () -> Unit)? = null,
+             /** Où en est le défilement de la page (une capture le fixe). */
+             defilement: androidx.compose.foundation.ScrollState = androidx.compose.foundation.rememberScrollState()) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Santé", null, if (onglet == OngletSante.Sommeil) etatCourt(d.montre, zone, batterie = false) else etatCourt(d.montre, zone))
         // L'entrée d'Igor Sport, en haut de Santé quand l'application est là (l'onglet Sport s'y est fondu).
         enTete?.invoke()
         // (12 du sélecteur à la première carte, dont 6 DANS la zone défilante : la crête claire de la carte n'y est pas rognée.)
         OngletsSante(OngletSante.entries.map { it.titre }, onglet.ordinal, Modifier.padding(top = 8.dp)) { onOnglet(OngletSante.entries[it]) }
-        Column(Modifier.fillMaxWidth().defileSansCouper().padding(top = 6.dp, bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().defileSansCouper(defilement).padding(top = 6.dp, bottom = 16.dp)) {
             d.probleme?.let { Text(it, style = txt.copy(fontSize = 13.sp, color = IgorColors.ambre), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
             when (onglet) {
                 OngletSante.Aujourdhui -> Aujourdhui(d, onCoeur, { d.nuit?.let { onNuit(it.nuit.id) }; onOnglet(OngletSante.Sommeil) }, maintenant, zone)

@@ -7,7 +7,7 @@ import work.igor.telephone.coeur.plein
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import work.igor.telephone.poseIgor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -256,7 +256,7 @@ class CarPhoneActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!DeviceRules.phoneRemote(Store(applicationContext).role) || Store(applicationContext).saved == null) { finish(); return }
-        setContent {
+        poseIgor {
             val pushed by RemotePhone.state.collectAsState()
             // L'état poussé par le site (`event: telephone`) remplace celui lu à l'ouverture.
             LaunchedEffect(pushed) { pushed?.let { ui = ui.copy(call = it.call, media = it.media) } }

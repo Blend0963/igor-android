@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.imePadding
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,7 +62,7 @@ class DisarmActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         // A window of another application laid over this one could show a false message: hidden here.
         if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
-        setContent {
+        poseIgor {
             var code by remember { mutableStateOf("") }
             var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
             var busy by remember { mutableStateOf(false) }

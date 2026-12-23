@@ -42,7 +42,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -176,6 +178,9 @@ fun OptionsPanel(
                 if (targetState != null) (slideInHorizontally { it } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut())
                 else (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { it } + fadeOut())
             },
+            // La page est reconnue par son NOM : l'objet `Option` est refait à chaque mise à jour d'état de la maison, et la
+            // feuille rejouait son entrée à chacune (« les fenêtres viennent et disparaissent », 23 décembre 2026).
+            contentKey = ::clePage,
             label = "page",
         ) { o ->
             if (o == null) MainPage(state, name, if (aCote && look.on && state.domain == "light" && look.detail.endsWith("%")) "allumée · ${look.detail}" else look.detail, tileColour(shown ?: TileSpec(state.entityId, null, null), state, look)?.let { Color(it) },
@@ -258,6 +263,51 @@ private fun MainPage(
             Spacer(Modifier.height(14.dp))
             Text(SOURCES_HELP, style = style.copy(color = IgorColors.sourd, fontSize = 13.sp))
         }
+    }
+}
+
+/** Ce qui reconnaît la page ouverte d'une feuille d'options : le nom du réglage (ou « Sources affichées »), rien pour la page principale. */
+internal fun clePage(o: Any?): Any? = (o as? Option)?.label ?: o
+
+/**
+ * Un réglage qu'on tient sous le doigt (une barre, une roue) : tant que le doigt est posé ([enMain]), la valeur est la
+ * sienne et l'état que la maison renvoie ne la déplace pas ; le doigt levé, l'appareil fait foi de nouveau.
+ */
+internal class Reglage<T>(initiale: T) {
+    var valeur by mutableStateOf(initiale); private set
+    var enMain by mutableStateOf(false); private set
+
+    /** Le doigt pose ou déplace la valeur. */
+    fun prend(v: T) { enMain = true; valeur = v }
+    /** Le doigt se lève : la valeur à envoyer. */
+    fun lache(): T { enMain = false; return valeur }
+    /** L'appareil dit sa valeur : gardée seulement si personne ne tient le réglage. */
+    fun recoit(v: T) { if (!enMain) valeur = v }
+}
+
+/** Le réglage d'une valeur lue sur l'appareil ([deLAppareil]), qui la suit tant qu'on ne le tient pas. */
+@Composable
+internal fun <T> reglage(deLAppareil: T): Reglage<T> {
+    val r = remember { Reglage(deLAppareil) }
+    LaunchedEffect(deLAppareil) { r.recoit(deLAppareil) }
+    return r
+}
+
+/**
+ * La piste du blanc (feuille « Blanc ») : le curseur, large de [CURSEUR], se déplace entre deux retraits de [RETRAIT],
+ * pour rester entier dans l'arrondi de la piste. Mesures en dp ; [part] de 0 (chaud) à 1 (froid).
+ */
+internal object PisteBlanc {
+    const val CURSEUR = 12f
+    const val RETRAIT = 10f
+
+    /** Le bord gauche du curseur pour cette [part], dans une piste de [largeur]. */
+    fun gauche(part: Float, largeur: Float): Float = RETRAIT + (largeur - 2 * RETRAIT - CURSEUR).coerceAtLeast(0f) * part.coerceIn(0f, 1f)
+
+    /** La part que désigne le doigt posé en [x]. */
+    fun part(x: Float, largeur: Float): Float {
+        val course = largeur - 2 * RETRAIT - CURSEUR
+        return if (course <= 0f) 0f else ((x - RETRAIT - CURSEUR / 2) / course).coerceIn(0f, 1f)
     }
 }
 
@@ -401,7 +451,10 @@ internal fun Toggle(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
 /** The big bar of croquis 51: dragged up and down, sent when let go. */
 @Composable
 private fun Level(o: Option.Slider, color: Color, onCall: (ServiceCall) -> Unit) {
-    var value by remember(o.value) { mutableFloatStateOf(o.value) }
+    val r = reglage(o.value)
+    val value = r.valeur
+    val o by rememberUpdatedState(o)
+    val onCall by rememberUpdatedState(onCall)
     val view = LocalView.current
     fun at(y: Float, h: Float) = (o.max - (y / h).coerceIn(0f, 1f) * (o.max - o.min)).coerceIn(o.min, o.max)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -410,13 +463,15 @@ private fun Level(o: Option.Slider, color: Color, onCall: (ServiceCall) -> Unit)
         Box(
             Modifier.width(110.dp).height(180.dp).creux(28.dp)
                 .semantics { contentDescription = o.label; stateDescription = "${value.roundToInt()} ${o.unit}" }
-                .pointerInput(o) {
+                // (La clé du geste est le NOM du réglage : l'objet change à chaque mise à jour d'état, ce qui coupait le geste.)
+                .pointerInput(o.label) {
                     detectVerticalDragGestures(
-                        onDragEnd = { Haptics.touch(view); onCall(o.call(value)) },
-                        onVerticalDrag = { change, _ -> value = at(change.position.y, size.height.toFloat()) },
+                        onDragEnd = { Haptics.touch(view); onCall(o.call(r.lache())) },
+                        onDragCancel = { r.lache() },
+                        onVerticalDrag = { change, _ -> r.prend(at(change.position.y, size.height.toFloat())) },
                     )
                 }
-                .pointerInput(o) { detectTapGestures { p -> value = at(p.y, size.height.toFloat()); Haptics.touch(view); onCall(o.call(value)) } },
+                .pointerInput(o.label) { detectTapGestures { p -> r.prend(at(p.y, size.height.toFloat())); Haptics.touch(view); onCall(o.call(r.lache())) } },
             contentAlignment = Alignment.BottomCenter,
         ) {
             Box(Modifier.fillMaxWidth().fillMaxHeight(((value - o.min) / (o.max - o.min)).coerceIn(0.02f, 1f)).background(color))
@@ -426,12 +481,13 @@ private fun Level(o: Option.Slider, color: Color, onCall: (ServiceCall) -> Unit)
 
 @Composable
 private fun LineSlider(o: Option.Slider, onCall: (ServiceCall) -> Unit) {
-    var value by remember(o.value) { mutableFloatStateOf(o.value) }
+    val r = reglage(o.value)
+    val value = r.valeur
     val steps = (((o.max - o.min) / o.step).roundToInt() - 1).coerceIn(0, 200)
     Label("${o.label} · ${if (o.step < 1f) value.toString().replace('.', ',') else value.roundToInt().toString()} ${o.unit}")
     Slider(
-        value = value, onValueChange = { value = it }, valueRange = o.min..o.max, steps = if (steps <= 100) steps else 0,
-        onValueChangeFinished = { onCall(o.call(value)) },
+        value = value, onValueChange = { r.prend(it) }, valueRange = o.min..o.max, steps = if (steps <= 100) steps else 0,
+        onValueChangeFinished = { onCall(o.call(r.lache())) },
         colors = SliderDefaults.colors(thumbColor = IgorColors.texte, activeTrackColor = IgorColors.texte, inactiveTrackColor = work.igor.theme.Matiere.Igor.creux,
             activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
     )
@@ -446,9 +502,11 @@ private val HUES = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Colo
 @Composable
 private fun HuePage(o: Option.Hue, recent: List<Hs>, onCall: (ServiceCall) -> Unit, chosen: (Hs) -> Unit) {
     val view = LocalView.current
-    var mark by remember(o.hue, o.saturation, o.current) {
-        mutableStateOf(if (o.current != null && o.hue != null && o.saturation != null) Hs(o.hue!!.roundToInt().mod(360), o.saturation!!.roundToInt().coerceIn(0, 100)) else null)
-    }
+    val r = reglage(if (o.current != null && o.hue != null && o.saturation != null) Hs(o.hue!!.roundToInt().mod(360), o.saturation!!.roundToInt().coerceIn(0, 100)) else null)
+    val mark = r.valeur
+    val o by rememberUpdatedState(o)
+    val onCall by rememberUpdatedState(onCall)
+    val chosen by rememberUpdatedState(chosen)
     fun send(hs: Hs) { Haptics.touch(view); chosen(hs); onCall(o.call(hs.hue.toDouble(), hs.saturation.toDouble())) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val side = 240.dp
@@ -457,14 +515,15 @@ private fun HuePage(o: Option.Hue, recent: List<Hs>, onCall: (ServiceCall) -> Un
         Canvas(
             Modifier.size(side)
                 .semantics { contentDescription = "Roue des couleurs"; stateDescription = mark?.let { "teinte ${it.hue}°, ${it.saturation} %" } ?: "aucune" }
-                .pointerInput(o) {
+                .pointerInput(o.label) {
                     detectDragGestures(
-                        onDragStart = { p -> mark = at(p) },
-                        onDragEnd = { mark?.let(::send) },
-                        onDrag = { change, _ -> mark = at(change.position) },
+                        onDragStart = { p -> r.prend(at(p)) },
+                        onDragEnd = { r.lache()?.let(::send) },
+                        onDragCancel = { r.lache() },
+                        onDrag = { change, _ -> r.prend(at(change.position)) },
                     )
                 }
-                .pointerInput(o) { detectTapGestures { p -> at(p).also { mark = it; send(it) } } },
+                .pointerInput(o.label) { detectTapGestures { p -> r.prend(at(p)); r.lache()?.let(::send) } },
         ) {
             val r = size.minDimension / 2
             // The hues round the wheel (red on the right, clockwise), white towards the middle.
@@ -486,7 +545,7 @@ private fun HuePage(o: Option.Hue, recent: List<Hs>, onCall: (ServiceCall) -> Un
                         Modifier.size(38.dp).clip(CircleShape).background(Color(hs.argb))
                             .then(if (hs == mark) Modifier.border(2.dp, IgorColors.texte, CircleShape) else Modifier)
                             .semantics { contentDescription = "couleur récente" }
-                            .clickable(role = Role.Button) { mark = hs; send(hs) },
+                            .clickable(role = Role.Button) { r.prend(hs); r.lache(); send(hs) },
                     )
                 }
             }
@@ -499,9 +558,14 @@ private fun HuePage(o: Option.Hue, recent: List<Hs>, onCall: (ServiceCall) -> Un
 @Composable
 private fun WhitePage(o: Option.White, onCall: (ServiceCall) -> Unit) {
     val view = LocalView.current
-    var kelvin by remember(o.kelvin) { mutableIntStateOf(o.kelvin ?: -1) }
-    fun at(x: Float, w: Float) = (o.min + (x / w).coerceIn(0f, 1f) * (o.max - o.min)).roundToInt()
-    fun send() { if (kelvin > 0) { Haptics.touch(view); onCall(o.call(kelvin)) } }
+    val r = reglage(o.kelvin ?: -1)
+    val kelvin = r.valeur
+    val o by rememberUpdatedState(o)
+    val onCall by rememberUpdatedState(onCall)
+    val densite = LocalDensity.current
+    // Le doigt et le curseur lisent la même piste ([PisteBlanc]) : la valeur est celle sous le milieu du curseur.
+    fun at(x: Float, w: Float) = (o.min + PisteBlanc.part(x / densite.density, w / densite.density) * (o.max - o.min)).roundToInt()
+    fun send() { val k = r.lache(); if (k > 0) { Haptics.touch(view); onCall(o.call(k)) } }
     Column(Modifier.fillMaxWidth()) {
         Text(if (kelvin > 0) "${whiteWords(kelvin)} · $kelvin K" else "La lampe est en couleur.", style = style.copy(color = IgorColors.pale, fontSize = 14.sp))
         Spacer(Modifier.height(10.dp))
@@ -509,22 +573,26 @@ private fun WhitePage(o: Option.White, onCall: (ServiceCall) -> Unit) {
         BoxWithConstraints(
             Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(20.dp)).background(Brush.horizontalGradient(stops))
                 .semantics { contentDescription = "Blanc, du chaud au froid"; stateDescription = if (kelvin > 0) "$kelvin kelvins" else "aucun" }
-                .pointerInput(o) {
+                .pointerInput(o.label) {
                     detectHorizontalDragGestures(
                         onDragEnd = { send() },
-                        onHorizontalDrag = { change, _ -> kelvin = at(change.position.x, size.width.toFloat()) },
+                        onDragCancel = { r.lache() },
+                        onHorizontalDrag = { change, _ -> r.prend(at(change.position.x, size.width.toFloat())) },
                     )
                 }
-                .pointerInput(o) { detectTapGestures { p -> kelvin = at(p.x, size.width.toFloat()); send() } },
+                .pointerInput(o.label) { detectTapGestures { p -> r.prend(at(p.x, size.width.toFloat())); send() } },
         ) {
-            if (kelvin > 0) {
-                val f = (kelvin - o.min).toFloat() / (o.max - o.min)
-                Box(Modifier.offset(x = (maxWidth - 8.dp) * f).width(8.dp).fillMaxHeight().padding(vertical = 8.dp).clip(RoundedCornerShape(4.dp)).background(IgorColors.fond))
+            if (kelvin > 0 && o.max > o.min) {
+                val f = ((kelvin - o.min).toFloat() / (o.max - o.min)).coerceIn(0f, 1f)
+                // Le curseur : une bille claire et son ombre (la matière des interrupteurs), entière dans l'arrondi de la piste.
+                Box(Modifier.offset(x = PisteBlanc.gauche(f, maxWidth.value).dp).width(PisteBlanc.CURSEUR.dp).fillMaxHeight().padding(vertical = 9.dp)
+                    .ombre(Color.Black.copy(alpha = 0.45f), 2.dp, 6.dp, 0.dp, 6.dp).clip(RoundedCornerShape(6.dp)).background(IgorColors.texte)
+                    .border(1.dp, Color.Black.copy(alpha = 0.35f), RoundedCornerShape(6.dp)))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            Text("chaud", style = style.copy(color = IgorColors.pale, fontSize = 12.sp), modifier = Modifier.weight(1f))
-            Text("froid", style = style.copy(color = IgorColors.pale, fontSize = 12.sp), textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            Text("chaud", style = style.copy(color = IgorColors.pale, fontSize = 12.sp), maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+            Text("froid", style = style.copy(color = IgorColors.pale, fontSize = 12.sp), maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
         }
     }
 }

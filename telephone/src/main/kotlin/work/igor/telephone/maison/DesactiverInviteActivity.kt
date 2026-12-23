@@ -3,7 +3,7 @@ package work.igor.telephone.maison
 import work.igor.theme.fondIgor
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.compose.setContent
+import work.igor.telephone.poseIgor
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
@@ -48,7 +48,7 @@ class DesactiverInviteActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
-        setContent {
+        poseIgor {
             LaunchedEffect(fait) { if (fait) { delay(1_500); finish() } }
             DesactiverInviteVue(dit, fait, occupe, onDesactiver = ::demande, onAnnuler = ::finish)
         }

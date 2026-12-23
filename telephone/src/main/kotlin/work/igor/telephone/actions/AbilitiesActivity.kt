@@ -12,7 +12,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
+import work.igor.telephone.poseIgor
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,7 +76,7 @@ class AbilitiesActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Un téléphone seulement : la tablette et l'autoradio ne demandent rien.
         if (!Abilities.phone(this) || Store(applicationContext).saved == null) { finish(); return }
-        setContent {
+        poseIgor {
             @Suppress("UNUSED_EXPRESSION") tick
             val ctx = this
             val info = AbilitiesInfo(

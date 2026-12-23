@@ -106,7 +106,7 @@ class SportCarteActivity : ComponentActivity() {
                 if (oui && e != null) e.chargeAutres(::passages)
             }
         }
-        setContent { Ecran() }
+        setContent { work.igor.theme.SocleIgor { Ecran() } }
     }
 
     /** La séance relue au site (le processus a été tué pendant que la carte était ouverte). */

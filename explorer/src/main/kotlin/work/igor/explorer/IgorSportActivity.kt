@@ -92,7 +92,7 @@ class IgorSportActivity : ComponentActivity(), ActionsExplorer {
         hote = HoteTrajets(this, explorer)
         lieuDemande(intent)
         charge()
-        setContent { Ecran() }
+        setContent { work.igor.theme.SocleIgor { Ecran() } }
     }
 
     // Rouverte depuis Explorer (« Igor Sport ↗ » d'un sentier) : la carte va au départ du sentier.

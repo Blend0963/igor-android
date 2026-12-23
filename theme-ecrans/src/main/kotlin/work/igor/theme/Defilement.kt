@@ -27,15 +27,40 @@ import androidx.compose.ui.unit.dp
 /** L'air laissé au-dessus d'une zone qui défile : la portée de l'ombre claire d'un relief et de la lueur d'un verre allumé. */
 val AIR_DEFILEMENT = 20.dp
 
+/** La longueur du fondu sous le haut d'une zone qui défile : ce qui monte s'y efface AVANT l'élément fixe posé au-dessus. */
+val FONDU_DEFILEMENT = 16.dp
+
+/**
+ * Le masque du haut d'une zone qui défile, en chiffres (essayés dans DefilementTest). La zone est haussée de l'[air] : de
+ * 0 à [air], elle recouvre ce qui est posé au-dessus d'elle (un sélecteur, un titre, des onglets). Au repos, rien n'est
+ * masqué (l'ombre claire de la première ligne s'y dessine). Dès que la page défile, tout ce qui entre dans l'air est
+ * effacé (rien ne passe jamais sur l'élément fixe) et le contenu se fond sur [fondu] SOUS le haut de la zone.
+ */
+object MasqueHaut {
+    /** La part du masque (0 au repos, 1 dès que la page a défilé de [fondu] pixels) : le fondu arrive sans saut. */
+    fun part(defile: Float, fondu: Float): Float = if (fondu <= 0f) (if (defile > 0f) 1f else 0f) else (defile / fondu).coerceIn(0f, 1f)
+
+    /** La même part pour une liste paresseuse : [premier] élément visible, son [decalage] en pixels. */
+    fun partListe(premier: Int, decalage: Int, peutRemonter: Boolean, fondu: Float): Float =
+        if (!peutRemonter) 0f else if (premier > 0) 1f else part(decalage.toFloat(), fondu)
+
+    /** Ce qui reste visible (0 à 1) à la hauteur [y] de la zone haussée, pour la part [t] du masque. */
+    fun alpha(y: Float, air: Float, fondu: Float, t: Float): Float {
+        val k = if (y <= air) 0f else if (fondu <= 0f) 1f else ((y - air) / fondu).coerceIn(0f, 1f)
+        return 1f - t * (1f - k)
+    }
+}
+
 /**
  * Un défilement vertical qui ne coupe pas ce qui dépasse de sa première ligne (l'ombre claire d'un relief, la lueur d'une
  * plaque allumée). Un défilement ordinaire rogne net à son bord : l'ombre du haut disparaît et laisse un TRAIT droit
  * au-dessus des cartes. Ici la zone qui défile remonte de [air] et son contenu redescend d'autant : rien ne bouge dans la
- * page, mais l'ombre de la première ligne a la place de se fondre.
+ * page, mais l'ombre de la première ligne a la place de se fondre. Dès que la page défile, ce qui monte s'efface en fondu
+ * avant le haut de la zone ([MasqueHaut]) : un élément fixe posé au-dessus n'est jamais recouvert.
  */
 @Composable
 fun Modifier.defileSansCouper(etat: ScrollState = rememberScrollState(), air: Dp = AIR_DEFILEMENT): Modifier =
-    zoneHaussee(air).fonduHautQuand(air) { etat.value > 0 }.verticalScroll(etat).padding(top = air)
+    zoneHaussee(air).fonduHaut(air) { f -> MasqueHaut.part(etat.value.toFloat(), f) }.verticalScroll(etat).padding(top = air)
 
 /**
  * La même chose pour une liste paresseuse, qui rogne elle aussi à son bord : la zone remonte de [AIR_DEFILEMENT] et le
@@ -46,7 +71,7 @@ fun ListeSansCouper(
     modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(),
     verticalArrangement: Arrangement.Vertical = Arrangement.Top, content: LazyListScope.() -> Unit,
 ) = LazyColumn(
-    Modifier.zoneHaussee().fonduHautQuand(AIR_DEFILEMENT) { state.canScrollBackward }.then(modifier), state,
+    Modifier.zoneHaussee().fonduHaut(AIR_DEFILEMENT) { f -> MasqueHaut.partListe(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, state.canScrollBackward, f) }.then(modifier), state,
     contentPadding = PaddingValues(top = AIR_DEFILEMENT), verticalArrangement = verticalArrangement, content = content,
 )
 
@@ -59,24 +84,35 @@ fun Modifier.zoneHaussee(air: Dp = AIR_DEFILEMENT): Modifier = layout { m, c ->
 }
 
 /**
- * Dès que la page a défilé ([defile]), ce qui monte dans l'air du haut s'y efface en fondu au lieu de passer sur ce qui
- * est posé au-dessus (un titre, des onglets). Au repos, rien n'est dessiné en plus : l'ombre de la première ligne reste entière.
+ * Le masque du haut d'une zone haussée de [air] ([MasqueHaut]) : [part] donne, pour la longueur du fondu en pixels, de
+ * combien la page a défilé (0 au repos : rien n'est dessiné en plus, l'ombre de la première ligne reste entière ; 1 : plus
+ * rien dans l'air, donc rien sur ce qui est posé au-dessus, et un fondu de [fondu] sous le haut de la zone).
  */
-fun Modifier.fonduHautQuand(air: Dp, defile: () -> Boolean): Modifier = this
-    .graphicsLayer { compositingStrategy = if (defile()) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+fun Modifier.fonduHaut(air: Dp, fondu: Dp = FONDU_DEFILEMENT, part: (fonduPx: Float) -> Float): Modifier = this
+    .graphicsLayer { compositingStrategy = if (part(fondu.toPx()) > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
     .drawWithContent {
         drawContent()
-        if (defile()) {
-            val h = air.toPx().coerceAtMost(size.height)
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = h), size = Size(size.width, h), blendMode = BlendMode.DstIn)
+        val f = fondu.toPx()
+        val t = part(f)
+        if (t > 0f) {
+            val a = air.toPx().coerceAtMost(size.height)
+            val bas = (a + f).coerceAtMost(size.height)
+            if (a > 0f) drawRect(Color.Black.copy(alpha = MasqueHaut.alpha(0f, a, f, t)), size = Size(size.width, a), blendMode = BlendMode.DstIn)
+            if (bas > a) drawRect(
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = MasqueHaut.alpha(a, a, f, t)), Color.Black), startY = a, endY = a + f),
+                topLeft = Offset(0f, a), size = Size(size.width, bas - a), blendMode = BlendMode.DstIn,
+            )
         }
     }
 
 /**
  * Le bas d'une zone qui défile se fond sur [hauteur] au lieu d'être coupé net : ce qui défile s'efface avant la barre
- * posée dessous (« Demander à Igor »), sans arête ni bande de fond.
+ * posée dessous (« Demander à Igor »), sans arête ni bande de fond. Le calque du fondu est haussé de [air] : un calque
+ * hors écran rogne à son bord, et l'ombre claire de la première carte y laissait un TRAIT sous les onglets (retour du
+ * 23 décembre 2026) ; elle a maintenant la place de se fondre.
  */
-fun Modifier.fonduBas(hauteur: Dp = 28.dp): Modifier = this
+fun Modifier.fonduBas(hauteur: Dp = 28.dp, air: Dp = AIR_DEFILEMENT): Modifier = this
+    .zoneHaussee(air)
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
@@ -86,3 +122,4 @@ fun Modifier.fonduBas(hauteur: Dp = 28.dp): Modifier = this
             topLeft = Offset(0f, size.height - h), size = Size(size.width, h), blendMode = BlendMode.DstIn,
         )
     }
+    .padding(top = air)

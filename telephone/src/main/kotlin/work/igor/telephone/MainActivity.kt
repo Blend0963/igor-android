@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -366,7 +365,7 @@ class MainActivity : FragmentActivity() {
         Kiosk.apply(this)
         // Le rôle gardé : l'autoradio pose (ou retire) ses démarrages dès l'ouverture, sans attendre le site.
         if (store.saved != null) Autoradio.role(this, store.role)
-        setContent { androidx.compose.runtime.CompositionLocalProvider(LocalPleinEcran provides pleinEcranEtat) {
+        poseIgor { androidx.compose.runtime.CompositionLocalProvider(LocalPleinEcran provides pleinEcranEtat) {
             var paired by remember { mutableStateOf(store.saved != null) }
             // L'autoradio non appairé (oublié, ou son appairage perdu) : ses écrans marchent sans le site ; l'appairage se demande.
             var appairer by remember { mutableStateOf(false) }

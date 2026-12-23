@@ -88,6 +88,14 @@ enum class OngletCoeur(val titre: String) {
  */
 internal val LocalPageTableau = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/**
+ * Le fond d'une page de l'application : celui d'Igor quand elle est ouverte seule ; RIEN quand elle est un onglet du
+ * tableau, dont le fond unique est déjà peint derrière toutes les pages. Une page qui repeignait le sien laissait une
+ * couture entre deux pages glissées et une bande sous les onglets (retour du 23 décembre 2026).
+ */
+@Composable
+internal fun Modifier.fondDePage(): Modifier = if (LocalPageTableau.current) this else fondIgor()
+
 /** « ← Igor », l'œil et le titre ; à droite, ce que la page ajoute. Dans le tableau : le titre et la droite seuls. */
 @Composable
 internal fun EnteteCoeur(titre: String, onRetour: () -> Unit, retour: String = "Igor", droite: @Composable RowScope.() -> Unit = {}) {
@@ -331,7 +339,7 @@ internal fun Vide(titre: String, texte: String, modifier: Modifier = Modifier) {
 /** La colonne de lecture d'une page du cœur : centrée, 840 dp au plus (Fold ouvert, tablette). */
 @Composable
 internal fun PageCoeur(contenu: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().fondIgor(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().fondDePage(), contentAlignment = Alignment.TopCenter) {
         val marges = if (LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas().imePadding()
         Column(Modifier.widthIn(max = READING).fillMaxSize().then(marges), content = contenu)
     }

@@ -143,6 +143,9 @@ private fun Rail(
     nom: String, valeur: String, part: Float?, fond: Brush?, plein: Brush?, repere: Color, cercle: Boolean,
     description: String, etat: String, cle: Any, onPart: (Float) -> Unit, onFin: () -> Unit,
 ) {
+    // Le geste garde sa clé (le nom du réglage) d'une mise à jour d'état à l'autre ; il lit toujours les dernières fonctions.
+    val onPart by androidx.compose.runtime.rememberUpdatedState(onPart)
+    val onFin by androidx.compose.runtime.rememberUpdatedState(onFin)
     Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(nom, style = style.copy(color = IgorColors.pale, fontSize = 14.sp), maxLines = 1, modifier = Modifier.width(66.dp))
         Spacer(Modifier.width(12.dp))
@@ -151,7 +154,7 @@ private fun Rail(
             Modifier.weight(1f).fillMaxHeight()
                 .semantics { contentDescription = description; stateDescription = etat }
                 .pointerInput(cle) {
-                    detectHorizontalDragGestures(onDragEnd = onFin, onHorizontalDrag = { change, _ -> onPart(change.position.x / size.width) })
+                    detectHorizontalDragGestures(onDragEnd = { onFin() }, onDragCancel = { onFin() }, onHorizontalDrag = { change, _ -> onPart(change.position.x / size.width) })
                 }
                 .pointerInput(cle) { detectTapGestures { p -> onPart(p.x / size.width); onFin() } },
             contentAlignment = Alignment.CenterStart,
@@ -187,16 +190,17 @@ private val CHALEUR = Brush.horizontalGradient(listOf(Color(0xFFFFB35C), Color(0
 /** Un réglage à curseur (intensité, volume, position, consigne…) : glissé ou touché, envoyé quand on lâche. */
 @Composable
 private fun CurseurReglage(o: Option.Slider, ambre: Boolean, onCall: (ServiceCall) -> Unit) {
-    var value by remember(o.value) { mutableFloatStateOf(o.value) }
+    val r = reglage(o.value)
+    val value = r.valeur
     val view = LocalView.current
     val dit = "${if (o.step < 1f) value.toString().replace('.', ',') else value.roundToInt().toString()} ${o.unit}".trim()
     Rail(
         // Le croquis nomme « Intensité » la luminosité d'une lampe.
         nom = if (o.label == "Luminosité") "Intensité" else o.label, valeur = dit, part = TableauTablette.partCurseur(value, o.min, o.max),
         fond = null, plein = if (ambre) PLEIN_AMBRE else PLEIN_CLAIR, repere = if (ambre) Color(0xFFFFF3D8) else IgorColors.texte, cercle = false,
-        description = o.label, etat = dit, cle = o,
-        onPart = { value = TableauTablette.valeurCurseur(it, o.min, o.max, o.step) },
-        onFin = { Haptics.touch(view); onCall(o.call(value)) },
+        description = o.label, etat = dit, cle = o.label,
+        onPart = { r.prend(TableauTablette.valeurCurseur(it, o.min, o.max, o.step)) },
+        onFin = { if (r.enMain) { Haptics.touch(view); onCall(o.call(r.lache())) } },
     )
 }
 
@@ -204,14 +208,15 @@ private fun CurseurReglage(o: Option.Slider, ambre: Boolean, onCall: (ServiceCal
 @Composable
 private fun CurseurChaleur(o: Option.White, onCall: (ServiceCall) -> Unit) {
     val view = LocalView.current
-    var kelvin by remember(o.kelvin) { mutableIntStateOf(o.kelvin ?: -1) }
+    val r = reglage(o.kelvin ?: -1)
+    val kelvin = r.valeur
     Rail(
         nom = "Chaleur", valeur = if (kelvin > 0) TableauTablette.kelvins(kelvin) else "—",
         part = if (kelvin > 0) TableauTablette.partCurseur(kelvin.toFloat(), o.min.toFloat(), o.max.toFloat()) else null,
         fond = CHALEUR, plein = null, repere = Color(0xFF141516), cercle = true,
-        description = "Blanc, du chaud au froid", etat = if (kelvin > 0) "$kelvin kelvins" else "aucun", cle = o,
-        onPart = { kelvin = (o.min + it.coerceIn(0f, 1f) * (o.max - o.min)).roundToInt() },
-        onFin = { if (kelvin > 0) { Haptics.touch(view); onCall(o.call(kelvin)) } },
+        description = "Blanc, du chaud au froid", etat = if (kelvin > 0) "$kelvin kelvins" else "aucun", cle = o.label,
+        onPart = { r.prend((o.min + it.coerceIn(0f, 1f) * (o.max - o.min)).roundToInt()) },
+        onFin = { if (r.enMain) { val k = r.lache(); if (k > 0) { Haptics.touch(view); onCall(o.call(k)) } } },
     )
 }
 

@@ -116,6 +116,8 @@ fun BoardView(
      * de quatre à gauche (la feuille d'options s'ouvre à leur droite, voir [OptionsACote]). L'autoradio ne la prend pas.
      */
     tablette: Boolean = false,
+    /** Une capture : les pages figées à mi-glissement, de cette part de la largeur (0 : la page choisie seule). */
+    glissement: Float = 0f,
 ) {
     var ticking by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(now) { while (now == null) { delay(60_000L - System.currentTimeMillis() % 60_000L); ticking = LocalDateTime.now() } }
@@ -134,7 +136,7 @@ fun BoardView(
     val pages: List<Onglet> = if (showTabs && (extra != null || (current != null && board.tabs.any { it.path == current.path }))) allTabs
         else listOfNotNull(current?.let { Onglet.Maison(it) })
     val start = pages.indexOfFirst { it.path == currentPath }.coerceAtLeast(0)
-    val pager = rememberPagerState(initialPage = start) { pages.size }
+    val pager = rememberPagerState(initialPage = start, initialPageOffsetFraction = glissement) { pages.size }
     // A tab touched: the pages slide there; a page slid to: the tab follows.
     LaunchedEffect(start) { if (pager.currentPage != start) pager.animateScrollToPage(start) }
     val shownPath by rememberUpdatedState(currentPath)

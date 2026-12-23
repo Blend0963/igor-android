@@ -5,7 +5,7 @@ import work.igor.theme.fondIgor
 import work.igor.telephone.margesFenetre
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import work.igor.telephone.poseIgor
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -108,7 +108,7 @@ class AgpsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         cheminChoisi = savedInstanceState?.getString(CLE_CHEMIN)
         Montre.branche(this)
-        setContent {
+        poseIgor {
             val e by AgpsMontre.etat.collectAsState()
             // L'âge avance pendant que l'écran est ouvert.
             var maintenant by remember { mutableLongStateOf(System.currentTimeMillis()) }
