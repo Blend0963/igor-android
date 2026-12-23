@@ -218,8 +218,15 @@ internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Mod
 /** Le grand bouton sous le pouce (« ＋ Nouveau fil »). */
 @Composable
 internal fun BoutonPouce(texte: String, onClick: () -> Unit) {
-    Bouton(texte, onClick, Modifier.padding(horizontal = MARGE).padding(top = 12.dp, bottom = 10.dp).fillMaxWidth(), SorteBouton.PRINCIPAL, picto = "plus")
+    Bouton(texte, onClick, Modifier.padding(horizontal = MARGE).padding(top = 12.dp, bottom = sousLePouce()).fillMaxWidth(), SorteBouton.PRINCIPAL, picto = "plus")
 }
+
+/**
+ * Ce qui reste sous un bouton posé en bas de page. Dans un onglet du tableau, le bas de la page s'efface en fondu
+ * (28 dp, [work.igor.theme.fonduBas]) : le bouton se tient au-dessus, entier et sa lueur avec lui.
+ */
+@Composable
+internal fun sousLePouce(): Dp = if (LocalPageTableau.current) 32.dp else 10.dp
 
 /** Deux boutons côte à côte (Annuler / Confirmer). */
 @Composable
