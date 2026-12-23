@@ -90,12 +90,16 @@ internal fun CarteVerre(
 
 /** L'interrupteur du croquis (46 × 27) : ambre en marche, gris à l'arrêt. Le dessin seul : la ligne porte le geste. */
 @Composable
-internal fun Interrupteur(oui: Boolean, modifier: Modifier = Modifier, actif: Boolean = true, largeur: Dp = 46.dp, hauteur: Dp = 27.dp) {
+internal fun Interrupteur(oui: Boolean, modifier: Modifier = Modifier, actif: Boolean = true, largeur: Dp = 46.dp, hauteur: Dp = 27.dp, course: Float? = null) {
     // Croquis 175 : une gorge en creux, une bille ronde unie (ambre en marche, grise à l'arrêt) à 3 du bord.
     // (La bille est posée à côté de la gorge, pas dedans : son ombre déborde du rail, comme sur le croquis.)
-    Box(modifier.size(largeur, hauteur), contentAlignment = if (oui) Alignment.CenterEnd else Alignment.CenterStart) {
+    // Croquis 176 : la bille roule dans son creux (220 ms) et s'allume en ambre en arrivant. [course] : pour une capture,
+    // où la figer (0 à l'arrêt, 1 en marche).
+    val roule = work.igor.theme.partGlissante(if (oui) 1f else 0f)
+    val part = course ?: roule.value
+    Box(modifier.size(largeur, hauteur), contentAlignment = androidx.compose.ui.BiasAlignment(2f * part - 1f, 0f)) {
         Box(Modifier.matchParentSize().creux(hauteur / 2))
-        Box(Modifier.padding(3.dp).size(hauteur - 6.dp).bille(if (oui) billeMarche else billeArret, attenue = !actif))
+        Box(Modifier.padding(3.dp).size(hauteur - 6.dp).bille(if (part >= 0.85f) billeMarche else billeArret, attenue = !actif))
     }
 }
 

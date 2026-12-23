@@ -895,10 +895,15 @@ class MainActivity : FragmentActivity() {
                 onSources = { visibles -> st?.let { House.sourcesAffichees(this@MainActivity, it.entityId, visibles) } ?: work.igor.commun.Outcome.Failed("") },
                 others = states::get) { call -> scope.launch { House.run(this@MainActivity, call) } }
             else {
-                androidx.compose.animation.AnimatedVisibility(st != null, enter = fadeIn(), exit = fadeOut()) {
+                // Croquis 176 : la feuille de verre monte du bas et l'écran derrière s'assombrit, en 320 ms (rien si les
+                // animations sont supprimées).
+                val sansAnim = work.igor.theme.animationsReduites()
+                val dFeuille = work.igor.commun.theme.Mouvement.FEUILLE_MS
+                androidx.compose.animation.AnimatedVisibility(st != null, enter = fadeIn(work.igor.theme.mouvementOuRien(dFeuille, sansAnim)), exit = fadeOut(work.igor.theme.mouvementOuRien(dFeuille, sansAnim))) {
                     Box(Modifier.fillMaxSize().background(Color(0x990C0B0A)).clickable(interactionSource = null, indication = null) { sheet = null })
                 }
-                androidx.compose.animation.AnimatedVisibility(st != null, modifier = Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                androidx.compose.animation.AnimatedVisibility(st != null, modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically(work.igor.theme.mouvementOuRien(dFeuille, sansAnim)) { it }, exit = slideOutVertically(work.igor.theme.mouvementOuRien(dFeuille, sansAnim)) { it }) {
                     if (st != null) Box(Modifier.clickable(interactionSource = null, indication = null) {}) {
                         OptionsPanel(spec, st, onSources = { visibles -> House.sourcesAffichees(this@MainActivity, st.entityId, visibles) }, others = states::get) { call ->
                             scope.launch { House.run(this@MainActivity, call) }

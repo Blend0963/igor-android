@@ -31,6 +31,15 @@ object Mouvement {
         return rang(avant) != rang(apres)
     }
 
+    /**
+     * La pastille d'un sélecteur de [nombre] choix de même largeur, séparés de [ecart], sur [largeur] : où elle commence
+     * et sa largeur quand elle est au rang [rang] (fractionnaire pendant qu'elle glisse). Jamais hors de la piste.
+     */
+    fun pastille(rang: Float, nombre: Int, largeur: Float, ecart: Float = 0f): Pair<Float, Float> {
+        val l = (largeur - ecart * (nombre - 1)) / nombre
+        return rang.coerceIn(0f, (nombre - 1).toFloat()) * (l + ecart) to l
+    }
+
     /** Vrai si le curseur vient d'arriver à l'une de ses deux butées. */
     fun buteeAtteinte(avant: Float, apres: Float): Boolean = avant != apres && (apres <= 0f || apres >= 1f)
 }

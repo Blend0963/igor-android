@@ -1,11 +1,14 @@
 package work.igor.telephone
 
-import android.view.HapticFeedbackConstants
 import android.view.View
+import work.igor.theme.Retour
 
-/** The two vibrations of the application, in one place: a short one to a touch, a second, firmer, to a long press. */
+/**
+ * Les vibrations de l'application : les noms d'origine, gardés pour leurs appels, qui passent tous par le point d'entrée
+ * unique du socle ([Retour], croquis 176). Les motifs n'ont pas changé : un toucher confirme, un appui long, un refus.
+ */
 object Haptics {
-    fun touch(v: View) { v.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY) }
-    fun long(v: View) { v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
-    fun refused(v: View) { if (android.os.Build.VERSION.SDK_INT >= 30) v.performHapticFeedback(HapticFeedbackConstants.REJECT) }
+    fun touch(v: View) = Retour(v).confirme()
+    fun long(v: View) = Retour(v).appuiLong()
+    fun refused(v: View) = Retour(v).refus()
 }

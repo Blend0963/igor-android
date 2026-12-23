@@ -86,7 +86,13 @@ fun BoxScope.OptionsACote(
         Modifier.fillMaxSize().semantics { contentDescription = "Fermer les options" }
             .clickable(interactionSource = null, indication = null, onClick = onFermer),
     )
-    AnimatedVisibility(state != null, Modifier.align(Alignment.TopEnd), enter = fadeIn(), exit = fadeOut()) {
+    // Croquis 176 : la feuille se pose à droite en glissant de 24 avec un fondu (220 ms) ; les tuiles ne bougent pas.
+    val reduit = work.igor.theme.animationsReduites()
+    val glisse = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
+    val duree = work.igor.commun.theme.Mouvement.ETAT_MS
+    AnimatedVisibility(state != null, Modifier.align(Alignment.TopEnd),
+        enter = fadeIn(work.igor.theme.mouvementOuRien(duree, reduit)) + androidx.compose.animation.slideInHorizontally(work.igor.theme.mouvementOuRien(duree, reduit)) { glisse },
+        exit = fadeOut(work.igor.theme.mouvementOuRien(duree, reduit)) + androidx.compose.animation.slideOutHorizontally(work.igor.theme.mouvementOuRien(duree, reduit)) { glisse }) {
         // 96 du haut (sous les onglets et l'heure), 28 du bord ; en bas, la barre « Demander à Igor » reste libre.
         if (state != null) Box(
             Modifier.margeHaut().margeBas().padding(top = 96.dp, end = TableauTablette.MARGE.dp, bottom = 100.dp)

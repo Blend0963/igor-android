@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -42,32 +43,92 @@ fun animationsReduites(): Boolean {
 /** Une animation d'Igor de [ms] millisecondes (une des durées de [Mouvement]), sur [CourbeIgor]. */
 fun <T> mouvement(ms: Int, reduit: Boolean = false): AnimationSpec<T> = tween(Mouvement.duree(ms, reduit), easing = CourbeIgor)
 
+/** Un mouvement d'Igor de [ms], ou rien du tout quand Android demande de supprimer les animations ([reduit]). */
+fun <T> mouvementOuRien(ms: Int, reduit: Boolean): androidx.compose.animation.core.FiniteAnimationSpec<T> =
+    if (reduit) androidx.compose.animation.core.snap() else tween(ms, easing = CourbeIgor)
+
+/** Une part (de 0 à 1, ou un rang) qui rejoint [cible] en [ms] : l'interrupteur qui roule, la pastille qui glisse. */
+@Composable
+fun partGlissante(cible: Float, ms: Int = Mouvement.ETAT_MS): androidx.compose.runtime.State<Float> =
+    androidx.compose.animation.core.animateFloatAsState(cible, mouvementOuRien(ms, animationsReduites()), label = "part")
+
 /**
- * Le retour haptique d'Igor : de petites vibrations fournies par Android, sans permission. Elles suivent le réglage
- * « vibration au toucher » du système et ne font rien sur un appareil sans vibreur (l'autoradio). Jamais décoratives :
- * chacune répond à un geste ou confirme un résultat.
+ * La pastille d'un sélecteur (croquis 176 : « la pastille glisse d'un choix à l'autre au fond du creux, au lieu de
+ * sauter », 220 ms). À poser sur la rangée des choix, tous de même largeur et séparés de [ecart] : la pastille est
+ * dessinée dessous, de la largeur d'un choix, à [margeV] du haut et du bas. [position] : pour une capture, le rang
+ * (fractionnaire) où la figer ; sinon elle rejoint [choisi].
+ */
+@Composable
+fun Modifier.pastilleGlissante(
+    choisi: Int, nombre: Int, couleur: androidx.compose.ui.graphics.Color, rayon: androidx.compose.ui.unit.Dp,
+    ecart: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f), margeV: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f), position: Float? = null,
+): Modifier {
+    val rang = if (position != null) remember(position) { androidx.compose.runtime.mutableFloatStateOf(position) } else partGlissante(choisi.toFloat())
+    return this.then(Modifier.drawBehindPastille(nombre, couleur, rayon, ecart, margeV) { rang.value })
+}
+
+private fun Modifier.drawBehindPastille(
+    nombre: Int, couleur: androidx.compose.ui.graphics.Color, rayon: androidx.compose.ui.unit.Dp, ecart: androidx.compose.ui.unit.Dp, margeV: androidx.compose.ui.unit.Dp, rang: () -> Float,
+): Modifier = drawBehind {
+    if (nombre <= 0) return@drawBehind
+    val (x, l) = Mouvement.pastille(rang(), nombre, size.width, ecart.toPx())
+    val m = margeV.toPx()
+    drawRoundRect(couleur, androidx.compose.ui.geometry.Offset(x, m), androidx.compose.ui.geometry.Size(l, size.height - 2 * m), androidx.compose.ui.geometry.CornerRadius(rayon.toPx()))
+}
+
+/**
+ * Le retour haptique d'Igor (croquis 176) : de petites vibrations fournies par Android, sans permission, par UN seul
+ * point d'entrée. Elles suivent le réglage « retour tactile » du téléphone (Android s'en charge : on ne le contourne
+ * jamais) et ne font rien sur un appareil sans vibreur (l'autoradio). Jamais décoratives : chacune répond à un geste ou
+ * confirme un résultat. Quel motif pour quel geste : [MotifRetour].
  */
 class Retour(private val vue: View) {
-    private fun joue(constante: Int) { runCatching { vue.performHapticFeedback(constante) } }
+    /** L'appareil a-t-il un vibreur ? Lu une fois (l'autoradio n'en a pas : rien n'est même demandé à Android). */
+    private val vibreur: Boolean by lazy { aUnVibreur(vue.context) }
+    private fun joue(geste: MotifRetour.Geste) {
+        val constante = MotifRetour.constante(geste, Build.VERSION.SDK_INT, vibreur) ?: return
+        runCatching { vue.performHapticFeedback(constante) }
+    }
 
     /** Un appui sur un bouton, une tuile, un onglet. */
-    fun appui() = joue(HapticFeedbackConstants.VIRTUAL_KEY)
+    fun appui() = joue(MotifRetour.Geste.APPUI)
     /** Un appui long qui vient d'être reconnu (la feuille d'options s'ouvre). */
-    fun appuiLong() = joue(HapticFeedbackConstants.LONG_PRESS)
+    fun appuiLong() = joue(MotifRetour.Geste.APPUI_LONG)
     /** Un cran d'un curseur ou d'une roue, sous le doigt. */
-    fun cran() = joue(if (Build.VERSION.SDK_INT >= 27) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.CLOCK_TICK)
+    fun cran() = joue(MotifRetour.Geste.CRAN)
     /** La butée d'un curseur, ou un interrupteur qui arrive au bout de sa course. */
-    fun bascule() = joue(HapticFeedbackConstants.CLOCK_TICK)
+    fun bascule() = joue(MotifRetour.Geste.BUTEE)
     /** La maison a confirmé (l'état demandé est arrivé) ou une action importante est faite. */
-    fun confirme() = joue(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+    fun confirme() = joue(MotifRetour.Geste.CONFIRME)
     /** Refus : code faux, ordre refusé. Rien avant Android 11, plutôt qu'une vibration qui dirait « oui ». */
-    fun refus() { if (Build.VERSION.SDK_INT >= 30) joue(HapticFeedbackConstants.REJECT) }
+    fun refus() = joue(MotifRetour.Geste.REFUS)
 
     /** Le curseur est passé de [avant] à [apres] (de 0 à 1) : un cran s'il en a franchi un, la butée s'il y arrive. */
     fun curseur(avant: Float, apres: Float, pas: Float = 0.1f) {
         if (Mouvement.buteeAtteinte(avant, apres)) bascule() else if (Mouvement.cranFranchi(avant, apres, pas)) cran()
     }
 }
+
+/** Quel motif d'Android pour quel geste, selon la version (la logique seule, sans appareil). */
+object MotifRetour {
+    enum class Geste { APPUI, APPUI_LONG, CRAN, BUTEE, CONFIRME, REFUS }
+
+    /** La constante de `HapticFeedbackConstants` à jouer ; null : rien (pas de vibreur, ou pas de motif juste sur cette version). */
+    fun constante(geste: Geste, api: Int, vibreur: Boolean): Int? = if (!vibreur) null else when (geste) {
+        Geste.APPUI -> HapticFeedbackConstants.VIRTUAL_KEY
+        Geste.APPUI_LONG -> HapticFeedbackConstants.LONG_PRESS
+        Geste.CRAN -> if (api >= 27) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.CLOCK_TICK
+        Geste.BUTEE -> HapticFeedbackConstants.CLOCK_TICK
+        Geste.CONFIRME -> if (api >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+        Geste.REFUS -> if (api >= 30) HapticFeedbackConstants.REJECT else null
+    }
+}
+
+/** Vrai si l'appareil a un vibreur (le service change de nom à Android 12). Sans réponse : on suppose que non. */
+fun aUnVibreur(ctx: android.content.Context): Boolean = runCatching {
+    if (Build.VERSION.SDK_INT >= 31) (ctx.getSystemService(android.os.VibratorManager::class.java))?.defaultVibrator?.hasVibrator() == true
+    else @Suppress("DEPRECATION") (ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator)?.hasVibrator() == true
+}.getOrDefault(false)
 
 /** Le retour haptique de l'écran en cours. */
 @Composable

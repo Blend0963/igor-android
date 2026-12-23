@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.offset
 import work.igor.telephone.coeur.rail
 import work.igor.theme.creux
+import work.igor.theme.pastilleGlissante
 import work.igor.theme.verre
 import java.util.Locale
 import androidx.compose.ui.semantics.semantics
@@ -188,11 +189,13 @@ internal fun Sous(t: String, couleur: Color = IgorColors.pale, lignes: Int = 2, 
 
 /** Les onglets d'une page (planche H) : neutres, coins de 22, une piste en creux (croquis 175, `.h-sa .h-seg`), l'onglet choisi simplement plus clair. */
 @Composable
-internal fun OngletsSante(titres: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
-    Row(modifier.padding(horizontal = 20.dp).fillMaxWidth().creux(24.dp).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+internal fun OngletsSante(titres: List<String>, choisi: Int, modifier: Modifier = Modifier, position: Float? = null, onChoix: (Int) -> Unit) {
+    // Croquis 176 : la pastille glisse d'un choix à l'autre au fond du creux (220 ms), au lieu de sauter.
+    Row(modifier.padding(horizontal = 20.dp).fillMaxWidth().creux(24.dp).padding(horizontal = 4.dp)
+        .pastilleGlissante(choisi, titres.size, Color(0x1CFFFFFF), 19.dp, ecart = 2.dp, margeV = 5.dp, position = position), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         titres.forEachIndexed { i, t ->
             val oui = i == choisi
-            Box(Modifier.weight(1f).height(48.dp).padding(vertical = 5.dp).clip(RoundedCornerShape(19.dp)).background(if (oui) Color(0x1CFFFFFF) else Color.Transparent)
+            Box(Modifier.weight(1f).height(48.dp).padding(vertical = 5.dp).clip(RoundedCornerShape(19.dp))
                 .clickable(role = Role.Tab) { onChoix(i) }.semantics { selected = oui }, contentAlignment = Alignment.Center) {
                 Text(t, style = txt.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (oui) IgorColors.texte else IgorColors.pale), maxLines = 1)
             }

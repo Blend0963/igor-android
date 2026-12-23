@@ -2,6 +2,7 @@ package work.igor.telephone.coeur
 
 import work.igor.theme.fondIgor
 import work.igor.theme.creux
+import work.igor.theme.pastilleGlissante
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
@@ -159,9 +160,10 @@ internal fun Onglets(actif: OngletCoeur, visibles: List<OngletCoeur>, onChoix: (
 @Composable
 internal fun Segments(titres: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
     // Croquis 175 : une piste en creux, le segment choisi en clair au fond, haut de 32, à 4 du bord (40 en tout).
-    Row(modifier.padding(horizontal = MARGE).fillMaxWidth().creux(20.dp).padding(4.dp)) {
+    // Croquis 176 : le segment clair glisse d'un choix à l'autre (220 ms), au lieu de sauter.
+    Row(modifier.padding(horizontal = MARGE).fillMaxWidth().creux(20.dp).padding(4.dp).pastilleGlissante(choisi, titres.size, IgorColors.texte, 16.dp)) {
         titres.forEachIndexed { i, t ->
-            Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (i == choisi) IgorColors.texte else Color.Transparent)
+            Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(16.dp))
                 .clickable(role = Role.Tab) { onChoix(i) }, contentAlignment = Alignment.Center) {
                 Text(t, style = txt.copy(fontSize = 13.sp, color = if (i == choisi) encreSurClair else IgorColors.pale, fontWeight = FontWeight.Medium), maxLines = 1)
             }
