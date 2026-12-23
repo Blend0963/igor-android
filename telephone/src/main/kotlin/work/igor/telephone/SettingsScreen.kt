@@ -452,11 +452,11 @@ fun TransportsFavorisVue(
             }
         }
     }
-    Text("Taille de la zone", style = style.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.padding(top = 14.dp))
+    Text("Les montrer jusqu'à", style = style.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.padding(top = 14.dp))
     Row(Modifier.padding(top = 2.dp).fillMaxWidth()) {
         work.igor.commun.explorer.ZoneFavoris.RAYONS.forEachIndexed { i, r ->
             if (i > 0) Spacer(Modifier.width(8.dp))
-            Box(Modifier.weight(1f)) { Choice("$r m", r == rayon) { onRayon(r) } }
+            Box(Modifier.weight(1f)) { Choice(work.igor.commun.explorer.ZoneFavoris.nom(r), r == rayon) { onRayon(r) } }
         }
     }
 }

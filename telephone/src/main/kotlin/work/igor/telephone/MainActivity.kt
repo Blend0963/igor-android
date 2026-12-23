@@ -645,13 +645,13 @@ class MainActivity : FragmentActivity() {
             tablet = wall,
             son = if (Store(applicationContext).saved != null) remember { work.igor.telephone.son.SonDuSite(applicationContext) } else null,
             onTap = { t ->
-                // Un toucher, un coup, selon ce qu'il fait (vibrations « Expressif ») ; une action importante attend la réponse.
+                // Un coup, selon ce que fait le toucher, et deux pour une commande : l'appui, puis la tuile qui remonte ; une action importante attend la réponse.
                 val doigt = work.igor.theme.Retour(view)
                 val geste = work.igor.commun.GesteTuile.de(t, t.entity?.let(states::get))
                 when (geste) {
                     work.igor.commun.GesteTuile.APPUI -> doigt.appui()
-                    work.igor.commun.GesteTuile.ALLUME -> doigt.allume()
-                    work.igor.commun.GesteTuile.ETEINT -> doigt.eteint()
+                    work.igor.commun.GesteTuile.ALLUME -> doigt.commande(true)
+                    work.igor.commun.GesteTuile.ETEINT -> doigt.commande(false)
                     work.igor.commun.GesteTuile.REFUS -> doigt.refus()
                     work.igor.commun.GesteTuile.ATTEND -> {}
                 }

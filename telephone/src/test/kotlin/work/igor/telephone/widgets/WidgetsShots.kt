@@ -76,10 +76,10 @@ class WidgetsShots {
     private fun vivant(maintenant: Long, l: MomentListe, tel: TelephoneLocal, agendaPose: Boolean = false, horsLigne: Boolean = false, h: Float = H, l0: Float = L,
                        bourse: List<work.igor.commun.bourse.LigneBourse> = emptyList(),
                        portefeuille: work.igor.commun.bourse.Portefeuille? = null, masque: Boolean = false,
-                       transports: work.igor.commun.explorer.BandeFavoris.Bande? = null) =
+                       transports: work.igor.commun.explorer.BandeFavoris.Bande? = null, comptes: ComptesAffiches? = null) =
         dessine(l0, h) {
             ContenuVivantWidget(EtatVivantWidget.Pret(l, maintenant - 31 * 60_000, horsLigne), false, DpSize(l0.dp, h.dp), maintenant, zone, "jeton",
-                tel, agendaPose, PagesBourse.de(bourse, portefeuille, masque), transports)
+                tel, agendaPose, PagesBourse.de(bourse, portefeuille, masque), transports, comptes = comptes)
         }
 
     private val valeurs = listOf(
@@ -195,6 +195,12 @@ class WidgetsShots {
     }
     @Test fun igor44() { val (t, l) = calme(); vivant(t, l.copy(cases = emptyList()), tel, bourse = valeurs) }
     @Test fun igor45() { val (t, l) = calme(); vivant(t, l, tel, h = 540f, bourse = valeurs) }
+    /** Croquis 189 A : les comptes en une ligne (proposition 1), côte à côte quand il y a la place (proposition 2), masqués. */
+    private fun comptes(h: Float, masque: Boolean) { val (t, l) = calme(); vivant(t, l.copy(liste = listOf(moment(NiveauMoment.JOURNEE, "Rien à signaler. Pas de pluie avant demain.", null)), cases = emptyList()), tel, h = h, bourse = valeurs.take(2),
+        comptes = ComptesAffiches(work.igor.commun.ComptesCourants(listOf("Personnel" to 1840.0, "Commun" to 1400.0)), masque)) }
+    @Test fun igorComptes() = comptes(H, false)
+    @Test fun igorComptesLigne() = comptes(382f, false)
+    @Test fun igorComptesMasques() = comptes(H, true)
     @Test fun igorLarge() { val (t, l) = calme(); vivant(t, l, tel, h = 286f, l0 = 570f, bourse = valeurs) }
     @Test fun igorMatinTransports() { val (t, l) = matin(); vivant(t, l.copy(liste = listOf(moment(NiveauMoment.JOURNEE, "Bonjour. Pluie vers 13 h : prenez le parapluie.", "Pluie vers 13 h")), cases = emptyList()), tel, bourse = valeurs, transports = bandeTransports(t, false)) }
     @Test fun igorUrgence() {

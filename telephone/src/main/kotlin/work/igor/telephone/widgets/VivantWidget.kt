@@ -109,6 +109,7 @@ class VivantWidget internal constructor(
     private val agendaPose: Boolean? = null,
     private val bourse: List<PageBande>? = null,
     private val transports: work.igor.commun.explorer.BandeFavoris.Bande? = null,
+    private val comptes: ComptesAffiches? = null,
 ) : GlanceAppWidget() {
     constructor() : this(null)
     override val sizeMode = SizeMode.Exact
@@ -129,12 +130,14 @@ class VivantWidget internal constructor(
         val valeurs = bourse ?: if (d is EtatVivantWidget.Pret) DonneesBourse.pages(context) else emptyList()
         // Les transports favoris (croquis 161) : seulement près d'un arrêt favori ; jamais une erreur.
         val proches = transports ?: if (d is EtatVivantWidget.Pret) runCatching { ProchesFavoris.bande(context) }.getOrNull() else null
+        // Les comptes courants (croquis 189) : seulement au propriétaire ; jamais une erreur.
+        val soldes = comptes ?: if (d is EtatVivantWidget.Pret && donnees == null) try { DonneesComptes.lis(context) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } else null
         // Le soir, le premier rendez-vous de demain (croquis 187) : lu comme le widget Agenda, mêmes droits, même verrou.
         val instant = maintenant ?: System.currentTimeMillis()
         val demain = if (d is EtatVivantWidget.Pret && !agenda && donnees == null && Instant.ofEpochMilli(instant).atZone(ZoneId.systemDefault()).hour >= 20)
             runCatching { RdvDemain.lis(context, instant) }.getOrNull() else null
         provideContent {
-            ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, valeurs, proches, demain)
+            ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, valeurs, proches, demain, soldes)
         }
     }
 }
@@ -147,6 +150,7 @@ fun ContenuVivantWidget(
     d: EtatVivantWidget, verrou: Boolean, taille: DpSize, maintenant: Long, zone: ZoneId, jeton: String,
     tel: TelephoneLocal, agendaPose: Boolean, bourse: List<PageBande> = emptyList(),
     transports: work.igor.commun.explorer.BandeFavoris.Bande? = null, rdvDemain: CaseMoment? = null,
+    comptes: ComptesAffiches? = null,
 ) {
     if (d !is EtatVivantWidget.Pret) { CarteWidget(GlanceModifier.fillMaxSize()) { OuvrezIgorWidget("Igor") }; return }
     val ctx = androidx.glance.LocalContext.current
@@ -158,7 +162,7 @@ fun ContenuVivantWidget(
     val site = CasesVivant.visibles(CasesVivant.affichees(d.liste, verrou)?.cases.orEmpty(), agendaPose)
     val e = EntreeVivant(a.tete, a.tete?.phrase ?: a.vide, a.aussi, d.liste?.meteo,
         if (rdvDemain != null && !agendaPose && site.none { it.type == TypeCase.RDV }) listOf(rdvDemain) + site else site,
-        bourse, transports, quand.hour, quand.dayOfWeek.value <= 5)
+        bourse, transports, quand.hour, quand.dayOfWeek.value <= 5, comptes)
     val decor = DecorVivant(ctx, PeintureVivant.argb(TonVivant.oeil(a.tete?.niveau, quand.hour)), EnTeteVivant.texte(maintenant, d.horsLigne, d.releve, zone),
         a.tete?.mot, tel.casque, maintenant, zone, jeton, ouvreExplorer(ctx), OuvreWidget.bourse(ctx))
     val toile = Toile(ctx, l, h)

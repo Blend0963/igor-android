@@ -1,8 +1,6 @@
 package work.igor.theme
 
-import kotlinx.coroutines.delay
 import androidx.compose.ui.semantics.Role
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.IndicationNodeFactory
@@ -189,17 +187,15 @@ private object ClePiece
 internal fun coupDuDoigt(i: PressInteraction): MotifRetour.Geste? = if (i is PressInteraction.Press) MotifRetour.Geste.APPUI else null
 
 /**
- * Un interrupteur qui se touche (sa ligne entière, ou lui seul) : la bille roule, et le coup vient quand elle arrive au bout :
- * franc s'il s'allume, plus doux s'il s'éteint. Rien à l'appui : ce serait une double vibration.
+ * Un interrupteur qui se touche (sa ligne entière, ou lui seul) : un coup au toucher, un autre quand la bille arrive au bout
+ * ([Retour.commande]) : doux puis franc s'il s'allume, franc puis doux s'il s'éteint.
  */
 @Composable
 fun Modifier.interrupteur(allume: Boolean, actif: Boolean = true, onClick: () -> Unit): Modifier {
     val retour = retour()
-    val portee = rememberCoroutineScope()
-    val fige = LocalAnimationsReduites.current ?: animationsSupprimees(LocalContext.current)
     return clickable(interactionSource = null, indication = AppuiIgor.Muet, enabled = actif, role = Role.Switch) {
         onClick()
-        portee.launch { if (!fige) delay(BOUT_MS); if (allume) retour.eteint() else retour.allume() }
+        retour.commande(!allume, BOUT_MS)
     }
 }
 
