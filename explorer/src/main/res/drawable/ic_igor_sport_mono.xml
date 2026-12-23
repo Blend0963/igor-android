@@ -1,12 +1,10 @@
-<!-- Igor Sport : l'œil se lève derrière un sommet, en une couleur pour les icônes à thème. Fabriqué par outils/icones_lanceur.py. -->
+<!-- Igor Sport : l'œil se lève au-dessus d'un sommet, en une couleur pour les icônes à thème. Fabriqué par outils/icones_lanceur.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group>
-        <clip-path android:pathData="M0,0H108V74L86,74L61,43L52,56L43,45L22,74L0,74z" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5.78" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
-        android:pathData="M54,26a17,17 0 1,0 0.01,0z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M54,35.52a7.48,7.48 0 1,0 0.01,0z" />
-    </group>
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
-        android:pathData="M22,82L43,54l9,11 9,-13 25,30" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M31,73L45.5,51.5L53.5,62L60.5,54L77,73z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M31,73L45.5,51.5L53.5,62L60.5,54L77,73z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.23" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M54,29a9.5,9.5 0 1,0 0.01,0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,34.32a4.18,4.18 0 1,0 0.01,0z" />
 </vector>

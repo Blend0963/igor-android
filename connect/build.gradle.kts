@@ -3,6 +3,7 @@
 // Internet ; elle n'obéit qu'à l'application Igor signée de la même clé (permission de signature), par un service lié.
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.paparazzi)
 }
 
 // La même numérotation que l'application Igor (module telephone) et Igor Liaison.
@@ -52,6 +53,8 @@ android {
 dependencies {
     // Le protocole Garmin (Session, Notifications), la lecture FIT (Lecteur) et le contrat avec Igor.
     implementation(project(":connect-garmin"))
+    // L'habillage des deux petites applications (vues d'Android dans le thème d'Igor, MIT).
+    implementation(project(":compagnon-vues"))
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

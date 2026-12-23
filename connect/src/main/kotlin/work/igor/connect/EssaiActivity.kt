@@ -5,34 +5,32 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
-import android.view.Gravity
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.text.format.DateUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import work.igor.compagnon.PageCompagnon
 import work.igor.connect.contrat.Canal
 import work.igor.connect.contrat.Direct
 import work.igor.connect.contrat.Synchroniser
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 /**
  * L'état (Igor, Bluetooth, montre, batterie, dernière synchronisation, derniers échanges) et trois boutons :
  * « Appairer », « Synchroniser », « Pouls en direct ». Le pouls s'affiche le temps de l'essai, n'est jamais gardé, et
- * le direct s'arrête quand l'écran n'est plus visible. De simples vues d'Android, palette et police d'Igor (Barlow).
+ * le direct s'arrête quand l'écran n'est plus visible. Ce qu'il dit est dans [ecranConnect] ; son dessin, le thème d'Igor,
+ * dans [PageCompagnon].
  */
 class EssaiActivity : Activity() {
     private lateinit var connect: Connect
-    private lateinit var colonne: LinearLayout
+    private lateinit var page: PageCompagnon
     private var portee: CoroutineScope? = null
     private var direct = false
     private var bpm: Int? = null
@@ -42,8 +40,7 @@ class EssaiActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         connect = Connect.de(this)
-        colonne = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(40), dp(24), dp(24)) }
-        setContentView(ScrollView(this).apply { setBackgroundColor(FOND); addView(colonne) })
+        page = PageCompagnon(this, ::geste).also { it.installe(this) }
         if (savedInstanceState == null && intent?.action == ACTION_APPAIRER) appairer()
     }
 
@@ -119,62 +116,37 @@ class EssaiActivity : Activity() {
     // ---------- L'écran ----------
 
     private fun dessine() {
-        colonne.removeAllViews()
         val etat = connect.pilote.etat.value
-        val appairee = connect.appairage.appairee.value
-        texte("Igor Connect", 24f, TEXTE, haut = 0)
-        texte("Elle tient la montre pour l'application Igor : synchronisation, pouls en direct, notifications. " +
-            "Elle n'a pas Internet ; les données vont à Igor, puis sont effacées d'ici.", 14f, PALE)
+        page.montre(ecranConnect(EtatConnect(
+            igor = igorPresente(),
+            bluetoothPermis = connect.lien.bluetoothPermis(),
+            bluetooth = runCatching { connect.appairage.adaptateur()?.isEnabled }.getOrNull(),
+            appairee = connect.appairage.appairee.value, connectee = etat.connectee, nom = etat.nom, batterie = etat.batterie,
+            synchro = etat.derniereSynchro?.let { Moment(heure(it), jour(it)) },
+            exemptee = Batterie.exemptee(this),
+            direct = direct, directOuvert = etat.direct, bpm = bpm,
+            echanges = connect.journal.derniers(5).map { it.evenement.texte to heure(it.t) },
+            message = message,
+        )))
+    }
 
-        when (igorPresente()) {
-            true -> ligne("Igor", "installée, autorisée", true)
-            false -> ligne("Igor", "installée, mais pas de la même publication", false)
-            null -> ligne("Igor", "absente de ce téléphone", false)
-        }
-        val permis = connect.lien.bluetoothPermis()
-        val bt = runCatching { connect.appairage.adaptateur()?.isEnabled }.getOrNull()
-        ligne("Bluetooth", when {
-            !permis -> "« Appareils à proximité » non accordé"
-            bt == true -> "allumé"
-            bt == false -> "éteint"
-            else -> "absent"
-        }, permis && bt == true)
-        ligne("Montre", when {
-            !appairee -> "pas appairée"
-            etat.connectee -> "${etat.nom ?: "connectée"}, connectée"
-            else -> "appairée, pas à portée"
-        }, etat.connectee)
-        etat.batterie?.let { ligne("Batterie de la montre", "$it %", it > 15) }
-        val economie = !Batterie.exemptee(this)
-        ligne("Économie de batterie", if (economie) "active : Android peut arrêter Connect" else "Connect exemptée", !economie)
-        etat.derniereSynchro?.let { texte("Dernière synchronisation : ${heure(it)}", 14f, PALE) }
-        val derniers = connect.journal.derniers(5)
-        if (derniers.isNotEmpty()) {
-            texte("Derniers échanges", 15f, TEXTE)
-            derniers.forEach { texte("${heure(it.t)} — ${it.evenement.texte}", 13f, PALE, haut = 4) }
-        }
-
-        bouton(if (appairee) "Appairer une autre montre" else "Appairer la montre") { appairer() }
-        if (economie) bouton("Exempter de l'économie de batterie") { Batterie.demander(this) }
-        bouton("Synchroniser") {
-            connect.pilote.recevoir(Synchroniser)
-            message = if (etat.connectee) "Synchronisation demandée." else "La montre n'est pas à portée : elle sera synchronisée à son retour."
-            dessine()
-        }
-        bouton(if (direct) "Arrêter le pouls en direct" else "Pouls en direct") {
-            direct = !direct
-            bpm = null
-            connect.pilote.recevoir(Direct(direct))
-            dessine()
-        }
-        if (direct) {
-            texte(bpm?.let { "$it bpm" } ?: (if (etat.connectee) "en attente de la montre…" else "montre pas à portée"),
-                if (bpm != null) 40f else 15f, ROUGE)
-            if (etat.connectee && !etat.direct && bpm == null) {
-                texte("Le pouls en direct demande le protocole « V2 » de la montre.", 13f, PALE)
+    private fun geste(g: String) {
+        when (g) {
+            APPAIRER -> appairer()
+            EXEMPTER -> Batterie.demander(this)
+            SYNCHRONISER -> {
+                connect.pilote.recevoir(Synchroniser)
+                message = if (connect.pilote.etat.value.connectee) "Synchronisation demandée." else "La montre n'est pas à portée : elle sera synchronisée à son retour."
+                dessine()
+            }
+            POULS -> {
+                direct = !direct
+                bpm = null
+                message = null
+                connect.pilote.recevoir(Direct(direct))
+                dessine()
             }
         }
-        message?.let { texte(it, 13f, AMBRE) }
     }
 
     /** L'application Igor : null absente, false présente sans la permission de signature, true prête. */
@@ -186,40 +158,16 @@ class EssaiActivity : Activity() {
 
     private fun heure(t: Long): String = DateFormat.getTimeFormat(this).format(Date(t))
 
-    private fun ligne(nom: String, etat: String, bien: Boolean) = texte("$nom : $etat", 15f, if (bien) TEXTE else AMBRE)
-
-    private fun texte(t: String, taille: Float, couleur: Int, haut: Int = 14) {
-        colonne.addView(TextView(this).apply {
-            text = t; textSize = taille; setTextColor(couleur); typeface = barlow()
-            setPadding(0, dp(haut), 0, 0)
-        })
+    private fun jour(t: Long): String = when {
+        DateUtils.isToday(t) -> "aujourd'hui"
+        DateUtils.isToday(t + DateUtils.DAY_IN_MILLIS) -> "hier"
+        else -> SimpleDateFormat("d MMMM", Locale.FRENCH).format(Date(t))
     }
-
-    private fun bouton(t: String, action: () -> Unit) {
-        colonne.addView(TextView(this).apply {
-            text = t; textSize = 15f; setTextColor(AMBRE); typeface = barlow(); gravity = Gravity.CENTER
-            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(CARTE) }
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            isClickable = true
-            setOnClickListener { action() }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(16) }
-        })
-    }
-
-    private fun barlow(): Typeface = runCatching { resources.getFont(R.font.barlow_regular) }.getOrDefault(Typeface.DEFAULT)
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         /** Ouvrir l'écran et montrer tout de suite le choix de la montre (ordre Appairer d'Igor). */
         const val ACTION_APPAIRER = work.igor.connect.contrat.Canal.ACTION_APPAIRER
         private const val DEMANDE_PERMISSIONS = 1
         // Les gris de ThemeIgor (ce module ne dépend pas de `commun`).
-        private val FOND = Color.parseColor("#202020")
-        private val CARTE = Color.parseColor("#292929")
-        private val TEXTE = Color.parseColor("#ECE7DE")
-        private val PALE = Color.parseColor("#A29C92")
-        private val AMBRE = Color.parseColor("#E2A94A")
-        private val ROUGE = Color.parseColor("#E5323B")
     }
 }
