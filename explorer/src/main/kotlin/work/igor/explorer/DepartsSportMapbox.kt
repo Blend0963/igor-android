@@ -10,9 +10,11 @@ import com.mapbox.maps.extension.style.sources.generated.GeoJsonSource
 import com.mapbox.maps.extension.style.sources.getSourceAs
 import work.igor.commun.explorer.FamilleSport
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.StationsSki
 import work.igor.commun.explorer.StyleDepartsSport
 import work.igor.commun.explorer.TracesSport
 import work.igor.commun.explorer.TransitionsSport
+import kotlinx.serialization.json.JsonPrimitive
 import work.igor.explorer.ecrans.carte.EcouteurCarte
 import work.igor.explorer.ecrans.carte.VueDepartsSport
 import work.igor.explorer.ecrans.ui.EpinglesSport
@@ -49,7 +51,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
             poses = null; donnees.clear(); choisie = null
             return
         }
-        val voulus = StyleDepartsSport.calques(v.filtre, v.faites, v.choisi)
+        val voulus = StyleDepartsSport.calques(v.filtre, v.faites, v.choisi, v.ski != null)
         val avant = poses
         if (avant == null) {
             StyleDepartsSport.IMAGES_PRETES.forEach { imageManquante(s, it) }
@@ -60,6 +62,14 @@ internal class DepartsSportMapbox(private val densite: Float) {
         // Les données d'abord : un départ choisi a son tracé avant que les autres se cachent.
         donne(s, StyleDepartsSport.SOURCE_MOI, v.mesDeparts)
         donne(s, StyleDepartsSport.SOURCE_CHOISI, TracesSport.geojson(v.choisi))
+        donne(s, StyleDepartsSport.SOURCE_DOMAINE, v.ski?.domaine ?: VIDE)
+        donne(s, StyleDepartsSport.SOURCE_STATIONS, v.ski?.stations ?: VIDE)
+        // Chaque station a son image (son nom) : celles que l'on ne regarde plus s'en vont, la mémoire reste petite.
+        val stations = images.filter { StationsSki.imageDe(it) != null }
+        if (stations.size > 3 * StationsSki.EN_VUE_MAX) {
+            val vues = v.ski?.stations.orEmpty()
+            for (id in stations) if (JsonPrimitive(id).toString() !in vues && runCatching { s.removeStyleImage(id) }.isSuccess) images -= id
+        }
         if (avant == null) {
             for (c in voulus) Value.fromJson(c).value?.let { runCatching { s.addStyleLayer(it, null) } }
         } else for (c in StyleDepartsSport.changements(avant, voulus)) {
@@ -83,7 +93,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
     }
 
     private fun retireSources(s: Style) {
-        for (id in listOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_CHOISI)) {
+        for (id in listOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_CHOISI, StyleDepartsSport.SOURCE_DOMAINE, StyleDepartsSport.SOURCE_STATIONS)) {
             if (s.styleSourceExists(id)) runCatching { s.removeStyleSource(id) }
         }
     }
@@ -112,6 +122,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
             val ou = PointGeo(pt.latitude(), pt.longitude())
             if (f.hasProperty("point_count")) { e.groupeSportTouche(ou, zoom); return true }
             val id = texte(f, "id") ?: continue
+            if (q.queriedFeature.source == StyleDepartsSport.SOURCE_STATIONS) { e.stationTouchee(id); return true }
             val famille = FamilleSport.deCle(texte(f, "d")) ?: continue
             e.departSportTouche(id, famille, texte(f, "nom").orEmpty(), nombre(f, "km") ?: 0.0, (nombre(f, "boucle") ?: 0.0) > 0, ou, texte(f, "bal"))
             return true
@@ -143,6 +154,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
     private fun nombre(f: Feature, nom: String): Double? = runCatching { f.getNumberProperty(nom)?.toDouble() }.getOrNull()
 
     private companion object {
-        val SOURCES_TOUCHEES = setOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_CHOISI)
+        val SOURCES_TOUCHEES = setOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_CHOISI, StyleDepartsSport.SOURCE_STATIONS)
+        const val VIDE = """{"type":"FeatureCollection","features":[]}"""
     }
 }

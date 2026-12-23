@@ -116,6 +116,10 @@ object StyleDepartsSport {
     const val SOURCE_MOI = "igor-sport-moi"
     /** Ce qui est choisi : son tracé et son épingle ([TracesSport.geojson]). */
     const val SOURCE_CHOISI = "igor-sport-choisi"
+    /** Le domaine de la station choisie et les épingles des stations ([StationsSki], croquis 188). */
+    const val SOURCE_DOMAINE = "igor-sport-domaine"
+    const val SOURCE_STATIONS = "igor-sport-stations"
+    const val CALQUE_STATIONS = "sport-stations"
     const val COUCHE_DEPARTS = "departs"
     const val COUCHE_TRACES = "traces"
         private const val BLANC = "#FFFFFF"
@@ -125,14 +129,15 @@ object StyleDepartsSport {
 
     /** Tous les calques, dans l'ordre de [calques] (pour les retirer d'un coup en quittant le Sport). */
     val IDS = listOf(
+        "sport-domaine-remontees", "sport-domaine-gris", "sport-domaine-lisere", "sport-domaine-plein", "sport-domaine-tirets", "sport-domaine-points", "sport-domaine-noms",
         "sport-traces-faites", "sport-traces-lisere", "sport-traces", "sport-traces-tirets", "sport-traces-points",
         "sport-choisi-lueur", "sport-choisi-or", "sport-choisi-lisere", "sport-choisi-fond", "sport-choisi-trace", "sport-choisi-tirets", "sport-choisi-points", "sport-choisi-point",
         "sport-groupes-fond", "sport-groupes", "sport-departs", "sport-noms",
-        "sport-moi-groupes-fond", "sport-moi-groupes", "sport-moi-departs", CALQUE_CHOISI,
+        "sport-moi-groupes-fond", "sport-moi-groupes", "sport-moi-departs", CALQUE_STATIONS, CALQUE_CHOISI,
     )
 
     /** Les calques que le doigt peut toucher : la zone est toute l'image de l'épingle (tête, tige et point). */
-    val TOUCHABLES = listOf("sport-groupes", "sport-departs", "sport-moi-groupes", "sport-moi-departs", CALQUE_CHOISI)
+    val TOUCHABLES = listOf("sport-groupes", "sport-departs", "sport-moi-groupes", "sport-moi-departs", CALQUE_STATIONS, CALQUE_CHOISI)
 
     // La géométrie des épingles (croquis 164, planche A), en dp, partagée entre les calques et le dessin des images.
     /** La marge sous le point posé au sol (l'ombre) : l'image ancrée en bas est redescendue d'autant. */
@@ -140,6 +145,8 @@ object StyleDepartsSport {
     /** La hauteur du centre de la tête au-dessus du sol : d'un départ, d'un groupe. */
     const val TETE_DEPART_DP = 40.0
     const val TETE_GROUPE_DP = 35.0
+    /** Le sol d'une épingle de station, depuis le bord gauche de son image. */
+    const val SOL_STATION_DP = 20.0
     private const val TAILLE_NOMBRE = 14.0
 
     private const val PREFIXE_EPINGLE = "sport-epingle-"
@@ -201,6 +208,8 @@ object StyleDepartsSport {
                 put("clusterProperties", buildJsonObject { FamilleSport.entries.forEach { f -> put("n_${f.cle}", a("+", get("n_${f.cle}"))) } })
             }.toString(),
             SOURCE_CHOISI to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
+            SOURCE_DOMAINE to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
+            SOURCE_STATIONS to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
         )
     }
 
@@ -265,12 +274,13 @@ object StyleDepartsSport {
      * [filtre] : une discipline choisie. Ses départs gardent leur couleur, ceux des autres sont neutres ; un groupe ne
      * compte plus qu'elle, et disparaît, nombre compris, quand il n'en a pas. [choisi] : un départ (ou une piste, une
      * séance) est choisi ; lui seul reste, avec son épingle ; les autres et les noms sont cachés (demande du 23 décembre).
+     * [ski] : les stations sont là (croquis 188) ; aucun départ, seulement leurs épingles, ou le domaine de l'une d'elles.
      */
-    fun calques(filtre: FamilleSport?, faites: Set<String>, choisi: ChoisiSport? = null): List<String> {
+    fun calques(filtre: FamilleSport?, faites: Set<String>, choisi: ChoisiSport? = null, ski: Boolean = false): List<String> {
         val f = famille(filtre)
         val tz = FamilleSport.ZOOM_TRACES
         val groupes = if (filtre == null) groupe else a("all", groupe, a(">", n(filtre), 0))
-        val vu = if (choisi == null) "visible" else "none"
+        val vu = if (choisi == null && !ski) "visible" else "none"
         // Aucun tracé sur la carte tant que rien n'est choisi (demande du 23 décembre). Choisi, le sien est montré dès le toucher
         // par les tuiles, puis par sa fiche, exact.
         val st = choisi?.style ?: SANS_STYLE
@@ -286,7 +296,21 @@ object StyleDepartsSport {
         fun motif(x: MotifTrace) = a("==", get("motif"), x.cle)
         val ligne = a("==", a("geometry-type"), "LineString")
         val toujours = rond("visible")
+        fun domaine(id: String, motif: String, layout: Map<String, JsonElement>, vararg trait: Pair<String, Any>) =
+            calque("sport-domaine-$id", "line", SOURCE_DOMAINE, null, null, a("all", ligne, a("==", get("motif"), motif)), layout, m("line-color" to get("couleur"), "line-width" to get("largeur"), emissif, *trait))
         return listOf(
+            domaine("remontees", "remontee", toujours, "line-dasharray" to a(1.25, 3.1)),
+            domaine("gris", "gris", toujours),
+            calque("sport-domaine-lisere", "line", SOURCE_DOMAINE, null, null, a("all", ligne, a(">", get("lisereDp"), 0)), toujours,
+                m("line-color" to get("lisere"), "line-width" to a("+", get("largeur"), get("lisereDp")), emissif)),
+            domaine("plein", MotifTrace.PLEIN.cle, toujours),
+            domaine("tirets", MotifTrace.TIRETS.cle, m("line-join" to "round"), "line-dasharray" to TIRETS),
+            domaine("points", MotifTrace.POINTS.cle, toujours, "line-dasharray" to a(0.2, 1.4)),
+            // Les noms : dès que l'on trie par couleur, sinon de près. Celui qui en gênerait un autre attend.
+            calque("sport-domaine-noms", "symbol", SOURCE_DOMAINE, null, null,
+                a("all", a("==", a("geometry-type"), "Point"), a("any", a("==", get("toujours"), 1), a(">=", a("zoom"), Pistes.ZOOM_NOMS))),
+                m("text-field" to get("nom"), "text-size" to 11.5, "text-variable-anchor" to a("left", "right", "top", "bottom"), "text-radial-offset" to 0.7, "text-justify" to "auto"),
+                m("text-color" to PaletteExplorer.TEXTE, "text-halo-color" to PaletteExplorer.FOND, "text-halo-width" to 1.5, "text-emissive-strength" to 1)),
             calque("sport-traces-faites", "line", SOURCE, COUCHE_TRACES, tz, lui, rond(if (choisi?.fait == true) vuApercu else "none"), m("line-color" to FamilleSport.OR, "line-width" to TracesSport.LARGEUR + 5.5, emissif)),
             calque("sport-traces-lisere", "line", SOURCE, COUCHE_TRACES, tz, lui, rond(vuApercu), m("line-color" to st.lisere, "line-width" to st.largeur + st.lisereDp, emissif)),
             calque("sport-traces", "line", SOURCE, COUCHE_TRACES, tz, lui, rond(if (st.motif == MotifTrace.PLEIN || st.fond != null) vuApercu else "none"), m("line-color" to (st.fond ?: st.couleur), "line-width" to st.largeur, emissif)),
@@ -318,7 +342,13 @@ object StyleDepartsSport {
             calque("sport-moi-groupes", "symbol", SOURCE_MOI, null, null, groupes, epingleGroupe(true, filtre, vu), teteGroupe),
             calque("sport-moi-departs", "symbol", SOURCE_MOI, null, null, tous(seul, plus = f),
                 epingle(a("concat", PREFIXE_EPINGLE, get("d"), "-1"), "visibility" to vu), m(*devant)),
-            calque(CALQUE_CHOISI, "symbol", SOURCE_CHOISI, null, null, a("==", a("geometry-type"), "Point"), epingle(get("image")), m(*devant)),
+            // Les stations : l'épingle et son nom en une image, l'épingle au sol à gauche ; la plus grande passe devant.
+            calque(CALQUE_STATIONS, "symbol", SOURCE_STATIONS, null, null, null,
+                m("icon-image" to get("image"), "icon-anchor" to "bottom-left", "icon-offset" to a(-SOL_STATION_DP, MARGE_SOL_DP), "icon-padding" to 4,
+                    "symbol-sort-key" to get("rang"), "visibility" to if (ski) "visible" else "none"), m(*devant)),
+            // La piste d'un domaine n'a que son point blanc, en haut (croquis 188, écran 4).
+            calque(CALQUE_CHOISI, "symbol", SOURCE_CHOISI, null, null, a("==", a("geometry-type"), "Point"),
+                epingle(get("image"), "visibility" to if (ski) "none" else "visible"), m(*devant)),
         )
     }
 

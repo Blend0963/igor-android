@@ -164,7 +164,7 @@ class IgorSportCarteTest {
     private fun kotlinx.coroutines.test.TestScope.enSport(geo: GeoSport = GeoSport(), igor: work.igor.commun.explorer.IgorPourExplorer? = null): Pair<ExplorerEtat, CarteFactice> {
         val e = ExplorerEtat(ReglagesCarte())
         val f = CarteFactice()
-        backgroundScope.launch { MoteurIgorSport(e, ClientCarteSport(geo), igor, f) { 412 to 822 }.suis() }
+        backgroundScope.launch { MoteurIgorSport(e, ClientCarteSport(geo), igor, f, taille = { 412 to 822 }).suis() }
         e.carte.cameraBougee(CameraCarte(PointGeo(45.1, 5.8), 9.0, 0.0, 0.0), parLeDoigt = false)
         e.carte.basculeMode(ModeCarte.SPORT); runCurrent()
         return e to f

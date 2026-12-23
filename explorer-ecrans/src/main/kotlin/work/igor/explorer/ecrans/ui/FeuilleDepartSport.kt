@@ -60,6 +60,7 @@ import work.igor.commun.explorer.Piste
 import work.igor.commun.explorer.Pistes
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.Sentiers
+import work.igor.commun.explorer.StationsSki
 import work.igor.commun.explorer.TraceGpx
 import work.igor.commun.explorer.TracesSport
 import work.igor.commun.explorer.accesMin
@@ -86,7 +87,7 @@ internal fun teinteSport(f: FamilleSport) = Color(android.graphics.Color.parseCo
  * Le fond de la feuille : le bleu nuit d'Igor Sport, plein, un peu plus clair en haut. Ni verre ni flou ici (demande du
  * 23 décembre) : les couleurs de la carte ne la teintent plus.
  */
-private val FOND_FEUILLE: Brush = object : ShaderBrush() {
+internal val FOND_FEUILLE: Brush = object : ShaderBrush() {
     override fun createShader(size: Size): Shader {
         val a = Math.toRadians(160.0); val dx = kotlin.math.sin(a).toFloat(); val dy = -kotlin.math.cos(a).toFloat()
         val demi = (kotlin.math.abs(size.width * dx) + kotlin.math.abs(size.height * dy)) / 2
@@ -257,7 +258,12 @@ private fun nomSeance(c: ChoixSport.Seance, lue: SeanceDetail?): String =
 
 @Composable
 private fun FichePiste(etat: ExplorerEtat, p: Piste) {
-    val pistes by etat.sentiers.pistes.collectAsState()
+    val autour by etat.sentiers.pistes.collectAsState()
+    // Dans une station (croquis 188) : ses pistes à elle, son nom dans les pilules, le dénivelé et la pente.
+    val station by etat.sport.ski.choisie.collectAsState()
+    val domaine by etat.sport.ski.domaine.collectAsState()
+    val pistes = domaine ?: autour
+    val altitudes by etat.sport.altitudesPiste.collectAsState()
     val complete by etat.sport.ficheComplete.collectAsState()
     val trace = remember(p) { TracesSport.piste(p) }
     val longueurM = remember(p) { p.traces.sumOf { t -> t.zipWithNext { a, b -> Sentiers.distanceM(a, b) }.sum() } }
@@ -265,15 +271,21 @@ private fun FichePiste(etat: ExplorerEtat, p: Piste) {
     Pilules {
         val noire = p.niveau == Piste.Niveau.NOIR
         Pastille(when { p.sorte == Piste.Sorte.REMONTEE -> "Remontée"; p.niveau == Piste.Niveau.AUCUN -> "Piste"; else -> "Piste ${p.niveau.mot}" },
-            if (noire) TenueSport.texte else Color(android.graphics.Color.parseColor(trace.couleur)), if (noire) Color(0xFF141516) else Color.White)
-        if (p.sorte != Piste.Sorte.REMONTEE) Puce(if (alpin) "Ski alpin" else p.sorte.mot,
-            avant = if (p.niveau == Piste.Niveau.AUCUN) null else ({ MarquePeinte(work.igor.commun.explorer.MarqueBalise(listOf(trace.couleur), ronde = true)) }))
-        Puce("OSM")
+            if (noire) TenueSport.texte else Color(android.graphics.Color.parseColor(trace.couleur)), if (noire) Color(0xFF141516) else Color.White,
+            point = if (p.niveau == Piste.Niveau.AUCUN) null else if (noire) Color(0xFF141516) else Color.White)
+        if (p.sorte != Piste.Sorte.REMONTEE) Puce(if (alpin) "Ski alpin" else p.sorte.mot)
+        Puce(station?.nom ?: "OSM")
     }
     Nom(Pistes.titre(p))
     val remontee = remember(p, pistes) { if (alpin) TracesSport.remonteeProche(p, pistes) else null }
     Sous(listOfNotNull(if (alpin) "Descente" else Pistes.sousTitre(p), remontee?.let { "remontée la plus proche : $it" }).joinToString(" · "))
-    Mesures(listOf(if (longueurM >= 1000) Mesure("Longueur", DessinSport.km1(longueurM / 1000), "km") else Mesure("Longueur", "${longueurM.toInt()}", "m")))
+    val mesure = remember(altitudes, p) { altitudes?.let { StationsSki.mesure(it, Sentiers.echantillons(p.traces).longueurM) } }
+    Mesures(listOfNotNull(if (longueurM >= 1000) Mesure("Longueur", DessinSport.km1(longueurM / 1000), "km") else Mesure("Longueur", "${longueurM.toInt()}", "m"),
+        // Une boucle de fond revient d'où elle part : son dénivelé d'un bout à l'autre ne dirait rien.
+        mesure?.takeIf { alpin && it.deniveleM > 0 }?.let { Mesure("Dénivelé", "−${LigneSeance.milliers(it.deniveleM)}", "m") },
+        mesure?.takeIf { alpin && it.deniveleM > 0 }?.let { Mesure("Pente", "${it.pentePct}", "%") }))
+    // On descend une piste : le profil aussi, même si elle est tracée à l'envers.
+    altitudes?.let { a -> Profil(if (alpin && a.first() < a.last()) a.reversed() else a, if (noire(p)) TenueSport.texte else Color(android.graphics.Color.parseColor(trace.couleur))) }
     if (complete) {
         // La collection de la station : les pistes chargées autour, par couleur.
         val parNiveau = remember(pistes) { pistes.filter { it.sorte == Piste.Sorte.ALPIN }.groupingBy { it.niveau }.eachCount() }
@@ -296,6 +308,8 @@ private fun FichePiste(etat: ExplorerEtat, p: Piste) {
     }
 }
 
+private fun noire(p: Piste) = p.niveau == Piste.Niveau.NOIR
+
 /* ----- Les deux boutons ----- */
 
 /** Au pied de la feuille : ils ne défilent pas avec elle, donc restent sous le doigt sur un écran bas (autoradio 1024×600). */
@@ -312,6 +326,7 @@ private fun Pied(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, f: Fi
         s.ficheOuverte.value = false
         portee.launch { etat.course.lance(points, ctx.carte) { ctx.igor?.fantome(it) } }
     }
+    val station by s.ski.choisie.collectAsState()
     val aller = if (montre) "Démarrer → montre" else "Démarrer"
     Row(Modifier.padding(top = 6.dp, bottom = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         when (c) {
@@ -334,7 +349,8 @@ private fun Pied(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, f: Fi
                 }
             }
         }
-        if (c !is ChoixSport.Seance) BoutonTenue(if (complete) "Fiche courte" else "Fiche complète", Modifier.weight(1f)) { s.ficheComplete.value = !complete }
+        if (c is ChoixSport.UnePiste && station != null) BoutonTenue("La station", Modifier.weight(1f)) { s.ferme() }
+        else if (c !is ChoixSport.Seance) BoutonTenue(if (complete) "Fiche courte" else "Fiche complète", Modifier.weight(1f)) { s.ficheComplete.value = !complete }
     }
 }
 
@@ -342,7 +358,7 @@ private fun Pied(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, f: Fi
 
 /** La croix (34, 48 au doigt), en haut à droite. */
 @Composable
-private fun Croix(modifier: Modifier, onFerme: () -> Unit) {
+internal fun Croix(modifier: Modifier, onFerme: () -> Unit) {
     Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { onFerme() }.semantics { contentDescription = "Fermer" }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(34.dp).reliefSport(17.dp, doux = true), contentAlignment = Alignment.Center) { PictoSport("x", TenueSport.pale, 15.dp) }
     }
@@ -356,8 +372,9 @@ private fun Pilules(contenu: @Composable () -> Unit) =
 
 /** La première pilule : pleine, à la couleur de ce qui est choisi. */
 @Composable
-private fun Pastille(t: String, fond: Color, encre: Color) =
+private fun Pastille(t: String, fond: Color, encre: Color, point: Color? = null) =
     Row(Modifier.height(26.dp).clip(RoundedCornerShape(13.dp)).background(fond).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        point?.let { Box(Modifier.padding(end = 6.dp).size(11.dp).clip(CircleShape).background(it)) }
         TitreSport(t, encre, 12.5.sp, lignes = 1, espace = 0.03.em)
     }
 

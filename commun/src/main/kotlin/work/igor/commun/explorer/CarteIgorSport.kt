@@ -252,6 +252,15 @@ class ClientCarteSport(private val geo: Geo) {
 
     suspend fun fiche(id: String): FicheCourse? = CarteSport.fiche(geo.get("sortie/$id"))
 
+    /** Les stations de ski (croquis 188) ; null si igor-geo ne les connaît pas encore. */
+    suspend fun stations(): ListeStations? = StationsSki.lis(geo.get("stations"))
+
+    /** Les pistes et remontées d'une station, morceaux réunis ; `enAttente` : à redemander. */
+    suspend fun domaine(id: String): PistesTuile = Lecture.pistes(geo.get("station", mapOf("id" to id))).let { it.copy(pistes = StationsSki.reunit(it.pistes)) }
+
+    /** Les altitudes le long d'un tracé (IGN), pour son dénivelé et son profil ; null : illisible. */
+    suspend fun altitudes(e: Echantillons): List<Double>? = Lecture.profil(geo.post("elevation", Sentiers.demandeAltitudes(e)))?.altitudes?.takeIf { it.size >= 2 }
+
     /** Chercher un lieu pour les Sorties (« Chamrousse », « Annecy ») : 5 au plus, jamais le premier pris en silence. */
     suspend fun ou(q: String): List<Pair<String, PointGeo>> {
         val t = q.trim().take(80).takeIf { it.length >= 2 } ?: return emptyList()

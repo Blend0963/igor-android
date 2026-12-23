@@ -98,16 +98,26 @@ fun BoxScope.EcranIgorSport(
     val client = remember(ctx.geo) { ctx.geo?.let { ClientCarteSport(it) } }
     // La taille de la carte (dp), pour cadrer le tracé choisi au-dessus de sa feuille.
     val taille by androidx.compose.runtime.rememberUpdatedState(largeurCarte.value.toInt() to (hauteurPanneau.value / 0.8f).toInt())
-    val moteur = remember(ctx, client) { MoteurIgorSport(etat, client, ctx.igor, ctx.carte) { taille } }
+    val contexte = androidx.compose.ui.platform.LocalContext.current
+    // Le nom d'une station est dessiné dans l'image de son épingle : il lui faut l'écriture d'Igor Sport.
+    remember(contexte) { EpinglesSport.polices(contexte) }
+    val moteur = remember(ctx, client) { MoteurIgorSport(etat, client, ctx.igor, ctx.carte, { taille }, work.igor.explorer.ecrans.etat.MemoirePreferences(contexte)) }
     LaunchedEffect(moteur) { moteur.suis() }
     // Une séance ouverte dans Igor Sport : la carte seule (le moteur continue de lire et de dessiner).
     if (s.epure.collectAsState().value) return
     val portee = rememberCoroutineScope()
     val donnees by s.donnees.collectAsState()
     val choix by s.choix.collectAsState()
+    // Le ski et ses stations (croquis 188) ; la légende ouverte par « ? ».
+    val sportMontre by s.filtre.collectAsState()
+    val stations by s.ski.liste.collectAsState()
+    val enStations = sportMontre == FamilleSport.SKI && stations.isNotEmpty()
+    val station by s.ski.choisie.collectAsState()
+    val legende by s.legende.collectAsState()
+    val position by etat.carte.position.collectAsState()
     val ficheOuverte by s.ficheOuverte.collectAsState()
     // Retour : la fiche complète se réduit, puis la feuille se ferme et tout revient (croquis 178, planche B).
-    androidx.activity.compose.BackHandler(enabled = choix != null) { etat.retour() }
+    androidx.activity.compose.BackHandler(enabled = choix != null || station != null || legende) { etat.retour() }
     // Une épingle touchée sur la carte se sent sous le doigt, une fois ; une carte de la liste a déjà donné son coup de bouton.
     val retourHaptique = work.igor.theme.retour()
     val dejaTouchees = remember(s) { s.epingles.value }
@@ -131,24 +141,32 @@ fun BoxScope.EcranIgorSport(
             fenetre?.let { f -> TuileFenetre(f.texte(), Modifier.padding(start = 10.dp)) }
         }
         val resultats by s.recherche.collectAsState()
-        if (resultats.isNotEmpty()) ListeLieux(resultats.map { it.first }, Modifier.padding(top = 6.dp).widthIn(max = largeurMax)) { i -> resultats.getOrNull(i)?.let { (_, p) -> s.vaA(p); ctx.carte.recentre(p, 12.0) } }
+        if (resultats.isNotEmpty()) ListeLieux(resultats.map { it.first }, Modifier.padding(top = 6.dp).widthIn(max = largeurMax)) { i -> resultats.getOrNull(i)?.let { (_, p) ->
+            val st = if (enStations) s.ski.liste.value.firstOrNull { it.point == p } else null
+            if (st != null) { s.recherche.value = emptyList(); s.ski.choisis(st) } else { s.vaA(p); ctx.carte.recentre(p, 12.0) }
+        } }
         BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
+        val puces = enStations && choix == null && !legende && resultats.isEmpty()
+        if (puces) (Modifier.padding(top = 12.dp).widthIn(max = largeurMax).fillMaxWidth()).let { m -> if (station == null) PucesStations(s.ski, position != null, m) else PucesCouleurs(s.ski, m) }
         // 68 dp sous la recherche (planche A) ; moins sur un écran bas, où la place manque.
-        boutons(Modifier.align(Alignment.End).padding(top = if (large) 9.5.dp else 68.dp))
+        boutons(Modifier.align(Alignment.End).padding(top = if (large) 9.5.dp else if (puces) 22.dp else 68.dp))
     }
     // Un départ choisi : la barre des sports se range (planche B).
     val reduit = work.igor.theme.animationsReduites()
-    val part by work.igor.theme.partGlissante(if (choix == null) 1f else 0f, work.igor.commun.theme.Mouvement.ETAT_MS)
-    if (!large && part > 0.01f) FiltresSport(s.filtre.collectAsState().value, s::filtre, Modifier.align(androidx.compose.ui.BiasAlignment(-1f, 0.316f)).padding(start = 16.dp)
+    val part by work.igor.theme.partGlissante(if (choix == null && station == null) 1f else 0f, work.igor.commun.theme.Mouvement.ETAT_MS)
+    // La légende ouverte : les sports montent d'un cran et restent touchables (un autre sport, sa légende).
+    val biais by androidx.compose.animation.core.animateFloatAsState(if (legende) -0.145f else 0.316f, tween(work.igor.commun.theme.Mouvement.duree(work.igor.commun.theme.Mouvement.FEUILLE_MS, reduit), easing = work.igor.theme.CourbeIgor), label = "sports")
+    if (!large && part > 0.01f) FiltresSport(s.filtre.collectAsState().value, s::filtre, Modifier.align(androidx.compose.ui.BiasAlignment(-1f, biais)).padding(start = 16.dp)
         .graphicsLayer { alpha = part; translationX = (part - 1f) * 40.dp.toPx() })
 
     val avis by s.avis.collectAsState()
     val charge by s.charge.collectAsState()
-    if (choix == null) (if (charge) "Igor cherche des départs…" else avis)?.let { a ->
+    val prepare by s.ski.attend.collectAsState()
+    if (choix == null && station == null && !legende) (if (prepare) work.igor.commun.explorer.StationsSki.CHARGEMENT else if (charge) "Igor cherche des départs…" else avis)?.let { a ->
         Box(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 22.dp).flottant(20.dp).padding(horizontal = 16.dp, vertical = 11.dp)) { Texte(a, Couleurs.pale, 13.sp) }
     }
     // La feuille monte du bas et redescend ; pendant qu'elle s'en va, elle garde ce qu'elle montrait.
-    val montree = choix.takeIf { ficheOuverte }
+    val montree = choix.takeIf { ficheOuverte && !legende }
     var derniere by remember { mutableStateOf(montree) }
     if (montree != null) derniere = montree
     val dureeFeuille = work.igor.commun.theme.Mouvement.duree(work.igor.commun.theme.Mouvement.FEUILLE_MS, reduit)
@@ -158,11 +176,21 @@ fun BoxScope.EcranIgorSport(
         derniere?.let { c -> FeuilleDepartSport(etat, ctx, c, hauteurPanneau, Modifier.widthIn(max = largeurPanneau)) { s.ferme() } }
     }
     val rangee by s.reduite.collectAsState()
-    AnimatedVisibility(rangee && choix != null, Modifier.align(Alignment.BottomStart), enter = fadeIn(tween(dureeFeuille)), exit = fadeOut(tween(dureeFeuille / 2))) {
+    AnimatedVisibility(rangee && choix != null && !legende, Modifier.align(Alignment.BottomStart), enter = fadeIn(tween(dureeFeuille)), exit = fadeOut(tween(dureeFeuille / 2))) {
         // Elle s'en va en gardant ce qu'elle montrait.
         var gardee by remember { mutableStateOf(choix) }
         choix?.let { gardee = it }
         gardee?.let { c -> BarreDepartSport(c, Modifier.widthIn(max = largeurPanneau), s::ouvreFiche) { s.ferme() } }
+    }
+    AnimatedVisibility(station != null && choix == null && !legende, Modifier.align(Alignment.BottomStart), enter = fadeIn(tween(dureeFeuille)), exit = fadeOut(tween(dureeFeuille / 2))) {
+        var gardee by remember { mutableStateOf(station) }
+        station?.let { gardee = it }
+        gardee?.let { BarreStation(it, s.ski, Modifier.widthIn(max = largeurPanneau)) }
+    }
+    AnimatedVisibility(legende, Modifier.align(Alignment.BottomStart),
+        enter = if (reduit) fadeIn(tween(dureeFeuille)) else androidx.compose.animation.slideInVertically(tween(dureeFeuille, easing = work.igor.theme.CourbeIgor)) { it },
+        exit = if (reduit) fadeOut(tween(dureeFeuille)) else androidx.compose.animation.slideOutVertically(tween(dureeFeuille, easing = work.igor.theme.CourbeIgor)) { it }) {
+        FeuilleLegende(sportMontre, hauteurPanneau, Modifier.widthIn(max = largeurPanneau)) { s.legende.value = false }
     }
     resultat?.let { r ->
         // Un voile isole le résultat de la carte (planche G) ; il ne prend aucun geste.

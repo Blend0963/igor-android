@@ -25,6 +25,8 @@ sealed interface Touche {
      * Un départ de la carte Igor Sport (croquis 156), lu dans les tuiles ou dans mes séances (`seance-<id>`) : de quoi
      * poser la course choisie sans relire la tuile ; sa fiche vient d'igor-geo.
      */
+    /** Une station de ski touchée (croquis 188). */
+    data class Station(val id: String) : Touche
     data class DepartSport(
         val id: String, val famille: work.igor.commun.explorer.FamilleSport, val nom: String, val km: Double,
         val boucle: Boolean, val point: PointGeo, val balise: String? = null,

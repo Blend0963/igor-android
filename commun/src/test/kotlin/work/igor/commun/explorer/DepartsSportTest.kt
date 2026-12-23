@@ -80,7 +80,7 @@ class DepartsSportTest {
         val c = StyleDepartsSport.calques(null, setOf("osm-r1"))
         val ids = c.map { Json.parseToJsonElement(it).jsonObject["id"]!!.jsonPrimitive.content }
         assertTrue(c.all { Json.parseToJsonElement(it) is JsonObject })
-        assertTrue(ids.first() == "sport-traces-faites")
+        assertTrue("le domaine dessous", ids.indexOf("sport-domaine-noms") < ids.indexOf("sport-traces-faites"))
         assertEquals(StyleDepartsSport.IDS, ids)
         assertTrue(ids.indexOf("sport-groupes") < ids.indexOf("sport-departs"))
         assertTrue(ids.indexOf("sport-departs") < ids.indexOf("sport-noms"))
@@ -234,7 +234,7 @@ class DepartsSportTest {
         assertTrue(v.toString().contains("https://igor.exemple/site/app/geo/sport/tuiles/{z}/{x}/{y}.pbf"))
         val moi = Json.parseToJsonElement(s.getValue(StyleDepartsSport.SOURCE_MOI)).jsonObject
         assertEquals("true", moi["cluster"]!!.jsonPrimitive.content)
-        assertEquals(3, s.size)
+        assertEquals(5, s.size)
     }
 
     @Test fun `la signature admet les tuiles sport et rien d'autre`() {
