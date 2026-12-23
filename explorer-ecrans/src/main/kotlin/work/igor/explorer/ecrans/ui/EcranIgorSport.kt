@@ -157,6 +157,13 @@ fun BoxScope.EcranIgorSport(
         exit = if (reduit) fadeOut(tween(dureeFeuille)) else androidx.compose.animation.slideOutVertically(tween(dureeFeuille, easing = work.igor.theme.CourbeIgor)) { it }) {
         derniere?.let { c -> FeuilleDepartSport(etat, ctx, c, hauteurPanneau, Modifier.widthIn(max = largeurPanneau)) { s.ferme() } }
     }
+    val rangee by s.reduite.collectAsState()
+    AnimatedVisibility(rangee && choix != null, Modifier.align(Alignment.BottomStart), enter = fadeIn(tween(dureeFeuille)), exit = fadeOut(tween(dureeFeuille / 2))) {
+        // Elle s'en va en gardant ce qu'elle montrait.
+        var gardee by remember { mutableStateOf(choix) }
+        choix?.let { gardee = it }
+        gardee?.let { c -> BarreDepartSport(c, Modifier.widthIn(max = largeurPanneau), s::ouvreFiche) { s.ferme() } }
+    }
     resultat?.let { r ->
         // Un voile isole le résultat de la carte (planche G) ; il ne prend aucun geste.
         Box(Modifier.matchParentSize().background(Color(0xA805080F)))
@@ -204,13 +211,14 @@ private fun PastilleSaison(c: CollectionSommets, court: Boolean) {
 
 @Composable
 private fun TuileFenetre(texte: String, modifier: Modifier = Modifier) {
-    // 116 × 50 (planche G) ; l'intitulé, tout petit, nettement sous l'heure.
-    Row(modifier.size(116.dp, 50.dp).flottant(18.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    // 50 de haut (planche G), 116 de large au moins : la case suit son texte, avec la même marge des deux côtés, même quand la
+    // police du téléphone est agrandie (retour du 23 décembre : l'intitulé touchait le bord).
+    Row(modifier.height(50.dp).widthIn(min = 116.dp).flottant(18.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         PictoSport("crosshairs-gps", TenueSport.ambre, 21.dp)
         Column(Modifier.padding(start = 8.dp)) {
-            Chiffre(texte, 15.sp, TenueSport.texte, Modifier.offset(y = (-1.5).dp), poids = FontWeight.Medium)
-            Text("FENÊTRE IDÉALE", Modifier.padding(top = 5.dp), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 8.sp, color = TenueSport.pale, letterSpacing = 0.09.em, lineHeight = 10.sp),
-                maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
+            Chiffre(texte, 15.sp, TenueSport.texte, poids = FontWeight.Medium)
+            Text("FENÊTRE IDÉALE", Modifier.padding(top = 2.dp), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 8.sp, color = TenueSport.pale, letterSpacing = 0.09.em, lineHeight = 10.sp),
+                maxLines = 1, softWrap = false)
         }
     }
 }

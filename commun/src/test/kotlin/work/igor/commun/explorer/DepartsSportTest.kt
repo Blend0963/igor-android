@@ -80,7 +80,7 @@ class DepartsSportTest {
         val c = StyleDepartsSport.calques(null, setOf("osm-r1"))
         val ids = c.map { Json.parseToJsonElement(it).jsonObject["id"]!!.jsonPrimitive.content }
         assertTrue(c.all { Json.parseToJsonElement(it) is JsonObject })
-        assertTrue(ids.first().contains("halo"))
+        assertTrue(ids.first() == "sport-traces-faites")
         assertEquals(StyleDepartsSport.IDS, ids)
         assertTrue(ids.indexOf("sport-groupes") < ids.indexOf("sport-departs"))
         assertTrue(ids.indexOf("sport-departs") < ids.indexOf("sport-noms"))
@@ -91,9 +91,9 @@ class DepartsSportTest {
         assertTrue(StyleDepartsSport.calques(null, emptySet()).any { FamilleSport.OR in it })
     }
 
-    @Test fun `un filtre garde les traces, les fleches et les noms de sa seule famille`() {
+    @Test fun `un filtre garde les noms et mes seances de sa seule famille`() {
         val c = calquesLus(VELO)
-        for (id in listOf("sport-traces-halo", "sport-traces-lisere", "sport-traces-faites", "sport-traces", "sport-traces-tirets", "sport-fleches", "sport-noms", "sport-moi-traces", "sport-moi-departs")) {
+        for (id in listOf("sport-noms", "sport-moi-departs")) {
             assertTrue(id, "\"velo\"" in c.getValue(id)["filter"].toString())
         }
         // Mes séances suivent le filtre comme avant : leurs groupes aussi.
@@ -150,14 +150,8 @@ class DepartsSportTest {
     }
 
     @Test fun `une course faite garde sa couleur et gagne un lisere or`() {
-        val c = calquesLus(null, setOf("osm-r1"))
-        assertFalse("osm-r1" in c.getValue("sport-traces")["filter"].toString())
-        assertTrue("osm-r1" in c.getValue("sport-traces-faites")["filter"].toString())
         // L'or est dessous.
         assertTrue(StyleDepartsSport.IDS.indexOf("sport-traces-faites") < StyleDepartsSport.IDS.indexOf("sport-traces-lisere"))
-        // La randonnée en tirets, le reste plein.
-        assertTrue("line-dasharray" !in c.getValue("sport-traces").toString())
-        assertTrue("\"rando\"" in c.getValue("sport-traces-tirets")["filter"].toString() && "line-dasharray" in c.getValue("sport-traces-tirets").toString())
     }
 
     private fun calquesLus(filtre: FamilleSport? = null, faites: Set<String> = emptySet()) =
@@ -240,7 +234,7 @@ class DepartsSportTest {
         assertTrue(v.toString().contains("https://igor.exemple/site/app/geo/sport/tuiles/{z}/{x}/{y}.pbf"))
         val moi = Json.parseToJsonElement(s.getValue(StyleDepartsSport.SOURCE_MOI)).jsonObject
         assertEquals("true", moi["cluster"]!!.jsonPrimitive.content)
-        assertEquals(4, s.size)
+        assertEquals(3, s.size)
     }
 
     @Test fun `la signature admet les tuiles sport et rien d'autre`() {

@@ -16,11 +16,11 @@ class ModeSportTest {
         assertEquals(ModeCarte.VILLE, ReglagesCarte.lis("v=3;mode=nimporte").mode)
     }
 
-    @Test fun `Sport shows trails, pistes and relief, hides the traffic, and gives back the user's own layers in Ville`() {
+    @Test fun `Sport shows pistes and relief, no trail, hides the traffic, and gives back the user's own layers in Ville`() {
         val r = ReglagesCarte(calques = setOf(Calque.TRAFIC, Calque.TRAJETS))
         assertEquals(setOf(Calque.TRAFIC, Calque.TRAJETS), ModeSport.calquesMontres(r))
         val s = ModeSport.calquesMontres(r.copy(mode = ModeCarte.SPORT))
-        assertEquals(setOf(Calque.TRAJETS, Calque.SENTIERS, Calque.PISTES, Calque.RELIEF), s)
+        assertEquals(setOf(Calque.TRAJETS, Calque.PISTES, Calque.RELIEF), s)
         // Les calques forcés ne sont pas gardés : revenir en Ville rend ceux de l'utilisateur.
         assertFalse(Calque.SENTIERS in r.copy(mode = ModeCarte.SPORT).calques)
     }

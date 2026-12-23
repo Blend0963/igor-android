@@ -94,9 +94,9 @@ class EtatIgorSport(
 
     /** Choisit [c] (le même : sa feuille se rouvre) ; null : tout revient comme avant (les tracés, les épingles, la vue). */
     fun choisis(c: ChoixSport?) {
-        if (c != null && c.id == _choix.value?.id) { ficheOuverte.value = true; return }
+        if (c != null && c.id == _choix.value?.id) { ouvreFiche(); return }
         fiche.value = null; ficheMuette.value = false; seanceLue.value = null; fantomeS.value = null
-        ficheComplete.value = false; ficheOuverte.value = false; hauteurFeuille.value = null
+        ficheComplete.value = false; ficheOuverte.value = false; reduite.value = false; hauteurFeuille.value = null
         _choix.value = c
     }
     fun choisis(d: DepartCourse) = choisis(ChoixSport.Depart(d))
@@ -104,7 +104,10 @@ class EtatIgorSport(
     val epingles: StateFlow<Int> get() = _epingles
     private val _epingles = MutableStateFlow(0)
     fun choisisSurLaCarte(c: ChoixSport) { _epingles.value++; choisis(c) }
-    fun ouvreFiche() { if (_choix.value != null) ficheOuverte.value = true }
+    fun ouvreFiche() { if (_choix.value != null) { reduite.value = false; ficheOuverte.value = true } }
+    /** La feuille tirée vers le bas : elle se range en une barre ; le tracé reste, recadré dans la place rendue. */
+    fun reduis() { if (_choix.value != null) { ficheComplete.value = false; ficheOuverte.value = false; reduite.value = true } }
+    val reduite = MutableStateFlow(false)
     fun ferme() = choisis(null as ChoixSport?)
     /** « Ouvrir la séance » : sa fiche dans Igor Sport, qui reprend la carte. */
     fun ouvreSeance(id: String) { gardeLaVue = true; ferme(); seanceDemandee.value = id }
@@ -213,14 +216,14 @@ class MoteurIgorSport(
         }
         // Les tuiles, mes séances, le filtre, les courses faites et ce qui est choisi : une seule vue, retirée hors du Sport.
         launch {
-            val mien = combine(s.mesSeances, s.faites) { m, d -> Triple(d, MesDepartsSport.geojson(m, d), MesDepartsSport.traces(m, d)) }
+            val mien = combine(s.mesSeances, s.faites) { m, d -> d to MesDepartsSport.geojson(m, d) }
             val choisi = combine(s.choix, s.fiche, s.faites) { c, f, d -> c?.surLaCarte(f, d) }
-            combine(enSport, s.filtre, mien, choisi) { o, f, (d, departs, traces), c ->
-                if (!o) null else VueDepartsSport(f, d.mapTo(mutableSetOf()) { it.id }, departs, traces, c)
+            combine(enSport, s.filtre, mien, choisi) { o, f, (d, departs), c ->
+                if (!o) null else VueDepartsSport(f, d.mapTo(mutableSetOf()) { it.id }, departs, c)
             }.distinctUntilChanged().collect { carte.departsSport(it) }
         }
         // Ce qui est choisi (croquis 178, planche B) : la caméra vole jusqu'à lui, la feuille s'ouvre avec ce que l'on sait
-        // déjà, puis la fiche est lue et le tracé survolé. Plus rien de choisi : la caméra revient à la vue d'avant.
+        // déjà, puis la fiche est lue et la caméra recule jusqu'à montrer tout le tracé (23 décembre : plus de survol). Plus rien de choisi : la caméra revient à la vue d'avant.
         launch {
             s.choix.collectLatest { c ->
                 if (c == null) {
@@ -240,7 +243,7 @@ class MoteurIgorSport(
                         if (f == null) { s.ficheMuette.value = client != null; return@collectLatest }
                         s.fiche.value = f
                         delay(POSE_FEUILLE_MS)
-                        survole(SurvolTrace.course(f.points, f.profil), f.points)
+                        cadre(f.points)
                         s.fantomeS.value = igor?.let { i -> ou { i.fantome(f.points) } }?.dureeS
                     }
                     is ChoixSport.Seance -> {
@@ -253,9 +256,15 @@ class MoteurIgorSport(
                     is ChoixSport.UnePiste -> {
                         vole(c, ici)
                         delay(POSE_FEUILLE_MS)
-                        c.piste.traces.maxByOrNull { it.size }?.let { t -> survole(SurvolTrace.piste(t), t) }
+                        c.piste.traces.maxByOrNull { it.size }?.let { cadre(it) }
                     }
                 }
+            }
+        }
+        // La feuille rangée : le tracé prend la place qu'elle rend.
+        launch {
+            s.reduite.collect { r ->
+                if (r) (s.choix.value?.surLaCarte(s.fiche.value, s.faites.value))?.trace?.lignes?.flatten()?.let { cadre(it, MouvementCarte.PORTION) }
             }
         }
         // Le dessin, seulement en Sport.
@@ -264,7 +273,7 @@ class MoteurIgorSport(
                 .distinctUntilChanged().collect { carte.points(Couche.DEPARTS, it) }
         }
         launch {
-            combine(enSport, s.lieux, s.donnees) { o, l, d -> if (o) DessinSport.lieux(l, d?.collection) else emptyList() }
+            combine(enSport, s.lieux, s.donnees, s.choix) { o, l, d, c -> if (o && c == null) DessinSport.lieux(l, d?.collection) else emptyList() }
                 .distinctUntilChanged().collect { carte.points(Couche.SOMMETS, it) }
         }
         // Le voile du territoire (planche B) : sombre et hachuré, percé de ce que l'on a déjà parcouru.
@@ -309,14 +318,12 @@ class MoteurIgorSport(
         s.ouvreFiche()
     }
 
-    /** Le survol du parcours (demande du 19 décembre), posé sur le tracé entier, au-dessus de la feuille (croquis 178, planche B). */
-    private fun survole(etapes: List<work.igor.commun.explorer.EtapeSurvol>, points: List<PointGeo>) {
-        val (l, h) = taille()
-        val pose = SurvolTrace.cadre(etapes, points, l.toDouble(), h.toDouble(), marges())
-        if (pose.isNotEmpty()) carte.survol(pose) else if (points.size >= 2) carte.cadre(points, 96)
+    /** Tout le tracé, dans ce que la feuille laisse voir : un seul glissement, carte au nord. */
+    private fun cadre(points: List<PointGeo>, m: MouvementCarte = MouvementCarte.SEANCE) {
+        if (points.size >= 2) carte.glisseVers(points, marges(), TransitionsSport.de(m, carte.animationsReduites).dureeMs)
     }
 
-    private fun marges() = taille().let { (l, h) -> SurvolTrace.marges(l, h, s.hauteurFeuille.value) }
+    private fun marges() = taille().let { (l, h) -> SurvolTrace.marges(l, h, if (s.reduite.value) BARRE_DP else s.hauteurFeuille.value) }
 
     /**
      * La carte touchée hors d'une épingle : la piste sous le doigt ; sinon ce qui est choisi se ferme ; sinon un sentier
@@ -354,12 +361,14 @@ class MoteurIgorSport(
         /** Le zoom où les groupes de départs se défont (FamilleSport.ZOOM_GROUPES_MAX + 1). */
         const val ZOOM_DEGROUPE = 12.0
         const val PREFIXE_SEANCE = "seance-"
+        /** La hauteur prise par la feuille rangée (dp). */
+        private const val BARRE_DP = 84
         /** La feuille vient de s'ouvrir : le temps de la mesurer, pour cadrer au-dessus d'elle. */
         private const val POSE_FEUILLE_MS = 80L
 
         /** Un départ des tuiles, touché : la course choisie, sans attendre sa fiche. */
         fun depart(t: Touche.DepartSport) = DepartCourse(
-            t.id, t.nom.ifBlank { "Course" }, t.famille.sportCourse, t.km, null, t.boucle, true, t.point, null, null, null, "osm",
+            t.id, t.nom.ifBlank { "Course" }, t.famille.sportCourse, t.km, null, t.boucle, true, t.point, null, null, null, "osm", t.balise,
         )
 
         /** L'invitation d'Igor (planche B), d'après le ciel, la Body Battery et l'agenda ; null : pas d'invitation. */

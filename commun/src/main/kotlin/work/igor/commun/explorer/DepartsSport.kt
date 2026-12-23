@@ -32,7 +32,8 @@ enum class FamilleSport(val cle: String, val nom: String, val couleur: String, v
     companion object {
         /** Ce qui est fait : l'anneau d'un départ, le tracé plein. */
         const val OR = "#FFC83D"
-        const val ZOOM_TRACES = 12.0
+        /** Les tracés sont dans les tuiles dès ce zoom (igor-geo) ; il n'en est montré qu'un, celui du départ choisi. */
+        const val ZOOM_TRACES = 11.0
         const val ZOOM_GROUPES_MAX = 11.0
         const val ZOOM_NOMS = 14.0
 
@@ -113,22 +114,19 @@ object AnneauSport {
 object StyleDepartsSport {
     const val SOURCE = "igor-sport"
     const val SOURCE_MOI = "igor-sport-moi"
-    const val SOURCE_MOI_TRACES = "igor-sport-moi-traces"
     /** Ce qui est choisi : son tracé et son épingle ([TracesSport.geojson]). */
     const val SOURCE_CHOISI = "igor-sport-choisi"
     const val COUCHE_DEPARTS = "departs"
     const val COUCHE_TRACES = "traces"
-    private const val FOND = "#07080A"
-    private const val BLANC = "#FFFFFF"
+        private const val BLANC = "#FFFFFF"
 
     /** L'épingle choisie, au-dessus de tout : la seule dont la taille change (le rebond au toucher). */
     const val CALQUE_CHOISI = "sport-choisi"
 
     /** Tous les calques, dans l'ordre de [calques] (pour les retirer d'un coup en quittant le Sport). */
     val IDS = listOf(
-        "sport-traces-halo", "sport-traces-faites", "sport-traces-lisere", "sport-traces", "sport-traces-tirets", "sport-fleches",
-        "sport-moi-lueur", "sport-moi-lisere", "sport-moi-traces",
-        "sport-choisi-lueur", "sport-choisi-or", "sport-choisi-lisere", "sport-choisi-trace", "sport-choisi-tirets", "sport-choisi-points", "sport-choisi-point",
+        "sport-traces-faites", "sport-traces-lisere", "sport-traces", "sport-traces-tirets", "sport-traces-points",
+        "sport-choisi-lueur", "sport-choisi-or", "sport-choisi-lisere", "sport-choisi-fond", "sport-choisi-trace", "sport-choisi-tirets", "sport-choisi-points", "sport-choisi-point",
         "sport-groupes-fond", "sport-groupes", "sport-departs", "sport-noms",
         "sport-moi-groupes-fond", "sport-moi-groupes", "sport-moi-departs", CALQUE_CHOISI,
     )
@@ -202,7 +200,6 @@ object StyleDepartsSport {
                 put("cluster", true); put("clusterMaxZoom", ZOOM_GROUPES.toInt()); put("clusterRadius", 40)
                 put("clusterProperties", buildJsonObject { FamilleSport.entries.forEach { f -> put("n_${f.cle}", a("+", get("n_${f.cle}"))) } })
             }.toString(),
-            SOURCE_MOI_TRACES to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
             SOURCE_CHOISI to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
         )
     }
@@ -244,11 +241,11 @@ object StyleDepartsSport {
      * L'épingle d'un groupe : son anneau par famille et, dans la tête, le nombre de ce qui est montré. Une discipline
      * choisie : l'anneau de sa seule couleur et le nombre de ses départs (croquis 178, planche A).
      */
-    private fun epingleGroupe(fait: Boolean, filtre: FamilleSport?): Map<String, JsonElement> = epingle(
+    private fun epingleGroupe(fait: Boolean, filtre: FamilleSport?, vu: String): Map<String, JsonElement> = epingle(
         if (filtre == null) a("concat", nomGroupe("", fait), AnneauSport.expression()) else nomGroupe(AnneauSport.cle(mapOf(filtre to 1)), fait),
         "text-field" to if (filtre == null) a("to-string", a("coalesce", get("point_count_abbreviated"), get("point_count"))) else nombre(filtre),
         "text-size" to TAILLE_NOMBRE, "text-anchor" to "center", "text-offset" to a(0, -TETE_GROUPE_DP / TAILLE_NOMBRE),
-        "text-allow-overlap" to true,
+        "text-allow-overlap" to true, "visibility" to vu,
     )
 
     /** Le nombre de départs de [f] dans un groupe ; dès mille, abrégé comme le fait le moteur (« 1.2k »). */
@@ -258,8 +255,8 @@ object StyleDepartsSport {
     private fun rond(vu: String) = m("line-cap" to "round", "line-join" to "round", "visibility" to vu)
 
     /**
-     * Les calques, dans l'ordre : les tracés (halo, liseré or de ceux qui sont faits, liseré, trait à la couleur du sport,
-     * en tirets pour la randonnée), les flèches de sens, mes séances (or, lueur), LE tracé choisi, les groupes (le secours
+     * Les calques, dans l'ordre : le tracé du départ choisi tel que les tuiles l'ont (le temps que sa fiche arrive), LE
+     * tracé choisi, exact, les groupes (le secours
      * dessous, l'anneau et le nombre), les départs, les noms (zoom 14), mes groupes et mes départs, l'épingle choisie.
      *
      * Les noms, l'ordre et les propriétés ne changent jamais, quoi qu'on montre : seules les valeurs changent
@@ -267,44 +264,36 @@ object StyleDepartsSport {
      *
      * [filtre] : une discipline choisie. Ses départs gardent leur couleur, ceux des autres sont neutres ; un groupe ne
      * compte plus qu'elle, et disparaît, nombre compris, quand il n'en a pas. [choisi] : un départ (ou une piste, une
-     * séance) est choisi ; les autres tracés, les flèches et les noms sont cachés, les autres épingles neutres et pâles.
+     * séance) est choisi ; lui seul reste, avec son épingle ; les autres et les noms sont cachés (demande du 23 décembre).
      */
-    fun calques(filtre: FamilleSport?, faites: Set<String>, choisi: String? = null): List<String> {
+    fun calques(filtre: FamilleSport?, faites: Set<String>, choisi: ChoisiSport? = null): List<String> {
         val f = famille(filtre)
         val tz = FamilleSport.ZOOM_TRACES
         val groupes = if (filtre == null) groupe else a("all", groupe, a(">", n(filtre), 0))
         val vu = if (choisi == null) "visible" else "none"
-        val rando = a("==", get("d"), FamilleSport.RANDO.cle)
+        // Aucun tracé sur la carte tant que rien n'est choisi (demande du 23 décembre). Choisi, le sien est montré dès le toucher
+        // par les tuiles, puis par sa fiche, exact.
+        val st = choisi?.style ?: SANS_STYLE
+        val vuApercu = if (choisi?.style != null && choisi.trace == null) "visible" else "none"
+        val lui = a("==", get("id"), choisi?.id.orEmpty())
         // Fait : cerné d'or ; de la discipline choisie (ou sans discipline choisie) : à sa couleur ; d'une autre : neutre.
-        val etat = if (choisi != null) JsonPrimitive("-n") else if (filtre == null) a("case", faite(faites), "-1", "-0")
+        val etat = if (filtre == null) a("case", faite(faites), "-1", "-0")
         else a("case", faite(faites), "-1", a("==", get("d"), filtre.cle), "-0", "-n")
         val emissif = "line-emissive-strength" to 1
         // Une épingle derrière une crête reste entière (le relief en 3D ne la cache pas).
         val devant = arrayOf<Pair<String, Any>>("icon-emissive-strength" to 1, "icon-occlusion-opacity" to 1)
-        // L'épingle choisie est dessinée à part, en grand : la sienne s'efface dessous.
-        val pale: Any = if (choisi == null) 1 else a("case", a("==", get("id"), choisi), 0, TracesSport.AUTRES_EPINGLES)
-        val paleGroupe = if (choisi == null) 1.0 else TracesSport.AUTRES_EPINGLES
-        val teteGroupe = m("text-color" to BLANC, "text-emissive-strength" to 1, "text-occlusion-opacity" to 1, "icon-opacity" to paleGroupe, "text-opacity" to paleGroupe, *devant)
-        // Sous un groupe pâli, le secours s'efface : deux images à demi transparentes feraient une tache.
-        val secours = m("icon-opacity" to if (choisi == null) 1 else 0, *devant)
+        val teteGroupe = m("text-color" to BLANC, "text-emissive-strength" to 1, "text-occlusion-opacity" to 1, *devant)
         fun motif(x: MotifTrace) = a("==", get("motif"), x.cle)
         val ligne = a("==", a("geometry-type"), "LineString")
         val toujours = rond("visible")
         return listOf(
-            calque("sport-traces-halo", "line", SOURCE, COUCHE_TRACES, tz, tous(plus = f), rond(vu), m("line-color" to FOND, "line-opacity" to 0.35, "line-width" to 9, "line-blur" to 3)),
-            // Une course faite garde sa couleur : l'or est un liseré, dessous.
-            calque("sport-traces-faites", "line", SOURCE, COUCHE_TRACES, tz, tous(faite(faites), plus = f), rond(vu), m("line-color" to FamilleSport.OR, "line-width" to 7, emissif)),
-            calque("sport-traces-lisere", "line", SOURCE, COUCHE_TRACES, tz, tous(plus = f), rond(vu), m("line-color" to TracesSport.LISERE, "line-width" to 5)),
-            calque("sport-traces", "line", SOURCE, COUCHE_TRACES, tz, tous(a("!", rando), plus = f), rond(vu), m("line-color" to couleur(), "line-width" to 3, emissif)),
-            calque("sport-traces-tirets", "line", SOURCE, COUCHE_TRACES, tz, tous(rando, plus = f),
-                m("line-join" to "round", "visibility" to vu), m("line-color" to couleur(), "line-width" to 3, "line-dasharray" to TIRETS, emissif)),
-            calque("sport-fleches", "symbol", SOURCE, COUCHE_TRACES, tz, tous(a("==", get("boucle"), 0), plus = f),
-                m("symbol-placement" to "line", "symbol-spacing" to 120, "text-field" to "›", "text-size" to 18,
-                    "text-keep-upright" to false, "text-allow-overlap" to true, "text-ignore-placement" to true, "visibility" to vu),
-                m("text-color" to couleur(), "text-halo-color" to FOND, "text-halo-width" to 1, "text-emissive-strength" to 1)),
-            calque("sport-moi-lueur", "line", SOURCE_MOI_TRACES, null, tz, tous(plus = f), rond(vu), m("line-color" to FamilleSport.OR, "line-width" to 9, "line-opacity" to 0.28, "line-blur" to 5, emissif)),
-            calque("sport-moi-lisere", "line", SOURCE_MOI_TRACES, null, tz, tous(plus = f), rond(vu), m("line-color" to TracesSport.LISERE, "line-width" to 4.4)),
-            calque("sport-moi-traces", "line", SOURCE_MOI_TRACES, null, tz, tous(plus = f), rond(vu), m("line-color" to FamilleSport.OR, "line-width" to 2.4, "line-opacity" to 0.9, emissif)),
+            calque("sport-traces-faites", "line", SOURCE, COUCHE_TRACES, tz, lui, rond(if (choisi?.fait == true) vuApercu else "none"), m("line-color" to FamilleSport.OR, "line-width" to TracesSport.LARGEUR + 5.5, emissif)),
+            calque("sport-traces-lisere", "line", SOURCE, COUCHE_TRACES, tz, lui, rond(vuApercu), m("line-color" to st.lisere, "line-width" to st.largeur + st.lisereDp, emissif)),
+            calque("sport-traces", "line", SOURCE, COUCHE_TRACES, tz, lui, rond(if (st.motif == MotifTrace.PLEIN || st.fond != null) vuApercu else "none"), m("line-color" to (st.fond ?: st.couleur), "line-width" to st.largeur, emissif)),
+            calque("sport-traces-tirets", "line", SOURCE, COUCHE_TRACES, tz, lui, m("line-join" to "round", "visibility" to if (st.motif == MotifTrace.TIRETS) vuApercu else "none"),
+                m("line-color" to st.couleur, "line-width" to st.largeur, "line-dasharray" to TIRETS, emissif)),
+            calque("sport-traces-points", "line", SOURCE, COUCHE_TRACES, tz, lui, rond(if (st.motif == MotifTrace.POINTS) vuApercu else "none"),
+                m("line-color" to st.couleur, "line-width" to st.largeur, "line-dasharray" to a(0.2, 1.4), emissif)),
             // Le tracé choisi, seul (planche B) : la fonction « trace » du croquis, trait par trait.
             calque("sport-choisi-lueur", "line", SOURCE_CHOISI, null, null, a("all", ligne, a("==", get("lueur"), 1)), toujours,
                 m("line-color" to get("couleur"), "line-width" to a("+", get("largeur"), 12), "line-opacity" to 0.28, "line-blur" to 8, emissif)),
@@ -312,28 +301,30 @@ object StyleDepartsSport {
                 m("line-color" to FamilleSport.OR, "line-width" to a("+", get("largeur"), 5.5), emissif)),
             calque("sport-choisi-lisere", "line", SOURCE_CHOISI, null, null, ligne, toujours,
                 m("line-color" to get("lisere"), "line-width" to a("+", get("largeur"), get("lisereDp")), emissif)),
+            calque("sport-choisi-fond", "line", SOURCE_CHOISI, null, null, a("all", ligne, a("has", "fond")), toujours, m("line-color" to a("coalesce", get("fond"), BLANC), "line-width" to get("largeur"), emissif)),
             calque("sport-choisi-trace", "line", SOURCE_CHOISI, null, null, a("all", ligne, motif(MotifTrace.PLEIN)), toujours, m("line-color" to get("couleur"), "line-width" to get("largeur"), emissif)),
             calque("sport-choisi-tirets", "line", SOURCE_CHOISI, null, null, a("all", ligne, motif(MotifTrace.TIRETS)), m("line-join" to "round"),
                 m("line-color" to get("couleur"), "line-width" to get("largeur"), "line-dasharray" to TIRETS, emissif)),
             calque("sport-choisi-points", "line", SOURCE_CHOISI, null, null, a("all", ligne, motif(MotifTrace.POINTS)), toujours,
                 m("line-color" to get("couleur"), "line-width" to get("largeur"), "line-dasharray" to a(0.2, 1.4), emissif)),
             calque("sport-choisi-point", "circle", SOURCE_CHOISI, null, null, a("==", a("geometry-type"), "Point"), paint = m("circle-radius" to 5, "circle-color" to BLANC, "circle-emissive-strength" to 1)),
-            calque("sport-groupes-fond", "symbol", SOURCE, COUCHE_DEPARTS, null, groupes, epingle(NOM_GROUPE_NEUTRE), secours),
-            calque("sport-groupes", "symbol", SOURCE, COUCHE_DEPARTS, null, groupes, epingleGroupe(false, filtre), teteGroupe),
-            calque("sport-departs", "symbol", SOURCE, COUCHE_DEPARTS, null, tous(seul), epingle(a("concat", PREFIXE_EPINGLE, get("d"), etat)), m("icon-opacity" to pale, *devant)),
+            calque("sport-groupes-fond", "symbol", SOURCE, COUCHE_DEPARTS, null, groupes, epingle(NOM_GROUPE_NEUTRE, "visibility" to vu), m(*devant)),
+            calque("sport-groupes", "symbol", SOURCE, COUCHE_DEPARTS, null, groupes, epingleGroupe(false, filtre, vu), teteGroupe),
+            calque("sport-departs", "symbol", SOURCE, COUCHE_DEPARTS, null, tous(seul), epingle(a("concat", PREFIXE_EPINGLE, get("d"), etat), "visibility" to vu), m(*devant)),
             calque("sport-noms", "symbol", SOURCE, COUCHE_DEPARTS, FamilleSport.ZOOM_NOMS, tous(seul, plus = f),
                 m("text-field" to get("nom"), "text-size" to 11.5, "text-anchor" to "top", "text-offset" to a(0, 0.7), "text-optional" to true, "visibility" to vu),
                 m("text-color" to PaletteExplorer.TEXTE, "text-halo-color" to PaletteExplorer.FOND, "text-halo-width" to 1.2, "text-emissive-strength" to 1)),
-            calque("sport-moi-groupes-fond", "symbol", SOURCE_MOI, null, null, groupes, epingle(NOM_GROUPE_NEUTRE), secours),
-            calque("sport-moi-groupes", "symbol", SOURCE_MOI, null, null, groupes, epingleGroupe(true, filtre), teteGroupe),
+            calque("sport-moi-groupes-fond", "symbol", SOURCE_MOI, null, null, groupes, epingle(NOM_GROUPE_NEUTRE, "visibility" to vu), m(*devant)),
+            calque("sport-moi-groupes", "symbol", SOURCE_MOI, null, null, groupes, epingleGroupe(true, filtre, vu), teteGroupe),
             calque("sport-moi-departs", "symbol", SOURCE_MOI, null, null, tous(seul, plus = f),
-                epingle(a("concat", PREFIXE_EPINGLE, get("d"), if (choisi == null) "-1" else "-n")), m("icon-opacity" to pale, *devant)),
+                epingle(a("concat", PREFIXE_EPINGLE, get("d"), "-1"), "visibility" to vu), m(*devant)),
             calque(CALQUE_CHOISI, "symbol", SOURCE_CHOISI, null, null, a("==", a("geometry-type"), "Point"), epingle(get("image")), m(*devant)),
         )
     }
 
     /** Les tirets de la planche C (« 9 6 » pour un trait de 6), en largeurs de trait. */
     private val TIRETS = a(1.5, 1)
+    private val SANS_STYLE = TraceChoisi(emptyList(), "#FFFFFF")
 
     /**
      * Ce qui change d'un état des calques à l'autre ([calques]), propriété par propriété : de quoi mettre la carte à jour

@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -80,17 +83,15 @@ private val OR = Color(android.graphics.Color.parseColor(FamilleSport.OR))
 internal fun teinteSport(f: FamilleSport) = Color(android.graphics.Color.parseColor(f.couleur))
 
 /**
- * Le verre de la feuille : « rgba(150,178,255,.12 → .03) » à 160° sur « rgba(13,20,36,.74) », réunis en un dégradé. Sans
- * le flou de la carte derrière ([flou] faux), presque opaque : le texte reste lisible sur les tracés.
+ * Le fond de la feuille : le bleu nuit d'Igor Sport, plein, un peu plus clair en haut. Ni verre ni flou ici (demande du
+ * 23 décembre) : les couleurs de la carte ne la teintent plus.
  */
-private fun verreDeFeuille(flou: Boolean): Brush = object : ShaderBrush() {
+private val FOND_FEUILLE: Brush = object : ShaderBrush() {
     override fun createShader(size: Size): Shader {
         val a = Math.toRadians(160.0); val dx = kotlin.math.sin(a).toFloat(); val dy = -kotlin.math.cos(a).toFloat()
         val demi = (kotlin.math.abs(size.width * dx) + kotlin.math.abs(size.height * dy)) / 2
         val c = Offset(size.width / 2, size.height / 2)
-        val haut = Color(0xFF222D46); val bas = Color(0xFF121A2D)
-        return LinearGradientShader(Offset(c.x - dx * demi, c.y - dy * demi), Offset(c.x + dx * demi, c.y + dy * demi),
-            listOf(haut.copy(alpha = if (flou) 0.77f else 0.95f), bas.copy(alpha = if (flou) 0.75f else 0.95f)))
+        return LinearGradientShader(Offset(c.x - dx * demi, c.y - dy * demi), Offset(c.x + dx * demi, c.y + dy * demi), listOf(Color(0xFF1C2740), Color(0xFF111A2D)))
     }
 }
 
@@ -100,7 +101,8 @@ private class Mesure(val titre: String, val valeur: String, val unite: String? =
 /**
  * La feuille du choix (croquis 178, planche B) : elle monte dès qu'une épingle est posée. Pour un départ, une piste ou une
  * de mes séances, la même forme : les pilules, le nom, une phrase, les mesures connues, le profil, deux boutons.
- * [onFerme] (tirée, croix) : plus rien n'est choisi, et tout ce qui était caché revient.
+ * Tirée vers le bas, elle se range en une barre ([BarreDepartSport]) et le tracé reste ; [onFerme] (la croix) : plus rien
+ * n'est choisi, et tout ce qui était caché revient.
  */
 @Composable
 internal fun FeuilleDepartSport(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, hauteurMax: Dp, modifier: Modifier, onFerme: () -> Unit) {
@@ -108,12 +110,10 @@ internal fun FeuilleDepartSport(etat: ExplorerEtat, ctx: ContexteExplorer, c: Ch
     val fiche by s.fiche.collectAsState()
     val lue by s.seanceLue.collectAsState()
     val densite = LocalDensity.current.density
-    val flou = LocalRefletCarte.current?.reflet?.value != null
-    val verre = remember(flou) { verreDeFeuille(flou) }
     Feuille(
-        onFerme = onFerme, hauteurMax = hauteurMax, modifier = modifier.onSizeChanged { s.hauteurFeuille.value = (it.height / densite).toInt() },
-        pied = { Pied(etat, ctx, c, fiche, lue) }, fond = verre, filet = Color.Transparent,
-        marge = 20.dp, surPoignee = 10.dp, sousPoignee = 12.dp, rayon = 30.dp, ombre = 0.5f, ombreHaut = 24.dp, ombreFlou = 50.dp, reflet = flou,
+        onFerme = s::reduis, hauteurMax = hauteurMax, modifier = modifier.onSizeChanged { s.hauteurFeuille.value = (it.height / densite).toInt() },
+        pied = { Pied(etat, ctx, c, fiche, lue) }, fond = FOND_FEUILLE, filet = Color.Transparent,
+        marge = 20.dp, surPoignee = 10.dp, sousPoignee = 12.dp, rayon = 30.dp, ombre = 0.5f, ombreHaut = 24.dp, ombreFlou = 50.dp,
     ) {
         Box(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
@@ -125,6 +125,26 @@ internal fun FeuilleDepartSport(etat: ExplorerEtat, ctx: ContexteExplorer, c: Ch
             }
             Croix(Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-14).dp), onFerme)
         }
+    }
+}
+
+/** La feuille rangée : le nom et la distance de ce qui est choisi. Touchée ou tirée vers le haut, elle se rouvre. */
+@Composable
+internal fun BarreDepartSport(c: ChoixSport, modifier: Modifier, onOuvre: () -> Unit, onFerme: () -> Unit) {
+    val (nom, km) = when (c) {
+        is ChoixSport.Depart -> c.d.nom to c.d.distanceKm
+        is ChoixSport.Seance -> "Ma séance" to 0.0
+        is ChoixSport.UnePiste -> Pistes.titre(c.piste) to 0.0
+    }
+    val tire = androidx.compose.foundation.gestures.rememberDraggableState { }
+    Row(modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().height(56.dp).flottant(28.dp)
+        .draggable(tire, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { v -> if (v < 0) onOuvre() })
+        .clickable(role = Role.Button, onClickLabel = "Rouvrir la fiche") { onOuvre() }.padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(teinteSport(c.famille)))
+        TitreSport(nom, TenueSport.texte, 17.sp, Modifier.padding(start = 11.dp).weight(1f), lignes = 1)
+        if (km > 0) Chiffre("${DessinSport.km1(km)} km", 14.sp, TenueSport.pale, Modifier.padding(horizontal = 8.dp))
+        PictoSport("chevron-right", TenueSport.pale, 18.dp, Modifier.rotate(-90f))
+        Croix(Modifier, onFerme)
     }
 }
 
@@ -147,8 +167,12 @@ private fun FicheDepart(etat: ExplorerEtat, c: ChoixSport.Depart, f: FicheCourse
             val diff = Difficulte.de(d.distanceKm, m)
             Puce(diff.nom) { Row(Modifier.padding(start = 5.dp), horizontalArrangement = Arrangement.spacedBy((-4).dp)) { repeat(diff.chevrons) { PictoSport("chevron-right", TenueSport.pale, 12.dp) } } }
         }
+        TracesSport.nomBalise(c.famille, f?.balise ?: d.balise)?.takeIf { !c.precis || it != d.sport.nom }?.let { nom ->
+            val marque = TracesSport.marque(c.famille, f?.balise ?: d.balise)
+            Puce(nom, avant = marque?.let { m -> { MarquePeinte(m) } })
+        }
         if (d.boucle) Puce("Boucle", "boucle")
-        eloignement?.let { Puce("À ${accesMin(it)} min · ${DessinSport.km1(it)} km") }
+        eloignement?.let { Puce("À ${CarteSport.duree(accesMin(it))} · ${DessinSport.km1(it)} km") }
     }
     Nom(d.nom)
     Sous(listOfNotNull("parcours balisé".takeIf { !(f?.reseau ?: d.reseau).isNullOrBlank() }, "boucle".takeIf { d.boucle }, d.source.uppercase().ifBlank { null }).joinToString(" · "))
@@ -186,7 +210,7 @@ private fun FicheCompleteDepart(etat: ExplorerEtat, sport: work.igor.commun.expl
             conseils.forEach { k ->
                 val o = k.objet
                 if (o != null) PuceMateriel(o.marque ?: o.nom, o.nom.takeIf { o.marque != null }, "check", TenueSport.vert)
-                else PuceMateriel(k.place.name.replace('_', ' '), "manque au casier", "alerte", TenueSport.ambre)
+                else PuceMateriel(k.place.nom, "manque au casier", "alerte", TenueSport.ambre)
             }
         }
     }
@@ -242,7 +266,8 @@ private fun FichePiste(etat: ExplorerEtat, p: Piste) {
         val noire = p.niveau == Piste.Niveau.NOIR
         Pastille(when { p.sorte == Piste.Sorte.REMONTEE -> "Remontée"; p.niveau == Piste.Niveau.AUCUN -> "Piste"; else -> "Piste ${p.niveau.mot}" },
             if (noire) TenueSport.texte else Color(android.graphics.Color.parseColor(trace.couleur)), if (noire) Color(0xFF141516) else Color.White)
-        if (p.sorte != Piste.Sorte.REMONTEE) Puce(if (alpin) "Ski alpin" else p.sorte.mot)
+        if (p.sorte != Piste.Sorte.REMONTEE) Puce(if (alpin) "Ski alpin" else p.sorte.mot,
+            avant = if (p.niveau == Piste.Niveau.AUCUN) null else ({ MarquePeinte(work.igor.commun.explorer.MarqueBalise(listOf(trace.couleur), ronde = true)) }))
         Puce("OSM")
     }
     Nom(Pistes.titre(p))
@@ -278,6 +303,7 @@ private fun FichePiste(etat: ExplorerEtat, p: Piste) {
 private fun Pied(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, f: FicheCourse?, lue: SeanceDetail?) {
     val s = etat.sport
     val complete by s.ficheComplete.collectAsState()
+    val muet by s.ficheMuette.collectAsState()
     val portee = rememberCoroutineScope()
     val montre = ctx.actions.montrePossible()
     /** Court sur ce tracé : envoyé à la montre si elle est là, contre le fantôme ; la feuille descend, le tracé reste. */
@@ -289,7 +315,9 @@ private fun Pied(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, f: Fi
     val aller = if (montre) "Démarrer → montre" else "Démarrer"
     Row(Modifier.padding(top = 6.dp, bottom = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         when (c) {
-            is ChoixSport.Depart -> BoutonTenue(aller, Modifier.weight(1.17f), principal = true, actif = f != null && f.points.size >= 2) {
+            // Pas de tracé à suivre : le bouton le dit au lieu de rester un orange éteint.
+            is ChoixSport.Depart -> BoutonTenue(if (f == null) (if (muet) "Pas de tracé" else "Lecture du tracé…") else if (f.points.size < 2) "Tracé incomplet" else aller,
+                Modifier.weight(1.17f), principal = true, actif = f != null && f.points.size >= 2) {
                 f?.let { demarre(it.nom.ifBlank { c.d.nom }, it.points, c.d.distanceKm, it.monteeM ?: 0.0) }
             }
             is ChoixSport.UnePiste -> {
@@ -335,12 +363,26 @@ private fun Pastille(t: String, fond: Color, encre: Color) =
 
 /** Une pilule en creux. */
 @Composable
-private fun Puce(t: String, picto: String? = null, apres: (@Composable () -> Unit)? = null) =
+private fun Puce(t: String, picto: String? = null, avant: (@Composable () -> Unit)? = null, apres: (@Composable () -> Unit)? = null) =
     Row(Modifier.height(26.dp).creuxSport(13.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        avant?.invoke()
         picto?.let { PictoSport(it, TenueSport.pale, 13.dp, Modifier.padding(end = 3.dp)) }
         TitreSport(t, TenueSport.pale, 12.5.sp, lignes = 1, espace = 0.03.em)
         apres?.invoke()
     }
+
+/** Le balisage tel qu'il est peint sur le terrain : un ou deux traits (GR : blanc sur rouge), ou la pastille ronde d'une piste. */
+@Composable
+private fun MarquePeinte(m: work.igor.commun.explorer.MarqueBalise) {
+    fun teinte(c: String) = Color(android.graphics.Color.parseColor(c))
+    // Un filet clair : une marque noire se voit aussi sur le bleu nuit.
+    val filet = Modifier.padding(end = 6.dp)
+    if (m.ronde) Box(filet.size(13.dp).clip(CircleShape).background(teinte(m.bandes.first())).border(1.dp, Color(0x99FFFFFF), CircleShape))
+    else Column(filet, verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
+        m.bandes.forEach { b -> Box(Modifier.size(18.dp, if (m.bandes.size == 1) 6.5.dp else 5.5.dp).clip(RoundedCornerShape(1.5.dp)).background(teinte(b))
+            .then(if (b == "#1B1B1F") Modifier.border(0.8.dp, Color(0x99FFFFFF), RoundedCornerShape(1.5.dp)) else Modifier)) }
+    }
+}
 
 @Composable
 private fun Nom(t: String) = TitreSport(t, TenueSport.texte, 30.sp, Modifier.padding(top = 9.dp), lignes = 2, espace = 0.012.em)

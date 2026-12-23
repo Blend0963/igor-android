@@ -7,7 +7,6 @@ import work.igor.theme.PartAppui
 import work.igor.theme.creuxSousLeDoigt
 import work.igor.theme.piece
 import androidx.compose.foundation.verticalScroll
-import work.igor.explorer.ecrans.ui.refletCarte
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -399,23 +398,20 @@ fun Modifier.creuxSport(rayon: Dp, bord: Color? = null): Modifier =
     creux(rayon, Matiere.Sport).then(if (bord == null) Modifier else Modifier.border(1.dp, bord, RoundedCornerShape(rayon)))
 
 /**
- * Ce qui est posé sur la carte (croquis 178) : un verre bleu nuit, plus clair en haut, la carte floue derrière, son ombre
- * courte dessous ; aucun trait clair en haut. [bord] : un filet pour un état (la recherche ouverte, un bouton allumé).
+ * Ce qui est posé sur la carte (croquis 178) : le bleu nuit d'Igor Sport, plein (ni verre ni flou : demande du 23 décembre), plus clair en haut, son
+ * ombre courte dessous ; aucun trait clair en haut. [bord] : un filet pour un état (la recherche ouverte, un bouton allumé).
  */
 fun Modifier.flottant(rayon: Dp, bord: Color? = null): Modifier {
     val forme = RoundedCornerShape(rayon)
     val appui = PartAppui()
     return piece(appui).drawBehind { if (appui.part < 1f) ombreBoite(Color.Black.copy(alpha = 0.7f * (1f - appui.part)), 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
-        .clip(forme).refletCarte().drawBehind { verreFlottant() }.creuxSousLeDoigt(rayon, appui, Matiere.Sport)
+        .clip(forme).drawBehind { fondFlottant() }.creuxSousLeDoigt(rayon, appui, Matiere.Sport)
         .then(if (bord == null) Modifier else Modifier.border(1.dp, bord, forme))
 }
 
-/**
- * « rgba(150,178,255,.13 → .03) » à 160° sur « rgba(13,20,36,.66) » ; le fond est tenu à 88 % : l'écriture reste lisible
- * sur un tracé vif, et sur la carte sans flou (l'autoradio).
- */
-private fun DrawScope.verreFlottant() {
-    drawRect(Color(0xE00D1424))
+/** « rgba(150,178,255,.13 → .03) » à 160° sur le bleu nuit plein. */
+private fun DrawScope.fondFlottant() {
+    drawRect(Color(0xFF0D1424))
     val a = Math.toRadians(160.0); val dx = kotlin.math.sin(a).toFloat(); val dy = -kotlin.math.cos(a).toFloat()
     val demi = (kotlin.math.abs(size.width * dx) + kotlin.math.abs(size.height * dy)) / 2
     val c = Offset(size.width / 2, size.height / 2)
@@ -546,15 +542,17 @@ fun valeurEtUnite(t: String): Pair<String, String?> {
  */
 @Composable
 fun BoutonTenue(t: String, modifier: Modifier = Modifier, principal: Boolean = false, actif: Boolean = true, hauteur: Dp = 52.dp, picto: String? = null, onClick: () -> Unit) {
-    val encre = if (principal) TenueSport.encre else TenueSport.texte
+    // Sans action possible, le bouton principal n'est pas un orange sali : un creux, son texte pâle.
+    val eteint = principal && !actif
+    val encre = if (eteint) TenueSport.pale else if (principal) TenueSport.encre else TenueSport.texte
     val court = hauteur < 48.dp
     val retour = picto == "chevron-left"
     // Le bouton prend la largeur qu'on lui donne (poids, pleine largeur) ; sinon celle de son texte.
     // Un bouton court (40) garde une cible de 48 qui déborde, sans changer sa place dans la page.
     Box(modifier.then(if (court) Modifier.cibleDebordante(hauteur) else Modifier.height(hauteur)).clickable(enabled = actif, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center, propagateMinConstraints = true) {
         Row(Modifier.requiredHeight(hauteur)
-            .then(if (principal) Modifier.pleinSport(hauteur / 2) else Modifier.reliefSport(hauteur / 2, doux = true))
-            .then(if (actif) Modifier else Modifier.drawWithContent { drawContent(); drawRect(Color(0x99080C16)) })
+            .then(if (eteint) Modifier.creuxSport(hauteur / 2) else if (principal) Modifier.pleinSport(hauteur / 2) else Modifier.reliefSport(hauteur / 2, doux = true))
+            .then(if (actif || eteint) Modifier else Modifier.drawWithContent { drawContent(); drawRect(Color(0x99080C16)) })
             // Les marges de la planche : 20 ; 16 pour un bouton court ; « Retour » serre son chevron (8 à gauche, 14 à droite).
             // Sur un écran étroit, les marges cèdent (jusqu'à 8) plutôt que de couper le texte.
             .layout { m, c ->

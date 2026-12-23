@@ -296,11 +296,11 @@ class LiaisonTrajets(
     // --- pistes de ski (pistes?t=10/x/y, Igor Sport, croquis 148) ---
     private val tuilesPistes = ConcurrentHashMap<String, Carreau<work.igor.commun.explorer.PistesTuile>>()
 
-    /** Les pistes des carrés de la vue, comme les sentiers : igor-geo les demande à OpenStreetMap en fond, on redemande. */
+    /** Les pistes des carrés de la vue, seulement avec le filtre Ski (sinon la carte ne montre que des départs) : igor-geo les demande à OpenStreetMap en fond, on redemande. */
     private suspend fun pistes() {
         val g = geo
         val s = etat.sentiers
-        combine(allume(Calque.PISTES), etat.carte.camera) { on, cam -> if (on) cam else null }.collectLatest { cam ->
+        combine(allume(Calque.PISTES), etat.sport.filtre, etat.carte.camera) { on, f, cam -> if (on && f == work.igor.commun.explorer.FamilleSport.SKI) cam else null }.collectLatest { cam ->
             if (cam == null || g == null || cam.zoom < work.igor.commun.explorer.Pistes.ZOOM_MIN) { s.pistes.value = emptyList(); s.pistesAvis.value = null; return@collectLatest }
             delay(DELAI_MS)
             while (true) {

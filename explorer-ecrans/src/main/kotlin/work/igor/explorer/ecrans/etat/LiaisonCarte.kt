@@ -96,8 +96,8 @@ class LiaisonCarte(
 
     override fun pointTouche(couche: Couche, id: String) = etat.touche(Touche.Point(couche, id))
     override fun lieuTouche(lieu: Lieu) = etat.touche(Touche.Poi(lieu))
-    override fun departSportTouche(id: String, famille: work.igor.commun.explorer.FamilleSport, nom: String, km: Double, boucle: Boolean, point: PointGeo) =
-        etat.touche(Touche.DepartSport(id, famille, nom, km, boucle, point))
+    override fun departSportTouche(id: String, famille: work.igor.commun.explorer.FamilleSport, nom: String, km: Double, boucle: Boolean, point: PointGeo, balise: String?) =
+        etat.touche(Touche.DepartSport(id, famille, nom, km, boucle, point, balise))
     override fun groupeSportTouche(point: PointGeo, zoom: Double) = etat.touche(Touche.GroupeSport(point, zoom))
     override fun carteTouchee(point: PointGeo) = etat.touche(Touche.Carte(point))
     override fun appuiLong(point: PointGeo) = etat.touche(Touche.Long(point))
