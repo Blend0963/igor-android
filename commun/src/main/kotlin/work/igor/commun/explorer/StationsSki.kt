@@ -17,6 +17,9 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** Une station de ski (croquis 188) : un domaine nommé d'OpenStreetMap ; [boite] : ses deux coins, sud-ouest et nord-est. */
@@ -32,7 +35,9 @@ data class MesurePiste(val deniveleM: Int, val pentePct: Int)
  * dessine est écrit ici (GeoJSON), les calques dans [StyleDepartsSport]. Rien sur l'ouverture des pistes : OpenStreetMap ne la dit pas.
  */
 object StationsSki {
-    const val EN_VUE_MAX = 30
+    const val EN_VUE_MAX = 40
+    /** La vue se partage en cases, ce nombre en hauteur : chacune montre sa plus grande station avant qu'une autre en montre deux. */
+    private const val CASES = 9
     /** « À moins de 2 h » : une estimation, la distance à vol d'oiseau × 1,3 à 70 km/h. */
     const val PROCHE_MIN = 120.0
     const val REESSAI_MS = 15_000L
@@ -72,9 +77,28 @@ object StationsSki {
     fun montrees(l: List<StationSki>, fond: Boolean, proche: Boolean, ici: PointGeo?): List<StationSki> =
         l.filter { (!fond || it.fond > 0) && (!proche || ici == null || minutes(ici, it) <= PROCHE_MIN) }
 
-    /** Celles que l'on regarde, la plus grande d'abord : chacune a son image (son nom), donc pas la France entière d'un coup. */
-    fun enVue(l: List<StationSki>, sud: Double, ouest: Double, nord: Double, est: Double): List<StationSki> =
-        l.filter { it.point.lat in sud..nord && it.point.lon in ouest..est }.sortedByDescending { it.alpin + it.fond }.take(EN_VUE_MAX)
+    /**
+     * Celles que l'on regarde, [EN_VUE_MAX] au plus : chacune a son image (son nom), donc pas la France entière d'un coup.
+     * Réparties sur la vue : sans cela, les Alpes prenaient toutes les places et le Massif central semblait vide.
+     */
+    fun enVue(l: List<StationSki>, sud: Double, ouest: Double, nord: Double, est: Double): List<StationSki> {
+        val vues = l.filter { it.point.lat in sud..nord && it.point.lon in ouest..est }.sortedByDescending { it.alpin + it.fond }
+        if (vues.size <= EN_VUE_MAX) return vues
+        // Des cases fixes sur le terrain (un pas en puissance de deux) : glisser la carte ne change pas les stations choisies.
+        val pas = 2.0.pow(floor(log2((nord - sud).coerceIn(1e-4, 180.0) / CASES)))
+        val rangs = HashMap<Pair<Int, Int>, Int>()
+        return vues.map { s -> s to rangs.merge(floor(s.point.lat / pas).toInt() to floor(s.point.lon / (1.4 * pas)).toInt(), 1, Int::plus)!! }
+            .sortedBy { it.second }.take(EN_VUE_MAX).map { it.first }
+    }
+
+    /** La liste à garder sur le téléphone, telle que [lis] la relit : au lancement suivant, les stations sont là tout de suite. */
+    fun ecris(l: List<StationSki>): String = buildJsonObject {
+        put("ok", true)
+        putJsonArray("stations") { for (s in l) addJsonObject {
+            put("id", s.id); put("nom", s.nom); put("lat", s.point.lat); put("lon", s.point.lon); put("alpin", s.alpin); put("fond", s.fond)
+            putJsonArray("boite") { add(s.boite.first().lon); add(s.boite.first().lat); add(s.boite.last().lon); add(s.boite.last().lat) }
+        } }
+    }.toString()
 
     /** Chercher une station par son nom, sans se soucier des accents ; celles qui commencent ainsi d'abord. */
     fun cherche(l: List<StationSki>, q: String): List<StationSki> {

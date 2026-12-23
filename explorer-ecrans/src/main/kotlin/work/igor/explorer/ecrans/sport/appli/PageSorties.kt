@@ -1,6 +1,10 @@
 package work.igor.explorer.ecrans.sport.appli
 
 import work.igor.theme.defileSansCouper
+import work.igor.theme.ListeSansCouper
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.layout.layout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -91,6 +95,9 @@ class EtatSorties {
     val fiche = MutableStateFlow<FicheSortie?>(null)
     val jours = MutableStateFlow(3)
     val etapes = MutableStateFlow<List<EtapeSortie>>(emptyList())
+    /** La fiche ouverte se lit encore ; et ce qui n'a pas pu se lire, dit dans la fiche. */
+    val ficheEnCours = MutableStateFlow(false)
+    val avisFiche = MutableStateFlow<String?>(null)
     /** L'allure (min/km) envoyée à igor-geo : vos séances, sinon null (l'allure par défaut). */
     val allure = MutableStateFlow<Double?>(null)
 }
@@ -103,13 +110,22 @@ class MoteurSorties(
 ) {
     private suspend fun <T> ou(f: suspend () -> T): T? = try { f() } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
 
+    /**
+     * Le numéro de la dernière demande : une réponse qui arrive après une demande plus récente est jetée. Sans cela, changer
+     * de sport pendant une lecture lente rendait l'ancienne liste par-dessus la nouvelle : le bouton semblait sans effet.
+     */
+    private var rang = 0
+    private var rangFiche = 0
+
     fun init() { memoire?.lis()?.let { etat.recents.value = LieuxRecents.lis(it) } }
 
     /** Le lieu tapé : un seul trouvé, il est pris ; plusieurs, la liste s'affiche ; aucun, l'avis le dit. */
     suspend fun cherche() {
         val c = client ?: run { etat.avis.value = PAS_APPAIRE; return }
-        etat.enCours.value = true
+        val n = ++rang
+        etat.enCours.value = true; etat.avis.value = null
         val l = ou { c.lieux(etat.texte.value) }
+        if (n != rang) return
         etat.enCours.value = false
         when {
             l == null -> etat.avis.value = "La recherche de lieux ne répond pas."
@@ -138,18 +154,22 @@ class MoteurSorties(
         val sport = etat.sport.value
         val allure = seances()?.let { Allure.mediane(it, sport.cle) }
         etat.allure.value = allure
-        etat.enCours.value = true
+        // Tout de suite à l'écran : l'ancienne liste s'en va, « Recherche… » la remplace.
+        val n = ++rang
+        etat.liste.value = null; etat.avis.value = null; etat.enCours.value = true
         // igor-geo lit Overpass, qui peut dépasser le délai du site ; il finit et garde la réponse : on redemande.
         var r: ListeSorties? = null
         var raison = ""
         for (essai in 0..REESSAIS) {
-            if (essai > 0) { etat.avis.value = CHERCHE_ENCORE; delay(attenteMs) }
+            if (essai > 0) { etat.avis.value = CHERCHE_ENCORE; delay(attenteMs); if (n != rang) return }
             try { r = c.sorties(l.lat, l.lon, sport.cle, allure); break } catch (x: CancellationException) { throw x } catch (x: Exception) {
                 raison = work.igor.commun.explorer.RaisonGeo.de(x)
                 // Un refus durable (appairage, rôle, adresse) ne changera pas en redemandant.
                 if (x is work.igor.commun.SiteException && x.status in 400..499 && x.status != 429) break
             }
+            if (n != rang) return
         }
+        if (n != rang) return
         etat.enCours.value = false
         if (r == null) etat.avis.value = "Les sentiers ne répondent pas : $raison"
         else { etat.liste.value = r; etat.avis.value = null }
@@ -158,9 +178,14 @@ class MoteurSorties(
 
     suspend fun ouvre(s: Sortie) {
         val c = client ?: return
-        etat.etapes.value = emptyList()
+        // La fiche s'ouvre dès l'appui avec ce que la liste sait ; le tracé et le profil la complètent.
+        val n = ++rangFiche
+        etat.etapes.value = emptyList(); etat.avisFiche.value = null; etat.ficheEnCours.value = true
+        etat.fiche.value = FicheSortie(s, emptyList(), emptyList(), s.monteeM, null, null, emptyList(), false, emptyList())
         val f = ou { c.fiche(s.id) }
-        if (f == null) { etat.avis.value = "Cette sortie n'a pas pu se lire."; return }
+        if (n != rangFiche) return
+        etat.ficheEnCours.value = false
+        if (f == null) { etat.avisFiche.value = "Cette sortie n'a pas pu se lire : revenez, puis touchez-la de nouveau."; return }
         etat.fiche.value = f
         if (etat.sport.value == SportSortie.TREKKING && f.gpx) etapes(etat.jours.value)
     }
@@ -171,7 +196,7 @@ class MoteurSorties(
         etat.etapes.value = ou { client?.etapes(f.sortie.id, jours, etat.allure.value) }.orEmpty()
     }
 
-    fun fermeFiche() { etat.fiche.value = null; etat.etapes.value = emptyList() }
+    fun fermeFiche() { rangFiche++; etat.ficheEnCours.value = false; etat.avisFiche.value = null; etat.fiche.value = null; etat.etapes.value = emptyList() }
 
     companion object {
         const val AUTOUR = "Autour de moi"
@@ -201,11 +226,13 @@ fun PageSorties(appli: EtatAppliSport, ctx: ContexteExplorer, ici: () -> PointGe
     val fiche by etat.fiche.collectAsState()
     BackHandler { if (etat.fiche.value != null) moteur.fermeFiche() else onFerme() }
     val f = fiche
-    if (f != null) FicheSortieVue(etat, moteur, ctx, f, surLaCarte) else ListeSortiesVue(etat, moteur)
+    // La place dans la liste survit à la fiche : on revient où l'on était.
+    val defile = rememberLazyListState()
+    if (f != null) FicheSortieVue(etat, moteur, ctx, f, surLaCarte) else ListeSortiesVue(etat, moteur, defile)
 }
 
 @Composable
-fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties) {
+fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties, defile: LazyListState = rememberLazyListState()) {
     val texte by etat.texte.collectAsState()
     val choix by etat.choix.collectAsState()
     val recents by etat.recents.collectAsState()
@@ -218,7 +245,12 @@ fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties) {
     val allure by etat.allure.collectAsState()
     val portee = rememberCoroutineScope()
     val col = Modifier.padding(horizontal = 20.dp)
-    Column(Modifier.fillMaxSize().defileSansCouper().padding(bottom = 16.dp)) {
+    val l = liste
+    val gardees = remember(l, filtres) { l?.sorties.orEmpty().filter(filtres::garde) }
+    // Une liste paresseuse : seules les cartes à l'écran sont dessinées. Quarante cartes et leurs ombres d'un coup
+    // chargeaient tant la puce graphique que des carrés de l'image s'abîmaient au défilement (retour du 23 décembre).
+    ListeSansCouper(Modifier.fillMaxSize(), defile) {
+      item(key = "tete") { Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
         TitrePage("Sorties")
         // Le champ du lieu (planche H) : une pilule de 52 dp, la loupe ; le filet et un halo orange quand un lieu est écrit.
         val forme = RoundedCornerShape(26.dp)
@@ -258,18 +290,17 @@ fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties) {
         }
         avis?.let { TexteCourant(it, TeintesAppli.or, 14.sp, col.padding(top = 10.dp)) }
         if (enCours) TexteCourant("Recherche…", TeintesAppli.pale, 14.sp, col.padding(top = 10.dp))
-        val l = liste
         if (lieu == null && l == null && choix.isEmpty()) TexteCourant("Cherchez un lieu, ou touchez « Autour de moi ».", TeintesAppli.pale, 14.sp, col.padding(top = 14.dp))
         if (l != null) {
-            val gardees = l.sorties.filter(filtres::garde)
             TexteCourant(when {
                 allure != null -> "Temps à votre rythme : ${LigneSeance.nombre(allure!!)} min/km, d'après vos séances."
                 else -> "Temps à une allure moyenne : pas encore de séance de ce sport."
             }, TeintesAppli.sourd, 12.sp, col.padding(top = 14.dp, bottom = 2.dp))
             if (gardees.isEmpty()) TexteCourant(if (l.sorties.isEmpty()) "Aucun parcours de ce sport par ici." else "Aucun parcours avec ces filtres.", TeintesAppli.pale, 14.sp, col.padding(top = 10.dp))
-            Column(col.padding(top = 12.dp)) { for (s in gardees) LigneSortie(s) { portee.launch { moteur.ouvre(s) } } }
-            if (l.credits.isNotEmpty()) TexteCourant(l.credits.joinToString(" · "), TeintesAppli.sourd, 12.sp, col.padding(top = 4.dp))
         }
+      } }
+      items(gardees, key = { it.id }) { s -> Box(col) { LigneSortie(s) { portee.launch { moteur.ouvre(s) } } } }
+      item(key = "credits") { TexteCourant(l?.credits.orEmpty().joinToString(" · "), TeintesAppli.sourd, 12.sp, col.padding(top = 4.dp, bottom = 16.dp)) }
     }
 }
 
@@ -309,6 +340,8 @@ fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplor
     val etapes by etat.etapes.collectAsState()
     val jours by etat.jours.collectAsState()
     val sport by etat.sport.collectAsState()
+    val lit by etat.ficheEnCours.collectAsState()
+    val avisFiche by etat.avisFiche.collectAsState()
     val portee = rememberCoroutineScope()
     val col = Modifier.padding(horizontal = 20.dp)
     val s = f.sortie
@@ -350,12 +383,14 @@ fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplor
                 }
             }
         }
-        if (!f.gpx) TexteCourant("Tracé incomplet dans OpenStreetMap : il ne part pas vers la montre.", TeintesAppli.or, 14.sp, col.padding(top = 12.dp))
+        if (lit) TexteCourant("Igor lit le tracé…", TeintesAppli.pale, 14.sp, col.padding(top = 12.dp))
+        else if (avisFiche != null) TexteCourant(avisFiche!!, TeintesAppli.or, 14.sp, col.padding(top = 12.dp))
+        else if (!f.gpx) TexteCourant("Tracé incomplet dans OpenStreetMap : il ne part pas vers la montre.", TeintesAppli.or, 14.sp, col.padding(top = 12.dp))
         Row(col.padding(top = 13.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (f.gpx && f.points.size >= 2 && ctx.actions.montrePossible()) BoutonTenue("Montre", Modifier.weight(1f), principal = true, hauteur = 48.dp, picto = "watch") {
                 ctx.actions.envoieMontre(TraceGpx(s.nom, listOf(f.points), emptyList(), s.distanceKm, (f.monteeM ?: 0).toDouble()))
             }
-            BoutonTenue("Voir sur la carte", Modifier.weight(1.3f), hauteur = 48.dp) { surLaCarte(f, sport) }
+            BoutonTenue("Voir sur la carte", Modifier.weight(1.3f), actif = !lit && avisFiche == null, hauteur = 48.dp) { surLaCarte(f, sport) }
         }
         PrendreUnSet(ctx, col.padding(top = 4.dp))
         if (f.credits.isNotEmpty()) TexteCourant(f.credits.joinToString(" · "), TeintesAppli.sourd, 12.sp, col.padding(top = 12.dp))

@@ -84,7 +84,7 @@ class IgorSportActivity : ComponentActivity(), ActionsExplorer {
         val gardes = ReglagesGardes(this)
         // La carte s'ouvre en Sport ; les réglages gardés (calques, fonds) restent ceux d'Explorer, qui reste en Ville.
         explorer = etatSport ?: ExplorerEtat(gardes.lis().copy(mode = ModeCarte.SPORT), { r -> gardes.garde(r.copy(mode = ModeCarte.VILLE)) }).also { etatSport = it }
-        if (savedInstanceState == null) explorer.carte.ouverture()
+        if (savedInstanceState == null) explorer.ouverture()
         geo = SourceGeo.geo
         hote = HoteTrajets(this, explorer)
         lieuDemande(intent)

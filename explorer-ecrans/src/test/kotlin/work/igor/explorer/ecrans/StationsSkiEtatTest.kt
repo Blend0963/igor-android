@@ -86,6 +86,12 @@ class StationsSkiEtatTest {
         assertFalse(b.ski.attend.value); assertNotNull(b.vue.ski)
     }
 
+    @Test fun `au lancement suivant, les stations sont la avant la reponse d'igor-geo`() = runTest {
+        val m = enSki().m
+        val b = enSki(GeoSki(attentes = 99), m)
+        assertTrue("Val des Crêtes" in b.vue.ski!!.stations); assertFalse("rien ne se prépare à l'écran", b.ski.attend.value)
+    }
+
     @Test fun `un igor-geo d'avant - la carte fait comme avant, sans rien redemander`() = runTest {
         val b = enSki(GeoSki(connait = false))
         advanceTimeBy(60_000); runCurrent()

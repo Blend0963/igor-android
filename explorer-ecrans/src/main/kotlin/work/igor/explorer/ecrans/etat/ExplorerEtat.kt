@@ -79,6 +79,12 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
     private val _touches = MutableSharedFlow<Touche>(extraBufferCapacity = 16)
     val touches: SharedFlow<Touche> = _touches
 
+    /** Explorer ou Igor Sport s'ouvre (pas une rotation d'écran) : le relief coupé, la carte au nord sauf en route. */
+    fun ouverture() {
+        carte.ouverture()
+        if (!guidage.actif.value && mode.value != ModeExplorer.TRAJET) carte.orienteVers(Orientation.NORD)
+    }
+
     /** Le socle : en trajet, les panneaux se ferment et la carte suit la route. */
     fun passeEnMode(m: ModeExplorer) {
         _mode.value = m

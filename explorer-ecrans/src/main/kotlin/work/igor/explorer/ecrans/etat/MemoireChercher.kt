@@ -20,6 +20,8 @@ interface MemoireChercher {
         const val GARDES = "lieux-gardes"
         const val MODES_TRANSPORT = "modes-transport"
         const val STATION_SKI = "station-ski"
+        /** La liste des stations, pour les montrer sans attendre igor-geo. */
+        const val STATIONS_SKI = "stations-ski"
     }
 }
 

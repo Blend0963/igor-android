@@ -8,11 +8,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import work.igor.commun.explorer.ClientCarteSport
-import work.igor.commun.explorer.FamilleSport
 import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.MouvementCarte
 import work.igor.commun.explorer.Piste
@@ -65,18 +64,24 @@ internal class MoteurStationsSki(
     private val vue = MemoireCamera()
 
     suspend fun suis(enSport: Flow<Boolean>) = coroutineScope {
-        val enSki = combine(enSport, etat.sport.filtre) { o, f -> o && f == FamilleSport.SKI }.distinctUntilChanged()
         if (s.mienne.value == null) s.mienne.value = memoire?.lis(MemoireChercher.STATION_SKI)?.takeIf { it.isNotBlank() }
         launch { s.mienne.collect { id -> if (id != null) runCatching { memoire?.ecris(MemoireChercher.STATION_SKI, id) } } }
         launch {
-            enSki.collectLatest { oui ->
+            // La liste gardée d'abord, puis la fraîche dès qu'Igor Sport s'ouvre : elle est là avant qu'on touche « Ski ».
+            if (s.liste.value.isEmpty()) memoire?.lis(MemoireChercher.STATIONS_SKI)?.let { t ->
+                runCatching { StationsSki.lis(Json.parseToJsonElement(t)) }.getOrNull()
+            }?.let { l -> if (s.liste.value.isEmpty()) s.liste.value = l.stations }
+            enSport.distinctUntilChanged().collectLatest { oui ->
                 if (!oui) { s.attend.value = false; return@collectLatest }
                 if (client == null || lue) return@collectLatest
                 while (true) {
                     val l = ou { client.stations() }
-                    if (l != null && l.stations.isNotEmpty()) s.liste.value = l.stations
+                    if (l != null && l.stations.isNotEmpty()) {
+                        s.liste.value = l.stations
+                        runCatching { memoire?.ecris(MemoireChercher.STATIONS_SKI, StationsSki.ecris(l.stations)) }
+                    }
                     lue = l != null && !l.enAttente
-                    s.attend.value = l?.enAttente == true
+                    s.attend.value = l?.enAttente == true && s.liste.value.isEmpty()
                     // Un igor-geo d'avant ne connaît pas les stations : les départs restent, rien n'est redemandé.
                     if (l == null || !l.enAttente) break
                     delay(StationsSki.REESSAI_MS)

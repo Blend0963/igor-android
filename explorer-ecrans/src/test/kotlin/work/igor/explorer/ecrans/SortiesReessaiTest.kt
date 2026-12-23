@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -42,6 +45,33 @@ class SortiesReessaiTest {
         val avis = etat.avis.value ?: ""
         assertTrue(avis, avis.contains("Overpass"))
         assertEquals(false, etat.enCours.value)
+    }
+
+    private fun uneSortie(id: Int) = """{"ok":true,"sorties":[{"id":"osm-r$id","nom":"Tour $id","distance_km":12.0,"boucle":true,"complet":true,"depart":[45.9,6.1]}],"credits":[]}"""
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun `changer de sport pendant une lecture lente - la vieille reponse n'ecrase pas la nouvelle`() = runTest {
+        val porte = Porte { _, path, _ -> if ("sport=randonnee" in path) { kotlinx.coroutines.delay(5_000); Answer(200, uneSortie(1)) } else { kotlinx.coroutines.delay(1_000); Answer(200, uneSortie(2)) } }
+        val etat = EtatSorties().apply { lieu.value = LieuSortie("Annecy", "", 45.9, 6.12) }
+        val m = MoteurSorties(etat, ClientSorties(porte), { null }, null, { null })
+        launch { m.charge() }; runCurrent()
+        launch { m.sport(work.igor.commun.sorties.SportSortie.VTT) }; runCurrent()
+        assertTrue(etat.enCours.value); assertNull(etat.liste.value)
+        advanceUntilIdle()
+        assertEquals("osm-r2", etat.liste.value!!.sorties.single().id); assertEquals(false, etat.enCours.value)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun `la fiche s'ouvre des l'appui, et une fiche fermee ne revient pas`() = runTest {
+        val s = work.igor.commun.sorties.LecturesSorties.liste(uneSortie(7))!!.sorties.single()
+        val porte = Porte { _, _, _ -> kotlinx.coroutines.delay(3_000); Answer(500, "{}") }
+        val etat = EtatSorties(); val m = MoteurSorties(etat, ClientSorties(porte), { null }, null, { null })
+        launch { m.ouvre(s) }; runCurrent()
+        assertEquals("osm-r7", etat.fiche.value?.sortie?.id); assertTrue(etat.ficheEnCours.value)
+        advanceUntilIdle()
+        assertEquals(false, etat.ficheEnCours.value); assertNotNull(etat.avisFiche.value)
+        m.fermeFiche(); launch { m.ouvre(s) }; runCurrent(); m.fermeFiche(); advanceUntilIdle()
+        assertNull(etat.fiche.value); assertNull(etat.avisFiche.value)
     }
 
     @Test fun `un refus du role ne redemande pas`() = runTest {

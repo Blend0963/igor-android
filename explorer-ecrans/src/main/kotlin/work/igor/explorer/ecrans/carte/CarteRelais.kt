@@ -39,6 +39,7 @@ class CarteRelais : Carte {
         fleche?.let { c.repere(it) }
         if (zoomDonne) c.zoomSuivi(zoom)
         if (pointBas) c.pointBas(true)
+        if (!rotationPermise) c.rotationPermise(false)
     }
 
     /** La carte s'en va (l'écran se ferme) ; une autre déjà attachée reste. */
@@ -62,6 +63,8 @@ class CarteRelais : Carte {
     override fun vue3d(oui: Boolean) { vers?.vue3d(oui) }
     override fun modeSport(oui: Boolean) { vers?.modeSport(oui) }
     override fun suivi(actif: Boolean, orientation: Orientation) { vers?.suivi(actif, orientation) }
+    private var rotationPermise = true
+    override fun rotationPermise(oui: Boolean) { rotationPermise = oui; vers?.rotationPermise(oui) }
     private var pointBas = false
     override fun pointBas(oui: Boolean) { pointBas = oui; vers?.pointBas(oui) }
     override fun nord() { vers?.nord() }

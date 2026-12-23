@@ -598,6 +598,8 @@ class CarteMapbox(
 
     private var pointBas = false
 
+    override fun rotationPermise(oui: Boolean) { vue.gestures.rotateEnabled = oui }
+
     override fun pointBas(oui: Boolean) {
         if (pointBas == oui) return
         pointBas = oui

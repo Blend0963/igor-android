@@ -162,7 +162,7 @@ fun BoxScope.EcranIgorSport(
     val avis by s.avis.collectAsState()
     val charge by s.charge.collectAsState()
     val prepare by s.ski.attend.collectAsState()
-    if (choix == null && station == null && !legende) (if (prepare) work.igor.commun.explorer.StationsSki.CHARGEMENT else if (charge) "Igor cherche des départs…" else avis)?.let { a ->
+    if (choix == null && station == null && !legende) (if (prepare && sportMontre == FamilleSport.SKI) work.igor.commun.explorer.StationsSki.CHARGEMENT else if (charge) "Igor cherche des départs…" else avis)?.let { a ->
         Box(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 22.dp).flottant(20.dp).padding(horizontal = 16.dp, vertical = 11.dp)) { Texte(a, Couleurs.pale, 13.sp) }
     }
     // La feuille monte du bas et redescend ; pendant qu'elle s'en va, elle garde ce qu'elle montrait.

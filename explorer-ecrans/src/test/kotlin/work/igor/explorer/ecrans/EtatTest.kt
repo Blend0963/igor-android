@@ -83,7 +83,7 @@ class EtatTest {
     @Test fun `on the dock, the trip mode closes the panels and follows the road`() {
         val e = ExplorerEtat()
         e.panneaux.ouvre(Panneau.CALQUES)
-        e.carte.basculeOrientation()
+        assertEquals("nord en haut à l'ouverture", Orientation.NORD, e.carte.orientation.value)
         e.passeEnMode(ModeExplorer.TRAJET)
         assertEquals(ModeExplorer.TRAJET, e.mode.value)
         assertNull(e.panneaux.ouvert.value)
@@ -250,11 +250,27 @@ class EtatTest {
         val c = CarteFactice()
         backgroundScope.launch { LiaisonCarte(e, c, { 0L }, { 12 }).suis() }
         runCurrent()
-        e.carte.basculeOrientation(); runCurrent()
         assertEquals(Orientation.NORD, c.orientation)
-        e.carte.glisse(); runCurrent()
-        e.carte.basculeOrientation(); e.carte.basculeOrientation(); runCurrent()
+        c.glisse(); runCurrent()
+        e.carte.basculeOrientation(); runCurrent(); e.carte.basculeOrientation(); runCurrent()
         assertTrue("nord" in c.journal)
+    }
+
+    @Test fun `la carte s'ouvre au nord et n'y tourne pas, le guidage la tourne, puis elle y revient`() = runTest {
+        val e = ExplorerEtat(); val c = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(e, c, { 0L }, { 12 }).suis() }
+        runCurrent()
+        assertEquals(Orientation.NORD, c.orientation); assertFalse(c.rotation)
+        c.glisse(); runCurrent()
+        assertFalse("rien ne bouge sous le doigt", "nord" in c.journal)
+        e.passeEnMode(ModeExplorer.TRAJET); runCurrent()
+        assertEquals(Orientation.ROUTE, c.orientation); assertTrue(c.rotation)
+        e.ouverture(); assertEquals("en route, rouvrir ne change rien", Orientation.ROUTE, e.carte.orientation.value)
+        e.passeEnMode(ModeExplorer.EXPLORATION); runCurrent()
+        assertEquals(Orientation.NORD, e.carte.orientation.value); assertFalse(c.rotation)
+        // Le bouton la libère ; la prochaine ouverture la remet au nord.
+        e.carte.basculeOrientation(); runCurrent(); assertTrue(c.rotation)
+        e.ouverture(); assertEquals(Orientation.NORD, e.carte.orientation.value)
     }
 
     @Test fun `touches reach the screens, by layer`() = runTest {
