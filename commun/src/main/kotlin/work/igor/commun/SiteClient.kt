@@ -550,6 +550,16 @@ class SiteClient(
         return delivery(signed("POST", "/site/app/position", body))
     }
 
+    /**
+     * Les transports favoris, pour les « Prochains passages » du mur (`POST /transports/favoris`, le téléphone du
+     * propriétaire seulement) : la liste entière, des arrêts publics, jamais la position du téléphone. Un site plus
+     * ancien ou sans mur répond 404 : rien à refaire.
+     */
+    suspend fun sendFavoris(l: List<work.igor.commun.explorer.FavoriTransport>): Delivery {
+        val a = signed("POST", "/site/app/transports/favoris", ("{\"favoris\":" + work.igor.commun.explorer.Favoris.ecris(l) + "}").toByteArray())
+        return if (a.status == 404) Delivery.NotAllowed else delivery(a)
+    }
+
     /** Battery, charging, screen (plan 5, `POST /etat`); 429 under 2 s: [Delivery.TooSoon]. */
     suspend fun sendState(state: DeviceState): Delivery {
         val body = DeviceStateWire.body(state) ?: return Delivery.Failed("Rien à dire.")

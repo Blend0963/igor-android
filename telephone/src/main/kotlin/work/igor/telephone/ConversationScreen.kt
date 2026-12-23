@@ -2,7 +2,7 @@ package work.igor.telephone
 
 import work.igor.theme.ListeSansCouper
 import androidx.compose.ui.layout.layout
-import work.igor.theme.fondIgor
+import work.igor.theme.fondDePageIgor
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -90,7 +90,7 @@ fun ConversationView(
     val keyboard = WindowInsets.isImeVisible
     LaunchedEffect(lines.size, busy, keyboard) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size - 1 + if (busy != null) 1 else 0) }
     CompositionLocalProvider(LocalIcons provides icons) {
-        Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().fondDePageIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Croquis 172, planche B : sur une tablette, la phrase à gauche et les pièces à droite, sur toute la largeur.
             val large = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900
             Column(Modifier.widthIn(max = if (large) 1180.dp else READING).fillMaxWidth().weight(1f)) {

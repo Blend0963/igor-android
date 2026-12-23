@@ -16,7 +16,8 @@ import kotlin.math.roundToInt
 /*
  * Les transports favoris (croquis 161, 21 décembre 2026) : un favori est une ligne dans un sens, à un arrêt. Ils se
  * choisissent à l'étoile de la fiche des passages d'Explorer ; près de l'arrêt (la distance se règle), le widget montre leurs
- * prochains passages, en direct quand igor-geo l'a. Les favoris et la position restent dans le téléphone.
+ * prochains passages, en direct quand igor-geo l'a. La position reste dans le téléphone ; la liste des favoris part au site
+ * d'Igor, pour les « Prochains passages » du mur (demande du 23 décembre 2026).
  */
 
 /** Une ligne dans un sens, à un arrêt ([lat], [lon] : l'arrêt touché dans Explorer). */

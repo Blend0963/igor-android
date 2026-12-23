@@ -26,13 +26,13 @@ class TabletteBarreShots {
     /** Les vues imposées (la tablette ne parle pas) : l'heure en haut à droite, la grille de quatre, ⏻ « Éteindre l'écran » seul en bas à droite. */
     @Test fun vuesImposees() = paparazzi.snapshot {
         BoardView(Maquette.board, "commandes", {}, Maquette.env.copy(tablet = true), Freshness.Live, showTabs = false, fill = true, quiet = true, tablette = true,
-            now = HEURE, bottomBar = { BarreTablette(onEteindre = {}) })
+            now = HEURE, bottomBar = { BarreTablette(onEteindre = {}, maintenant = HEURE) })
     }
 
     /** Le rôle tablette qui parle : « Demander à Igor » sur la largeur, ⏻ au bout droit. */
     @Test fun roleTablette() = paparazzi.snapshot {
         Box(Modifier.fillMaxSize().background(IgorColors.fond), contentAlignment = Alignment.BottomCenter) {
-            BarreTablette(onEteindre = {}, demander = {})
+            BarreTablette(onEteindre = {}, demander = {}, maintenant = HEURE)
         }
     }
 }
@@ -43,7 +43,7 @@ class TabletteBarreEtroiteShots {
 
     @Test fun etroite() = paparazzi.snapshot {
         Box(Modifier.fillMaxSize().background(IgorColors.fond), contentAlignment = Alignment.BottomCenter) {
-            BarreTablette(onEteindre = {}, demander = {})
+            BarreTablette(onEteindre = {}, demander = {}, maintenant = HEURE)
         }
     }
 }

@@ -90,4 +90,40 @@ class LueursFondTest {
         // Un radar sans trajet : le rouge seul.
         assertEquals(Teinte.ROUGE, route(guide = false, radar = true).haut!!.teinte)
     }
+
+    // ----- la couleur réelle des lampes (demande du 23 décembre 2026) -----
+    private fun composantes(c: Long) = Triple((c shr 16 and 0xFF).toInt(), (c shr 8 and 0xFF).toInt(), (c and 0xFF).toInt())
+
+    @Test fun `une lampe bleue donne une lueur bleue, pas ambre`() {
+        val (r, v, b) = composantes(LueursFond.maison(listOf(e("light.a", "on", """{"rgb_color":[0,60,255]}""")), true).haut!!.couleurs.single())
+        assertTrue(b > 150 && r < 20 && v < 80)
+    }
+
+    @Test fun `un blanc chaud reste l'ambre du croquis, a peu de chose pres`() {
+        val (r, v, b) = composantes(LueursFond.maison(listOf(e("light.a", "on", """{"color_temp_kelvin":2700}""")), true).haut!!.couleurs.single())
+        assertEquals(185, r); assertTrue(v in 110..130 && b in 40..80)
+    }
+
+    @Test fun `une lampe qui ne dit pas sa couleur donne l'ambre`() =
+        assertEquals(listOf(Teinte.AMBRE.argb), LueursFond.maison(listOf(e("light.a", "on")), true).haut!!.couleurs)
+
+    @Test fun `deux couleurs differentes se montrent ensemble, les voisines se fondent en une`() {
+        val etats = listOf(e("light.a", "on", """{"rgb_color":[0,60,255]}"""), e("light.b", "on", """{"color_temp_kelvin":2700}"""), e("light.c", "on", """{"color_temp_kelvin":2500}"""))
+        val v = LueursFond.maison(etats, true).haut!!
+        assertEquals(2, v.couleurs.size); assertEquals(LueursFond.LAMPES_MOYEN, v.force)
+        // L'ordre des appareils ne change pas le dessin.
+        assertEquals(v.couleurs, LueursFond.maison(etats.reversed(), true).haut!!.couleurs)
+    }
+
+    @Test fun `trois couleurs au plus, les plus portees`() {
+        val rouge = 0xFFFF0000L; val vert = 0xFF00FF00L; val bleu = 0xFF0000FFL; val magenta = 0xFFFF00FFL
+        val m = LueursFond.melange(listOf(rouge, rouge, vert, vert, bleu, bleu, magenta))
+        assertEquals(3, m.size); assertTrue(m.none { composantes(it).let { (r, _, b) -> r > 100 && b > 100 } })
+    }
+
+    @Test fun `une lampe eteinte ne donne pas sa couleur, l'alerte reste rouge seule`() {
+        val bleue = e("light.b", "off", """{"rgb_color":[0,60,255]}""")
+        assertEquals(listOf(Teinte.AMBRE.argb), LueursFond.maison(listOf(bleue, e("light.a", "on")), true).haut!!.couleurs)
+        assertEquals(listOf(Teinte.ROUGE.argb), LueursFond.maison(listOf(e("light.b", "on", """{"rgb_color":[0,60,255]}"""), e("alarm_control_panel.m", "triggered")), true).haut!!.couleurs)
+    }
 }

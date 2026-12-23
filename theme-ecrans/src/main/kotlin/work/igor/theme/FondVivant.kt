@@ -30,13 +30,18 @@ import work.igor.commun.theme.LueursFond
  */
 
 /** Ce qu'un écran veut à un endroit du fond : une [couleur] (son alpha est sa force) ; [vive] : elle arrive en 0,6 s. */
-data class LueurVoulue(val couleur: Color, val vive: Boolean = false) {
+data class LueurVoulue(val couleur: Color, val vive: Boolean = false, private val melange: List<Color> = emptyList()) {
     /** La durée du fondu qui y mène. */
     val dureeMs: Int get() = if (vive) LueursFond.ALERTE_MS else LueursFond.FONDU_MS
+    /** Le milieu, la gauche et la droite : une couleur seule est au milieu ; deux, de chaque côté ; trois, partout, un peu moins fortes. */
+    val milieu: LueurVoulue? get() = when (melange.size) { 0, 1 -> LueurVoulue(melange.firstOrNull() ?: couleur, vive); 2 -> null; else -> cote(1) }
+    val gauche: LueurVoulue? get() = if (melange.size < 2) null else cote(0)
+    val droite: LueurVoulue? get() = if (melange.size < 2) null else cote(if (melange.size == 2) 1 else 2)
+    private fun cote(i: Int) = LueurVoulue(melange[i].let { if (melange.size > 2) it.copy(alpha = it.alpha * 0.7f) else it }, vive)
 }
 
 /** Une lueur de la règle commune ([LueursFond]) : sa teinte, à sa force. */
-fun LueursFond.Voulue.voulue(): LueurVoulue = LueurVoulue(Color(teinte.argb).copy(alpha = force), vive)
+fun LueursFond.Voulue.voulue(): LueurVoulue = couleurs.map { Color(it).copy(alpha = force) }.let { LueurVoulue(it.first(), vive, it) }
 
 /** Une lueur d'une couleur quelconque (la discipline d'Igor Sport), à cette [force]. */
 fun lueurDe(couleur: Color, force: Float): LueurVoulue = LueurVoulue(couleur.copy(alpha = force))
@@ -73,13 +78,16 @@ class LueurVivante internal constructor() {
 @Stable
 class EtatFondVivant internal constructor(private val figees: Boolean = false) {
     val haut = LueurVivante()
+    val gauche = LueurVivante()
+    val droite = LueurVivante()
     val bas = LueurVivante()
     var voulueHaut by mutableStateOf<LueurVoulue?>(null)
     var voulueBas by mutableStateOf<LueurVoulue?>(null)
     /** Lu par le fond, à chaque image. */
     val lueurs: () -> Lueurs = {
-        if (figees) Lueurs(Lueur(voulueHaut?.couleur ?: Color.Transparent), Lueur(voulueBas?.couleur ?: Color.Transparent))
-        else Lueurs(Lueur(haut.couleur), Lueur(bas.couleur))
+        fun fixe(v: LueurVoulue?) = Lueur(v?.couleur ?: Color.Transparent)
+        if (figees) Lueurs(fixe(voulueHaut?.milieu), fixe(voulueBas), fixe(voulueHaut?.gauche), fixe(voulueHaut?.droite))
+        else Lueurs(Lueur(haut.couleur), Lueur(bas.couleur), Lueur(gauche.couleur), Lueur(droite.couleur))
     }
 }
 
@@ -99,7 +107,9 @@ val LocalLueursFigees = compositionLocalOf { false }
 fun FondVivant(contenu: @Composable () -> Unit) {
     val figees = LocalLueursFigees.current
     val etat = remember(figees) { EtatFondVivant(figees) }
-    LaunchedEffect(etat.voulueHaut) { etat.haut.vers(etat.voulueHaut) }
+    LaunchedEffect(etat.voulueHaut?.milieu) { etat.haut.vers(etat.voulueHaut?.milieu) }
+    LaunchedEffect(etat.voulueHaut?.gauche) { etat.gauche.vers(etat.voulueHaut?.gauche) }
+    LaunchedEffect(etat.voulueHaut?.droite) { etat.droite.vers(etat.voulueHaut?.droite) }
     LaunchedEffect(etat.voulueBas) { etat.bas.vers(etat.voulueBas) }
     CompositionLocalProvider(LocalFondVivant provides etat, LocalLueurs provides etat.lueurs, content = contenu)
 }

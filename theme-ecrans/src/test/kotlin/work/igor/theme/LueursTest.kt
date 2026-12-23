@@ -81,4 +81,14 @@ class LueursTest {
         assertEquals(PlaceLueurs.TABLETTE, PlaceLueurs.de(false, 2560f, 1600f))
         assertEquals(PlaceLueurs.AUTORADIO, PlaceLueurs.de(true, 1024f, 600f))
     }
+
+    @Test fun `une couleur au milieu, deux de chaque cote, trois partout et moins fortes`() {
+        fun v(vararg c: Long) = LueursFond.maison(true, 3, false, false, false, c.toList()).haut!!.voulue()
+        v(0xFF0000FFL).let { assertEquals(0f, it.milieu!!.couleur.red, 0f); assertEquals(null, it.gauche); assertEquals(null, it.droite) }
+        v(0xFFFF0000L, 0xFF0000FFL).let { assertEquals(null, it.milieu); assertEquals(0f, it.gauche!!.couleur.blue, 0f); assertEquals(0f, it.droite!!.couleur.red, 0f) }
+        v(0xFFFF0000L, 0xFF00FF00L, 0xFF0000FFL).let {
+            assertEquals(LueursFond.LAMPES_MOYEN * 0.7f, it.milieu!!.couleur.alpha, 0.01f)
+            assertEquals(0f, it.milieu!!.couleur.red, 0f); assertEquals(0f, it.gauche!!.couleur.green, 0f); assertEquals(0f, it.droite!!.couleur.green, 0f)
+        }
+    }
 }

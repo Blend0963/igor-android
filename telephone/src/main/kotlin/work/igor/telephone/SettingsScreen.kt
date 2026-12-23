@@ -2,7 +2,7 @@ package work.igor.telephone
 
 import work.igor.theme.interrupteur
 import work.igor.theme.defileSansCouper
-import work.igor.theme.fondIgor
+import work.igor.theme.fondDePageIgor
 import work.igor.telephone.coeur.plein
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -145,7 +145,7 @@ fun SettingsView(
     /** Les transports favoris du widget (croquis 161, planche C). */
     transportsFavoris: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().fondDePageIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             // Croquis 172, planche A : le retour et le titre sur une ligne ; puis des groupes en cartes.
             Row(Modifier.height(30.dp).cible48(30.dp).semantics { contentDescription = "Retour" }.clickable(role = Role.Button, onClick = actions.onBack).padding(end = 12.dp),
@@ -428,7 +428,7 @@ fun TransportsFavorisVue(
     Section("Transports favoris")
     Toggle("Montrer dans le widget", actif, onActif,
         detail = "Près d'un arrêt favori, le widget montre ses prochains passages, en vert quand ils sont en direct. " +
-            "Les favoris et la position restent dans le téléphone.")
+            "Le mur de la maison les montre aussi, le plus proche d'abord. Votre position, elle, reste dans le téléphone.")
     if (favoris.isEmpty()) {
         Text("Aucun favori : touchez l'étoile d'un sens dans la fiche des passages d'un arrêt, dans Explorer.",
             style = style.copy(color = IgorColors.sourd, fontSize = 12.5.sp), modifier = Modifier.padding(top = 8.dp))

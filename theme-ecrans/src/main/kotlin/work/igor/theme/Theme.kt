@@ -121,8 +121,11 @@ class Lueur(val couleur: Color, val intensite: Float = 1f) {
     val teinte: Color get() = couleur.copy(alpha = couleur.alpha * intensite.coerceIn(0f, 1f))
 }
 
-/** Les deux lueurs d'un fond : [haut] et [bas]. Leur place est celle du croquis 177, selon l'écran ([PlaceLueurs]). */
-class Lueurs(val haut: Lueur, val bas: Lueur) {
+/**
+ * Les deux lueurs d'un fond : [haut] et [bas]. Leur place est celle du croquis 177, selon l'écran ([PlaceLueurs]).
+ * Des lampes de plusieurs couleurs : le haut se partage, [gauche] et [droite] (et [haut] au milieu quand il y en a trois).
+ */
+class Lueurs(val haut: Lueur, val bas: Lueur, val gauche: Lueur = Lueur(Color.Transparent), val droite: Lueur = Lueur(Color.Transparent)) {
     companion object {
         /** Rien à dire : le fond nu. */
         val AUCUNE = Lueurs(Lueur(Color.Transparent), Lueur(Color.Transparent))
@@ -142,6 +145,16 @@ val LocalLueurs = compositionLocalOf<(() -> Lueurs)?> { null }
  * comme des dégradés, sans flou, donc sans coût sur l'autoradio.
  */
 fun Modifier.fondIgor(autoradio: Boolean = false): Modifier = fondIgor(if (autoradio) Matiere.Autoradio else Matiere.Igor, autoradio)
+
+/**
+ * Vrai : l'application peint déjà le fond derrière ses pages. Une page qui repeignait le sien laissait voir ses bords en
+ * rectangle quand elle recule sous une feuille (retour du 23 décembre 2026) : elle le demande par [fondDePageIgor].
+ */
+val LocalFondPose = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Le fond d'une page : RIEN si l'application le peint déjà derrière ([LocalFondPose]), sinon celui d'Igor. */
+@androidx.compose.runtime.Composable
+fun Modifier.fondDePageIgor(): Modifier = if (LocalFondPose.current) this else fondIgor()
 
 /**
  * [large] : un écran en paysage vu de loin (l'autoradio).
@@ -169,9 +182,9 @@ private class FondNoeud(var matiere: Matiere, var large: Boolean, var lueurs: ((
  * - [TABLETTE] (planche B, et le mur) : le haut vient de la gauche, à hauteur des tuiles ; le bas, au centre du bord bas.
  * - [AUTORADIO] (planche D) : le « bas » est derrière la colonne du guidage, à gauche ; le « haut » derrière la vitesse.
  */
-enum class PlaceLueurs(internal val haut: FloatArray, internal val bas: FloatArray) {
-    TELEPHONE(floatArrayOf(0.50f, 0f, 1.20f, 0.40f), floatArrayOf(0.50f, 1f, 1.20f, 0.36f)),
-    TABLETTE(floatArrayOf(0f, 0.26f, 0.75f, 0.36f), floatArrayOf(0.50f, 1f, 1.20f, 0.36f)),
+enum class PlaceLueurs(internal val haut: FloatArray, internal val bas: FloatArray, internal val gauche: FloatArray = haut, internal val droite: FloatArray = haut) {
+    TELEPHONE(floatArrayOf(0.50f, 0f, 1.20f, 0.40f), floatArrayOf(0.50f, 1f, 1.20f, 0.36f), floatArrayOf(0.04f, 0f, 0.95f, 0.40f), floatArrayOf(0.96f, 0f, 0.95f, 0.40f)),
+    TABLETTE(floatArrayOf(0f, 0.26f, 0.75f, 0.36f), floatArrayOf(0.50f, 1f, 1.20f, 0.36f), floatArrayOf(0f, 0.20f, 0.68f, 0.40f), floatArrayOf(1f, 0.20f, 0.68f, 0.40f)),
     AUTORADIO(floatArrayOf(0.12f, 0.16f, 0.42f, 0.58f), floatArrayOf(0.14f, 0.66f, 0.52f, 0.95f));
 
     companion object {
@@ -195,6 +208,8 @@ fun DrawScope.dessineFond(fond: Color, lueurs: Lueurs, place: PlaceLueurs, large
         }
     }
     lueur(lueurs.haut.teinte, place.haut)
+    lueur(lueurs.gauche.teinte, place.gauche)
+    lueur(lueurs.droite.teinte, place.droite)
     lueur(lueurs.bas.teinte, place.bas)
 }
 
