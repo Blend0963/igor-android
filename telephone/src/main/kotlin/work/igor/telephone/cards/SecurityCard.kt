@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,7 +37,6 @@ import work.igor.telephone.MdiIcon
  */
 @Composable
 fun SecurityView(card: SecurityCard, env: CardEnv) {
-    val view = LocalView.current
     val look = securityLook(card, env.states)
     val color = when (look.level) {
         AlarmLevel.Alert -> IgorColors.rouge
@@ -58,7 +56,6 @@ fun SecurityView(card: SecurityCard, env: CardEnv) {
             Row(
                 Modifier.padding(top = 10.dp).fillMaxWidth().verre(14.dp)
                     .then(if (call != null) Modifier.clickable(role = Role.Switch) {
-                        Haptics.touch(view)
                         if (look.cameraConfirm && !asking) asking = true else { asking = false; env.onCall(call) }
                     } else Modifier)
                     .padding(horizontal = 14.dp, vertical = 12.dp),

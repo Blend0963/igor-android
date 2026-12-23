@@ -5,7 +5,8 @@ import work.igor.theme.Retour
 
 /**
  * Les vibrations de l'application : les noms d'origine, gardés pour leurs appels, qui passent tous par le point d'entrée
- * unique du socle ([Retour], croquis 176). Les motifs n'ont pas changé : un toucher confirme, un appui long, un refus.
+ * unique du socle ([Retour], croquis 176). Un bouton n'a rien à demander : l'appui d'Igor joue ses deux coups tout seul
+ * ([work.igor.theme.AppuiIgor]). [touch] confirme ce qui n'est pas un `clickable` : un curseur lâché, un point d'une roue.
  */
 object Haptics {
     fun touch(v: View) = Retour(v).confirme()

@@ -316,8 +316,7 @@ private fun Pied(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, f: Fi
 /** La croix (34, 48 au doigt), en haut à droite. */
 @Composable
 private fun Croix(modifier: Modifier, onFerme: () -> Unit) {
-    val retour = work.igor.theme.retour()
-    Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { retour.appui(); onFerme() }.semantics { contentDescription = "Fermer" }, contentAlignment = Alignment.Center) {
+    Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { onFerme() }.semantics { contentDescription = "Fermer" }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(34.dp).reliefSport(17.dp, doux = true), contentAlignment = Alignment.Center) { PictoSport("x", TenueSport.pale, 15.dp) }
     }
 }

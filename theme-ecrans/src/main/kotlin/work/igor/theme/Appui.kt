@@ -4,7 +4,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -14,6 +19,10 @@ import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.TraversableNode
@@ -37,6 +46,10 @@ import work.igor.commun.theme.Mouvement
  * à 30 % sur tout le rectangle de l'élément touché, quelle que soit sa forme. À la place, une seule indication, posée une
  * fois en haut de chaque application ([SocleIgor]) : la pièce touchée s'enfonce (elle rétrécit à 97 % en 120 ms, puis
  * ressort en 220 ms avec un léger rebond). Elle ne peint RIEN : aucun voile, aucun rectangle, aucun pixel hors de la forme.
+ * Une pièce en relief se CREUSE en même temps ([PartAppui]) : ses ombres du dehors s'effacent, celles du dedans montent.
+ *
+ * Et le doigt la sent (téléphone seulement : rien sans vibreur) : un coup net quand il se pose, un plus léger quand la
+ * pièce ressort ([AppuiHaptique]). Tout ce qui se touche passe par ici : aucun écran n'a à le demander.
  */
 object AppuiIgor : IndicationNodeFactory {
     /** La taille de la pièce sous le doigt, et celle du rebond quand elle ressort. */
@@ -47,23 +60,45 @@ object AppuiIgor : IndicationNodeFactory {
     override fun equals(other: Any?): Boolean = other === this
     override fun hashCode(): Int = 1_760
 
-    private class Noeud(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode, LayoutAwareModifierNode {
+    /** Le retour sous le doigt seul, pour une pièce qui a déjà son propre dessin d'appui ou qui n'en veut pas (une pastille, un œil). */
+    val SansDessin: IndicationNodeFactory = object : IndicationNodeFactory {
+        override fun create(interactionSource: InteractionSource): DelegatableNode = Noeud(interactionSource, dessine = false)
+        override fun equals(other: Any?): Boolean = other === this
+        override fun hashCode(): Int = 1_761
+    }
+
+    /** Le même appui, et la pièce s'éclaircit de [voile] (coins de [arrondi]) quand une molette ou un bouton physique la désigne. */
+    fun avecFocus(interactionSource: InteractionSource, voile: Float, arrondi: Dp): DelegatableNode = Noeud(interactionSource, voileFocus = voile, arrondi = arrondi)
+
+    private class Noeud(
+        private val source: InteractionSource, private val dessine: Boolean = true, private val voileFocus: Float = 0f, private val arrondi: Dp = 0.dp,
+    ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode, LayoutAwareModifierNode {
         private val echelle = Animatable(1f)
         private var enCours: Job? = null
         /** La pièce (verre, bouton plein) posée AVANT le `clickable` sur le même élément : c'est elle qui s'enfonce, matière comprise. */
         private var piece: PieceNoeud? = null
         private var cherchee = false
+        private var focus = 0
+        /** Les pièces du même élément (une matière posée sur une autre) : toutes se creusent. */
+        private var creusees: List<PieceNoeud> = emptyList()
 
         override fun onAttach() {
+            // La vue est retenue ici : le coup du relâcher se joue même si l'écran change dans l'intervalle.
+            val vue = currentValueOf(LocalView)
+            val retour = Retour(vue)
+            val doigt = AppuiHaptique(retour::joue, { ms, suite -> vue.postDelayed(suite, ms) })
             coroutineScope.launch {
                 val presses = mutableListOf<PressInteraction.Press>()
                 source.interactions.collect { i ->
                     val avant = presses.isNotEmpty()
                     when (i) {
-                        is PressInteraction.Press -> presses += i
-                        is PressInteraction.Release -> presses -= i.press
-                        is PressInteraction.Cancel -> presses -= i.press
+                        is PressInteraction.Press -> { presses += i; doigt.pose() }
+                        is PressInteraction.Release -> { presses -= i.press; doigt.leve() }
+                        is PressInteraction.Cancel -> { presses -= i.press; doigt.annule() }
+                        is FocusInteraction.Focus -> if (voileFocus > 0f) { focus++; invalidateDraw() }
+                        is FocusInteraction.Unfocus -> if (voileFocus > 0f) { focus--; invalidateDraw() }
                     }
+                    if (!dessine) return@collect
                     val presse = presses.isNotEmpty()
                     if (presse != avant) {
                         cherchePiece()
@@ -76,7 +111,7 @@ object AppuiIgor : IndicationNodeFactory {
                             else {
                                 // Un toucher bref : la pièce finit de s'enfoncer avant de ressortir, sinon on ne verrait rien.
                                 echelle.animateTo(ENFONCE, mouvement(Mouvement.APPUI_MS))
-                                echelle.animateTo(REBOND, mouvement(Mouvement.APPUI_MS))
+                                if (rebondit(currentValueOf(LocalContext))) echelle.animateTo(REBOND, mouvement(Mouvement.APPUI_MS))
                                 echelle.animateTo(1f, mouvement(Mouvement.ETAT_MS))
                             }
                         }
@@ -85,7 +120,10 @@ object AppuiIgor : IndicationNodeFactory {
             }
         }
 
-        override fun onDetach() { piece?.let { it.echelle = null; it.invalidateDraw() }; piece = null; cherchee = false }
+        override fun onDetach() {
+            piece?.let { it.echelle = null; it.invalidateDraw() }; creusees.forEach { it.enfonce(null) }
+            piece = null; creusees = emptyList(); cherchee = false
+        }
 
         /**
          * La pièce la plus en dehors qui occupe EXACTEMENT le rectangle de ce `clickable` : la matière posée avant lui sur
@@ -99,27 +137,29 @@ object AppuiIgor : IndicationNodeFactory {
             val pose = runCatching { requireLayoutCoordinates().let { it.isAttached && it.size != IntSize.Zero } }.getOrDefault(false)
             if (!pose) return
             cherchee = true
-            piece = pieceDuMemeElement()?.also { it.echelle = { echelle.value }; it.invalidateDraw() }
+            creusees = piecesDuMemeElement().onEach { p -> p.enfonce { echelle.value } }
+            piece = creusees.lastOrNull()?.also { it.echelle = { echelle.value }; it.invalidateDraw() }
             if (piece != null) invalidateDraw()
         }
 
         override fun onPlaced(coordinates: LayoutCoordinates) { if (!cherchee && echelle.value != 1f) cherchePiece() }
 
-        private fun pieceDuMemeElement(): PieceNoeud? {
+        private fun piecesDuMemeElement(): List<PieceNoeud> {
             fun place(n: DelegatableNode) = runCatching { n.requireLayoutCoordinates().takeIf { it.isAttached }?.let { it.positionInRoot() to it.size } }.getOrNull()
-            val mienne = place(this) ?: return null
-            var trouvee: PieceNoeud? = null
+            val mienne = place(this) ?: return emptyList()
+            val trouvees = mutableListOf<PieceNoeud>()
             traverseAncestors(ClePiece) { n ->
                 val p = n as? PieceNoeud
                 val sienne = p?.let(::place)
-                if (p != null && sienne != null && sienne.second == mienne.second && (sienne.first - mienne.first).getDistance() < 1f) { trouvee = p; true } else false
+                if (p != null && sienne != null && sienne.second == mienne.second && (sienne.first - mienne.first).getDistance() < 1f) { trouvees += p; true } else false
             }
-            return trouvee
+            return trouvees
         }
 
         override fun ContentDrawScope.draw() {
             val e = echelle.value
             if (e == 1f || piece != null) drawContent() else scale(e, e, center) { this@draw.drawContent() }
+            if (focus > 0 && voileFocus > 0f && e == 1f) drawRoundRect(Color.White.copy(alpha = voileFocus), cornerRadius = CornerRadius(arrondi.toPx()))
         }
     }
 }
@@ -127,24 +167,65 @@ object AppuiIgor : IndicationNodeFactory {
 private object ClePiece
 
 /**
+ * Les deux coups d'un vrai bouton : l'appui quand le doigt se pose, puis, plus léger, le relâcher quand la pièce ressort.
+ * Un toucher bref laisse à la pièce le temps d'arriver au fond ([Mouvement.APPUI_MS]) : le second coup l'attend, comme à
+ * l'œil, sinon il effacerait le premier. Annulé (le doigt fait défiler, ou sort) : rien de plus.
+ */
+internal class AppuiHaptique(
+    private val joue: (MotifRetour.Geste) -> Unit, private val plusTard: (ms: Long, suite: () -> Unit) -> Unit,
+    private val horloge: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
+    private var pose = 0L
+    fun pose() { pose = horloge(); joue(MotifRetour.Geste.APPUI) }
+    fun leve() {
+        val reste = Mouvement.APPUI_MS - (horloge() - pose)
+        if (reste <= 0) joue(MotifRetour.Geste.RELACHER) else plusTard(reste) { joue(MotifRetour.Geste.RELACHER) }
+    }
+    fun annule() {}
+}
+
+/** La pièce ressort-elle avec un rebond ? Pas sur l'autoradio ([Mouvement.rebondit]). */
+private fun rebondit(ctx: android.content.Context): Boolean = Mouvement.rebondit(aUnVibreur(ctx), ctx.resources.configuration.smallestScreenWidthDp)
+
+/**
+ * De combien une pièce est enfoncée ([part] : 0 au repos, 1 au fond), pour la matière qui la dessine : elle éteint ses
+ * ombres du dehors d'autant et fait monter celles du dedans ([creuxSousLeDoigt]). Donné à [piece], lu au dessin : au repos,
+ * rien n'est redessiné ni calculé.
+ */
+class PartAppui {
+    internal var echelle: (() -> Float)? by mutableStateOf(null)
+    val part: Float get() = echelle?.let { Mouvement.partEnfoncee(it()) } ?: 0f
+}
+
+/**
  * Une PIÈCE : ce qui s'enfonce d'un seul tenant sous le doigt, matière comprise (le relief, la plaque, ses ombres, sa
  * lueur). Un `clickable` posé APRÈS la matière sur le même élément n'atteint que ce qui est dessiné après lui (les
  * lettres) : la pièce, posée en tête de la matière ([verre] le fait), reçoit l'échelle de l'appui et se dessine entière
  * à cette échelle. [lueur] : ce que la pièce dessine sous elle et qui s'éteint sous le doigt (le bouton plein du croquis
  * 176 : « sa lueur s'éteint un instant ») ; elle reçoit de combien la pièce est enfoncée (0 au repos, 1 au fond).
- * Sans appui, elle ne fait rien : ni calcul ni dessin de plus.
+ * [appui] : ce que la matière lit pour se creuser. Sans appui, elle ne fait rien : ni calcul ni dessin de plus.
  */
-fun Modifier.piece(lueur: (DrawScope.(enfoncee: Float) -> Unit)? = null): Modifier = this then PieceElement(lueur)
+fun Modifier.piece(appui: PartAppui? = null, lueur: (DrawScope.(enfoncee: Float) -> Unit)? = null): Modifier = this then PieceElement(appui, lueur)
 
-private class PieceElement(private val lueur: (DrawScope.(Float) -> Unit)?) : ModifierNodeElement<PieceNoeud>() {
-    override fun create() = PieceNoeud(lueur)
-    override fun update(node: PieceNoeud) { if (node.lueur !== lueur) { node.lueur = lueur; node.invalidateDraw() } }
-    override fun equals(other: Any?): Boolean = other is PieceElement && other.lueur === lueur
-    override fun hashCode(): Int = lueur?.hashCode() ?: 0
+private class PieceElement(private val appui: PartAppui?, private val lueur: (DrawScope.(Float) -> Unit)?) : ModifierNodeElement<PieceNoeud>() {
+    override fun create() = PieceNoeud(appui, lueur)
+    override fun update(node: PieceNoeud) {
+        if (node.lueur !== lueur) { node.lueur = lueur; node.invalidateDraw() }
+        node.change(appui)
+    }
+    override fun equals(other: Any?): Boolean = other is PieceElement && other.lueur === lueur && other.appui === appui
+    override fun hashCode(): Int = 31 * (lueur?.hashCode() ?: 0) + (appui?.hashCode() ?: 0)
 }
 
-internal class PieceNoeud(var lueur: (DrawScope.(Float) -> Unit)?) : Modifier.Node(), DrawModifierNode, TraversableNode {
+internal class PieceNoeud(private var appui: PartAppui?, var lueur: (DrawScope.(Float) -> Unit)?) : Modifier.Node(), DrawModifierNode, TraversableNode {
     override val traverseKey: Any = ClePiece
+    private var enfoncee: (() -> Float)? = null
+
+    /** L'échelle de l'appui en cours, transmise à la matière ; null : plus personne n'appuie. */
+    fun enfonce(e: (() -> Float)?) { enfoncee = e; appui?.echelle = e }
+    /** L'écran s'est recomposé pendant l'appui : la nouvelle matière reste creusée. */
+    fun change(a: PartAppui?) { if (a !== appui) { appui = a; a?.echelle = enfoncee } }
+
     /** L'échelle que lui donne l'appui ; null : personne n'appuie. */
     var echelle: (() -> Float)? = null
 

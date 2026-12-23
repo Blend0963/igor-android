@@ -80,6 +80,12 @@ object Mouvement {
     /** De combien une pièce à l'échelle [echelle] est enfoncée : 0 au repos (et pendant le rebond), 1 tout au fond. */
     fun partEnfoncee(echelle: Float): Float = ((1f - echelle) / (1f - ENFONCE)).coerceIn(0f, 1f)
 
+    /**
+     * La pièce ressort-elle avec un rebond ? Partout, sauf sur l'autoradio (croquis 176 : « même effet, sans le rebond »),
+     * reconnu à ce qu'il n'a pas de vibreur et que son écran est petit (1024 × 600 ou 1280 × 720) ; la tablette du mur est plus grande.
+     */
+    fun rebondit(vibreur: Boolean, plusPetitCoteDp: Int): Boolean = vibreur || plusPetitCoteDp > 720
+
     /** La lueur d'un bouton plein quand il est enfoncé de [part] : elle s'éteint presque (le croquis la réduit de 24 à 6 px). */
     fun lueurSousLeDoigt(part: Float): Float = 1f - 0.8f * part.coerceIn(0f, 1f)
 

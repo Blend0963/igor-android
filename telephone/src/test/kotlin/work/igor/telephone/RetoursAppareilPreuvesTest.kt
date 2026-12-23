@@ -112,6 +112,32 @@ class RetoursAppareilPreuvesTest {
         assertEquals("la carte du parent a bougé", 0f, change(repos, presse, bordGauche(b.parent, repos), seuil = 0))
     }
 
+    /** La clarté moyenne (0 à 255) d'un carré de 6 points autour de ([x], [y]). */
+    private fun clarte(i: BufferedImage, x: Float, y: Float): Float {
+        var n = 0; var t = 0f
+        for (dx in -3..2) for (dy in -3..2) { val p = i.getRGB((x + dx).toInt(), (y + dy).toInt()); t += ((p shr 16 and 255) + (p shr 8 and 255) + (p and 255)) / 3f; n++ }
+        return t / n
+    }
+
+    @Test fun `sous le doigt, une piece en relief se creuse, ses ombres du dehors s'effacent`() {
+        val b = PiecesAppuyees.Bornes()
+        val repos = image { SocleIgor { PiecesAppuyees.Vue(false, b) } }
+        val presse = image { SocleIgor { PiecesAppuyees.Vue(true, b) } }
+        System.getenv("IGOR_PLANCHE")?.let { d -> // Pour la planche seulement, à la demande.
+            javax.imageio.ImageIO.write(repos, "png", java.io.File(d, "repos.png")); javax.imageio.ImageIO.write(presse, "png", java.io.File(d, "presse.png"))
+        }
+        val k = repos.width / LARGEUR; val dp = 2.75f * k
+        for ((nom, r0) in b.pieces) {
+            val r = Rect(r0.left * k, r0.top * k, r0.right * k, r0.bottom * k); val c = r.center
+            // Dehors, en bas à droite : l'ombre portée s'efface (plus clair).
+            val dehors = clarte(presse, c.x + 4 * dp, r.bottom + 4 * dp) - clarte(repos, c.x + 4 * dp, r.bottom + 4 * dp)
+            assertTrue("$nom : l'ombre du dehors reste ($dehors)", dehors > 4f)
+            // Dedans, sous le bord du haut : l'ombre intérieure monte (plus sombre que le milieu ne change).
+            val dedans = clarte(repos, c.x, r.top + 5 * dp) - clarte(presse, c.x, r.top + 5 * dp)
+            assertTrue("$nom : pas de creux ($dedans)", dedans > 3f)
+        }
+    }
+
     @Test fun `l'essai sait voir le rectangle d'avant, celui de Compose sans le socle`() {
         val b = Bornes()
         val repos = image { PiecesAppui(false, b) }

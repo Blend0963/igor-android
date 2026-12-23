@@ -118,7 +118,9 @@ fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifie
             .semantics { contentDescription = name; stateDescription = look.detail }
             .combinedClickable(
                 role = Role.Button,
-                onClick = { Haptics.touch(view); env.onTap(t) },
+                onClick = { env.onTap(t) },
+                // (La vibration est la nôtre : celle de Compose ferait un second coup.)
+                hapticFeedbackEnabled = false,
                 onLongClick = { Haptics.long(view); env.onLong(t) },
             )
             .padding(horizontal = 12.dp * big, vertical = 10.dp * big),
@@ -170,7 +172,9 @@ private fun TuileCroquis(t: TileSpec, env: CardEnv, modifier: Modifier, hauteur:
             .semantics { contentDescription = name; stateDescription = look.detail }
             .combinedClickable(
                 role = Role.Button,
-                onClick = { Haptics.touch(view); env.onTap(t) },
+                onClick = { env.onTap(t) },
+                // (La vibration est la nôtre : celle de Compose ferait un second coup.)
+                hapticFeedbackEnabled = false,
                 onLongClick = { Haptics.long(view); env.onLong(t) },
             ),
     ) {

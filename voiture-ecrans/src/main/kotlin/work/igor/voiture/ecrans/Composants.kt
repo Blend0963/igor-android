@@ -7,6 +7,10 @@ import work.igor.theme.fondEcran
 import work.igor.theme.fondIgor
 import work.igor.theme.melange
 import work.igor.theme.creux
+import work.igor.commun.theme.Mouvement
+import work.igor.theme.PartAppui
+import work.igor.theme.creuxSousLeDoigt
+import work.igor.theme.piece
 import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
@@ -273,7 +277,7 @@ fun PictoDeTrace(trace: String, couleur: Color, taille: Dp, modifier: Modifier =
     }
 }
 
-/** Une cible tactile : un bouton pour TalkBack, au moins [CIBLE] de côté ; touchée, elle s'éclaircit un peu ([ToucherIgor]). */
+/** Une cible tactile : un bouton pour TalkBack, au moins [CIBLE] de côté ; touchée, elle s'enfonce ([ToucherIgor]). */
 fun Modifier.cible(nom: String, actif: Boolean = true, onClick: () -> Unit): Modifier =
     this.defaultMinSize(minWidth = CIBLE, minHeight = CIBLE)
         .clickable(interactionSource = null, indication = ToucherIgor, enabled = actif, onClickLabel = nom, role = Role.Button, onClick = onClick)
@@ -429,13 +433,15 @@ val BOSSE = listOf(Teintes.verreHaut, Teintes.verreBas)
 private val OMBRE_RELIEF = Color(ThemeIgor.OMBRE)
 private val LUMIERE_RELIEF = Color(ThemeIgor.LUMIERE)
 
-fun DrawScope.ombresRelief(rayon: Float, doux: Boolean = false) {
+fun DrawScope.ombresRelief(rayon: Float, doux: Boolean = false, force: Float = 1f) {
+    if (force <= 0f) return
+    fun Color.a() = if (force == 1f) this else copy(alpha = alpha * force)
     if (doux) {
-        ombreCss(OMBRE_RELIEF, rayon, 4.dp.toPx(), 4.dp.toPx(), 9.dp.toPx())
-        ombreCss(LUMIERE_RELIEF, rayon, -3.dp.toPx(), -3.dp.toPx(), 8.dp.toPx())
+        ombreCss(OMBRE_RELIEF.a(), rayon, 4.dp.toPx(), 4.dp.toPx(), 9.dp.toPx())
+        ombreCss(LUMIERE_RELIEF.a(), rayon, -3.dp.toPx(), -3.dp.toPx(), 8.dp.toPx())
     } else {
-        ombreCss(OMBRE_RELIEF, rayon, 6.dp.toPx(), 6.dp.toPx(), 14.dp.toPx())
-        ombreCss(LUMIERE_RELIEF, rayon, -5.dp.toPx(), -5.dp.toPx(), 12.dp.toPx())
+        ombreCss(OMBRE_RELIEF.a(), rayon, 6.dp.toPx(), 6.dp.toPx(), 14.dp.toPx())
+        ombreCss(LUMIERE_RELIEF.a(), rayon, -5.dp.toPx(), -5.dp.toPx(), 12.dp.toPx())
     }
 }
 
@@ -462,14 +468,19 @@ fun Modifier.relief(
     rayon: Dp = RAYON_CARTE, doux: Boolean = false, filet: Color? = null, fond: Brush? = null,
     /** Un fond translucide : comme en CSS, les ombres ne passent pas sous la pièce (elles se verraient à travers). */
     translucide: Boolean = false,
+    /** Un bouton plein : sa [lueur] s'éteint sous le doigt, sa couleur reste franche. */
+    plein: Boolean = false, lueur: (DrawScope.(enfoncee: Float) -> Unit)? = null,
 ): Modifier {
     val forme = RoundedCornerShape(rayon)
     val pinceau = fond ?: degradeCss(145f, BOSSE)
-    return drawBehind {
-        val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-        if (translucide) clipPath(contourArrondi(r), ClipOp.Difference) { ombresRelief(r, doux) } else ombresRelief(r, doux)
+    // Croquis 176 : touchée, la pièce se creuse ; ses ombres du dehors s'effacent d'autant (rien de plus au repos).
+    val appui = PartAppui()
+    return piece(appui, lueur).drawBehind {
+        val r = rayon.toPx().coerceAtMost(size.minDimension / 2); val force = 1f - appui.part
+        if (translucide) clipPath(contourArrondi(r), ClipOp.Difference) { ombresRelief(r, doux, force) } else ombresRelief(r, doux, force)
     }
         .clip(forme).drawBehind { fondSousBordure(pinceau, rayon.toPx().coerceAtMost(size.minDimension / 2)) }
+        .creuxSousLeDoigt(rayon, appui, plein = plein)
         .then(if (filet != null) Modifier.border(1.dp, filet, forme) else Modifier)
 }
 
@@ -519,20 +530,25 @@ fun Modifier.lueur(c: Color, rayon: Dp, flou: Dp, dy: Dp = 0.dp, etalement: Dp =
 
 /** Le bouton PLEIN ambre (« .c-b.p ») : le relief, le dégradé à 145° (#F0BD62 → #C98F33) et la lueur « 0 0 22 −4 » à 45 %. */
 fun Modifier.pleinAmbre(rayon: Dp = RAYON_BOUTON): Modifier =
-    lueur(Couleurs.ambre.copy(alpha = 0.45f), rayon, 22.dp, etalement = (-4).dp).relief(rayon, fond = degradeCss(145f, AMBRE_PLEIN))
+    relief(rayon, fond = degradeCss(145f, AMBRE_PLEIN), plein = true) { enfoncee ->
+        ombreCss(Couleurs.ambre.copy(alpha = 0.45f * Mouvement.lueurSousLeDoigt(enfoncee)), rayon.toPx().coerceAtMost(size.minDimension / 2), 0f, 0f, 22.dp.toPx(), -4.dp.toPx())
+    }
 
 /**
  * Le rouge plein d'Igor et de « Stop » (« .c-b.r », « .c-l.ig ») : un dégradé vertical, un reflet d'un trait en haut ;
  * [lueur] : la lueur rouge portée dessous (« Parler à Igor » : « 0 12px 24px −12px » à 70 %).
  */
-fun Modifier.pleinRouge(rayon: Dp = RAYON_BOUTON, lueur: Boolean = false): Modifier =
-    (if (lueur) lueur(Couleurs.rouge.copy(alpha = 0.70f), rayon, 24.dp, dy = 12.dp, etalement = (-12).dp) else this)
+fun Modifier.pleinRouge(rayon: Dp = RAYON_BOUTON, lueur: Boolean = false): Modifier = pleinRouge(rayon, lueur, PartAppui())
+private fun Modifier.pleinRouge(rayon: Dp, lueur: Boolean, appui: PartAppui): Modifier =
+    piece(appui) { enfoncee ->
+        if (lueur) ombreCss(Couleurs.rouge.copy(alpha = 0.70f * Mouvement.lueurSousLeDoigt(enfoncee)), rayon.toPx().coerceAtMost(size.minDimension / 2), 0f, 12.dp.toPx(), 24.dp.toPx(), -12.dp.toPx())
+    }
         .clip(RoundedCornerShape(rayon)).drawBehind {
             val r = rayon.toPx().coerceAtMost(size.minDimension / 2); val b = 1.dp.toPx()
             fondSousBordure(Brush.verticalGradient(ROUGE_IGOR), r)
             // « inset 0 1px 0 » : le reflet suit l'intérieur de la bordure.
             clipPath(contourArrondi(r, dy = b, rentre = b), ClipOp.Difference) { drawPath(contourArrondi(r, rentre = b), Color.White.copy(alpha = 0.3f)) }
-        }
+        }.creuxSousLeDoigt(rayon, appui, plein = true)
 
 /** Un bouton : un relief ; [k] colore son mot et son pictogramme (celui qui compte). */
 @Composable

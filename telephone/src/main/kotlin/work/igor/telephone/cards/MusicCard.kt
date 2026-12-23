@@ -28,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,7 +52,6 @@ import work.igor.telephone.MdiIcon
  */
 @Composable
 fun MusicView(card: MusicCard, env: CardEnv) {
-    val view = LocalView.current
     var player by rememberSaveable(card.players) { mutableStateOf(card.players.first()) }
     val now = nowPlaying(player, env.states[player])
     Frame(card.title ?: "musique") {
@@ -70,7 +68,7 @@ fun MusicView(card: MusicCard, env: CardEnv) {
                     Modifier.size(if (b == MusicButton.PlayPause) 52.dp else 44.dp).clip(CircleShape)
                         .background(if (b == MusicButton.PlayPause) IgorColors.texte else IgorColors.carte2)
                         .semantics { contentDescription = label }
-                        .clickable(enabled = !now.gone, role = Role.Button) { Haptics.touch(view); env.onCall(musicCall(player, b)) },
+                        .clickable(enabled = !now.gone, role = Role.Button) { env.onCall(musicCall(player, b)) },
                     contentAlignment = Alignment.Center,
                 ) { MdiIcon(icon, if (b == MusicButton.PlayPause) IgorColors.fond else IgorColors.texte, 24.dp) }
             }
@@ -93,7 +91,7 @@ fun MusicView(card: MusicCard, env: CardEnv) {
             card.favorites.forEach { fav ->
                 Row(
                     Modifier.verre(14.dp)
-                        .clickable(enabled = !now.gone, role = Role.Button) { Haptics.touch(view); env.onCall(favoriteCall(player, fav)) }
+                        .clickable(enabled = !now.gone, role = Role.Button) { env.onCall(favoriteCall(player, fav)) }
                         .padding(start = if (fav.icon != null) 9.dp else 12.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {

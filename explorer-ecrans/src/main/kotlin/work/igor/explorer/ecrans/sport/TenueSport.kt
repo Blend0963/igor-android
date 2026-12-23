@@ -3,6 +3,8 @@ package work.igor.explorer.ecrans.sport
 import work.igor.theme.placeDeChoix
 import work.igor.theme.pastilleSuivie
 import work.igor.theme.billeQuiRoule
+import work.igor.theme.PartAppui
+import work.igor.theme.creuxSousLeDoigt
 import work.igor.theme.piece
 import androidx.compose.foundation.verticalScroll
 import work.igor.explorer.ecrans.ui.refletCarte
@@ -235,16 +237,22 @@ fun Modifier.ombresDouces(rayon: Dp): Modifier = drawBehind {
  * à gauche, dégradé en biais, pas de filet. [doux] : le relief des petites pièces (« --relief-doux » : pilules, cases,
  * boutons, ronds). Les ombres sont fondues comme sur la planche (un palier par dp).
  */
-fun Modifier.reliefSport(rayon: Dp, doux: Boolean = false): Modifier = drawBehind {
+fun Modifier.reliefSport(rayon: Dp, doux: Boolean = false): Modifier = reliefSport(rayon, doux, PartAppui())
+private fun Modifier.reliefSport(rayon: Dp, doux: Boolean, appui: PartAppui): Modifier = piece(appui).drawBehind {
     val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+    // Croquis 176 : sous le doigt, les ombres du dehors s'effacent et la pièce se creuse.
+    val f = 1f - appui.part
+    if (f <= 0f) return@drawBehind
+    val sombre = Color(0x85000000).let { if (f == 1f) it else it.copy(alpha = it.alpha * f) }
+    val claire = Matiere.Sport.lumiere.let { if (f == 1f) it else it.copy(alpha = it.alpha * f) }
     if (doux) {
-        ombreBoite(Color(0x85000000), 4.dp.toPx(), 4.dp.toPx(), 9.dp.toPx(), 0f, r)
-        ombreBoite(Matiere.Sport.lumiere, -3.dp.toPx(), -3.dp.toPx(), 8.dp.toPx(), 0f, r)
+        ombreBoite(sombre, 4.dp.toPx(), 4.dp.toPx(), 9.dp.toPx(), 0f, r)
+        ombreBoite(claire, -3.dp.toPx(), -3.dp.toPx(), 8.dp.toPx(), 0f, r)
     } else {
-        ombreBoite(Color(0x85000000), 6.dp.toPx(), 6.dp.toPx(), 14.dp.toPx(), 0f, r)
-        ombreBoite(Matiere.Sport.lumiere, -5.dp.toPx(), -5.dp.toPx(), 12.dp.toPx(), 0f, r)
+        ombreBoite(sombre, 6.dp.toPx(), 6.dp.toPx(), 14.dp.toPx(), 0f, r)
+        ombreBoite(claire, -5.dp.toPx(), -5.dp.toPx(), 12.dp.toPx(), 0f, r)
     }
-}.clip(RoundedCornerShape(rayon)).background(Matiere.Sport.bosse)
+}.clip(RoundedCornerShape(rayon)).background(Matiere.Sport.bosse).creuxSousLeDoigt(rayon, appui, Matiere.Sport)
     .then(if (doux) Modifier else Modifier.drawBehind { lisereDeCarte(rayon.toPx().coerceAtMost(size.minDimension / 2)) })
 
 /**
@@ -296,7 +304,8 @@ fun Modifier.coupe(): Modifier = drawWithContent { clipRect(top = -size.width, b
  * le dégradé tient dans le cadre d'1 dp (transparent) du bouton et s'y répète : le rang du haut reprend le ton du bas,
  * celui du bas le ton clair du haut ; le reflet blanc est juste sous le cadre, en retrait d'1 dp, et suit les arrondis.
  */
-fun Modifier.pleinSport(rayon: Dp): Modifier = piece { enfoncee ->
+fun Modifier.pleinSport(rayon: Dp): Modifier = pleinSport(rayon, PartAppui())
+private fun Modifier.pleinSport(rayon: Dp, appui: PartAppui): Modifier = piece(appui) { enfoncee ->
     // Croquis 176 : le bouton plein s'enfonce d'un seul tenant et sa lueur s'éteint un instant sous le doigt ([enfoncee]).
     // Un bouton bas (40 : « Ajouter », 48 : « Montre ») perd de la lueur dans le calcul du flou : elle est remise à la
     // force mesurée sur la planche (celle du grand bouton de 52).
@@ -307,15 +316,16 @@ fun Modifier.pleinSport(rayon: Dp): Modifier = piece { enfoncee ->
     drawRect(Brush.verticalGradient(listOf(Color(0xFFFF7A40), Color(0xFFF25A1C)), startY = un, endY = size.height - un))
     drawRect(Color(0xFFF25A1C), Offset.Zero, Size(size.width, un))
     drawRect(Color(0xFFFF7A40), Offset(0f, size.height - un), Size(size.width, un))
-}.drawWithContent {
+}.creuxSousLeDoigt(rayon, appui, Matiere.Sport, plein = true).drawWithContent {
     drawContent()
     refletHaut(Color(0x4DFFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2), 1.dp.toPx())
 }
 
 /** La discipline choisie sur le rail de la carte : un rond orange uni et sa lueur diffuse dessous. */
-fun Modifier.rondActif(): Modifier = drawBehind {
-    ombreBoite(Teintes.orange.copy(alpha = 0.7f), 0f, 8.dp.toPx(), 18.dp.toPx(), -6.dp.toPx(), size.minDimension / 2)
-}.clip(CircleShape).background(TenueSport.orange)
+fun Modifier.rondActif(): Modifier = rondActif(PartAppui())
+private fun Modifier.rondActif(appui: PartAppui): Modifier = piece(appui) { enfoncee ->
+    ombreBoite(Teintes.orange.copy(alpha = 0.7f * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)), 0f, 8.dp.toPx(), 18.dp.toPx(), -6.dp.toPx(), size.minDimension / 2)
+}.clip(CircleShape).background(TenueSport.orange).creuxSousLeDoigt(100.dp, appui, Matiere.Sport, plein = true)
 
 /** Le verre clair (« --verre-b ») : du blanc à 15 % en haut à gauche, à 4 % en bas à droite, à 160°. */
 private fun DrawScope.verreClair() {
@@ -394,8 +404,9 @@ fun Modifier.creuxSport(rayon: Dp, bord: Color? = null): Modifier =
  */
 fun Modifier.flottant(rayon: Dp, bord: Color? = null): Modifier {
     val forme = RoundedCornerShape(rayon)
-    return drawBehind { ombreBoite(Color.Black.copy(alpha = 0.7f), 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
-        .clip(forme).refletCarte().drawBehind { verreFlottant() }
+    val appui = PartAppui()
+    return piece(appui).drawBehind { if (appui.part < 1f) ombreBoite(Color.Black.copy(alpha = 0.7f * (1f - appui.part)), 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
+        .clip(forme).refletCarte().drawBehind { verreFlottant() }.creuxSousLeDoigt(rayon, appui, Matiere.Sport)
         .then(if (bord == null) Modifier else Modifier.border(1.dp, bord, forme))
 }
 

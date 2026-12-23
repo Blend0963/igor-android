@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,10 +90,9 @@ fun dataOf(vararg pairs: Pair<String, Any?>): JsonObject = JsonObject(pairs.mapN
 /** A small rounded word, touchable when `onClick` is given. */
 @Composable
 fun Chip(label: String, modifier: Modifier = Modifier, on: Boolean = false, colour: Color = IgorColors.texte, icon: String? = null, onClick: (() -> Unit)? = null) {
-    val view = LocalView.current
     Row(
         modifier.verreVivant(14.dp, if (on) CardColors.acc else null)
-            .let { m -> if (onClick != null) m.clickable(role = Role.Button) { Haptics.touch(view); onClick() } else m }
+            .let { m -> if (onClick != null) m.clickable(role = Role.Button) { onClick() } else m }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

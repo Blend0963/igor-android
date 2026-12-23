@@ -356,4 +356,4 @@ private fun SendGlyph(tint: Color) {
     }
 }
 
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.clickable(interactionSource = null, indication = null, onClick = onClick)
+private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.clickable(interactionSource = null, indication = work.igor.theme.AppuiIgor.SansDessin, onClick = onClick)

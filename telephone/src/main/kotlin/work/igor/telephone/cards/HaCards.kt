@@ -28,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -119,7 +118,6 @@ private fun TextValue(s: EntityState, env: CardEnv, modifier: Modifier = Modifie
 /** Home Assistant's « entities »: one line each, switched, pressed, chosen or written in place; the rest opens. */
 @Composable
 fun EntitiesView(card: EntitiesCard, env: CardEnv) {
-    val view = LocalView.current
     Frame(card.title) {
         card.rows.forEach { r ->
             val s = env.states[r.entity]
@@ -128,7 +126,6 @@ fun EntitiesView(card: EntitiesCard, env: CardEnv) {
             var menu by remember { mutableStateOf(false) }
             Row(
                 Modifier.fillMaxWidth().clickable(enabled = s != null && act != RowAct.Text, role = Role.Button) {
-                    Haptics.touch(view)
                     when (act) {
                         RowAct.Toggle, RowAct.Press -> env.onTap(TileSpec(r.entity, name, r.icon, service = if (s?.domain == "input_button") "input_button.press" else null))
                         RowAct.Choose -> menu = true
@@ -155,12 +152,10 @@ fun EntitiesView(card: EntitiesCard, env: CardEnv) {
 @Composable
 fun HaTileView(card: HaTileCard, env: CardEnv) {
     val s = env.states[card.entity]
-    val view = LocalView.current
     val name = card.name ?: s?.name ?: card.entity
     Frame(null) {
         Row(
             Modifier.fillMaxWidth().clickable(enabled = s != null, role = Role.Button) {
-                Haptics.touch(view)
                 if (rowAct(s) in setOf(RowAct.Toggle, RowAct.Press)) env.onTap(TileSpec(card.entity, name, card.icon)) else env.onLong(TileSpec(card.entity, name, card.icon))
             },
             verticalAlignment = Alignment.CenterVertically,

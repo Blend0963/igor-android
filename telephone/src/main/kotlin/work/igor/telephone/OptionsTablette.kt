@@ -104,10 +104,9 @@ fun BoxScope.OptionsACote(
 /** L'interrupteur de la tête de la feuille : ambre, 56 × 32 (la cible fait 48 de haut). */
 @Composable
 internal fun InterrupteurTete(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
-    val view = LocalView.current
     Box(
         Modifier.height(52.dp).semantics { contentDescription = o.label; stateDescription = if (o.on) "oui" else "non" }
-            .clickable(interactionSource = null, indication = null, role = Role.Switch) { Haptics.touch(view); onCall(o.call) },
+            .clickable(interactionSource = null, indication = work.igor.theme.AppuiIgor.SansDessin, role = Role.Switch) { onCall(o.call) },
         contentAlignment = Alignment.Center,
     ) {
         // La même pièce que partout (croquis 176 : la bille roule dans son creux).
@@ -237,14 +236,13 @@ private fun CurseurChaleur(o: Option.White, onCall: (ServiceCall) -> Unit) {
 /** « Couleur » : les pastilles du croquis, celle de la lampe cerclée ; « Roue › » garde la roue entière. */
 @Composable
 private fun Pastilles(o: Option.Hue, chosen: (Hs) -> Unit, onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit) {
-    val view = LocalView.current
     val choisie = if (o.current != null) TableauTablette.pastilleChoisie(o.hue, o.saturation) else null
     // « Roue › » prend sa cible vers le haut (l'écart d'avant l'étiquette), sans déplacer l'étiquette du croquis.
     Row(verticalAlignment = Alignment.Bottom) {
         EtiquetteCarte(o.label, Modifier.weight(1f).padding(bottom = 5.5.dp))
         Text("Roue ›", style = style.copy(color = IgorColors.pale, fontSize = 12.5.sp, lineHeight = 17.sp),
             modifier = Modifier.semantics { contentDescription = "Roue des couleurs" }.clip(RoundedCornerShape(10.dp))
-                .clickable(role = Role.Button) { Haptics.touch(view); onOpen(o.label) }.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
+                .clickable(role = Role.Button) { onOpen(o.label) }.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         TableauTablette.PASTILLES.forEachIndexed { i, p ->
@@ -252,8 +250,8 @@ private fun Pastilles(o: Option.Hue, chosen: (Hs) -> Unit, onOpen: (String) -> U
             // La cible fait 48 de haut ; la pastille dessinée 38.
             Box(
                 Modifier.size(38.dp, 48.dp).semantics { contentDescription = "couleur ${i + 1}"; stateDescription = if (on) "choisie" else "" }
-                    .clickable(interactionSource = null, indication = null, role = Role.Button) {
-                        Haptics.touch(view); chosen(p.hs); onCall(o.call(p.hs.hue.toDouble(), p.hs.saturation.toDouble()))
+                    .clickable(interactionSource = null, indication = work.igor.theme.AppuiIgor.SansDessin, role = Role.Button) {
+                        chosen(p.hs); onCall(o.call(p.hs.hue.toDouble(), p.hs.saturation.toDouble()))
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -275,7 +273,6 @@ private fun Pastilles(o: Option.Hue, chosen: (Hs) -> Unit, onOpen: (String) -> U
 /** Une liste à choisir (effet, mode, source…) : des pilules deux par deux, celle en cours en ambre. */
 @Composable
 private fun Pilules(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
-    val view = LocalView.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         o.choices.chunked(2).forEach { paire ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -283,7 +280,7 @@ private fun Pilules(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
                     Box(
                         Modifier.weight(1f).height(46.dp).then(if (c.selected) Modifier.boutonChoisi(23.dp, IgorColors.ambre, work.igor.telephone.coeur.feuilleMilieu) else Modifier.verre(23.dp))
                             .semantics { stateDescription = if (c.selected) "choisi" else "" }
-                            .clickable(role = Role.RadioButton) { Haptics.touch(view); onCall(c.call) }.padding(horizontal = 18.dp),
+                            .clickable(role = Role.RadioButton) { onCall(c.call) }.padding(horizontal = 18.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(c.label, style = style.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (c.selected) IgorColors.ambre else IgorColors.texte), maxLines = 1,

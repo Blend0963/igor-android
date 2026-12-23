@@ -143,12 +143,15 @@ fun Modifier.verreVivant(rayon: androidx.compose.ui.unit.Dp, allume: androidx.co
 class Retour(private val vue: View) {
     /** L'appareil a-t-il un vibreur ? Lu une fois (l'autoradio n'en a pas : rien n'est même demandé à Android). */
     private val vibreur: Boolean by lazy { aUnVibreur(vue.context) }
-    private fun joue(geste: MotifRetour.Geste) {
+    internal fun joue(geste: MotifRetour.Geste) {
         val constante = MotifRetour.constante(geste, Build.VERSION.SDK_INT, vibreur) ?: return
         runCatching { vue.performHapticFeedback(constante) }
     }
 
-    /** Un appui sur un bouton, une tuile, un onglet. */
+    /**
+     * Un appui. Les boutons, tuiles et onglets n'ont PAS à le demander : [AppuiIgor] joue les deux coups tout seul. Pour
+     * un toucher qui ne passe pas par un `clickable` (la carte).
+     */
     fun appui() = joue(MotifRetour.Geste.APPUI)
     /** Un appui long qui vient d'être reconnu (la feuille d'options s'ouvre). */
     fun appuiLong() = joue(MotifRetour.Geste.APPUI_LONG)
@@ -177,11 +180,13 @@ fun avecCrans(valeur: Float, plage: ClosedFloatingPointRange<Float>, onChange: (
 
 /** Quel motif d'Android pour quel geste, selon la version (la logique seule, sans appareil). */
 object MotifRetour {
-    enum class Geste { APPUI, APPUI_LONG, CRAN, BUTEE, CONFIRME, REFUS }
+    enum class Geste { APPUI, RELACHER, APPUI_LONG, CRAN, BUTEE, CONFIRME, REFUS }
 
     /** La constante de `HapticFeedbackConstants` à jouer ; null : rien (pas de vibreur, ou pas de motif juste sur cette version). */
     fun constante(geste: Geste, api: Int, vibreur: Boolean): Int? = if (!vibreur) null else when (geste) {
         Geste.APPUI -> HapticFeedbackConstants.VIRTUAL_KEY
+        // Le bouton qui remonte, plus léger ; le motif n'existe pas avant Android 8.1 : rien, plutôt qu'un second coup aussi fort.
+        Geste.RELACHER -> if (api >= 27) HapticFeedbackConstants.VIRTUAL_KEY_RELEASE else null
         Geste.APPUI_LONG -> HapticFeedbackConstants.LONG_PRESS
         Geste.CRAN -> if (api >= 27) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.CLOCK_TICK
         Geste.BUTEE -> HapticFeedbackConstants.CLOCK_TICK
@@ -199,25 +204,3 @@ fun aUnVibreur(ctx: android.content.Context): Boolean = runCatching {
 /** Le retour haptique de l'écran en cours. */
 @Composable
 fun retour(): Retour { val vue = LocalView.current; return remember(vue) { Retour(vue) } }
-
-/**
- * L'appui du croquis 176 : tant que le doigt est posé ([source] est celle du `clickable`), la pièce s'enfonce (elle
- * rétrécit à 97 % en 120 ms) ; au relâcher elle ressort en 220 ms, avec un léger rebond sauf si [rebond] est faux
- * (autoradio) ou si les animations sont réduites. Avec [vibre], une petite vibration marque le début de l'appui.
- */
-fun Modifier.appui(source: InteractionSource, rebond: Boolean = true, vibre: Boolean = true): Modifier = composed {
-    val presse by source.collectIsPressedAsState()
-    val reduit = animationsReduites()
-    val retour = retour()
-    val echelle = remember { Animatable(1f) }
-    LaunchedEffect(presse) {
-        if (presse) {
-            if (vibre) retour.appui()
-            echelle.animateTo(0.97f, mouvement(Mouvement.APPUI_MS, reduit))
-        } else if (echelle.value != 1f) {
-            if (rebond && !reduit) echelle.animateTo(1.02f, mouvement(Mouvement.APPUI_MS))
-            echelle.animateTo(1f, mouvement(Mouvement.ETAT_MS, reduit))
-        }
-    }
-    graphicsLayer { scaleX = echelle.value; scaleY = echelle.value }
-}

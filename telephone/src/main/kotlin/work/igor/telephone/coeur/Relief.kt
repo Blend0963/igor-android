@@ -1,5 +1,7 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.PartAppui
+import work.igor.theme.creuxSousLeDoigt
 import work.igor.theme.piece
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,22 +39,17 @@ internal val billeArret = Color(0xFF77726A)
  */
 internal fun Modifier.plein(rayon: Dp, pinceau: Brush = degradeAmbre, lueur: Color = Color(0x73E2A94A)): Modifier =
     // Croquis 176 : le bouton plein s'enfonce d'un seul tenant et « sa lueur s'éteint un instant » sous le doigt.
-    piece { enfoncee -> lueurDuPlein(rayon, lueur, enfoncee) }.corpsDuPlein(rayon, pinceau)
+    PartAppui().let { appui -> piece(appui) { enfoncee -> lueurDuPlein(rayon, lueur, enfoncee) }.corpsDuPlein(rayon, pinceau, appui) }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.lueurDuPlein(rayon: Dp, lueur: Color, enfoncee: Float) {
     val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
     ombrePortee(lueur.copy(alpha = lueur.alpha * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)), 0f, 0f, 22.dp.toPx(), r, retrait = 4.dp.toPx())
 }
 
-private fun Modifier.corpsDuPlein(rayon: Dp, pinceau: Brush): Modifier =
-    ombre(Color(0x12FFFFFF), (-5).dp, 12.dp, 0.dp, rayon, dx = (-5).dp)
-        .ombre(Color(0x85000000), 6.dp, 14.dp, 0.dp, rayon, dx = 6.dp)
-        .clip(RoundedCornerShape(rayon)).background(pinceau)
-
-/** Pour les captures : le bouton plein tel qu'il est quand il est enfoncé de [enfoncee] (la lueur seule ; l'échelle est donnée à côté). */
-internal object PleinPourCapture {
-    fun Modifier.pleinFige(rayon: Dp, enfoncee: Float): Modifier = drawBehind { lueurDuPlein(rayon, Color(0x73E2A94A), enfoncee) }.corpsDuPlein(rayon, degradeAmbre)
-}
+private fun Modifier.corpsDuPlein(rayon: Dp, pinceau: Brush, appui: PartAppui): Modifier =
+    ombre(Color(0x12FFFFFF), (-5).dp, 12.dp, 0.dp, rayon, dx = (-5).dp) { 1f - appui.part }
+        .ombre(Color(0x85000000), 6.dp, 14.dp, 0.dp, rayon, dx = 6.dp) { 1f - appui.part }
+        .clip(RoundedCornerShape(rayon)).background(pinceau).creuxSousLeDoigt(rayon, appui, plein = true)
 
 /** Le nombre de paliers du socle (pour les ombres intérieures, encore en paliers comme le creux du socle). */
 private fun nombreDePaliers(flouPx: Float, alpha: Float): Int = work.igor.commun.theme.ThemeIgor.nombreDePaliers(flouPx, alpha.toDouble())
@@ -106,11 +103,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.ombrePortee(c: Colo
 
 /**
  * Une ombre CSS (« dx dy flou étalement couleur ») dessinée sans flou, par la méthode du socle (des dégradés sur une
- * cloche de Gauss d'écart-type flou / 2). À poser avant le fond ; elle déborde de la pièce.
+ * cloche de Gauss d'écart-type flou / 2). À poser avant le fond ; elle déborde de la pièce. [force] : ce qu'il en reste (sous le doigt, rien).
  */
-internal fun Modifier.ombre(couleur: Color, dy: Dp, flou: Dp, etale: Dp, rayon: Dp, dx: Dp = 0.dp): Modifier = drawBehind {
+internal fun Modifier.ombre(couleur: Color, dy: Dp, flou: Dp, etale: Dp, rayon: Dp, dx: Dp = 0.dp, force: () -> Float = { 1f }): Modifier = drawBehind {
+    val f = force(); if (f <= 0f) return@drawBehind
     val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-    ombrePortee(couleur, dx.toPx(), dy.toPx(), flou.toPx(), r, retrait = -etale.toPx())
+    ombrePortee(if (f == 1f) couleur else couleur.copy(alpha = couleur.alpha * f), dx.toPx(), dy.toPx(), flou.toPx(), r, retrait = -etale.toPx())
 }
 
 /**

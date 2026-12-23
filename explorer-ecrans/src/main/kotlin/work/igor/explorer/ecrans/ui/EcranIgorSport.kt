@@ -255,11 +255,10 @@ private fun FiltresSport(choisi: FamilleSport?, onSport: (FamilleSport?) -> Unit
 
 @Composable
 private fun BoutonsSports(choisi: FamilleSport?, onSport: (FamilleSport?) -> Unit, taille: Dp) {
-    val retour = work.igor.theme.retour()
     @Composable fun Rond(nom: String, oui: Boolean, teinte: Color, f: FamilleSport?, contenu: @Composable () -> Unit) =
         Box(Modifier.size(taille).then(if (oui) Modifier.drawBehind { if (f != null) ombreBoite(teinte, 0f, 8.dp.toPx(), 18.dp.toPx(), -6.dp.toPx(), size.minDimension / 2) } else Modifier)
             .clip(CircleShape).then(if (oui) Modifier.background(teinte) else Modifier)
-            .clickable(role = Role.Tab) { retour.appui(); onSport(f) }.semantics { contentDescription = nom; selected = oui }, contentAlignment = Alignment.Center) { contenu() }
+            .clickable(role = Role.Tab) { onSport(f) }.semantics { contentDescription = nom; selected = oui }, contentAlignment = Alignment.Center) { contenu() }
     Rond("Toutes les disciplines", choisi == null, TenueSport.texte, null) {
         TitreSport("Tout", if (choisi == null) Color(0xFF141516) else TenueSport.pale, (taille.value * 0.3f).sp, lignes = 1)
     }

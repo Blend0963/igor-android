@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,7 +37,6 @@ import work.igor.telephone.MdiIcon
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BankView(card: BankCard, env: CardEnv, compact: Boolean = false) {
-    val view = LocalView.current
     val sum = bankSummary(card, env.states)
     Frame(card.title ?: "comptes") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -47,7 +45,7 @@ fun BankView(card: BankCard, env: CardEnv, compact: Boolean = false) {
                 if (!compact && sum.month != null) Text(sum.month!!, style = text.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.padding(top = 2.dp))
             }
             // In the home: the way to the bank beside the total.
-            if (compact) card.links.firstOrNull()?.let { l -> LinkChip(l.name, l.icon) { Haptics.touch(view); env.onGo(l.go) } }
+            if (compact) card.links.firstOrNull()?.let { l -> LinkChip(l.name, l.icon) { env.onGo(l.go) } }
         }
         if (!compact) {
             sum.accounts.forEach { (name, v) ->
@@ -59,7 +57,7 @@ fun BankView(card: BankCard, env: CardEnv, compact: Boolean = false) {
             }
             sum.budgets?.let { Text(it, style = text.copy(fontSize = 14.sp, color = if (it.startsWith("Budget dépassé")) IgorColors.ambre else IgorColors.texte), modifier = Modifier.padding(top = 8.dp)) }
             if (card.links.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                card.links.forEach { l -> LinkChip(l.name, l.icon) { Haptics.touch(view); env.onGo(l.go) } }
+                card.links.forEach { l -> LinkChip(l.name, l.icon) { env.onGo(l.go) } }
             }
         }
     }

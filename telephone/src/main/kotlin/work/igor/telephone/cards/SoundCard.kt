@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -125,12 +124,11 @@ private object SonGarde {
  */
 @Composable
 fun SonSiteVue(title: String, e: EtatSon, panne: String?, onGeste: (GesteSon) -> Unit) {
-    val view = LocalView.current
     Frame(title) {
         VolumeSon("Volume", if (e.muet) "Muet" else VueSon.volume(e.general), e.general, sourdine = e.muet) { onGeste(GesteSon.Volume(CibleSon.General, it)) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(VueSon.sortie(e.sortie), style = text.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.weight(1f), maxLines = 1)
-            SonPilule(if (e.muet) "Remettre le son" else "Couper le son", Modifier) { Haptics.touch(view); onGeste(GesteSon.Muet(!e.muet)) }
+            SonPilule(if (e.muet) "Remettre le son" else "Couper le son", Modifier) { onGeste(GesteSon.Muet(!e.muet)) }
         }
         e.tele?.let { t ->
             Box(Modifier.padding(top = 10.dp)) {
@@ -141,7 +139,7 @@ fun SonSiteVue(title: String, e: EtatSon, panne: String?, onGeste: (GesteSon) ->
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp).verre(14.dp)
                 .semantics { stateDescription = if (on) "oui" else "non" }
-                .clickable(role = Role.Switch) { Haptics.touch(view); onGeste(GesteSon.Bluetooth(if (on) ActionBluetooth.Eteindre else ActionBluetooth.Allumer)) }
+                .clickable(role = Role.Switch) { onGeste(GesteSon.Bluetooth(if (on) ActionBluetooth.Eteindre else ActionBluetooth.Allumer)) }
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -149,9 +147,9 @@ fun SonSiteVue(title: String, e: EtatSon, panne: String?, onGeste: (GesteSon) ->
             work.igor.telephone.coeur.Interrupteur(on, largeur = 40.dp, hauteur = 24.dp)
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SoundButton("Appairer", true, Modifier.weight(1f)) { Haptics.touch(view); onGeste(GesteSon.Bluetooth(ActionBluetooth.Appairer)) }
+            SoundButton("Appairer", true, Modifier.weight(1f)) { onGeste(GesteSon.Bluetooth(ActionBluetooth.Appairer)) }
             SoundButton("Déconnecter", e.appareil != null, Modifier.weight(1f)) {
-                Haptics.touch(view); onGeste(GesteSon.Bluetooth(ActionBluetooth.Deconnecter))
+                onGeste(GesteSon.Bluetooth(ActionBluetooth.Deconnecter))
             }
         }
         Text(VueSon.appareil(e), style = text.copy(fontSize = 13.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -196,7 +194,6 @@ private fun SonPilule(label: String, modifier: Modifier, onClick: () -> Unit) {
  */
 @Composable
 private fun SoundEntitesView(card: SoundCard, env: CardEnv) {
-    val view = LocalView.current
     val look = soundLook(card, env.states)
     Frame(card.title) {
         if (look.volumePresence != Presence.Absent) {
@@ -228,7 +225,7 @@ private fun SoundEntitesView(card: SoundCard, env: CardEnv) {
                 Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp).verre(14.dp)
                     .alpha(if (call == null) .45f else 1f)
                     .semantics { stateDescription = if (on) "oui" else "non" }
-                    .clickable(enabled = call != null, role = Role.Switch) { call?.let { Haptics.touch(view); env.onCall(it) } }
+                    .clickable(enabled = call != null, role = Role.Switch) { call?.let { env.onCall(it) } }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -241,7 +238,7 @@ private fun SoundEntitesView(card: SoundCard, env: CardEnv) {
             Triple("Déconnecter", look.disconnectCall, look.disconnectPresence).takeIf { look.disconnectPresence != Presence.Absent },
         )
         if (buttons.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            buttons.forEach { (label, call, _) -> SoundButton(label, call != null, Modifier.weight(1f)) { call?.let { Haptics.touch(view); env.onCall(it) } } }
+            buttons.forEach { (label, call, _) -> SoundButton(label, call != null, Modifier.weight(1f)) { call?.let { env.onCall(it) } } }
         }
         Text(
             look.device, style = text.copy(fontSize = 13.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis,

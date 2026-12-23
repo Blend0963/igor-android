@@ -1,6 +1,7 @@
 package work.igor.telephone
 
 import work.igor.theme.fondIgor
+import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -43,7 +43,6 @@ fun CodePad(
     onBiometric: (() -> Unit)? = null,
     onOk: (() -> Unit)? = null,
 ) {
-    val view = LocalView.current
     Column(
         Modifier.fillMaxSize().fondIgor().margeHaut().margeBas(),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -61,7 +60,7 @@ fun CodePad(
         Text(message ?: " ", style = style.copy(color = IgorColors.ambre, fontSize = 14.sp), textAlign = TextAlign.Center, modifier = Modifier.height(40.dp))
         val rows = listOf("123", "456", "789")
         rows.forEach { r ->
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { r.forEach { d -> Key(d.toString()) { Haptics.touch(view); onDigit(d) } } }
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { r.forEach { d -> Key(d.toString()) { onDigit(d) } } }
             Spacer(Modifier.height(14.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -70,7 +69,7 @@ fun CodePad(
                 onOk != null -> Key("valider", small = true, onClick = onOk)
                 else -> Box(Modifier.size(72.dp))
             }
-            Key("0") { Haptics.touch(view); onDigit('0') }
+            Key("0") { onDigit('0') }
             Key("effacer", small = true, onClick = onErase)
         }
     }
@@ -79,7 +78,7 @@ fun CodePad(
 @Composable
 private fun Key(label: String, small: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(72.dp).clip(CircleShape).background(IgorColors.carte).clickable(role = Role.Button, onClick = onClick),
+        Modifier.size(72.dp).verre(36.dp).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = style.copy(fontSize = if (small) 13.sp else 26.sp, color = if (small) IgorColors.pale else IgorColors.texte)) }
 }

@@ -110,7 +110,9 @@ private fun Chips(chips: List<Chip>, env: CardEnv) {
                     .then(
                         if (tile != null) Modifier.combinedClickable(
                             role = Role.Button,
-                            onClick = { Haptics.touch(view); env.onTap(tile) },
+                            onClick = { env.onTap(tile) },
+                            // (La vibration est la nôtre : celle de Compose ferait un second coup.)
+                            hapticFeedbackEnabled = false,
                             onLongClick = { Haptics.long(view); env.onLong(tile) },
                         ) else Modifier,
                     )

@@ -316,10 +316,9 @@ internal object PisteBlanc {
 internal fun ActionsRow(o: Option.Actions, onCall: (ServiceCall) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         o.actions.forEach { a ->
-            val view = LocalView.current
             Column(
                 Modifier.weight(1f).height(64.dp).verre(14.dp)
-                    .clickable(role = Role.Button) { Haptics.touch(view); onCall(a.call) }.padding(6.dp),
+                    .clickable(role = Role.Button) { onCall(a.call) }.padding(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 MdiIcon(a.icon, IgorColors.texte, 20.dp)
@@ -345,11 +344,10 @@ private fun SourcesPage(lines: List<LigneSource>, word: String?, onToggle: (Stri
 
 @Composable
 private fun SourceSwitch(l: LigneSource, onClick: () -> Unit) {
-    val view = LocalView.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).verre(22.dp)
             .semantics { stateDescription = if (l.affichee) "affichée" else "masquée" }
-            .clickable(role = Role.Switch) { Haptics.touch(view); onClick() }.padding(horizontal = 18.dp, vertical = 10.dp),
+            .clickable(role = Role.Switch) { onClick() }.padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -366,11 +364,10 @@ private fun Label(t: String) = work.igor.telephone.coeur.EtiquetteCarte(t, Modif
 /** A setting's line: its name, its value now, and « › » to its page. */
 @Composable
 private fun Line(label: String, value: String?, dot: Color?, onClick: () -> Unit) {
-    val view = LocalView.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).verre(22.dp)
             .semantics { stateDescription = value ?: "en couleur" }
-            .clickable(role = Role.Button) { Haptics.touch(view); onClick() }.padding(horizontal = 18.dp, vertical = 12.dp),
+            .clickable(role = Role.Button) { onClick() }.padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = style.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
@@ -383,12 +380,11 @@ private fun Line(label: String, value: String?, dot: Color?, onClick: () -> Unit
 /** A choice on its page: one per line, the chosen one light. */
 @Composable
 private fun ListRow(label: String, detail: String?, on: Boolean, onClick: () -> Unit) {
-    val view = LocalView.current
     Row(
         Modifier.padding(bottom = 6.dp).fillMaxWidth().heightIn(min = 50.dp)
             .then(if (on) Modifier.clip(RoundedCornerShape(14.dp)).background(IgorColors.texte) else Modifier.verre(14.dp))
             .semantics { stateDescription = if (on) "choisi" else "" }
-            .clickable(role = Role.RadioButton) { Haptics.touch(view); onClick() }.padding(horizontal = 18.dp, vertical = 10.dp),
+            .clickable(role = Role.RadioButton) { onClick() }.padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -406,11 +402,10 @@ internal fun BigChoices(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
         o.choices.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { c ->
-                    val view = LocalView.current
                     Column(
                         Modifier.weight(1f).height(74.dp).then(if (c.selected) Modifier.clip(RoundedCornerShape(16.dp)).background(IgorColors.texte) else Modifier.verre(16.dp))
                             .semantics { stateDescription = if (c.selected) "choisie" else "" }
-                            .clickable(role = Role.RadioButton) { Haptics.touch(view); onCall(c.call) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            .clickable(role = Role.RadioButton) { onCall(c.call) }.padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Text(c.label, style = style.copy(fontSize = 16.sp, color = if (c.selected) IgorColors.fond else IgorColors.texte), maxLines = 1)
                         if (c.detail != null) Text(c.detail!!, style = style.copy(fontSize = 12.sp, color = if (c.selected) IgorColors.fond.copy(alpha = 0.66f) else IgorColors.pale), maxLines = 1)
@@ -424,11 +419,10 @@ internal fun BigChoices(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
 
 @Composable
 private fun Pill(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val view = LocalView.current
     Box(
         modifier.height(44.dp).then(if (on) Modifier.clip(RoundedCornerShape(22.dp)).background(IgorColors.texte) else Modifier.verre(22.dp))
             .semantics { stateDescription = if (on) "choisi" else "" }
-            .clickable(role = Role.RadioButton) { Haptics.touch(view); onClick() }.padding(horizontal = 16.dp),
+            .clickable(role = Role.RadioButton) { onClick() }.padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = style.copy(fontSize = 14.sp, color = if (on) IgorColors.fond else IgorColors.texte), maxLines = 1) }
 }
@@ -436,11 +430,10 @@ private fun Pill(label: String, on: Boolean, modifier: Modifier = Modifier, onCl
 /** The switch, as on the site: light when on. */
 @Composable
 internal fun Toggle(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
-    val view = LocalView.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).verre(22.dp)
             .semantics { stateDescription = if (o.on) "oui" else "non" }
-            .clickable(role = Role.Switch) { Haptics.touch(view); onCall(o.call) }.padding(horizontal = 18.dp, vertical = 12.dp),
+            .clickable(role = Role.Switch) { onCall(o.call) }.padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(o.label, style = style.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))

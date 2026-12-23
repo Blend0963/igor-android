@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,7 +32,6 @@ import work.igor.telephone.MdiIcon
  */
 @Composable
 fun ButtonsCard(card: Card.Buttons, env: CardEnv) {
-    val view = LocalView.current
     // The tablet keeps only what acts in the house: nothing that opens elsewhere.
     val shown = if (env.tablet) card.buttons.filter { it.action is ButtonAction.Service } else card.buttons
     if (shown.isEmpty()) return
@@ -44,7 +42,7 @@ fun ButtonsCard(card: Card.Buttons, env: CardEnv) {
                     line.forEach { b ->
                         Column(
                             Modifier.weight(1f).height(if (card.big) 84.dp else 64.dp).verre(14.dp)
-                                .clickable(role = Role.Button) { Haptics.touch(view); env.onButton(b) }.padding(8.dp),
+                                .clickable(role = Role.Button) { env.onButton(b) }.padding(8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                         ) {
                             MdiIcon(b.icon, IgorColors.texte, 22.dp)

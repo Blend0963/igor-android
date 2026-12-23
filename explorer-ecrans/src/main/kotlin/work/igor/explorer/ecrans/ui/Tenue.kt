@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.PartAppui
+import work.igor.theme.creuxSousLeDoigt
+import work.igor.theme.gorgeSousLeDoigt
 import work.igor.theme.piece
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.foundation.layout.offset
@@ -172,9 +175,11 @@ fun Modifier.verreCarte(forme: Shape): Modifier = verreCarte(forme, ombre = true
  */
 fun Modifier.verreCarte(forme: Shape, ombre: Boolean): Modifier = composed {
     val filet = Couleurs.filetVerre
+    // Un bouton posé sur la carte s'enfonce comme les autres : son ombre s'efface, il se creuse (croquis 176).
+    val appui = remember { PartAppui() }
     this
-        .then(if (!ombre) Modifier else Modifier.drawBehind { ombreDuVerre(forme) })
-        .clip(forme).then(if (ombre) Modifier.fondDeVerre(1.dp, 1.dp).border(1.dp, filet, forme) else Modifier.fondDeVerre(haut = 1.dp).drawBehind { refletDuHaut(forme, filet) })
+        .then(if (!ombre) Modifier else Modifier.piece(appui).drawBehind { ombreDuVerre(forme, 1f - appui.part) })
+        .clip(forme).then(if (ombre) Modifier.fondDeVerre(1.dp, 1.dp).drawBehind { if (appui.part > 0f) gorgeSousLeDoigt(rayonDe(forme), appui.part) }.border(1.dp, filet, forme) else Modifier.fondDeVerre(haut = 1.dp).drawBehind { refletDuHaut(forme, filet) })
         .drawWithContent {
             drawContent()
             // Deux lignes, comme le croquis : le filet, puis le reflet juste dessous.
@@ -190,10 +195,11 @@ private fun DrawScope.rayonDe(forme: Shape): Float =
  * L'ombre du verre posé sur la carte : « 0 16px 30px -14px rgba(0,0,0,.7) », douce, rentrée sur les côtés. Comme en
  * CSS, elle ne passe pas SOUS la plaque (le verre est translucide : elle l'assombrirait) : la forme en est découpée.
  */
-internal fun DrawScope.ombreDuVerre(forme: Shape) {
+internal fun DrawScope.ombreDuVerre(forme: Shape, force: Float = 1f) {
+    if (force <= 0f) return
     val trou = Path().apply { addOutline(forme.createOutline(size, layoutDirection, this@ombreDuVerre)) }
     clipPath(trou, ClipOp.Difference) {
-        ombreEnDegrades(Color.Black.copy(alpha = 0.7f), 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayonDe(forme))
+        ombreEnDegrades(Color.Black.copy(alpha = 0.7f * force), 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayonDe(forme))
     }
 }
 
@@ -224,10 +230,11 @@ val AmbrePlein = listOf(Color(0xFFF0BD62), Color(0xFFC98F33))
  * Le bouton plein ambre (croquis 175) : le relief de la matière, le dégradé en biais, et son halo ambre
  * (« 0 0 22px -4px rgba(226,169,74,.45) », sans flou : ombreEnDegrades).
  */
-fun Modifier.plein(rayon: Dp): Modifier = this
+fun Modifier.plein(rayon: Dp): Modifier = plein(rayon, PartAppui())
+private fun Modifier.plein(rayon: Dp, appui: PartAppui): Modifier = this
     // Croquis 176 : le bouton plein s'enfonce d'un seul tenant et sa lueur s'éteint un instant sous le doigt.
-    .piece { enfoncee -> ombreEnDegrades(Color(0x73E2A94A).let { it.copy(alpha = it.alpha * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)) }, 0f, 22.dp.toPx(), -4.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
-    .verre(rayon).drawBehind { drawRect(degradeEnBiais(145f, AmbrePlein)) }
+    .piece(appui) { enfoncee -> ombreEnDegrades(Color(0x73E2A94A).let { it.copy(alpha = it.alpha * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)) }, 0f, 22.dp.toPx(), -4.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
+    .verre(rayon).drawBehind { drawRect(degradeEnBiais(145f, AmbrePlein)) }.creuxSousLeDoigt(rayon, appui, plein = true)
 
 /** Le rouge d'« Arrêter » et de la vitesse au-dessus de la limite (« stop », « trop ») : de haut en bas. */
 internal val RougeArret = listOf(Color(0xFFEF4049), Color(0xFFD42630))
