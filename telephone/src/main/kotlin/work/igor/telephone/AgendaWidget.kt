@@ -221,7 +221,7 @@ class AgendaWidget(private val donnees: EtatWidgetAgenda? = null, private val ma
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val d = donnees ?: DonneesAgendaWidget.charge(context)
         val idAndroid = runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrNull()
-        val dessin = Dessin(context, imposee = work.igor.telephone.widgets.BudgetImages.pour(context, idAndroid, bourse = false))
+        val dessin = Dessin(context, imposee = work.igor.telephone.widgets.BudgetImages.pour(context, idAndroid, pages = 0))
         provideContent {
             val etat = currentState<Preferences>()
             // Le jour touché vaut 5 min ; au-delà (ou sans heure de choix), aujourd'hui.

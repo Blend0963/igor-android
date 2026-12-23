@@ -28,20 +28,28 @@ import kotlin.math.min
  * Ce que Glance ne sait pas tracer, dessiné en image par l'application à chaque mise à jour (croquis 99 B et 100) : la
  * phrase en Barlow avec son mot coloré, la bande météo (température heure par heure, barres de pluie, vigilance),
  * l'arc et la petite courbe d'une jauge, le bord pointillé de ce qui vient d'apparaître. Les tailles sont en dp ;
- * [Dessin.echelle] est la densité de l'écran, plafonnée (la mémoire des images d'un widget est comptée).
+ * [Dessin.echelle] est la densité de l'écran : une image fait exactement les pixels de sa boîte ([TailleImage]) et se
+ * pose sans être ajustée ([ImageNette]). Seule la mémoire permise à un widget peut l'abaisser ([BudgetImages]).
  */
-class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMetrics.density, imposee: BudgetImages.Echelles? = null) {
+class Dessin(private val ctx: Context, private val densite: Float = ctx.resources.displayMetrics.density, imposee: BudgetImages.Echelles? = null) {
     /** [imposee] : les finesses tenues dans la mémoire permise ([BudgetImages]) ; sinon la densité, bornée. */
     val echelle = imposee?.principale ?: min(max(densite, 1f), BudgetImages.PLAFOND)
-    private val echelleBourse = imposee?.bourse ?: min(echelle, 2f)
+    val echelleBourse = imposee?.bourse ?: echelle
+    /** Vrai quand les images sont au pixel de l'écran (elles se posent telles quelles) ; faux : la mémoire les a réduites. */
+    val exacte = TailleImage.exacte(echelle, densite)
+    val bourseExacte = TailleImage.exacte(echelleBourse, densite)
+    private val dpi = ctx.resources.displayMetrics.densityDpi
     private val barlow: Typeface = police(R.font.barlow_regular)
     private val barlowMoyen: Typeface = police(R.font.barlow_medium)
 
     private fun police(id: Int): Typeface = runCatching { ResourcesCompat.getFont(ctx, id) }.getOrNull() ?: Typeface.DEFAULT
 
     private fun px(dp: Float) = dp * echelle
-    private fun image(l: Float, h: Float): Pair<Bitmap, Canvas> {
-        val b = Bitmap.createBitmap(max(1, px(l).toInt()), max(1, px(h).toInt()), Bitmap.Config.ARGB_8888)
+    private fun image(l: Float, h: Float, e: Float = echelle): Pair<Bitmap, Canvas> {
+        val b = Bitmap.createBitmap(TailleImage.pixels(l, e), TailleImage.pixels(h, e), Bitmap.Config.ARGB_8888)
+        // À la finesse de l'écran, l'image porte SA densité : Android la pose pixel pour pixel, même si l'utilisateur a
+        // changé la taille d'affichage (la densité par défaut d'une image est celle de l'usine, pas celle en cours).
+        if (TailleImage.exacte(e, densite)) runCatching { b.density = dpi }
         return b to Canvas(b)
     }
 
@@ -55,6 +63,9 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
             .setLineSpacing(0f, 1.08f).setIncludePad(false).build().lineCount
     }
 
+    /** La hauteur (dp) de l'image d'une phrase dont le texte fait [pixels] de haut : la même pour l'image et pour sa boîte. */
+    fun hauteurImagePhrase(pixels: Int, lignes: Int, taille: Float = TAILLE_PHRASE): Float = min(hauteurPhrase(lignes, taille), pixels / echelle + 2f)
+
     /** La phrase d'Igor : Barlow, [mot] coloré, coupée à [lignes] lignes. */
     fun phrase(texte: String, mot: String?, couleur: Int, largeur: Float, lignes: Int, taille: Float = TAILLE_PHRASE): Bitmap {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = px(taille); typeface = barlow }
@@ -64,7 +75,7 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         val l = StaticLayout.Builder.obtain(s, 0, s.length, p, px(largeur).toInt().coerceAtLeast(1))
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, 1.08f).setIncludePad(false)
             .setMaxLines(lignes).setEllipsize(TextUtils.TruncateAt.END).build()
-        val (b, c) = image(largeur, min(hauteurPhrase(lignes, taille), l.height / echelle + 2f))
+        val (b, c) = image(largeur, hauteurImagePhrase(l.height, lignes, taille))
         l.draw(c)
         return b
     }
@@ -150,7 +161,10 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
         val choix = FriseMeteo.moments(h)
         val col = (gx1 - gx0 + px(8f)) / choix.size
         val k = FriseMeteo.facteur((gy1 - gy0) / echelle)
-        val bloc = px(FriseMeteo.BLOC * k)
+        // Une bande plus haute que ce que le bloc grossi remplit (23 décembre : un vide au-dessus et au-dessous de la frise) :
+        // les trois lignes du bloc s'écartent pour occuper la hauteur ; les lettres, elles, ne grossissent pas davantage.
+        val air = FriseMeteo.air((gy1 - gy0) / echelle, k)
+        val bloc = px(FriseMeteo.BLOC * k + air)
         val top = gy0 + ((gy1 - gy0) - bloc) / 2
         val heureP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = PALE; textSize = px(11f * k); typeface = barlow; textAlign = Paint.Align.CENTER }
         val tempP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXTE; textSize = px(15f * k); typeface = barlowMoyen; textAlign = Paint.Align.LEFT }
@@ -168,7 +182,7 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
             val avecCiel = sorte != null && ic >= px(11f)
             val largeurPaire = tempP.measureText(t) + if (avecCiel) ic + px(2f) else 0f
             var xp = cx - largeurPaire / 2
-            val yLigne = top + px(17f * k)
+            val yLigne = top + px(17f * k + air / 2)
             if (avecCiel) { CielWidget.dessine(c, sorte!!, xp, yLigne + (icone - ic) / 2, ic, if (alerte != null) melange(alerte, CARTE2, 0.12f) else melange(BOSSE_HAUT, BOSSE_BAS, 0.5f), dp = ic / px(1f)); xp += ic + px(2f) }
             c.drawText(t, xp, yLigne + icone * 0.78f, tempP)
             // La pluie : une barre pâle si rien n'est attendu, bleue et d'autant plus large que la pluie est forte.
@@ -185,13 +199,12 @@ class Dessin(private val ctx: Context, densite: Float = ctx.resources.displayMet
     /**
      * Une page de la bande Bourse (croquis 138) : le nom, le cours et la variation du jour à gauche, la petite courbe
      * de la séance à droite, les points des pages en pied (celui de cette page allumé). Fond transparent : la bande
-     * porte le fond. Échelle bornée à 2 : huit pages tiennent dans la mémoire permise à un widget.
+     * porte le fond. À la finesse de l'écran, sauf si la mémoire permise à un widget impose moins ([BudgetImages]).
      */
     fun pageBourse(nom: String, cours: String, variation: String, hausse: Boolean?, mini: List<Double>, i: Int, n: Int, largeur: Float, hauteur: Float): Bitmap {
         val e = echelleBourse
         fun p(dp: Float) = dp * e
-        val b = Bitmap.createBitmap(max(1, p(largeur).toInt()), max(1, p(hauteur).toInt()), Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
+        val (b, c) = image(largeur, hauteur, e)
         val couleur = when (hausse) { true -> ThemeIgor.VERT.toInt(); false -> ROUGE; null -> PALE }
         // Plus haute que sa base (place libre du widget) : le texte grossit d'un seul facteur, la courbe s'allonge.
         val k = (hauteur / BandeBourse.HAUTEUR).coerceIn(1f, 1.6f)

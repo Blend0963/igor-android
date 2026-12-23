@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Une image d'Igor dessinée au pixel de l'écran (TailleImage) : posée telle quelle, sans être étirée ni réduite
+     (elle ne rétrécit que si le lanceur donne moins de place qu'annoncé). Voir ImageNette. -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/image"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="centerInside" />
