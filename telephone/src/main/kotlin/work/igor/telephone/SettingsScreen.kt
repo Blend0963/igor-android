@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.interrupteur
 import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.telephone.coeur.plein
@@ -335,7 +336,7 @@ internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit, det
     Row(
         (if (groupe) Modifier else Modifier.padding(top = 10.dp).verre(22.dp)).fillMaxWidth().heightIn(min = 54.dp)
             .semantics { stateDescription = if (on) "activé" else "désactivé" }
-            .clickable(role = Role.Switch) { onChange(!on) }.padding(horizontal = if (groupe) 0.dp else 18.dp, vertical = 8.dp),
+            .interrupteur(on) { onChange(!on) }.padding(horizontal = if (groupe) 0.dp else 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.interrupteur
 import work.igor.telephone.coeur.boutonChoisi
 import work.igor.telephone.coeur.gorge
 import work.igor.telephone.coeur.bille
@@ -105,7 +106,7 @@ fun BoxScope.OptionsACote(
 internal fun InterrupteurTete(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
     Box(
         Modifier.height(52.dp).semantics { contentDescription = o.label; stateDescription = if (o.on) "oui" else "non" }
-            .clickable(interactionSource = null, indication = work.igor.theme.AppuiIgor.SansDessin, role = Role.Switch) { onCall(o.call) },
+            .interrupteur(o.on) { onCall(o.call) },
         contentAlignment = Alignment.Center,
     ) {
         // La même pièce que partout (croquis 176 : la bille roule dans son creux).

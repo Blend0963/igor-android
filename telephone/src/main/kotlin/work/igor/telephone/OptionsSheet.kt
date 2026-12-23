@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.interrupteur
 import work.igor.telephone.coeur.ombre
 import work.igor.theme.creux
 import work.igor.theme.verre
@@ -432,7 +433,7 @@ internal fun Toggle(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).verre(22.dp)
             .semantics { stateDescription = if (o.on) "oui" else "non" }
-            .clickable(role = Role.Switch) { onCall(o.call) }.padding(horizontal = 18.dp, vertical = 12.dp),
+            .interrupteur(o.on) { onCall(o.call) }.padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(o.label, style = style.copy(fontSize = 15.sp), modifier = Modifier.weight(1f))
@@ -481,7 +482,7 @@ private fun LineSlider(o: Option.Slider, onCall: (ServiceCall) -> Unit) {
     val steps = (((o.max - o.min) / o.step).roundToInt() - 1).coerceIn(0, 200)
     Label("${o.label} · ${if (o.step < 1f) value.toString().replace('.', ',') else value.roundToInt().toString()} ${o.unit}")
     Slider(
-        value = value, onValueChange = work.igor.theme.avecCrans(value, o.min..o.max) { r.prend(it) }, valueRange = o.min..o.max, steps = if (steps <= 100) steps else 0,
+        value = value, onValueChange = work.igor.theme.avecCrans(value, o.min..o.max, cran = if (o.unit == "°") 0.5f else null) { r.prend(it) }, valueRange = o.min..o.max, steps = if (steps <= 100) steps else 0,
         onValueChangeFinished = { onCall(o.call(r.lache())) },
         colors = SliderDefaults.colors(thumbColor = IgorColors.texte, activeTrackColor = IgorColors.texte, inactiveTrackColor = work.igor.theme.Matiere.Igor.creux,
             activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),

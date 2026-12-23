@@ -230,6 +230,7 @@ class AskActivity : ComponentActivity() {
         }
         // MediaRecorder a pris la main : pas de direct, l'onde seule, le texte à la fin.
         direct = if (d != null && a?.direct == true) d else { d?.annule(); null }
+        work.igor.theme.Retour(window.decorView).allume() // Igor écoute.
         state = AskState.Listening("")
         listening = lifecycleScope.launch {
             // Seulement la sienne : une écoute relancée par-dessus a déjà posé la nouvelle oreille.
@@ -297,6 +298,7 @@ class AskActivity : ComponentActivity() {
         val d = direct
         direct = null
         val audio = micro.stop() ?: run { d?.annule(); state = Micro.repli(autoradio, "C'était trop court."); return }
+        work.igor.theme.Retour(window.decorView).eteint() // La phrase est prise.
         // Dite au micro : la réponse sera dite à voix haute.
         parole.envoiParLaVoix()
         state = AskState.Thinking((state as? AskState.Listening)?.partial?.ifBlank { null } ?: "…")

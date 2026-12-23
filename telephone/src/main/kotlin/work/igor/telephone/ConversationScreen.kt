@@ -171,7 +171,7 @@ fun ConversationView(
                     else Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(52.dp).verre(26.dp)).padding(horizontal = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.semantics { contentDescription = if (recording) "Envoyer ce que j'ai dit" else "Parler à Igor" }.clickable(role = Role.Button, onClick = onEye)) {
+                    Box(Modifier.semantics { contentDescription = if (recording) "Envoyer ce que j'ai dit" else "Parler à Igor" }.clickable(interactionSource = null, indication = work.igor.theme.AppuiIgor.Muet, role = Role.Button, onClick = onEye)) {
                         if (recording) Box(Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).background(IgorColors.rouge)) else if (large) EyePlein(42.dp) else Eye(34.dp)
                     }
                     Spacer(Modifier.width(10.dp))

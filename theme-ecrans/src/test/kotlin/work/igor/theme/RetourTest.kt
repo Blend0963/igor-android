@@ -23,6 +23,22 @@ class RetourTest {
         assertEquals(HapticFeedbackConstants.REJECT, motif(Geste.REFUS))
     }
 
+    @Test fun `allumer et eteindre ne se sentent pas pareil, sur aucune version`() {
+        assertEquals(HapticFeedbackConstants.TOGGLE_ON, motif(Geste.ALLUME))
+        assertEquals(HapticFeedbackConstants.TOGGLE_OFF, motif(Geste.ETEINT))
+        assertEquals(HapticFeedbackConstants.VIRTUAL_KEY, motif(Geste.ALLUME, api = 33))
+        assertEquals(HapticFeedbackConstants.VIRTUAL_KEY_RELEASE, motif(Geste.ETEINT, api = 33))
+        assertEquals(HapticFeedbackConstants.CLOCK_TICK, motif(Geste.ETEINT, api = 26))
+        for (api in 26..36) org.junit.Assert.assertNotEquals(motif(Geste.ALLUME, api), motif(Geste.ETEINT, api))
+    }
+
+    @Test fun `le thermostat a un cran par demi-degre`() {
+        // De 7 à 35 degrés : un demi-degré fait 1/56 de la barre.
+        val b = Barre(); b.c.pas = 0.5f / 28f; b.c.pose((19f - 7f) / 28f)
+        b.va(*floatArrayOf(19.2f, 19.5f, 19.7f, 20f, 20.5f).map { (it - 7f) / 28f }.toFloatArray())
+        assertEquals(listOf(Geste.CRAN, Geste.CRAN, Geste.CRAN), b.joues)
+    }
+
     @Test fun `sur un Android plus ancien, un motif qui existe, ou rien plutot qu'un motif faux`() {
         // L'autoradio est un Android 10 ou 11 (API 29 ou 30), le plus ancien visé est Android 8 (API 26).
         assertEquals(HapticFeedbackConstants.CLOCK_TICK, motif(Geste.CRAN, api = 26))

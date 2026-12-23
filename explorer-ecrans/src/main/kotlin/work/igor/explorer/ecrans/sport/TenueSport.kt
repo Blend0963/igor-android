@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport
 
+import work.igor.theme.interrupteur
 import work.igor.theme.placeDeChoix
 import work.igor.theme.pastilleSuivie
 import work.igor.theme.billeQuiRoule
@@ -578,7 +579,7 @@ fun BoutonTenue(t: String, modifier: Modifier = Modifier, principal: Boolean = f
 @Composable
 fun InterrupteurSport(allume: Boolean, nom: String, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val forme = RoundedCornerShape(15.dp)
-    Box(modifier.size(58.dp, 48.dp).clickable(role = Role.Switch) { onChange(!allume) }
+    Box(modifier.size(58.dp, 48.dp).interrupteur(allume) { onChange(!allume) }
         .semantics { contentDescription = nom; stateDescription = if (allume) "allumé" else "éteint" }, contentAlignment = Alignment.CenterEnd) {
         Box(Modifier.size(50.dp, 30.dp)
             .then(if (allume) Modifier.clip(forme).background(TenueSport.orange.copy(alpha = 0.24f)).border(1.dp, TenueSport.orange.copy(alpha = 0.6f), forme) else Modifier.creux(15.dp, Matiere.Sport))) {
@@ -655,7 +656,7 @@ fun GlissiereSport(valeur: Float, onChange: (Float) -> Unit, modifier: Modifier 
         val p = m.measure(if (c.hasBoundedWidth) c.copy(minWidth = c.maxWidth + 2 * d, maxWidth = c.maxWidth + 2 * d) else c)
         layout(if (c.hasBoundedWidth) c.maxWidth else p.width, p.height) { p.place(if (c.hasBoundedWidth) -d else 0, 0) }
     }
-    androidx.compose.material3.Slider(valeur, work.igor.theme.avecCrans(valeur, plage, onChange), modifier.cibleDebordante(22.dp).then(large), valueRange = plage, steps = pas,
+    androidx.compose.material3.Slider(valeur, work.igor.theme.avecCrans(valeur, plage, onChange = onChange), modifier.cibleDebordante(22.dp).then(large), valueRange = plage, steps = pas,
         thumb = { Box(Modifier.size(20.dp).drawBehind { ombreBoite(Color(0x80000000), 0f, 4.dp.toPx(), 10.dp.toPx(), 0f, size.minDimension / 2) }.clip(CircleShape).background(TenueSport.texte)) },
         track = { e ->
             val part = ((e.value - e.valueRange.start) / (e.valueRange.endInclusive - e.valueRange.start).coerceAtLeast(1e-6f)).coerceIn(0f, 1f)

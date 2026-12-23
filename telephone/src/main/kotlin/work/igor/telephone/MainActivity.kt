@@ -645,10 +645,20 @@ class MainActivity : FragmentActivity() {
             tablet = wall,
             son = if (Store(applicationContext).saved != null) remember { work.igor.telephone.son.SonDuSite(applicationContext) } else null,
             onTap = { t ->
+                // Un toucher, un coup, selon ce qu'il fait (vibrations « Expressif ») ; une action importante attend la réponse.
+                val doigt = work.igor.theme.Retour(view)
+                val geste = work.igor.commun.GesteTuile.de(t, t.entity?.let(states::get))
+                when (geste) {
+                    work.igor.commun.GesteTuile.APPUI -> doigt.appui()
+                    work.igor.commun.GesteTuile.ALLUME -> doigt.allume()
+                    work.igor.commun.GesteTuile.ETEINT -> doigt.eteint()
+                    work.igor.commun.GesteTuile.REFUS -> doigt.refus()
+                    work.igor.commun.GesteTuile.ATTEND -> {}
+                }
                 // La tuile du réveil : l'écran natif (heure, jours, actif) sur le téléphone ; la tablette le laisse au téléphone.
                 if (t.alarm && !wall) screen = Screen.Reveil
                 else when (val tap = tapOf(t, t.entity?.let(states::get))) {
-                    is Tap.Call -> scope.launch { if (House.run(this@MainActivity, tap.call) == Outcome.Done) WidgetData.refreshAll(applicationContext) }
+                    is Tap.Call -> scope.launch { if (House.run(this@MainActivity, tap.call) == Outcome.Done) { if (geste == work.igor.commun.GesteTuile.ATTEND) doigt.confirme(); WidgetData.refreshAll(applicationContext) } }
                     Tap.Options -> sheet = t
                     Tap.Site -> if (wall) say("Se règle sur le téléphone.") else openSite()
                     Tap.Nothing -> say("Cet appareil ne répond pas.")
@@ -954,7 +964,7 @@ class MainActivity : FragmentActivity() {
             is ButtonAction.Service -> scope.launch {
                 val c = House.client(this@MainActivity) ?: return@launch
                 val r = try { c.service(a.service, a.entities, a.data ?: emptyMap<String, Any?>()) } catch (e: Exception) { Outcome.Failed(e.message ?: "Le site ne répond pas.") }
-                if (r is Outcome.Failed) say(r.reason)
+                if (r is Outcome.Failed) { Haptics.refused(window.decorView); say(r.reason) }
             }
             else -> openSite()
         }
@@ -969,6 +979,7 @@ class MainActivity : FragmentActivity() {
         try {
             recorder.start { stopRecording(lifecycleScope) }
             recording = true
+            work.igor.theme.Retour(window.decorView).allume() // Igor écoute.
             // The end of the sentence is heard: sent without touching again (one watcher at a time).
             silenceWatch?.cancel()
             silenceWatch = lifecycleScope.launch {
@@ -978,7 +989,7 @@ class MainActivity : FragmentActivity() {
                     delay(100)
                     when (silence.feed(recorder.amplitude(), android.os.SystemClock.elapsedRealtime() - t0)) {
                         work.igor.commun.Silence.Verdict.Go -> {}
-                        work.igor.commun.Silence.Verdict.Done -> { Haptics.touch(window.decorView); stopRecording(lifecycleScope) } // (personne n'a touché : le doigt l'apprend)
+                        work.igor.commun.Silence.Verdict.Done -> stopRecording(lifecycleScope)
                         work.igor.commun.Silence.Verdict.Nothing -> { recorder.stopQuietly(); recording = false; House.talk.heardNothing() }
                     }
                 }
@@ -992,6 +1003,7 @@ class MainActivity : FragmentActivity() {
         recording = false
         silenceWatch?.cancel()
         val audio = recorder.stop() ?: return
+        work.igor.theme.Retour(window.decorView).eteint() // La phrase est prise.
         scope.launch { House.talk.spoken(audio, Recorder.MIME) }
     }
 
