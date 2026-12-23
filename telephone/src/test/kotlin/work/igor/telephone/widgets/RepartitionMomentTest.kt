@@ -37,8 +37,8 @@ class RepartitionMomentTest {
 
     private fun entree(tete: Moment? = moment(NiveauMoment.JOURNEE), heure: Int = 15, travail: Boolean = true, autres: List<Moment> = emptyList(),
                        meteo: MeteoMoment? = this.meteo, cases: List<CaseMoment> = emptyList(), bourse: List<PageBande> = this.bourse,
-                       transports: BandeFavoris.Bande? = null) =
-        EntreeVivant(tete, "Une phrase d'Igor.", autres, meteo, cases, bourse, transports, heure, travail)
+                       transports: BandeFavoris.Bande? = null, comptes: ComptesAffiches? = null) =
+        EntreeVivant(tete, "Une phrase d'Igor.", autres, meteo, cases, bourse, transports, heure, travail, comptes)
     private fun plan(e: EntreeVivant, l: Float = 346f, h: Float = 428f, lignes: Int = 3) = CompositionVivant.de(e, l, h) { _, _, t -> if (t > 17f) lignes + 1 else lignes }
     private inline fun <reified T : BlocVivant> PlanMoment.un(): Pose<T>? = poses.firstOrNull { it.bloc is T }?.let { @Suppress("UNCHECKED_CAST") (it as Pose<T>) }
 
@@ -129,6 +129,24 @@ class RepartitionMomentTest {
         verifie(p, 346f, 428f)
     }
 
+    private val deux = work.igor.commun.ComptesCourants(listOf("Personnel" to 1840.0, "Commun" to 1400.0))
+
+    @Test fun `les comptes, cote a cote quand il y a la place, sinon en une ligne, avant la Bourse`() {
+        val p = plan(entree(comptes = ComptesAffiches(deux, false)), lignes = 1)
+        assertTrue(p.un<BlocVivant.Comptes>()!!.bloc.detail)
+        assertEquals(2, p.un<BlocVivant.Bourse>()!!.bloc.valeurs.size)
+        assertTrue(p.un<BlocVivant.MeteoGrande>()!!.y < p.un<BlocVivant.Comptes>()!!.y && p.un<BlocVivant.Comptes>()!!.y < p.un<BlocVivant.Bourse>()!!.y)
+        assertFalse(plan(entree(comptes = ComptesAffiches(deux, false)), h = 330f, lignes = 2).un<BlocVivant.Comptes>()!!.bloc.detail)
+        // Masqués, ou un seul compte : la ligne suffit.
+        assertFalse(plan(entree(comptes = ComptesAffiches(deux, true)), h = 700f).un<BlocVivant.Comptes>()!!.bloc.detail)
+        assertFalse(plan(entree(comptes = ComptesAffiches(work.igor.commun.ComptesCourants(deux.comptes.take(1)), false)), h = 700f).un<BlocVivant.Comptes>()!!.bloc.detail)
+    }
+
+    @Test fun `le soir aussi, un depart se montre avant la Bourse`() {
+        val p = plan(entree(heure = 21, transports = transports(2)), lignes = 1)
+        assertTrue(p.un<BlocVivant.Transports>() != null)
+    }
+
     @Test fun `en 4 x 2, la meteo nue porte la phrase`() {
         val p = plan(entree(), h = 176f)
         assertTrue(p.un<BlocVivant.MeteoNue>()!!.bloc.heures)
@@ -149,6 +167,7 @@ class RepartitionMomentTest {
         for (l in listOf(250f, 300f, 346f, 392f, 520f, 700f)) for (h in listOf(110f, 150f, 176f, 200f, 230f, 276f, 330f, 428f, 540f, 700f)) for (lignes in 1..4)
             for (e in listOf(entree(), entree(bourse = emptyList()), entree(meteo = null, cases = cs), entree(meteo = v, heure = 7, transports = transports(3), cases = cs),
                 entree(tete = moment(NiveauMoment.ALERTE, sujet = "maison"), meteo = v, transports = transports(2), cases = cs), entree(heure = 21, cases = cs),
+                entree(comptes = ComptesAffiches(deux, false), cases = cs, transports = transports(3)), entree(heure = 21, comptes = ComptesAffiches(deux, true), transports = transports(1)),
                 entree(tete = null, meteo = null, bourse = emptyList()))) {
                 val p = plan(e, l, h, lignes)
                 try { verifie(p, l, h) } catch (x: AssertionError) { throw AssertionError("$l × $h, $lignes lignes, ${MomentWidget.de(e)} : ${x.message}") }

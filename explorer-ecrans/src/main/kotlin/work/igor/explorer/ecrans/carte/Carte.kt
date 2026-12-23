@@ -68,6 +68,9 @@ interface Carte {
     /** Suivre la position (la carte se recentre à chaque position reçue), orientée au nord ou dans le sens de la marche. */
     fun suivi(actif: Boolean, orientation: Orientation)
 
+    /** Deux doigts peuvent tourner la carte ; false : nord en haut, elle ne tourne pas. */
+    fun rotationPermise(oui: Boolean) {}
+
     /** Un trajet en cours (guidage, ou le téléphone sur le socle) : le point du véhicule plus bas, la route à venir visible. */
     fun pointBas(oui: Boolean) {}
 
@@ -377,8 +380,8 @@ data class VueDepartsSport(
     val ski: VueSki? = null,
 )
 
-/** Le ski, une station à la fois : les épingles des stations en vue ([stations], GeoJSON), ou le [domaine] de la choisie. */
-data class VueSki(val stations: String, val domaine: String)
+/** Le ski, une station à la fois : les épingles des stations en vue ([stations], GeoJSON), ou le [domaine] de la choisie et le départ de ses pistes ([departs], croquis 189). */
+data class VueSki(val stations: String, val domaine: String, val departs: String = work.igor.commun.explorer.DepartsPistes.VIDE)
 
 data class CameraCarte(val centre: PointGeo, val zoom: Double, val cap: Double, val inclinaison: Double)
 
@@ -400,6 +403,8 @@ interface EcouteurCarte {
     fun departSportTouche(id: String, famille: work.igor.commun.explorer.FamilleSport, nom: String, km: Double, boucle: Boolean, point: PointGeo, balise: String? = null) {}
     /** Une station de ski touchée (croquis 188). */
     fun stationTouchee(id: String) {}
+    /** Le départ d'une ou de plusieurs pistes touché (croquis 189). */
+    fun departPistesTouche(id: String) {}
     /** Un groupe de départs touché, la carte étant au [zoom]. */
     fun groupeSportTouche(point: PointGeo, zoom: Double) {}
     /** Un lieu du fond de carte touché (un point d'intérêt de Mapbox), déjà lu comme un lieu d'Igor (PoisMapbox). */

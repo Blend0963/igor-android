@@ -75,8 +75,16 @@ class FavorisTransportsTest {
         assertNull(ZoneFavoris.proche(ici, l, 150))
         // Loin de tout : rien.
         assertNull(ZoneFavoris.proche(PointGeo(45.0, 5.0), l, 600))
-        assertEquals(400, ZoneFavoris.rayon(123))
-        assertEquals(250, ZoneFavoris.rayon(250))
+        // Les zones d'avant (250, 400, 600 m) passent à 1 km.
+        assertEquals(1000, ZoneFavoris.rayon(400))
+        // « Toujours » : la plus proche où que l'on soit, la première choisie quand la position manque.
+        assertNotNull(ZoneFavoris.proche(PointGeo(45.0, 5.0), l, ZoneFavoris.TOUJOURS))
+        assertEquals("Gare Centre", ZoneFavoris.proche(PointGeo(gare.lat + 0.1, gare.lon), l, ZoneFavoris.TOUJOURS)!!.arret)
+        assertEquals(l[0].arret, ZoneFavoris.proche(null, l, ZoneFavoris.TOUJOURS)!!.arret)
+        assertNull(ZoneFavoris.proche(null, l, 2000))
+        assertEquals("", ZoneFavoris.distance(ZoneFavoris.INCONNUE)); assertEquals("à 1,4 km", ZoneFavoris.distance(1410)); assertEquals("à 1 km", ZoneFavoris.distance(1000))
+        assertEquals(listOf("500 m", "1 km", "2 km", "Toujours"), ZoneFavoris.RAYONS.map(ZoneFavoris::nom))
+        assertEquals(500, ZoneFavoris.rayon(500))
     }
 
     @Test fun `the band shows each favourite with its two next departures and whether they are live`() {
@@ -98,6 +106,12 @@ class FavorisTransportsTest {
         assertTrue(b.direct)
         assertEquals(0, b.autres)
         assertEquals("à 180 m", b.distance)
+    }
+
+    @Test fun `des passages lus depuis plus de cinq minutes restent, sans se dire en direct`() {
+        val s = ZoneFavoris.StationProche("Étoile", etoile, 180, listOf(f("1", "La Défense")))
+        val b = BandeFavoris.de(s, listOf(d("1", "La Défense", 14)), t0 + 8 * 60_000L, frais = false)!!
+        assertEquals(6, b.lignes[0].premier.minutes); assertFalse(b.direct); assertFalse(b.lignes[0].premier.direct)
     }
 
     @Test fun `no live time at all is said too`() {

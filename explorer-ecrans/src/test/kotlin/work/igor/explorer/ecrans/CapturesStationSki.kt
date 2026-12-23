@@ -103,7 +103,30 @@ class CapturesStationSki {
     @Test fun choisirLaStation() = paparazzi.snapshot {
         Ecran(etat(FamilleSport.SKI, false)) { fond(loin = true); listOf(165f to 272f, 111f to 376f, 229f to 556f, 135f to 726f).zip(liste).forEach { (p, s) -> station(p.first, p.second, s) } }
     }
-    @Test fun domaineSeul() = paparazzi.snapshot { Ecran(etat(FamilleSport.SKI, true)) { fond(); pistes(emptySet()) } }
+    @Test fun domaineSeul() = paparazzi.snapshot { Ecran(etat(FamilleSport.SKI, true)) { fond(); pistes(emptySet()); departs(false) } }
+    /** Croquis 189, planche B : un départ à trois pistes touché, puis la liste. */
+    private val nommees = listOf(Triple("Les Myrtilles", Piste.Niveau.BLEU, 3100 to 420), Triple("Le Balcon", Piste.Niveau.BLEU, 2400 to 380), Triple("Le Grand Couloir", Piste.Niveau.ROUGE, 2800 to 640),
+        Triple("La Grande Traversée", Piste.Niveau.BLEU, 5200 to 710), Triple("Le Retour village", Piste.Niveau.VERT, 4100 to 300), Triple("L'Aigle", Piste.Niveau.NOIR, 1500 to 560))
+        .mapIndexed { i, (n, c, m) -> Piste("p$i", n, Piste.Sorte.ALPIN, c, "", listOf(listOf(haut, PointGeo(haut.lat - m.first / 111_195.0, 6.0)))) to (2140.0 to 2140.0 - m.second) }
+    private fun nomme(): ExplorerEtat = etat(FamilleSport.SKI, true).also { e ->
+        val reste = domaine.filter { it.id != "w100" && it.sorte == Piste.Sorte.ALPIN }.groupBy { it.niveau }.flatMap { (n, l) -> l.drop(nommees.count { it.first.niveau == n } - if (n == Piste.Niveau.ROUGE) 1 else 0) }
+        e.sport.ski.domaine.value = nommees.map { it.first } + reste.mapIndexed { i, p -> p.copy(nom = "Zone $i", traces = listOf(listOf(PointGeo(44.0 + i * 0.01, 6.0), PointGeo(44.001 + i * 0.01, 6.0)))) } + domaine.filter { it.sorte == Piste.Sorte.REMONTEE }
+        e.sport.ski.altitudes.value = nommees.associate { (p, z) -> p.id to z }
+    }
+    @Test fun departAPlusieurs() = paparazzi.snapshot {
+        val e = nomme(); e.sport.ski.ouvreDepart(work.igor.commun.explorer.DepartPistes("p0", haut, nommees.take(3).map { it.first }))
+        Ecran(e) { fond(); pistes(setOf(Piste.Niveau.BLEU, Piste.Niveau.ROUGE)); departs(true) }
+    }
+    @Test fun listeDesPistes() = paparazzi.snapshot { val e = nomme(); e.sport.ski.ouvreListe(); Ecran(e) { fond(); pistes(emptySet()); departs(false) } }
+
+    private fun DrawScope.departs(touche: Boolean) {
+        val (v, b, r, n) = listOf(Piste.Niveau.VERT, Piste.Niveau.BLEU, Piste.Niveau.ROUGE, Piste.Niveau.NOIR)
+        for ((p, l) in listOf((206f to 214f) to listOf(b, b, r), (330f to 250f) to listOf(b, n), (96f to 372f) to listOf(v), (300f to 420f) to listOf(v), (96f to 262f) to listOf(r))) {
+            val i = EpinglesSport.image(work.igor.commun.explorer.DepartsPistes.image(l, touche && l.size == 3), density)!!; val d = echelle()
+            drawImage(i.asImageBitmap(), Offset(p.first * d - i.width / 2f, p.second * d - i.height / 2f))
+        }
+    }
+
     @Test fun trieParCouleur() = paparazzi.snapshot {
         val e = etat(FamilleSport.SKI, true); e.sport.ski.bascule(Piste.Niveau.ROUGE); e.sport.ski.bascule(Piste.Niveau.NOIR)
         Ecran(e) { fond(); pistes(setOf(Piste.Niveau.ROUGE, Piste.Niveau.NOIR)) }

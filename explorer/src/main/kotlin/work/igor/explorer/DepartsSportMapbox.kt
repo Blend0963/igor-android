@@ -64,6 +64,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
         donne(s, StyleDepartsSport.SOURCE_CHOISI, TracesSport.geojson(v.choisi))
         donne(s, StyleDepartsSport.SOURCE_DOMAINE, v.ski?.domaine ?: VIDE)
         donne(s, StyleDepartsSport.SOURCE_STATIONS, v.ski?.stations ?: VIDE)
+        donne(s, StyleDepartsSport.SOURCE_DEPARTS_PISTES, v.ski?.departs ?: VIDE)
         // Chaque station a son image (son nom) : celles que l'on ne regarde plus s'en vont, la mémoire reste petite.
         val stations = images.filter { StationsSki.imageDe(it) != null }
         if (stations.size > 3 * StationsSki.EN_VUE_MAX) {
@@ -93,7 +94,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
     }
 
     private fun retireSources(s: Style) {
-        for (id in listOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_CHOISI, StyleDepartsSport.SOURCE_DOMAINE, StyleDepartsSport.SOURCE_STATIONS)) {
+        for (id in listOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_CHOISI, StyleDepartsSport.SOURCE_DOMAINE, StyleDepartsSport.SOURCE_STATIONS, StyleDepartsSport.SOURCE_DEPARTS_PISTES)) {
             if (s.styleSourceExists(id)) runCatching { s.removeStyleSource(id) }
         }
     }
@@ -123,6 +124,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
             if (f.hasProperty("point_count")) { e.groupeSportTouche(ou, zoom); return true }
             val id = texte(f, "id") ?: continue
             if (q.queriedFeature.source == StyleDepartsSport.SOURCE_STATIONS) { e.stationTouchee(id); return true }
+            if (q.queriedFeature.source == StyleDepartsSport.SOURCE_DEPARTS_PISTES) { e.departPistesTouche(id); return true }
             val famille = FamilleSport.deCle(texte(f, "d")) ?: continue
             e.departSportTouche(id, famille, texte(f, "nom").orEmpty(), nombre(f, "km") ?: 0.0, (nombre(f, "boucle") ?: 0.0) > 0, ou, texte(f, "bal"))
             return true
@@ -154,7 +156,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
     private fun nombre(f: Feature, nom: String): Double? = runCatching { f.getNumberProperty(nom)?.toDouble() }.getOrNull()
 
     private companion object {
-        val SOURCES_TOUCHEES = setOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_CHOISI, StyleDepartsSport.SOURCE_STATIONS)
+        val SOURCES_TOUCHEES = setOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_CHOISI, StyleDepartsSport.SOURCE_STATIONS, StyleDepartsSport.SOURCE_DEPARTS_PISTES)
         const val VIDE = """{"type":"FeatureCollection","features":[]}"""
     }
 }

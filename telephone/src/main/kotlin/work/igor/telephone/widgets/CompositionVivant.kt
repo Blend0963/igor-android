@@ -41,6 +41,7 @@ enum class MomentWidget {
 data class EntreeVivant(
     val tete: Moment?, val phrase: String, val autres: List<Moment>, val meteo: MeteoMoment?, val cases: List<CaseMoment>,
     val bourse: List<PageBande>, val transports: BandeFavoris.Bande?, val heure: Int, val travail: Boolean,
+    val comptes: ComptesAffiches? = null,
 )
 
 /** Un morceau du widget. */
@@ -56,6 +57,8 @@ sealed interface BlocVivant {
     data class MeteoNue(val heures: Boolean, val taille: Float, val lignes: Int) : BlocVivant
     data class TransportsGrand(val lignes: List<BandeFavoris.LigneFavori>, val reste: Int) : BlocVivant
     data class Transports(val lignes: List<BandeFavoris.LigneFavori>) : BlocVivant
+    /** Les comptes courants (croquis 189 A) : une ligne, ou [detail], les deux côte à côte avec leur écart et leur total. */
+    data class Comptes(val c: ComptesAffiches, val detail: Boolean) : BlocVivant
     data class Bourse(val valeurs: List<PageBande>) : BlocVivant
     data class Cases(val cases: List<CaseMoment>) : BlocVivant
 }
@@ -142,6 +145,11 @@ object CompositionVivant {
         val grande = if (e.meteo == null) null else Mesure(BlocVivant.MeteoGrande, 132f, 158f, 230f)
         val mince = if (e.meteo == null) null else Mesure(BlocVivant.MeteoMince, 48f, 54f, 76f)
         fun bourse(n: Int) = if (n < 1 || e.bourse.size < n) null else Mesure(BlocVivant.Bourse(e.bourse.take(n)), 4f + 35f * n, 4f + 38f * n, 4f + 54f * n)
+        fun comptes(detail: Boolean): Mesure? {
+            val c = e.comptes ?: return null
+            if (!detail) return Mesure(BlocVivant.Comptes(c, false), 50f, 58f, 76f)
+            return if (c.masque || c.c.ecart == null) null else Mesure(BlocVivant.Comptes(c, true), 86f, 94f, 116f)
+        }
         fun departs(n: Int) = if (n < 1 || transports.size < n) null else Mesure(BlocVivant.Transports(transports.take(n)), 4f + 38f * n, 4f + 42f * n, 4f + 56f * n)
         fun grandDepart(n: Int) = if (n < 1 || transports.size < n) null
             else Mesure(BlocVivant.TransportsGrand(transports.take(n), transports.size - n + (e.transports?.autres ?: 0)), 70f + 38f * (n - 1), 88f + 42f * (n - 1), 130f + 56f * (n - 1))
@@ -234,11 +242,12 @@ object CompositionVivant {
             val tard = rangees - presse.toSet()
             alertes.take(2).forEach { s.ajoute(it) }
             if (!dejaMeteo && moment != MomentWidget.CALME) s.ajoute(mince)
-            if (moment != MomentWidget.MATIN && moment != MomentWidget.SOIR) s.ajoute(departs(1))
+            if (moment != MomentWidget.MATIN) s.ajoute(departs(1))
             presse.forEach { s.ajoute(it) }
             if (moment == MomentWidget.SOIR) tard.take(1).forEach { s.ajoute(it) }
+            s.ajoute(comptes(false))
             s.ajoute(bourse(2)) || s.ajoute(bourse(1))
-            if (moment == MomentWidget.SOIR) { tard.drop(1).forEach { s.ajoute(it) }; s.ajoute(departs(1)) }
+            if (moment == MomentWidget.SOIR) tard.drop(1).forEach { s.ajoute(it) }
             else tard.forEach { s.ajoute(it) }
             grandit(s, true)
             s.blocs.sortBy { rang(it.bloc) }
@@ -261,6 +270,7 @@ object CompositionVivant {
                 s.blocs.removeAll { (it.bloc as? BlocVivant.Alerte)?.let { a -> a.m == null } == true }
             }
             if (!valeurs) return
+            s.blocs.firstOrNull { (it.bloc as? BlocVivant.Comptes)?.detail == false }?.let { b -> comptes(true)?.let { s.remplace(b, it) } }
             var encore = true
             while (encore) {
                 encore = agrandis({ (it as? BlocVivant.Bourse)?.valeurs?.size }, ::bourse)
@@ -272,13 +282,14 @@ object CompositionVivant {
 
         private fun rang(b: BlocVivant): Int = when (b) {
             BlocVivant.EnTete, is BlocVivant.Phrase, is BlocVivant.Urgence, is BlocVivant.MeteoNue -> 0
-            is BlocVivant.Alerte -> if (moment == MomentWidget.SOIR) 7 else 1
+            is BlocVivant.Alerte -> if (moment == MomentWidget.SOIR) 8 else 1
             is BlocVivant.TransportsGrand -> 2
             BlocVivant.MeteoGrande, BlocVivant.MeteoMince -> 3
             is BlocVivant.Transports -> 4
-            is BlocVivant.Bourse -> 5
+            is BlocVivant.Comptes -> 5
+            is BlocVivant.Bourse -> 6
             // Le soir, demain et la maison d'abord ; ce qui est à faire (une pile, la batterie) ferme la marche.
-            is BlocVivant.Cases -> if (moment == MomentWidget.SOIR && b.cases.none { it.ton == TonCase.ALERTE || it.ton == TonCase.SAVOIR }) 1 else 6
+            is BlocVivant.Cases -> if (moment == MomentWidget.SOIR && b.cases.none { it.ton == TonCase.ALERTE || it.ton == TonCase.SAVOIR }) 1 else 7
         }
     }
 

@@ -32,6 +32,20 @@ class RetourTest {
         for (api in 26..36) org.junit.Assert.assertNotEquals(motif(Geste.ALLUME, api), motif(Geste.ETEINT, api))
     }
 
+    @Test fun `une commande se sent deux fois, en montant pour allumer et en descendant pour eteindre`() {
+        assertEquals(Geste.ETEINT to Geste.ALLUME, MotifRetour.commande(true))
+        assertEquals(Geste.ALLUME to Geste.ETEINT, MotifRetour.commande(false))
+    }
+
+    @Test fun `les crans d'une barre montent avec elle, et la butee est toujours plus franche`() {
+        val f = listOf(0f, 0.25f, 0.5f, 0.75f, 1f).map(MotifRetour::forceCran)
+        assertEquals(f.sorted().distinct(), f)
+        for (bout in listOf(0f, 1f)) org.junit.Assert.assertTrue(MotifRetour.forceButee(bout) > f.max())
+        assertEquals(1f, MotifRetour.forceButee(1f)); assertEquals(0.75f, MotifRetour.forceButee(0f))
+        val b = Barre(); b.c.pose(0.1f); b.va(0.13f, 0.93f, 1f)
+        assertEquals(b.forces.sorted(), b.forces); assertEquals(1f, b.forces.last())
+    }
+
     @Test fun `le thermostat a un cran par demi-degre`() {
         // De 7 à 35 degrés : un demi-degré fait 1/56 de la barre.
         val b = Barre(); b.c.pas = 0.5f / 28f; b.c.pose((19f - 7f) / 28f)
@@ -63,15 +77,15 @@ class RetourTest {
 
     /** Une barre jouée à la main : 100 ms entre deux mouvements, sauf dit autrement. */
     private class Barre(var ms: Long = 100) {
-        var t = 0L; val joues = mutableListOf<Geste>()
-        val c = CransBarre({ joues += it }, { t })
+        var t = 0L; val joues = mutableListOf<Geste>(); val forces = mutableListOf<Float>()
+        val c = CransBarre({ g, f -> joues += g; forces += f }, { t })
         fun va(vararg parts: Float) = parts.forEach { t += ms; c.glisse(it) }
     }
 
-    @Test fun `une barre fait un cran tous les cinq pour cent, dans les deux sens`() {
+    @Test fun `une barre fait un cran tous les deux pour cent, dans les deux sens`() {
         val b = Barre(); b.c.pose(0.50f)
-        b.va(0.52f, 0.54f); assertEquals(emptyList<Geste>(), b.joues)
-        b.va(0.56f, 0.61f, 0.58f); assertEquals(listOf(Geste.CRAN, Geste.CRAN, Geste.CRAN), b.joues)
+        b.va(0.505f, 0.515f); assertEquals(emptyList<Geste>(), b.joues)
+        b.va(0.53f, 0.55f, 0.53f); assertEquals(listOf(Geste.CRAN, Geste.CRAN, Geste.CRAN), b.joues)
     }
 
     @Test fun `au bout de la barre, un coup plus net, une seule fois`() {

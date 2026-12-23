@@ -17,6 +17,9 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** Une station de ski (croquis 188) : un domaine nommé d'OpenStreetMap ; [boite] : ses deux coins, sud-ouest et nord-est. */
@@ -32,7 +35,9 @@ data class MesurePiste(val deniveleM: Int, val pentePct: Int)
  * dessine est écrit ici (GeoJSON), les calques dans [StyleDepartsSport]. Rien sur l'ouverture des pistes : OpenStreetMap ne la dit pas.
  */
 object StationsSki {
-    const val EN_VUE_MAX = 30
+    const val EN_VUE_MAX = 40
+    /** La vue se partage en cases, ce nombre en hauteur : chacune montre sa plus grande station avant qu'une autre en montre deux. */
+    private const val CASES = 9
     /** « À moins de 2 h » : une estimation, la distance à vol d'oiseau × 1,3 à 70 km/h. */
     const val PROCHE_MIN = 120.0
     const val REESSAI_MS = 15_000L
@@ -72,9 +77,32 @@ object StationsSki {
     fun montrees(l: List<StationSki>, fond: Boolean, proche: Boolean, ici: PointGeo?): List<StationSki> =
         l.filter { (!fond || it.fond > 0) && (!proche || ici == null || minutes(ici, it) <= PROCHE_MIN) }
 
-    /** Celles que l'on regarde, la plus grande d'abord : chacune a son image (son nom), donc pas la France entière d'un coup. */
-    fun enVue(l: List<StationSki>, sud: Double, ouest: Double, nord: Double, est: Double): List<StationSki> =
-        l.filter { it.point.lat in sud..nord && it.point.lon in ouest..est }.sortedByDescending { it.alpin + it.fond }.take(EN_VUE_MAX)
+    /** « Ski en station » dans les Sorties : la plus proche d'abord, ou celle qui a le plus de pistes ([grandes], ou sans lieu). */
+    fun autourDe(l: List<StationSki>, ici: PointGeo?, grandes: Boolean, fond: Boolean): List<StationSki> =
+        montrees(l, fond, false, null).let { m -> if (grandes || ici == null) m.sortedByDescending { it.alpin + it.fond } else m.sortedBy { Sentiers.distanceM(ici, it.point) } }
+
+    /**
+     * Celles que l'on regarde, [EN_VUE_MAX] au plus : chacune a son image (son nom), donc pas la France entière d'un coup.
+     * Réparties sur la vue : sans cela, les Alpes prenaient toutes les places et le Massif central semblait vide.
+     */
+    fun enVue(l: List<StationSki>, sud: Double, ouest: Double, nord: Double, est: Double): List<StationSki> {
+        val vues = l.filter { it.point.lat in sud..nord && it.point.lon in ouest..est }.sortedByDescending { it.alpin + it.fond }
+        if (vues.size <= EN_VUE_MAX) return vues
+        // Des cases fixes sur le terrain (un pas en puissance de deux) : glisser la carte ne change pas les stations choisies.
+        val pas = 2.0.pow(floor(log2((nord - sud).coerceIn(1e-4, 180.0) / CASES)))
+        val rangs = HashMap<Pair<Int, Int>, Int>()
+        return vues.map { s -> s to rangs.merge(floor(s.point.lat / pas).toInt() to floor(s.point.lon / (1.4 * pas)).toInt(), 1, Int::plus)!! }
+            .sortedBy { it.second }.take(EN_VUE_MAX).map { it.first }
+    }
+
+    /** La liste à garder sur le téléphone, telle que [lis] la relit : au lancement suivant, les stations sont là tout de suite. */
+    fun ecris(l: List<StationSki>): String = buildJsonObject {
+        put("ok", true)
+        putJsonArray("stations") { for (s in l) addJsonObject {
+            put("id", s.id); put("nom", s.nom); put("lat", s.point.lat); put("lon", s.point.lon); put("alpin", s.alpin); put("fond", s.fond)
+            putJsonArray("boite") { add(s.boite.first().lon); add(s.boite.first().lat); add(s.boite.last().lon); add(s.boite.last().lat) }
+        } }
+    }.toString()
 
     /** Chercher une station par son nom, sans se soucier des accents ; celles qui commencent ainsi d'abord. */
     fun cherche(l: List<StationSki>, q: String): List<StationSki> {
@@ -108,15 +136,27 @@ object StationsSki {
 
     private fun Piste.descend() = sorte != Piste.Sorte.REMONTEE
 
+    /**
+     * Combien de pistes parmi celles que [choix] retient : celles qui ont un nom. Les morceaux sans nom (liaisons, variantes)
+     * sont dessinés mais pas comptés, sauf si presque aucune piste du domaine n'a de nom (moins d'un quart), ou aucune de
+     * celles retenues. La même règle qu'igor-geo pour les épingles (stations.py, compte).
+     */
+    private fun compte(l: List<Piste>, choix: (Piste) -> Boolean): Int {
+        val toutes = l.filter { it.descend() }
+        val prises = toutes.filter(choix)
+        val nommees = prises.count { it.nom.isNotBlank() }
+        return if (nommees == 0 || 4 * toutes.count { it.nom.isNotBlank() } < toutes.size) prises.size else nommees
+    }
+
     /** Combien de pistes de chaque couleur, dans l'ordre vertes, bleues, rouges, noires ; aucune : la couleur n'y est pas. */
     fun comptes(l: List<Piste>): Map<Piste.Niveau, Int> =
-        listOf(Piste.Niveau.VERT, Piste.Niveau.BLEU, Piste.Niveau.ROUGE, Piste.Niveau.NOIR).associateWith { n -> l.count { it.descend() && it.niveau == n } }.filterValues { it > 0 }
+        listOf(Piste.Niveau.VERT, Piste.Niveau.BLEU, Piste.Niveau.ROUGE, Piste.Niveau.NOIR).associateWith { n -> compte(l) { it.niveau == n } }.filterValues { it > 0 }
 
     fun garde(p: Piste, filtre: Set<Piste.Niveau>): Boolean = p.descend() && (filtre.isEmpty() || p.niveau in filtre)
 
     /** Le mot de la barre du bas : « 82 pistes · 24 remontées », ou « 27 pistes montrées » quand on trie. */
     fun resume(l: List<Piste>, filtre: Set<Piste.Niveau>): String {
-        val n = l.count { garde(it, filtre) }
+        val n = compte(l) { garde(it, filtre) }
         if (filtre.isNotEmpty()) return pistes(n) + if (n > 1) " montrées" else " montrée"
         val r = l.count { !it.descend() }
         return pistes(n) + if (r > 0) " · $r remontée" + (if (r > 1) "s" else "") else ""
@@ -125,19 +165,21 @@ object StationsSki {
     /**
      * Le domaine à dessiner : les pistes gardées par [filtre] (vide : toutes) à leur couleur, les autres en gris pâle, les
      * remontées fines et grises, et le nom de chaque piste gardée. [choisie] : une piste est touchée, elle est dessinée à
-     * part ([TracesSport.geojson]) ; ici, il ne reste que les remontées.
+     * part ([TracesSport.geojson]) ; ici, il ne reste que les remontées. [seules] : un départ est touché, les autres pistes pâlissent.
      */
-    fun domaine(l: List<Piste>, filtre: Set<Piste.Niveau>, choisie: String? = null): String = collection {
+    fun domaine(l: List<Piste>, filtre: Set<Piste.Niveau>, choisie: String? = null, seules: Set<String>? = null): String = collection {
+        fun vue(p: Piste) = garde(p, filtre) && (seules == null || p.id in seules)
+        val pale = filtre.isNotEmpty() || seules != null
         // Le gris d'abord : une piste gardée passe par-dessus.
-        for (p in l.sortedBy { if (!it.descend()) 0 else if (!garde(it, filtre)) 1 else 2 }) {
+        for (p in l.sortedBy { if (!it.descend()) 0 else if (!vue(it)) 1 else 2 }) {
             if (choisie != null && p.descend()) continue
-            val gardee = garde(p, filtre)
+            val gardee = vue(p)
             val t = TracesSport.piste(p)
             for (tr in p.traces.filter { it.size >= 2 }) trait(p.id) {
                 tr to when {
-                    !p.descend() -> props("rgba(236,231,222,${if (choisie != null) 0.3 else if (filtre.isNotEmpty()) 0.32 else 0.5})", "remontee", 1.6)
+                    !p.descend() -> props("rgba(236,231,222,${if (choisie != null) 0.3 else if (pale) 0.32 else 0.5})", "remontee", 1.6)
                     !gardee -> props(GRIS, "gris", 2.5)
-                    else -> props(t.couleur, t.motif.cle, if (filtre.isEmpty()) LARGEUR else LARGEUR_TRIEE, t.lisere, t.lisereDp)
+                    else -> props(t.couleur, t.motif.cle, if (pale) LARGEUR_TRIEE else LARGEUR, t.lisere, t.lisereDp)
                 }
             }
             val nom = p.nom.trim()

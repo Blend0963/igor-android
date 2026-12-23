@@ -85,11 +85,13 @@ class MagasinFavorisApp(context: Context) : MagasinFavoris {
  * Dans la zone, le widget se redessine chaque minute (alarme qui ne réveille pas le téléphone), coupée dehors.
  */
 object ProchesFavoris {
-    /** Une position plus vieille ne compte plus. */
+    /** Une position suivie plus vieille laisse la place à la dernière connue d'Android, elle-même bonne [CONNUE_MS] : un téléphone posé n'en donne plus. */
     const val POSITION_MS = 10 * 60_000L
-    /** Les passages se relisent au plus toutes les 30 s (comme la fiche) ; plus vieux que 5 min, ils ne se montrent plus. */
+    const val CONNUE_MS = 2 * 3_600_000L
+    /** Les passages se relisent au plus toutes les 30 s (comme la fiche) ; au-delà de 5 min, rien n'est plus dit « en direct » ; de 30, ils s'effacent. */
     const val RELECTURE_MS = 30_000L
-    const val PERIME_MS = 5 * 60_000L
+    const val DIRECT_MS = 5 * 60_000L
+    const val PERIME_MS = 30 * 60_000L
     const val MINUTE_MS = 60_000L
 
     private class Lu(val cle: String, val departs: List<Depart>, val a: Long)
@@ -97,14 +99,14 @@ object ProchesFavoris {
     @Volatile private var ici: Pair<PointGeo, Long>? = null
     @Volatile private var dernier: Lu? = null
     @Volatile private var stationVue: String? = null
-    /** L'entrée dans la zone : où et quand ; immobile plus de [IMMOBILE_MS], la minute s'arrête jusqu'au prochain pas. */
+    /** L'entrée dans la zone : où et quand ; immobile plus de [IMMOBILE_MS], on redessine moins souvent. */
     @Volatile private var entree: Pair<PointGeo, Long>? = null
     @Volatile private var dessineA = 0L
-    /** Au-delà, sans bouger de plus de [BOUGE_M], plus de redessin à la minute (on habite peut-être à côté de l'arrêt). */
+    /** Au-delà, sans bouger de plus de [BOUGE_M], un redessin toutes les deux minutes (on habite peut-être à côté de l'arrêt). */
     const val IMMOBILE_MS = 30 * 60_000L
     const val BOUGE_M = 100.0
     /** Une position moins précise ne fait pas entrer dans la zone. */
-    const val PRECISION_M = 150f
+    const val PRECISION_M = 400f
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Une position de « Position du téléphone » : gardée en mémoire ; à l'entrée, à la sortie ou d'une station à l'autre, le widget se redessine. */
@@ -142,19 +144,20 @@ object ProchesFavoris {
         val favoris = m.favoris.value
         if (!m.actif || favoris.isEmpty() || Site.client(app) == null) { arrete(app); return null }
         val position = ici?.takeIf { maintenant - it.second in 0..POSITION_MS }?.first ?: derniereConnue(app, maintenant)
-        val s = position?.let { ZoneFavoris.proche(it, favoris, m.rayon) }
+        val s = ZoneFavoris.proche(position, favoris, m.rayon)
         stationVue = s?.position?.let(::cle)
         if (s == null) { entree = null; arrete(app); return null }
         dessineA = maintenant
         val cle = cle(s.position)
         var lu = dernier?.takeIf { it.cle == cle }
-        // Écran éteint : ni lecture ni minute (batterie, et le quota des passages en direct) ; on reprend à l'allumage.
+        // Écran éteint : on ne relit que s'il n'y a plus rien à montrer (batterie, quota du direct). L'alarme reste posée : elle
+        // ne réveille pas le téléphone, et sonne dès qu'il se rallume ; la bande est donc là, à jour, quand on le regarde.
         val allume = interactif(app)
-        if (allume && (lu == null || maintenant - lu.a !in 0..RELECTURE_MS)) lis(app, s)?.let { lu = Lu(cle, it, maintenant); dernier = lu }
+        if (lu == null || maintenant - lu.a !in 0..(if (allume) RELECTURE_MS else PERIME_MS)) lis(app, s)?.let { lu = Lu(cle, it, maintenant); dernier = lu }
         val e = entree ?: ((position ?: s.position) to maintenant).also { entree = it }
-        if (allume && maintenant - e.second < IMMOBILE_MS) planifie(app) else arrete(app)
+        planifie(app, if (!allume) 5 * MINUTE_MS else if (maintenant - e.second < IMMOBILE_MS) MINUTE_MS else 2 * MINUTE_MS)
         val d = lu?.takeIf { maintenant - it.a in 0..PERIME_MS } ?: return null
-        return BandeFavoris.de(s, d.departs, maintenant)
+        return BandeFavoris.de(s, d.departs, maintenant, frais = maintenant - d.a in 0..DIRECT_MS)
     }
 
     /** Les passages de l'arrêt (transit, comme la fiche) ; null s'ils ne viennent pas. */
@@ -180,17 +183,17 @@ object ProchesFavoris {
                 .filter { it in lm.allProviders }.mapNotNull { lm.getLastKnownLocation(it) }
                 .filter { !it.mock() && (!it.hasAccuracy() || it.accuracy <= PRECISION_M) }.maxByOrNull { it.time }
         }.getOrNull() ?: return null
-        if (maintenant - l.time !in 0..POSITION_MS) return null
+        if (maintenant - l.time !in 0..CONNUE_MS) return null
         return PointGeo(l.latitude, l.longitude)
     }
 
     private fun intention(app: Context) = android.app.PendingIntent.getBroadcast(app, 161, Intent(app, RafraichitFavoris::class.java),
         android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** Dans la zone : le prochain dessin dans une minute (les minutes se recomptent), sans réveiller le téléphone. */
-    private fun planifie(app: Context) {
+    /** Dans la zone : le prochain dessin [dans] tant (les minutes se recomptent), sans réveiller le téléphone. */
+    private fun planifie(app: Context, dans: Long) {
         val am = app.getSystemService(android.app.AlarmManager::class.java) ?: return
-        runCatching { am.set(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + MINUTE_MS, intention(app)) }
+        runCatching { am.set(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + dans, intention(app)) }
     }
 
     private fun arrete(app: Context) {

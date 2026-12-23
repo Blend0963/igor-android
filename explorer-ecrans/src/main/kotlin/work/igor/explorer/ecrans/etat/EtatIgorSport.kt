@@ -112,6 +112,14 @@ class EtatIgorSport(
         _choix.value = c
     }
     fun choisis(d: DepartCourse) = choisis(ChoixSport.Depart(d))
+    /** L'allure (min/km) des Sorties : les étapes d'un trek la reprennent ; null : l'allure par défaut. */
+    val allure = MutableStateFlow<Double?>(null)
+    /** Une sortie de la page Sorties : la carte montre sa discipline si elle en montrait une autre, puis la choisit. */
+    fun montre(c: ChoixSport.Depart) {
+        // En ski, les stations prennent la place des départs : « Tout » la laisse voir.
+        if (c.famille == FamilleSport.SKI) filtre(null) else if (_filtre.value != null && _filtre.value != c.famille) filtre(c.famille)
+        ski.choisis(null); choisis(c)
+    }
     /** Combien d'épingles ont été touchées SUR LA CARTE : elle seule n'a pas le coup des boutons (une carte de la liste l'a déjà donné). */
     val epingles: StateFlow<Int> get() = _epingles
     private val _epingles = MutableStateFlow(0)
@@ -124,6 +132,8 @@ class EtatIgorSport(
     fun ferme() = choisis(null as ChoixSport?)
     /** « Ouvrir la séance » : sa fiche dans Igor Sport, qui reprend la carte. */
     fun ouvreSeance(id: String) { gardeLaVue = true; ferme(); seanceDemandee.value = id }
+    /** Retour à la page Sorties : ce qui est choisi et la station se ferment. */
+    fun fermeTout() { ferme(); ski.choisis(null) }
     fun vaA(p: PointGeo) { centreDemande.value = p; recherche.value = emptyList() }
 
     /** Le retour d'Android : la fiche complète se réduit, puis la feuille se ferme et tout revient. */
@@ -131,6 +141,7 @@ class EtatIgorSport(
         legende.value -> { legende.value = false; true }
         ficheComplete.value -> { ficheComplete.value = false; true }
         _choix.value != null -> { ferme(); true }
+        ski.fermeFeuille() -> true
         ski.choisie.value != null -> { ski.choisis(null); true }
         recherche.value.isNotEmpty() -> { recherche.value = emptyList(); true }
         else -> false
@@ -313,6 +324,10 @@ class MoteurIgorSport(
                 if (etat.carte.mode.value != ModeCarte.SPORT) return@collect
                 when {
                     t is Touche.Station -> s.ski.liste.value.firstOrNull { it.id == t.id }?.let { s.touche(); s.ski.choisis(it) }
+                    t is Touche.DepartPistes -> s.ski.departs().firstOrNull { it.id == t.id }?.let { d ->
+                        // Seule, la piste s'ouvre ; à plusieurs, la feuille les donne une par ligne.
+                        if (d.pistes.size == 1) { s.ski.fermeFeuille(); s.choisisSurLaCarte(s.ski.choix(d.pistes[0])) } else { s.touche(); s.ferme(); s.ski.ouvreDepart(d) }
+                    }
                     t is Touche.GroupeSport -> {
                         // Ce qui était choisi se ferme, sans rendre la vue d'avant : on va voir le groupe.
                         if (s.choix.value != null) { s.gardeLaVue = true; s.ferme() }
@@ -357,7 +372,8 @@ class MoteurIgorSport(
         if (s.filtre.value == FamilleSport.SKI && s.ski.liste.value.isNotEmpty()) {
             val zoom = etat.carte.camera.value?.zoom ?: return
             val piste = if (s.choix.value == null) MoteurStationsSki.touchee(s.ski.domaine.value.orEmpty(), s.ski.couleurs.value, p, zoom) else null
-            if (piste != null) s.choisisSurLaCarte(ChoixSport.UnePiste(piste)) else s.ferme()
+            if (piste != null) { s.ski.fermeFeuille(); s.choisisSurLaCarte(s.ski.choix(piste)) }
+            else if (s.choix.value != null) s.ferme() else s.ski.fermeFeuille()
             return
         }
         val sous = etat.sentierSous(p)
@@ -390,8 +406,14 @@ class MoteurIgorSport(
             MoteurStationsSki.enVue(work.igor.commun.explorer.StationsSki.montrees(l, f, p, ici), cam, taille())
         }.distinctUntilChanged()
         val epingles = combine(vues, ski.choisie) { l, c -> work.igor.commun.explorer.StationsSki.epingles(if (c == null) l else emptyList()) }.distinctUntilChanged()
-        val domaine = combine(ski.domaine, ski.couleurs, s.choix) { l, n, c -> work.igor.commun.explorer.StationsSki.domaine(l.orEmpty(), n, (c as? ChoixSport.UnePiste)?.piste?.id) }.distinctUntilChanged()
-        return combine(s.enStations, epingles, domaine) { k, e, d -> if (k) work.igor.explorer.ecrans.carte.VueSki(e, d) else null }
+        val domaine = combine(ski.domaine, ski.couleurs, s.choix, ski.depart) { l, n, c, d ->
+            work.igor.commun.explorer.StationsSki.domaine(l.orEmpty(), n, (c as? ChoixSport.UnePiste)?.piste?.id, d?.pistes?.mapTo(mutableSetOf()) { it.id })
+        }.distinctUntilChanged()
+        // Une piste choisie est seule : les départs des autres s'en vont avec elles.
+        val departs = combine(ski.domaine, ski.couleurs, ski.altitudes, s.choix, ski.depart) { l, n, z, c, d ->
+            work.igor.commun.explorer.DepartsPistes.geojson(if (c == null) work.igor.commun.explorer.DepartsPistes.de(l.orEmpty(), n, z) else emptyList(), d?.id)
+        }.distinctUntilChanged()
+        return combine(s.enStations, epingles, domaine, departs) { k, e, d, p -> if (k) work.igor.explorer.ecrans.carte.VueSki(e, d, p) else null }
     }
 
     private fun efface() {

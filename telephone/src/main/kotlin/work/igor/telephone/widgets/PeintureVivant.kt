@@ -40,6 +40,7 @@ internal class PeintureVivant(private val t: Toile, private val e: EntreeVivant,
             is BlocVivant.MeteoNue -> meteoNue(q, b)
             is BlocVivant.TransportsGrand -> grandDepart(q, b)
             is BlocVivant.Transports -> { t.carte(q.x, q.y, q.l, q.h); departs(b.lignes, q.x + 14f, q.y + 2f, q.l - 28f, q.h - 4f); toucheTransports(q) }
+            is BlocVivant.Comptes -> comptes(q, b)
             is BlocVivant.Bourse -> bourse(q, b)
             is BlocVivant.Cases -> cases(q, b.cases)
         }
@@ -271,10 +272,49 @@ internal class PeintureVivant(private val t: Toile, private val e: EntreeVivant,
             u + t.texte(min, droite - u, milieu + 15f, 44f, teinte(f.premier), FINE, ancre = 1f)
         } else t.texteAu(f.premier.texte, droite, milieu, 26f, teinte(f.premier), FINE, ancre = 1f)
         val etat = if (f.premier.direct) "en direct" else "horaire prévu"
-        deux(f.favori.direction, listOfNotNull(bande.station, bande.distance, etat, if (avecPied) null else puis).joinToString(" · "), x + lp + 12f, milieu, droite - lh - 10f - (x + lp + 12f))
+        deux(f.favori.direction, listOfNotNull(bande.station, bande.distance.ifEmpty { null }, etat, if (avecPied) null else puis).joinToString(" · "), x + lp + 12f, milieu, droite - lh - 10f - (x + lp + 12f))
         if (avecPied) t.texte(pied, x, q.y + haut - 8f, 12.5f, Toile.PALE, max = droite - x)
         if (suite.isNotEmpty()) { t.trait(x, q.y + haut, droite - x); departs(suite, x, q.y + haut, droite - x, bas - 2f) }
         toucheTransports(q)
+    }
+
+    // — Les comptes courants (croquis 189 A) —
+
+    private fun comptes(q: Pose<*>, b: BlocVivant.Comptes) {
+        t.carte(q.x, q.y, q.l, q.h)
+        val c = b.c.c
+        val x = q.x + 14f; val droite = q.x + q.l - 14f
+        fun euros(v: Double) = work.igor.commun.Money.euros(v)
+        fun teinte(v: Double) = if (v < 0) Toile.ROUGE else Toile.TEXTE
+        if (!b.detail) {
+            val milieu = q.y + q.h / 2
+            val lt = t.texteAu(if (b.c.masque) "• • • €" else euros(c.total), droite, milieu, 24f, if (b.c.masque) Toile.TEXTE else teinte(c.total), ancre = 1f)
+            val sous = if (b.c.masque) "montants masqués" else c.comptes.joinToString(" · ") { (n, v) -> "$n ${euros(v)}" }
+            deux(if (c.comptes.size > 1) "Comptes courants" else "Compte courant", sous, x, milieu, droite - lt - 10f - x)
+        } else {
+            // Les deux comptes, un trait entre eux ; dessous, l'écart et le total.
+            val pied = 34f + ((q.h - 86f) / 3).coerceIn(0f, 6f)
+            val haut = q.h - pied
+            val moitie = q.x + q.l / 2
+            val centre = q.y + 3f + haut / 2
+            c.comptes.forEachIndexed { i, (n, v) ->
+                val cx = if (i == 0) x else moitie + 14f
+                val l = if (i == 0) moitie - 10f - x else droite - cx
+                t.texte(n, cx, centre - 9f, 12.5f, Toile.PALE, max = l)
+                t.texte(euros(v), cx, centre + 15f, 22f, teinte(v), max = l)
+            }
+            t.pave(moitie, q.y + 10f, 1f, haut - 18f, 0.5f, 0x10FFFFFF)
+            t.trait(x, q.y + haut, droite - x)
+            val m = q.y + haut + pied / 2 - 1f
+            fun somme(mot: String, v: Double, a: Float) {
+                val s = euros(v); val lm = t.large("$mot ", 13.5f); val ls = t.large(s, 13.5f, MOYENNE)
+                val de = if (a == 0f) x else droite - lm - ls
+                t.texteAu(mot, de, m, 13.5f, Toile.PALE); t.texteAu(s, de + lm, m, 13.5f, teinte(v), MOYENNE)
+            }
+            somme("Écart", c.ecart ?: 0.0, 0f); somme("Total", c.total, 1f)
+        }
+        val dit = if (b.c.masque) "montants masqués" else "total ${euros(c.total)}. " + c.comptes.joinToString(", ") { (n, v) -> "$n ${euros(v)}" }
+        t.touche(q.x, q.y, q.l, q.h, "Comptes courants : $dit", OuvreWidget.application())
     }
 
     // — La Bourse en liste —
@@ -352,7 +392,7 @@ internal class PeintureVivant(private val t: Toile, private val e: EntreeVivant,
 
         /** Ce que lit TalkBack : la station, puis chaque ligne avec ses heures et si elles sont en direct. */
         fun descriptionTransports(b: BandeFavoris.Bande): String = buildString {
-            append("Transports favoris, ${b.station}, ${b.distance}. ")
+            append("Transports favoris, ${listOf(b.station, b.distance).filter { it.isNotEmpty() }.joinToString(", ")}. ")
             b.lignes.forEach { l ->
                 fun dit(p: BandeFavoris.Passage) = p.texte + if (p.direct) " en direct" else " prévu"
                 append("${l.favori.ligne} vers ${l.favori.direction}, ${dit(l.premier)}")

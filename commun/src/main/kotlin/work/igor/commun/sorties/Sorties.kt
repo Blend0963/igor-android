@@ -23,8 +23,8 @@ import java.util.Locale
  * (`/site/app/geo/…`) :
  *
  *   GET sorties/lieux?q=                        → {ok, lieux: [{nom, detail, lat, lon}] ≤ 5}
- *   GET sorties?lat&lon&rayon_km&sport&allure=  → {ok, sorties: [{id, nom, reseau, distance_km, boucle, complet, depart: [lat, lon],
- *                                                  eloignement_km, temps_min, montee_m?, source}] ≤ 40, credits}
+ *   GET sorties?lat&lon&rayon_km&sport&allure&max=  → {ok, sorties: [{id, nom, reseau, distance_km, boucle, complet, depart: [lat, lon],
+ *                                                  eloignement_km, temps_min, montee_m?, source, balise?}] ≤ 400, credits}
  *   GET sortie/<id>                             → la fiche : points, profil (altitudes IGN), montee_m, descente_m, point_haut_m,
  *                                                  abris [{nom, sorte, lat, lon, distance_m, lien}], gpx, etat, credits
  *   GET sortie/<id>/etapes?jours=&allure=       → {ok, etapes: [{jour, debut_km, fin_km, km, minutes, fin: [lat, lon]}]}
@@ -37,6 +37,8 @@ enum class SportSortie(val cle: String, val nom: String, val categorie: Categori
     RANDONNEE("randonnee", "Randonnée", Categorie.Randonnee), TRAIL("trail", "Trail", Categorie.Course),
     COURSE("course", "Course", Categorie.Course), TREKKING("trekking", "Trekking", Categorie.Randonnee),
     VTT("vtt", "VTT", Categorie.Velo), VELO("velo", "Vélo", Categorie.Velo), KAYAK("kayak", "Kayak", null),
+    /** Les stations de ski (croquis 188) : lues sur le téléphone, pas dans les Sorties d'igor-geo. */
+    SKI_STATION("ski_station", "Ski en station", null),
     SKI_RANDO("ski_rando", "Ski de rando", null), SKI_FOND("ski_fond", "Ski de fond", null);
 
     companion object { fun de(c: String?) = entries.firstOrNull { it.cle == c } }
@@ -47,6 +49,8 @@ data class LieuSortie(val nom: String, val detail: String, val lat: Double, val 
 data class Sortie(
     val id: String, val nom: String, val reseau: String, val distanceKm: Double, val boucle: Boolean, val complet: Boolean,
     val depart: PointGeo, val eloignementKm: Double?, val tempsMin: Int?, val monteeM: Int?, val source: String,
+    /** Son balisage, dit par igor-geo (gr, grp, pr, bleu, vtt…) ; null : pas dit. */
+    val balise: String? = null,
 )
 data class ListeSorties(val sorties: List<Sortie>, val credits: List<String>)
 
@@ -56,23 +60,6 @@ data class FicheSortie(
     val pointHautM: Int?, val abris: List<AbriSortie>, val gpx: Boolean, val credits: List<String>,
 )
 data class EtapeSortie(val jour: Int, val debutKm: Double, val finKm: Double, val km: Double, val minutes: Int, val fin: PointGeo?)
-
-/** Les filtres de la liste, sur ce que la liste sait vraiment ; null : pas de filtre. */
-data class Filtres(
-    /** La durée à votre rythme, en minutes ; une sortie sans durée connue est écartée quand ce filtre est posé. */
-    val dureeMin: IntRange? = null,
-    /** La montée la plus haute ; une montée inconnue (la liste d'OSM ne la donne pas) est gardée. */
-    val monteeMax: Int? = null,
-    val boucle: Boolean? = null,
-    /** L'éloignement du départ, à vol d'oiseau. */
-    val loinMaxKm: Double? = null,
-) {
-    fun garde(s: Sortie): Boolean =
-        (dureeMin == null || (s.tempsMin != null && s.tempsMin in dureeMin)) &&
-            (monteeMax == null || s.monteeM == null || s.monteeM <= monteeMax) &&
-            (boucle == null || s.boucle == boucle) &&
-            (loinMaxKm == null || (s.eloignementKm ?: 0.0) <= loinMaxKm)
-}
 
 /** L'allure personnelle (min/km) : la médiane des 10 dernières séances du même genre, d'un km au moins. */
 object Allure {
@@ -97,6 +84,8 @@ object LieuxRecents {
 }
 
 object LecturesSorties {
+    /** Toutes celles d'autour, pour trier parmi elles (croquis 189), plus seulement les 40 plus proches. */
+    const val MAX = 400
     val ID = Regex("^(osm-r[0-9]{1,12}|gt-[0-9]{1,2}-[0-9]{1,12})$")
 
     fun lieu(o: JsonObject): LieuSortie? {
@@ -108,7 +97,7 @@ object LecturesSorties {
     fun lieux(s: String): List<LieuSortie>? = ok(s)?.let { o -> liste(o["lieux"]).mapNotNull { (it as? JsonObject)?.let(::lieu) }.take(5) }
 
     fun liste(s: String): ListeSorties? = ok(s)?.let { o ->
-        ListeSorties(liste(o["sorties"]).mapNotNull { (it as? JsonObject)?.let(::sortie) }.take(40), textes(o["credits"]))
+        ListeSorties(liste(o["sorties"]).mapNotNull { (it as? JsonObject)?.let(::sortie) }.take(MAX), textes(o["credits"]))
     }
 
     fun fiche(s: String): FicheSortie? {
@@ -142,7 +131,7 @@ object LecturesSorties {
         return Sortie(id, o.texte("nom")?.take(80)?.takeIf { it.isNotBlank() } ?: "Sans nom", o.texte("reseau")?.take(10).orEmpty(),
             o.reel("distance_km")?.coerceAtLeast(0.0) ?: 0.0, o.bool("boucle") == true, o.bool("complet") == true,
             point(o["depart"]) ?: return null, o.reel("eloignement_km"), o.reel("temps_min")?.toInt()?.takeIf { it >= 0 },
-            o.reel("montee_m")?.toInt()?.takeIf { it >= 0 }, o.texte("source")?.take(60).orEmpty())
+            o.reel("montee_m")?.toInt()?.takeIf { it >= 0 }, o.texte("source")?.take(60).orEmpty(), o.texte("balise")?.take(20)?.ifBlank { null })
     }
 
     private fun point(e: JsonElement?): PointGeo? {
@@ -172,9 +161,9 @@ class ClientSorties(private val porte: Porte) {
     }
 
     suspend fun sorties(lat: Double, lon: Double, sport: String, allure: Double?, rayonKm: Int = 15): ListeSorties {
-        if (SportSortie.de(sport) == null || lat !in -90.0..90.0 || lon !in -180.0..180.0) return ListeSorties(emptyList(), emptyList())
+        if (SportSortie.de(sport).let { it == null || it == SportSortie.SKI_STATION } || lat !in -90.0..90.0 || lon !in -180.0..180.0) return ListeSorties(emptyList(), emptyList())
         val a = allure?.takeIf { it in 1.0..60.0 }?.let { "&allure=" + String.format(Locale.ROOT, "%.1f", it) }.orEmpty()
-        return lis("$base/sorties?lat=${arrondi(lat)}&lon=${arrondi(lon)}&rayon_km=${rayonKm.coerceIn(1, 50)}&sport=$sport$a", LecturesSorties::liste)
+        return lis("$base/sorties?lat=${arrondi(lat)}&lon=${arrondi(lon)}&rayon_km=${rayonKm.coerceIn(1, 50)}&sport=$sport$a&max=${LecturesSorties.MAX}", LecturesSorties::liste)
     }
 
     /** La fiche ; null : identifiant refusé ou sortie introuvable. */

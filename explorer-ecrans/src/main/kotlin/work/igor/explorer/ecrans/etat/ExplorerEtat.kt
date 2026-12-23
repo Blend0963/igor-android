@@ -27,6 +27,8 @@ sealed interface Touche {
      */
     /** Une station de ski touchée (croquis 188). */
     data class Station(val id: String) : Touche
+    /** Le départ d'une ou de plusieurs pistes (croquis 189). */
+    data class DepartPistes(val id: String) : Touche
     data class DepartSport(
         val id: String, val famille: work.igor.commun.explorer.FamilleSport, val nom: String, val km: Double,
         val boucle: Boolean, val point: PointGeo, val balise: String? = null,
@@ -78,6 +80,12 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
 
     private val _touches = MutableSharedFlow<Touche>(extraBufferCapacity = 16)
     val touches: SharedFlow<Touche> = _touches
+
+    /** Explorer ou Igor Sport s'ouvre (pas une rotation d'écran) : le relief coupé, la carte au nord sauf en route. */
+    fun ouverture() {
+        carte.ouverture()
+        if (!guidage.actif.value && mode.value != ModeExplorer.TRAJET) carte.orienteVers(Orientation.NORD)
+    }
 
     /** Le socle : en trajet, les panneaux se ferment et la carte suit la route. */
     fun passeEnMode(m: ModeExplorer) {

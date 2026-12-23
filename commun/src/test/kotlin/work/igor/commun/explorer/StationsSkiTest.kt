@@ -45,10 +45,23 @@ class StationsSkiTest {
         assertEquals(3, StationsSki.montrees(l, false, true, null).size)
     }
 
-    @Test fun `les images - la plus grande d'abord, seulement ce que l'on voit, jamais plus de trente`() {
+    @Test fun `les images - la plus grande d'abord, seulement ce que l'on voit, jamais plus de quarante`() {
         val l = (1..80).map { st("$it", it, 0, 45.0 + it * 0.01) } + st("ailleurs", 500, 0, 48.0)
         val v = StationsSki.enVue(l, sud = 44.0, ouest = 5.0, nord = 46.0, est = 7.0)
-        assertEquals(StationsSki.EN_VUE_MAX, v.size); assertEquals("80", v.first().id); assertFalse(v.any { it.id == "ailleurs" })
+        assertEquals(StationsSki.EN_VUE_MAX, v.size); assertTrue(v.any { it.id == "80" }); assertFalse(v.any { it.id == "ailleurs" })
+    }
+
+    @Test fun `un massif de petites stations se voit, meme avec beaucoup de grandes ailleurs`() {
+        val alpes = (1..90).map { st("a$it", 300 + it, 0, 45.0 + (it % 10) * 0.1, 6.0 + (it / 10) * 0.1) }
+        val centre = listOf(st("c1", 40, 0, 45.5, 2.8), st("c2", 12, 0, 45.1, 2.7))
+        fun vus(dLon: Double) = StationsSki.enVue(alpes + centre, 41.0, -2.0 + dLon, 51.0, 9.0 + dLon).map { it.id }
+        assertTrue("c1" in vus(0.0)); assertTrue("la plus grande des Alpes aussi", "a90" in vus(0.0))
+        assertEquals("glisser un peu ne change pas le choix", vus(0.0), vus(0.1))
+    }
+
+    @Test fun `la liste gardee sur le telephone se relit pareille`() {
+        val l = listOf(st("w1", 82, 3), st("r2", 0, 4, 44.0, 2.5))
+        assertEquals(l, StationsSki.lis(Json.parseToJsonElement(StationsSki.ecris(l)))!!.stations)
     }
 
     @Test fun `une piste coupee en morceaux redevient une seule, du haut vers le bas`() {
@@ -58,9 +71,20 @@ class StationsSkiTest {
         val lac = l.single { it.id == "w2" }
         assertEquals(listOf(listOf(a, b, c)), lac.traces)
         assertEquals(6, l.size)
-        assertEquals("4 pistes · 2 remontées", StationsSki.resume(l, emptySet()))
-        assertEquals("3 pistes montrées", StationsSki.resume(l, setOf(Piste.Niveau.BLEU)))
-        assertEquals(mapOf(Piste.Niveau.BLEU to 3, Piste.Niveau.NOIR to 1), StationsSki.comptes(l))
+        // Les deux morceaux sans nom sont dessinés, pas comptés.
+        assertEquals("2 pistes · 2 remontées", StationsSki.resume(l, emptySet()))
+        assertEquals("1 piste montrée", StationsSki.resume(l, setOf(Piste.Niveau.BLEU)))
+        assertEquals(mapOf(Piste.Niveau.BLEU to 1, Piste.Niveau.NOIR to 1), StationsSki.comptes(l))
+    }
+
+    @Test fun `les morceaux sans nom ne comptent que faute de mieux`() {
+        val sans = (1..9).map { piste("s$it", "", Piste.Niveau.VERT, a, b) }
+        assertEquals("9 pistes", StationsSki.resume(sans, emptySet()))
+        assertEquals("presque rien n'est nommé : tout compte", "10 pistes", StationsSki.resume(sans + piste("n", "Le Lac", Piste.Niveau.BLEU, a, b), emptySet()))
+        val l = sans.take(2) + listOf("A", "B", "C").map { piste(it, it, Piste.Niveau.ROUGE, a, b) }
+        assertEquals("3 pistes", StationsSki.resume(l, emptySet()))
+        // Une couleur qui n'a que des morceaux sans nom garde son bouton : on peut toujours la trier.
+        assertEquals(mapOf(Piste.Niveau.VERT to 2, Piste.Niveau.ROUGE to 3), StationsSki.comptes(l))
     }
 
     private fun domaine(filtre: Set<Piste.Niveau>, choisie: String? = null) = Json.parseToJsonElement(StationsSki.domaine(listOf(

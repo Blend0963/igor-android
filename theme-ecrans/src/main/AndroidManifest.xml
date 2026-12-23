@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Les crans des barres, plus forts vers le haut (Retour.barre) : une permission normale, que le téléphone ne demande pas. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+</manifest>

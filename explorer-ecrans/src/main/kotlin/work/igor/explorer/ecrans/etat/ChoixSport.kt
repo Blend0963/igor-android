@@ -10,7 +10,7 @@ import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.SeanceCarte
 import work.igor.commun.explorer.SportCourse
 import work.igor.commun.explorer.TracesSport
-import work.igor.commun.sorties.FicheSortie
+import work.igor.commun.sorties.Sortie
 import work.igor.commun.sorties.SportSortie
 
 /** Ce qui est choisi sur la carte Igor Sport (croquis 178, planche B) : un seul à la fois, avec sa feuille et son tracé. */
@@ -34,11 +34,11 @@ sealed interface ChoixSport {
         override val depart get() = seance.depart
     }
 
-    /** Une piste de ski ou une remontée ; son épingle est en haut (OSM trace une piste de haut en bas). */
-    data class UnePiste(val piste: Piste) : ChoixSport {
+    /** Une piste de ski ou une remontée ; son épingle est en haut ([haut], sinon le début du tracé : OSM trace une piste de haut en bas). */
+    data class UnePiste(val piste: Piste, val haut: PointGeo? = null) : ChoixSport {
         override val id get() = "piste:${piste.id}"
         override val famille get() = FamilleSport.SKI
-        override val depart get() = piste.traces.maxByOrNull { it.size }?.firstOrNull() ?: PointGeo(0.0, 0.0)
+        override val depart get() = haut ?: piste.traces.maxByOrNull { it.size }?.firstOrNull() ?: PointGeo(0.0, 0.0)
     }
 }
 
@@ -51,19 +51,18 @@ val SportCourse.famille: FamilleSport get() = when (this) {
     SportCourse.KAYAK -> FamilleSport.KAYAK
 }
 
-/** Une sortie de la page Sorties (« Voir sur la carte »), choisie sur la carte comme un départ touché. */
-fun choixDeSortie(f: FicheSortie, s: SportSortie): ChoixSport.Depart {
+/** Une sortie touchée dans la page Sorties, choisie sur la carte comme un départ touché ; sa fiche y est lue. */
+fun choixDeSortie(o: Sortie, s: SportSortie): ChoixSport.Depart {
     val sport = when (s) {
         SportSortie.RANDONNEE, SportSortie.TREKKING -> SportCourse.RANDONNEE
         SportSortie.TRAIL -> SportCourse.TRAIL
         SportSortie.COURSE -> SportCourse.COURSE
         SportSortie.VTT, SportSortie.VELO -> SportCourse.VTT
         SportSortie.KAYAK -> SportCourse.KAYAK
-        SportSortie.SKI_RANDO, SportSortie.SKI_FOND -> SportCourse.SKI
+        SportSortie.SKI_RANDO, SportSortie.SKI_FOND, SportSortie.SKI_STATION -> SportCourse.SKI
     }
-    val o = f.sortie
     return ChoixSport.Depart(
-        DepartCourse(o.id, o.nom, sport, o.distanceKm, (f.monteeM ?: o.monteeM)?.toDouble(), o.boucle, o.complet, o.depart, o.eloignementKm, o.tempsMin, o.reseau, o.source),
+        DepartCourse(o.id, o.nom, sport, o.distanceKm, o.monteeM?.toDouble(), o.boucle, o.complet, o.depart, o.eloignementKm, o.tempsMin, o.reseau, o.source, o.balise),
         // Le vélo de route et le ski de fond ont leur sport à eux dans les Sorties, pas ici : la famille seule est sûre.
         precis = s != SportSortie.VELO && s != SportSortie.SKI_FOND,
     )

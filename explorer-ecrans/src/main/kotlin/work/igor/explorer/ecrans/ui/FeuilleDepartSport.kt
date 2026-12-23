@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,7 +120,7 @@ internal fun FeuilleDepartSport(etat: ExplorerEtat, ctx: ContexteExplorer, c: Ch
         Box(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
                 when (c) {
-                    is ChoixSport.Depart -> FicheDepart(etat, c, fiche)
+                    is ChoixSport.Depart -> FicheDepart(etat, ctx, c, fiche)
                     is ChoixSport.Seance -> FicheSeanceCarte(c, lue)
                     is ChoixSport.UnePiste -> FichePiste(etat, c.piste)
                 }
@@ -152,7 +153,7 @@ internal fun BarreDepartSport(c: ChoixSport, modifier: Modifier, onOuvre: () -> 
 /* ----- Un départ ----- */
 
 @Composable
-private fun FicheDepart(etat: ExplorerEtat, c: ChoixSport.Depart, f: FicheCourse?) {
+private fun FicheDepart(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport.Depart, f: FicheCourse?) {
     val s = etat.sport
     val d = c.d
     val fantomeS by s.fantomeS.collectAsState()
@@ -187,12 +188,14 @@ private fun FicheDepart(etat: ExplorerEtat, c: ChoixSport.Depart, f: FicheCourse
     ))
     f?.profil?.let { Profil(it, teinteSport(c.famille)) }
     if (muette) Courant("Igor n'a pas pu lire ce parcours : ni tracé ni profil.", TenueSport.pale, 13.sp, Modifier.padding(top = 12.dp))
-    if (complete) FicheCompleteDepart(etat, d.sport, f)
+    if (complete) FicheCompleteDepart(etat, ctx, d, f)
 }
 
-/** Ce que « Fiche complète » ajoute : ce qu'il y a à débloquer, l'équipement, les abris, le point haut et les crédits. */
+/** Ce que « Fiche complète » ajoute : les étapes d'un long parcours, le set du jour, ce qu'il y a à débloquer, l'équipement, les abris, le point haut et les crédits. */
 @Composable
-private fun FicheCompleteDepart(etat: ExplorerEtat, sport: work.igor.commun.explorer.SportCourse, f: FicheCourse?) {
+private fun FicheCompleteDepart(etat: ExplorerEtat, ctx: ContexteExplorer, d: work.igor.commun.explorer.DepartCourse, f: FicheCourse?) {
+    val sport = d.sport
+    if (f != null && f.complet && d.sport == work.igor.commun.explorer.SportCourse.RANDONNEE && d.distanceKm >= TREK_KM) Etapes(etat, ctx, d.id)
     val donnees by etat.sport.donnees.collectAsState()
     val lieux by etat.sport.lieux.collectAsState()
     val debloque = remember(f, lieux, donnees) { f?.let { CarteSport.aDebloquer(it.points, lieux, donnees?.collection, donnees?.territoire) } }
@@ -216,6 +219,7 @@ private fun FicheCompleteDepart(etat: ExplorerEtat, sport: work.igor.commun.expl
         }
     }
     if (f == null) return
+    work.igor.explorer.ecrans.sport.appli.PrendreUnSet(ctx, Modifier.padding(top = 4.dp))
     if (f.abris.isNotEmpty()) {
         Titre("Abris et points d'eau")
         f.abris.forEach { a -> Ligne("refuge", TenueSport.sourd, "${a.nom} · ${a.sorte} · à ${a.distanceM} m du tracé") }
@@ -223,6 +227,33 @@ private fun FicheCompleteDepart(etat: ExplorerEtat, sport: work.igor.commun.expl
     f.pointHautM?.let { Ligne("terrain", TenueSport.sourd, "Point haut : $it m") }
     if (!f.complet) Ligne("alerte", TenueSport.ambre, "Tracé incomplet dans OpenStreetMap")
     if (f.credits.isNotEmpty()) Courant(f.credits.joinToString(" · "), TenueSport.sourd, 12.sp, Modifier.padding(top = 10.dp))
+}
+
+/** À partir de cette longueur, une randonnée se partage en jours. */
+private const val TREK_KM = 20.0
+
+/** « Étapes » : le parcours partagé en 2 à 6 jours (igor-geo), à votre rythme. */
+@Composable
+private fun Etapes(etat: ExplorerEtat, ctx: ContexteExplorer, id: String) {
+    val sorties = ctx.igor?.appliSport?.sorties ?: return
+    val allure by etat.sport.allure.collectAsState()
+    var jours by remember(id) { androidx.compose.runtime.mutableStateOf(3) }
+    var etapes by remember(id) { androidx.compose.runtime.mutableStateOf<List<work.igor.commun.sorties.EtapeSortie>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(id, jours) {
+        etapes = null
+        etapes = try { sorties.etapes(id, jours, allure) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { emptyList() }
+    }
+    Titre("Étapes")
+    Defile { for (n in 2..6) Pilule("$n jours", choisie = n == jours, onClick = { jours = n }) }
+    val l = etapes
+    if (l == null) Courant("Igor partage le parcours…", TenueSport.pale, 13.sp, Modifier.padding(top = 10.dp))
+    else if (l.isEmpty()) Courant("Les étapes n'ont pas pu se lire.", TenueSport.pale, 13.sp, Modifier.padding(top = 10.dp))
+    else l.forEach { e ->
+        Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+            TitreSport("Jour ${e.jour}", TenueSport.texte, 16.sp, Modifier.weight(1f), espace = 0.03.em)
+            Chiffre("${LigneSeance.nombre(e.km)} km · ${work.igor.commun.sorties.dureeSortie(e.minutes)}", 13.sp, TenueSport.pale)
+        }
+    }
 }
 
 /* ----- Une de mes séances ----- */
@@ -349,7 +380,7 @@ private fun Pied(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, f: Fi
                 }
             }
         }
-        if (c is ChoixSport.UnePiste && station != null) BoutonTenue("La station", Modifier.weight(1f)) { s.ferme() }
+        if (c is ChoixSport.UnePiste && station != null) BoutonTenue("La station", Modifier.weight(1f)) { s.ski.fermeFeuille(); s.ferme() }
         else if (c !is ChoixSport.Seance) BoutonTenue(if (complete) "Fiche courte" else "Fiche complète", Modifier.weight(1f)) { s.ficheComplete.value = !complete }
     }
 }

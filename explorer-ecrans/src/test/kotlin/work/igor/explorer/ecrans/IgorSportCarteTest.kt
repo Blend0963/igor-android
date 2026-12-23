@@ -306,11 +306,17 @@ class IgorSportCarteTest {
     }
 
     @Test fun `une sortie montree sur la carte est un depart choisi`() {
-        val so = work.igor.commun.sorties.Sortie("osm-r12", "Les Crêtes", "", 14.2, true, true, PointGeo(45.1, 5.8), 4.2, 125, 1120, "osm")
-        val fiche = work.igor.commun.sorties.FicheSortie(so, listOf(PointGeo(45.1, 5.8), PointGeo(45.2, 5.8)), emptyList(), 1120, null, null, emptyList(), true, emptyList())
-        val c = work.igor.explorer.ecrans.etat.choixDeSortie(fiche, work.igor.commun.sorties.SportSortie.TRAIL)
+        val so = work.igor.commun.sorties.Sortie("osm-r12", "Les Crêtes", "", 14.2, true, true, PointGeo(45.1, 5.8), 4.2, 125, 1120, "osm", "pr")
+        val c = work.igor.explorer.ecrans.etat.choixDeSortie(so, work.igor.commun.sorties.SportSortie.TRAIL)
         assertEquals(SportCourse.TRAIL, c.d.sport); assertEquals(125, c.d.tempsMin); assertTrue(c.precis)
-        assertFalse("le vélo de route n'est pas un VTT", work.igor.explorer.ecrans.etat.choixDeSortie(fiche, work.igor.commun.sorties.SportSortie.VELO).precis)
+        assertFalse("le vélo de route n'est pas un VTT", work.igor.explorer.ecrans.etat.choixDeSortie(so, work.igor.commun.sorties.SportSortie.VELO).precis)
+        assertEquals("pr", c.d.balise)
+        // La carte montrait autre chose : elle passe à la discipline de la sortie (« Tout » pour le ski, dont les stations cachent les départs).
+        val s = work.igor.explorer.ecrans.etat.ExplorerEtat(work.igor.commun.explorer.ReglagesCarte()).sport
+        s.filtre(work.igor.commun.explorer.FamilleSport.VELO); s.montre(c)
+        assertEquals(work.igor.commun.explorer.FamilleSport.COURSE, s.filtre.value); assertEquals("osm-r12", s.choix.value?.id)
+        s.montre(work.igor.explorer.ecrans.etat.choixDeSortie(so, work.igor.commun.sorties.SportSortie.SKI_FOND))
+        assertNull(s.filtre.value)
     }
 
     @Test fun `pas encore de tuiles - avis Les departs arrivent cette nuit`() = runTest {

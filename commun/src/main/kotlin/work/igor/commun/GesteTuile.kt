@@ -2,7 +2,7 @@ package work.igor.commun
 
 /**
  * Ce que le doigt sent quand il touche une tuile (vibrations « Expressif », choisies le 23 décembre 2026) : une intention,
- * une sensation, et UN seul coup. La logique seule ; le motif d'Android est dans le socle (`MotifRetour`).
+ * une sensation, et un seul coup (deux pour une commande : l'appui et la remontée). La logique seule ; le motif d'Android est dans le socle (`MotifRetour`).
  */
 enum class GesteTuile {
     /** Le coup net d'un bouton : la tuile ouvre, lance ou arrête quelque chose. */

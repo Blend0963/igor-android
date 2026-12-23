@@ -86,7 +86,7 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         // Explorer est la carte de la ville : le sport a son application (Igor Sport, croquis 149).
         explorer = MoteurDeFond.etat { ExplorerEtat(gardes.lis().copy(mode = work.igor.commun.explorer.ModeCarte.VILLE), gardes::garde) }
         // Une vraie ouverture (pas une rotation ni un pli) : le relief repart coupé (croquis 119), même si l'état a survécu.
-        if (savedInstanceState == null) explorer.carte.ouverture()
+        if (savedInstanceState == null) explorer.ouverture()
         // Un état d'avant (guidage continué en fond) resté en Sport : Explorer revient à la ville.
         if (explorer.carte.mode.value != work.igor.commun.explorer.ModeCarte.VILLE) explorer.carte.basculeMode(work.igor.commun.explorer.ModeCarte.VILLE)
         geo = SourceGeo.geo
@@ -106,7 +106,7 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         super.onNewIntent(intent)
         // Une nouvelle ouverture (icône, widget, trajet) sur l'activité encore vivante : le relief repart coupé aussi.
         // Un retour par le multitâche ou une rotation ne passent pas par ici.
-        explorer.carte.ouverture()
+        explorer.ouverture()
         hote.intent(intent)
     }
 

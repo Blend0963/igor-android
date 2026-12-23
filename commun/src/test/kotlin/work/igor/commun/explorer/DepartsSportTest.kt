@@ -234,7 +234,7 @@ class DepartsSportTest {
         assertTrue(v.toString().contains("https://igor.exemple/site/app/geo/sport/tuiles/{z}/{x}/{y}.pbf"))
         val moi = Json.parseToJsonElement(s.getValue(StyleDepartsSport.SOURCE_MOI)).jsonObject
         assertEquals("true", moi["cluster"]!!.jsonPrimitive.content)
-        assertEquals(5, s.size)
+        assertEquals(6, s.size)
     }
 
     @Test fun `la signature admet les tuiles sport et rien d'autre`() {
