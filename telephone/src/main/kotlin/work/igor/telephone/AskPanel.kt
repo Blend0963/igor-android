@@ -47,9 +47,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.graphics.SolidColor
@@ -59,7 +65,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
@@ -182,8 +187,8 @@ fun AskPanel(
                 if (state is AskState.Musique && !state.cherche && !fin) CompteRebours(70.dp, EXTRAIT_MS, Unit, epaisseur = 2.5f)
             }
             Spacer(Modifier.width(4.dp))
-            // À côté de l'œil : en écoute, ce qu'Igor fait et le geste attendu (un œil, pas une onde) ; pour un morceau,
-            // les barres rouges (croquis 83, 1).
+            // À côté de l'œil : en écoute, ce qu'Igor fait et le geste attendu ; pour un morceau, les barres rouges
+            // (croquis 83, 1).
             when {
                 fin -> {}
                 state is AskState.Listening -> Column {
@@ -204,11 +209,7 @@ fun AskPanel(
         Spacer(Modifier.height(if (state is AskState.Listening) 14.dp else 12.dp))
         when (state) {
             is AskState.Listening -> {
-                // Les mots s'écrivent quand la dictée en direct les rend ; le trait rouge dit où ils arrivent.
-                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(bottom = 6.dp)) {
-                    Text(state.partial, style = base.copy(fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.Light), modifier = Modifier.weight(1f, fill = false))
-                    Box(Modifier.padding(start = 4.dp, top = 5.dp).size(2.dp, 22.dp).background(IgorColors.rouge))
-                }
+                OndeEtMots(voice.level, state.partial, reduit)
                 // Le mode essai de « Musique entendue » : ce que le petit modèle entend, sans rien lancer.
                 state.essai?.let { Text("essai · $it", style = base.copy(color = IgorColors.cyan, fontSize = 13.sp), modifier = Modifier.padding(bottom = 8.dp)) }
                 if (clavier || onAnnuler != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -273,6 +274,42 @@ fun AskPanel(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/**
+ * Ce que le micro du téléphone entend : l'onde de la voix sur toute la largeur (son niveau réel, une ligne fine au
+ * silence), et les mots dessous dès que la dictée en direct les rend. La place est la même du début à la fin : l'onde
+ * remonte quand le premier mot arrive, le volet ne change pas de hauteur ; d'une longue phrase, on voit les deux dernières
+ * lignes. Le trait rouge est au bout des mots déjà écrits, jamais seul. (« Un œil, pas une onde » ne vaut que pour le mur,
+ * qui n'a pas de micro.)
+ */
+@Composable
+private fun OndeEtMots(niveau: Float, mots: String, reduit: Boolean) {
+    val style = base.copy(fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.Light)
+    val texte = with(androidx.compose.ui.platform.LocalDensity.current) { 62.sp.toDp() }
+    val part = work.igor.theme.partGlissante(if (mots.isBlank()) 0f else 1f).value
+    val basse = 36.dp
+    val tout = basse + 8.dp + texte
+    Box(Modifier.fillMaxWidth().padding(bottom = 10.dp).height(tout)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(androidx.compose.ui.unit.lerp(tout, basse, part)), contentAlignment = Alignment.Center) {
+            CourbeVoix(niveau, maxWidth, androidx.compose.ui.unit.lerp(52.dp, basse, part), figee = reduit)
+        }
+        if (mots.isNotBlank()) {
+            var pose by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(texte).clipToBounds().graphicsLayer { alpha = part }) {
+                Text(mots, style = style, onTextLayout = { pose = it }, modifier = Modifier.fillMaxWidth()
+                    // Une longue phrase : on en voit la fin.
+                    .layout { m, c -> val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity)); layout(p.width, c.maxHeight) { p.place(0, minOf(0, c.maxHeight - p.height)) } }
+                    .drawWithContent {
+                        drawContent()
+                        val p = pose?.takeIf { it.layoutInput.text.length <= mots.length } ?: return@drawWithContent
+                        val c = p.getCursorRect(p.layoutInput.text.length)
+                        val x = (c.left + 4.dp.toPx()).coerceAtMost(size.width - 2.dp.toPx())
+                        drawRect(IgorColors.rouge, Offset(x, c.center.y - 11.dp.toPx()), androidx.compose.ui.geometry.Size(2.dp.toPx(), 22.dp.toPx()))
+                    })
+            }
+        }
     }
 }
 
