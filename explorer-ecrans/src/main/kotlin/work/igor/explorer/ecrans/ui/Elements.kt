@@ -74,7 +74,7 @@ fun BoutonCarte(nom: String, actif: Boolean = false, modifier: Modifier = Modifi
  * [matiere] : celle de l'écran qui le porte.
  */
 @Composable
-fun Interrupteur(allume: Boolean, nom: String, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, matiere: Matiere = Matiere.Igor) {
+fun Interrupteur(allume: Boolean, nom: String, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, matiere: Matiere = Couleurs.matiere) {
     val forme = RoundedCornerShape(13.dp)
     Box(
         modifier.size(44.dp, 26.dp).verre(13.dp, matiere = matiere)

@@ -24,6 +24,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onSizeChanged
@@ -79,11 +81,14 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte), taille = { taille }).suis() } }
     Box(Modifier.fillMaxSize()) {
     // La carte est-elle claire (le jour ou l'aube du fond, hors satellite) ? Ce qui flotte dessus y passe son écriture
-    // secondaire au clair (croquis 175, « e-jour ») ; les feuilles opaques gardent la leur (Feuille, ConfirmeArret).
+    // secondaire au clair (croquis 175, « e-jour ») ; la boîte opaque garde la sienne (ConfirmeArret).
     val lumiereCarte by etat.carte.lumiere.collectAsState()
     val reglagesCarte by etat.carte.reglages.collectAsState()
-    val carteClaire = !reglagesCarte.satellite && (lumiereCarte == work.igor.commun.explorer.Eclairage.JOUR || lumiereCarte == work.igor.commun.explorer.Eclairage.AUBE)
-    val teinte = LocalTeinte.current
+    val fondCarte = FondDeCarte.de(lumiereCarte, reglagesCarte.satellite)
+    val carteClaire = fondCarte == FondDeCarte.JOUR
+    // Les volets et la barre du bas : un verre fumé qui suit le fond de carte (croquis 179). (Igor Sport a sa matière et ses icônes.)
+    val teinte = LocalTeinte.current.copy(verre = verreDuFond(fondCarte))
+    if (etat.carte.mode.collectAsState().value != work.igor.commun.explorer.ModeCarte.SPORT) IconesDuSysteme(carteClaire)
     // Le reflet de la carte (le flou derrière le verre, croquis 175) : posé une fois ici pour tout ce qui flotte.
     val pose = remember(ctx.carte) { PoseReflet(ctx.carte.reflet) }
     androidx.compose.runtime.CompositionLocalProvider(
@@ -143,10 +148,11 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
             // La hauteur réelle de la feuille va au moteur : un lieu montré au-dessus d'une fiche longue s'y replace.
             val densite = androidx.compose.ui.platform.LocalDensity.current.density
             androidx.compose.runtime.DisposableEffect(p != null) { onDispose { etat.panneaux.hauteurFeuille.value = null } }
-            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurFeuille, modifier = Modifier.widthIn(max = largeurPanneau).onSizeChanged { etat.panneaux.hauteurFeuille.value = Math.round(it.height / densite) }, pied = piedPanneau(p, etat)) {
+            // Tirée vers le bas, la feuille passe SOUS le bord de la barre : le verre est translucide, elle y est coupée.
+            if (p != null) Box(Modifier.drawWithContent { clipRect(left = -size.width, top = -size.height, right = 2 * size.width, bottom = size.height) { this@drawWithContent.drawContent() } }) { Feuille(surBarre = true, onFerme = etat::fermePanneaux, hauteurMax = hauteurFeuille, modifier = Modifier.widthIn(max = largeurPanneau).onSizeChanged { etat.panneaux.hauteurFeuille.value = Math.round(it.height / densite) }, pied = piedPanneau(p, etat)) {
                 ContenuPanneau(p, etat, ctx)
-            }
-            BarreDuBas(ouvert, onOnglet = etat::onglet)
+            } }
+            BarreDuBas(ouvert, onOnglet = etat::onglet, volet = if (p == null) 0.dp else largeurPanneau)
         }
     }
     // « Reprendre le trajet ? » de l'autoradio, quand Explorer y est ouvert (rien sur un téléphone).

@@ -42,6 +42,12 @@ data class Teinte(
     val sourd: Color,
     /** Sur une carte claire ([surCarteClaire]) : la teinte d'origine, que les feuilles opaques reprennent. */
     val base: Teinte? = null,
+    /** Le verre des volets et de la barre du bas, selon le fond de carte (croquis 179). */
+    val verre: VerreVolet = VerreVolet.NUIT,
+    /** La matière des reliefs : celle d'Igor, ou celle du verre dans un volet ([dansVolet]). */
+    val matiere: work.igor.theme.Matiere = work.igor.theme.Matiere.Igor,
+    /** Vrai dans un volet de verre : le rouge d'un texte y passe au clair. */
+    val volet: Boolean = false,
 ) {
     /**
      * Ce qui flotte sur une carte de JOUR (croquis 175, « e-jour », « f-jour ») : le verre fumé reste le même, l'écriture
@@ -51,6 +57,12 @@ data class Teinte(
 
     /** La teinte d'une feuille opaque (panneau, boîte) : celle d'origine, à toute heure. */
     fun opaque(): Teinte = base ?: this
+
+    /** L'écriture et les reliefs d'un volet de verre (et de la barre du bas) : ceux de son [verre]. */
+    fun dansVolet(): Teinte = opaque().copy(
+        fond = verre.bas, carte = verre.tuileBas, carte2 = verre.tuileHaut, trait = melange(Color.White, verre.bas, 0.14f),
+        pale = verre.pale, sourd = verre.sourd, verre = verre, matiere = verre.matiere, volet = true,
+    )
 
     companion object {
         /** Le thème « verre fumé » (croquis 172) : les neutres du socle ; PaletteExplorer reste la palette de la carte. */
@@ -76,6 +88,11 @@ object Couleurs {
     val filetVerre: Color @Composable @ReadOnlyComposable get() = if (LocalTeinte.current.base != null) Color(0x38FFFFFF) else Teintes.lisere
     /** Vrai sur une carte de jour (les éléments posés sur la carte y passent leur écriture secondaire au clair). */
     val carteClaire: Boolean @Composable @ReadOnlyComposable get() = LocalTeinte.current.base != null
+    val matiere: work.igor.theme.Matiere @Composable @ReadOnlyComposable get() = LocalTeinte.current.matiere
+    /** Le rouge d'un MOT : clair dans un volet de verre, où le rouge plein ne se lirait pas. */
+    val rougeMot: Color @Composable @ReadOnlyComposable get() = if (LocalTeinte.current.volet) Color(0xFFFF9A9F) else Teintes.rouge
+    /** Le rouge d'une puce (bouchons, rupture) : un peu plus clair dans un volet, sur sa tuile éclairée. */
+    val rougePuce: Color @Composable @ReadOnlyComposable get() = if (LocalTeinte.current.volet) Color(0xFFFF9A9F) else Teintes.rougeClair
     val rouge = Teintes.rouge
     val ambre = Teintes.ambre
     val vert = Teintes.vert

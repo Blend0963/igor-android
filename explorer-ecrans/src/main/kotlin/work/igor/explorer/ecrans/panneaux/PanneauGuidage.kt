@@ -60,7 +60,7 @@ fun PanneauGuidage(etat: ExplorerEtat, ctx: ContexteExplorer) {
     TitrePanneau(nom.ifBlank { "Guidage" }, dessous = 12.dp)
     restant?.let { r ->
         Texte("Arrivée à ${Formats.heure(r.arriveeMs)} · ${Formats.duree(r.secondes)} · ${Formats.distance(r.metres)}", Couleurs.pale, 15.sp)
-        if (r.bouchonsMin > 0) Texte("dont ${r.bouchonsMin} min de bouchons", Couleurs.rouge, 14.sp)
+        if (r.bouchonsMin > 0) Texte("dont ${r.bouchonsMin} min de bouchons", Couleurs.rougeMot, 14.sp)
     }
     val etapes = d?.etapes.orEmpty()
     ListeEtapes(etapes, etat.itineraires)
@@ -85,14 +85,14 @@ private fun BoutonArreter(etat: ExplorerEtat) =
     Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.teinte(Couleurs.rouge, 0.25f))
         .clickable(role = Role.Button) { etat.panneaux.fermeTout(); etat.itineraires.arreter() },
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        Picto("close", Couleurs.rouge, 22.dp)
+        Picto("close", Couleurs.rougeMot, 22.dp)
         Spacer(Modifier.width(8.dp))
-        Texte("Arrêter le guidage", Couleurs.rouge, 17.sp, poids = FontWeight.Medium)
+        Texte("Arrêter le guidage", Couleurs.rougeMot, 17.sp, poids = FontWeight.Medium)
     }
 
 @Composable
 private fun Ligne(picto: String, nom: String, k: androidx.compose.ui.graphics.Color, modifier: Modifier, onClick: () -> Unit) =
-    Row(modifier.height(48.dp).verre(14.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+    Row(modifier.height(48.dp).verre(14.dp, matiere = Couleurs.matiere).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Picto(picto, k, 20.dp); Spacer(Modifier.width(8.dp)); Texte(nom, Couleurs.texte, 15.sp, lignes = 1)
     }

@@ -82,7 +82,7 @@ fun EncartRepriseCarte(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier:
 private fun BoutonReprise(b: BoutonReprise, modifier: Modifier, onReponse: (Boolean) -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Box(
-        modifier.verre(12.dp).then(if (b.principal) Modifier.border(1.dp, Couleurs.cyan.copy(alpha = 0.55f), forme) else Modifier)
+        modifier.verre(12.dp, matiere = Couleurs.matiere).then(if (b.principal) Modifier.border(1.dp, Couleurs.cyan.copy(alpha = 0.55f), forme) else Modifier)
             .clickable(role = Role.Button, onClickLabel = b.texte) { onReponse(b.reprendre) }.padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {

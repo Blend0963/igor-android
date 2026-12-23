@@ -157,7 +157,7 @@ fun VueLieu(
     // L'en-tête (croquis 172, « e-tete ») : la pastille du genre, le nom et le genre, la distance et le temps à pied.
     // La couleur ne reste qu'à un incident de la route (une alerte) ; un lieu est neutre.
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(50.dp).verre(16.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(50.dp).verre(16.dp, matiere = Couleurs.matiere), contentAlignment = Alignment.Center) {
             Picto(genre.picto, if (sorte == SorteFiche.INCIDENT) k else Couleurs.texte, 24.dp)
         }
         Spacer(Modifier.width(13.dp))
@@ -193,7 +193,7 @@ fun VueLieu(
             incident?.let { i ->
                 Spacer(Modifier.height(14.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (i.ferme) PuceChercher("Route fermée", Couleurs.rouge, "road-variant")
+                    if (i.ferme) PuceChercher("Route fermée", Couleurs.rougeMot, "road-variant")
                     if (i.retardS >= 60) PuceChercher(Formats.retard(i.retardS.toDouble()), Couleurs.ambre, "clock-outline")
                     i.routes.forEach { PuceChercher(it) }
                 }
@@ -263,7 +263,7 @@ fun VueLieu(
     // Ce qu'on en dit sur le web (Tavily), et ses sources.
     if (sorte == SorteFiche.LIEU && (v.resumeWeb != null || v.sources.isNotEmpty())) {
         Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().verre(14.dp).padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().verre(14.dp, matiere = Couleurs.matiere).padding(12.dp)) {
             Texte("Sur le web", Couleurs.sourd, 12.sp)
             v.resumeWeb?.let { Texte(it, Couleurs.texte, 14.sp, Modifier.padding(top = 4.dp)) }
             v.sources.forEach { s -> LienTexte(s.titre.ifBlank { s.url.removePrefix("https://").substringBefore('/') }) { onLien(s.url) } }

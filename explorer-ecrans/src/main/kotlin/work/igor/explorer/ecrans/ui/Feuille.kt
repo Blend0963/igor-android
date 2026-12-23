@@ -60,11 +60,10 @@ import kotlin.math.roundToInt
 /** La place laissée, sous la poignée, aux ombres des reliefs du haut d'une feuille. */
 private val AIR_OMBRES = 10.dp
 
-/** Le fond d'une feuille (croquis 175, inchangé depuis le 172) : du haut vers le bas. */
-val FondFeuille = listOf(Color(0xFF27292D), Color(0xFF18191B))
-
 /**
- * Un panneau qui monte du bas (croquis 172 : « e-f ») : coins de 28 en haut, fond en dégradé, filet clair, la poignée.
+ * Un panneau qui monte du bas (croquis 172 : « e-f ») : coins de 28 en haut, le verre fumé
+ * d'Explorer (croquis 179 : VerreVolet, qui suit le fond de carte), filet clair, la poignée. [surBarre] : la barre du bas
+ * continue la même plaque dessous.
  *
  * On le ferme en le tirant vers le bas : par la poignée, ou par son contenu quand celui-ci est en haut (le contenu
  * défile d'abord ; ce qu'il ne peut pas défiler vers le bas fait descendre le panneau : nestedScroll). Le panneau
@@ -82,19 +81,20 @@ val FondFeuille = listOf(Color(0xFF27292D), Color(0xFF18191B))
 @Composable
 fun Feuille(
     onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, pied: (@Composable () -> Unit)? = null,
-    fond: Brush = Brush.verticalGradient(FondFeuille), filet: Color = Color.White.copy(alpha = 0.12f),
+    fond: Brush? = null, filet: Color = Color.White.copy(alpha = 0.12f),
     hauteurMin: Dp = 0.dp, marge: Dp = 16.dp, surPoignee: Dp = 10.dp, sousPoignee: Dp = 12.dp, rayon: Dp = 28.dp,
-    ombre: Float = 0.5f, ombreHaut: Dp = 24.dp, ombreFlou: Dp = 50.dp, reflet: Boolean = false, contenu: @Composable () -> Unit,
-    // Une feuille est opaque : elle garde l'écriture d'origine, même posée sur une carte de jour (Teinte.surCarteClaire).
-) = androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides LocalTeinte.current.opaque()) {
-    FeuilleOpaque(onFerme, hauteurMax, modifier, pied, fond, filet, hauteurMin, marge, surPoignee, sousPoignee, rayon, ombre, ombreHaut, ombreFlou, reflet, contenu)
+    ombre: Float = 0.5f, ombreHaut: Dp = 24.dp, ombreFlou: Dp = 50.dp, reflet: Boolean = false, surBarre: Boolean = false, contenu: @Composable () -> Unit,
+    // Le verre fumé a son écriture ; une feuille qui apporte sa matière ([fond], Igor Sport) garde la sienne.
+) = androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides LocalTeinte.current.let { if (fond == null) it.dansVolet() else it.opaque() }) {
+    CorpsFeuille(onFerme, hauteurMax, modifier, pied, fond, filet, hauteurMin, marge, surPoignee, sousPoignee, rayon, ombre, ombreHaut, ombreFlou, reflet, surBarre, contenu)
 }
 
 @Composable
-private fun FeuilleOpaque(
-    onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier, pied: (@Composable () -> Unit)?, fond: Brush, filet: Color,
-    hauteurMin: Dp, marge: Dp, surPoignee: Dp, sousPoignee: Dp, rayon: Dp, ombre: Float, ombreHaut: Dp, ombreFlou: Dp, reflet: Boolean, contenu: @Composable () -> Unit,
+private fun CorpsFeuille(
+    onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier, pied: (@Composable () -> Unit)?, fond: Brush?, filet: Color,
+    hauteurMin: Dp, marge: Dp, surPoignee: Dp, sousPoignee: Dp, rayon: Dp, ombre: Float, ombreHaut: Dp, ombreFlou: Dp, reflet: Boolean, surBarre: Boolean, contenu: @Composable () -> Unit,
 ) {
+    val verre = LocalTeinte.current.verre
     val forme = RoundedCornerShape(topStart = rayon, topEnd = rayon)
     val ferme by rememberUpdatedState(onFerme)
     val densite = LocalDensity.current.density
@@ -157,7 +157,8 @@ private fun FeuilleOpaque(
             .fillMaxWidth().heightIn(min = hauteurMin.coerceAtMost(hauteurMax), max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
             // L'ombre de la feuille sur la carte, vers le haut (« 0 -24px 50px rgba(0,0,0,.5) »), en paliers.
             .drawBehind { ombreEnDegrades(Color.Black.copy(alpha = ombre), -ombreHaut.toPx(), ombreFlou.toPx(), 0f, rayon.toPx()) }
-            .clip(forme).then(if (reflet) Modifier.refletCarte() else Modifier).background(fond)
+            .clip(forme).then(if (reflet) Modifier.refletCarte() else Modifier)
+            .then(if (fond != null) Modifier.background(fond) else Modifier.verreDeVolet(verre, 0f, if (surBarre) VerreVolet.COUTURE else 1f))
             // Le filet du haut (blanc à 12 %), qui suit les coins et s'éteint dès qu'il descend.
             .border(1.dp, Brush.verticalGradient(0f to filet, 1f to Color.Transparent, endY = 28.dp.value * densite), forme)
             .nestedScroll(liaison),

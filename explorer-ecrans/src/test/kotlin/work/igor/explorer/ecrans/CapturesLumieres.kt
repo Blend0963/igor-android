@@ -21,7 +21,7 @@ import work.igor.explorer.ecrans.ui.Couleurs
 import work.igor.explorer.ecrans.ui.EcranExplorer
 import work.igor.explorer.ecrans.ui.FondFactice
 
-private object RienLumieres : ActionsExplorer {
+internal object RienLumieres : ActionsExplorer {
     override fun parlerAIgor() {}
     override fun maison() {}
 }
@@ -31,7 +31,7 @@ private object RienLumieres : ActionsExplorer {
  * d'Igor, la carte nette jusqu'aux bords (croquis 120 : plus de fondu). En guidage : le tracé et la flèche.
  */
 @Composable
-private fun EcranLumiere(e: Eclairage, panneau: Panneau? = null, base: ExplorerEtat? = null, satellite: Boolean = false) {
+internal fun EcranLumiere(e: Eclairage, panneau: Panneau? = null, base: ExplorerEtat? = null, satellite: Boolean = false) {
     val etat = (base ?: ExplorerEtat()).also {
         it.carte.lumiereMontree(e); it.carte.satellite(satellite); if (panneau != null) it.panneaux.ouvre(panneau)
     }

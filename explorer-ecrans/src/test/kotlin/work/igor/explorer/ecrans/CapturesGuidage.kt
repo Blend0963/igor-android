@@ -122,7 +122,7 @@ internal fun aChoisir() = ExplorerEtat().also { e ->
     e.panneaux.ouvre(Panneau.ITINERAIRES)
 }
 
-private fun aLaPompe() = ExplorerEtat().also { e ->
+internal fun aLaPompe() = ExplorerEtat().also { e ->
     val s = e.stations
     fun st(m: String, ville: String) = StationService(m, PointGeo(48.9, 2.3), m, m, ville = ville)
     s.tri.value = TriStations.PRIX

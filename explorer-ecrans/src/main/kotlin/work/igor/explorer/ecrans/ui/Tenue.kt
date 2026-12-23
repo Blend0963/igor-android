@@ -310,7 +310,7 @@ fun PuceEtat(
     val forme = RoundedCornerShape(50)
     val encre = when (ton) {
         TonPuce.NEUTRE -> Couleurs.pale; TonPuce.CHOISIE -> Color(0xFF141516); TonPuce.AMBRE -> Couleurs.ambre
-        TonPuce.ROUGE -> Teintes.rougeClair; TonPuce.VERT -> Couleurs.vert; TonPuce.BLEU -> Couleurs.bleu
+        TonPuce.ROUGE -> Couleurs.rougePuce; TonPuce.VERT -> Couleurs.vert; TonPuce.BLEU -> Couleurs.bleu
     }
     val fond = when (ton) {
         TonPuce.NEUTRE -> Color.Transparent; TonPuce.CHOISIE -> Couleurs.texte; TonPuce.AMBRE -> Couleurs.ambre.copy(alpha = 0.12f)
@@ -337,7 +337,7 @@ fun Modifier.tuile(choisie: Boolean = false, rayon: Dp = 16.dp, voile: Float = 0
             val r = rayon.toPx().coerceAtMost(size.minDimension / 2); val un = 1.dp.toPx()
             if (size.width > 2 * r) drawRect(Color.Black.copy(alpha = 0.105f), Offset(r, 0f), Size(size.width - 2 * r, un))
         }
-    else verre(rayon)
+    else verre(rayon, matiere = Couleurs.matiere)
 }
 
 /** Une tuile (« e-tu ») : un pictogramme au-dessus de son nom ; mode de trajet, catégorie, action d'une fiche. */
@@ -366,7 +366,7 @@ fun Bouton(
     val forme = RoundedCornerShape(rayon)
     val encre = if (plein) Color(0xFF1A1408) else Couleurs.texte
     // Croquis 175 : le bouton neutre sort de la matière (relief) ; le bouton plein est un relief ambre, en dégradé.
-    val fond = if (plein) Modifier.plein(rayon) else Modifier.verre(rayon)
+    val fond = if (plein) Modifier.plein(rayon) else Modifier.verre(rayon, matiere = Couleurs.matiere)
     Row(
         modifier.height(hauteur).then(fond).clip(forme).clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}.padding(horizontal = if (detail != null) 18.dp else 22.dp),
@@ -386,7 +386,7 @@ fun Bouton(
 @Composable
 fun Groupe(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) =
     // Le filet de 1 dp compte dans la boîte (« box-sizing:border-box ») : il pousse les lignes.
-    Column(modifier.fillMaxWidth().verre(20.dp).padding(horizontal = 14.dp, vertical = 1.dp)) { contenu() }
+    Column(modifier.fillMaxWidth().verre(20.dp, matiere = Couleurs.matiere).padding(horizontal = 14.dp, vertical = 1.dp)) { contenu() }
 
 /** Une ligne d'un groupe (« e-l ») : 56 dp au moins, un filet au-dessus sauf pour la [premiere]. */
 @Composable

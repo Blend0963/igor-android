@@ -52,7 +52,7 @@ internal fun PastilleLigne(p: Pastille) {
 @Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun Bloc(fond: Color = Couleurs.carte2, contenu: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().verre(20.dp).padding(horizontal = 14.dp), content = contenu)
+    Column(Modifier.fillMaxWidth().verre(20.dp, matiere = Couleurs.matiere).padding(horizontal = 14.dp), content = contenu)
 
 /** Une rangée (.row : 11 dp en haut et en bas, filet dessous sauf la dernière). */
 @Composable
@@ -82,7 +82,7 @@ internal fun Puce(t: String, k: Color, picto: String? = null) {
 /** La phrase d'Igor, marquée de l'œil (.igor). */
 @Composable
 internal fun PhraseIgor(t: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().verre(14.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+    Row(modifier.fillMaxWidth().verre(14.dp, matiere = Couleurs.matiere).padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Oeil(18.dp, Modifier.padding(top = 2.dp))
         Texte(t, Couleurs.texte, 14.5.sp)
@@ -96,7 +96,7 @@ internal fun BoutonPanneau(nom: String, picto: String, modifier: Modifier = Modi
     // Croquis 107 : l'action principale est pleine, son encre lisible dessus.
     val c = if (principal) Color(0xFF1A1408) else Couleurs.texte
     Column(
-        modifier.height(62.dp).then(if (principal) Modifier.plein(14.dp).clip(forme) else Modifier.verre(14.dp)).clickable(role = Role.Button, onClick = onClick),
+        modifier.height(62.dp).then(if (principal) Modifier.plein(14.dp).clip(forme) else Modifier.verre(14.dp, matiere = Couleurs.matiere)).clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Picto(picto, if (principal) c else Couleurs.pale, 20.dp)

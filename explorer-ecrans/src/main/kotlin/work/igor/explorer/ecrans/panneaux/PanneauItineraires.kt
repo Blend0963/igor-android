@@ -189,7 +189,7 @@ internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnule
         Bouton("Annuler", Modifier.widthIn(min = 100.3.dp), onClick = onAnnuler)   // la largeur du croquis (« e-b », 100,3 dp)
         val texte = if (departDans != null) "$libelle · $departDans s" else libelle
         if (partirPossible) Bouton(texte, Modifier.weight(1f), "directions", plein = true, onClick = onPartir)
-        else Row(Modifier.weight(1f).height(54.dp).verre(27.dp),
+        else Row(Modifier.weight(1f).height(54.dp).verre(27.dp, matiere = Couleurs.matiere),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             Picto("directions", Couleurs.sourd, 20.dp)
             Texte(texte, Couleurs.sourd, 16.sp, poids = FontWeight.Medium)

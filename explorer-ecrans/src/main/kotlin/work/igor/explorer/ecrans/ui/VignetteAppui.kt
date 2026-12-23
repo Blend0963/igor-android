@@ -43,7 +43,7 @@ fun VignetteAppui(a: AppuiDeporte, onPrendre: () -> Unit, onAnnuler: () -> Unit,
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val bouton = RoundedCornerShape(16.dp)
-            Box(Modifier.weight(1f).height(52.dp).verre(16.dp)
+            Box(Modifier.weight(1f).height(52.dp).verre(16.dp, matiere = Couleurs.matiere)
                 .clickable(role = Role.Button, onClick = onAnnuler), contentAlignment = Alignment.Center) {
                 Texte("Annuler", Couleurs.texte, 17.sp, poids = FontWeight.Medium)
             }

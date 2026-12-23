@@ -83,7 +83,7 @@ private val GARDES = MesLieux(
     partage = true,
 )
 
-private fun etatRecherche() = avecPosition().also { e ->
+internal fun etatRecherche() = avecPosition().also { e ->
     e.chercher.mesLieux.value = GARDES
     e.recherche.texte.value = "pharm"
     e.recherche.resultats.value = listOf(
@@ -132,7 +132,7 @@ private fun etatFiche() = avecPosition().also { e ->
     e.panneaux.ouvre(Panneau.LIEU)
 }
 
-private fun etatCePoint() = avecPosition().also { e ->
+internal fun etatCePoint() = avecPosition().also { e ->
     e.lieu.lieu.value = Lieu("pt", PointGeo(48.8571, 2.3581), "", "", "Ce point", 5)
     e.lieu.sorte.value = SorteFiche.CE_POINT
     e.lieu.pres.value = "près de Le Petit Zinc (40 m)"

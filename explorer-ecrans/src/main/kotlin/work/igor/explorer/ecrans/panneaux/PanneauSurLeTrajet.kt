@@ -185,7 +185,7 @@ private fun BoutonEtape(etat: ExplorerEtat, l: LieuLeLong, compact: Boolean) {
             val p = m.measure(c)
             layout(p.width - 5.dp.roundToPx(), p.height) { p.place(0, 0) }
         }.size(48.dp), actif = !plein, dit = texte, contentAlignment = Alignment.Center, onClick = { action() }) {
-            Box(Modifier.size(38.dp).verre(19.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(38.dp).verre(19.dp, matiere = Couleurs.matiere), contentAlignment = Alignment.Center) {
                 Picto("plus", if (plein) Couleurs.sourd else Couleurs.texte, 19.dp)
             }
         }
