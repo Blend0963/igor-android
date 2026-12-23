@@ -110,40 +110,39 @@ fun fondEcran(autoradio: Boolean = false): Brush = SolidColor(Teintes.fondBas)
 
 /**
  * Une lueur du fond : sa [couleur] (dont l'alpha est sa force pleine) et son [intensite], de 0 (éteinte) à 1 (pleine).
- * Les deux s'animent : le fond les relit à chaque image, sans recomposer la page.
+ * Les deux s'animent.
  */
 class Lueur(val couleur: Color, val intensite: Float = 1f) {
     /** La couleur réellement peinte au cœur de la lueur. */
-    val teinte: Color get() = couleur.copy(alpha = (couleur.alpha * intensite).coerceIn(0f, 1f))
+    val teinte: Color get() = couleur.copy(alpha = couleur.alpha * intensite.coerceIn(0f, 1f))
 }
 
-/** Les deux lueurs d'un fond : [haut] (en haut à gauche) et [bas] (en bas à droite). Leur place ne change pas. */
+/** Les deux lueurs d'un fond : [haut] et [bas]. Leur place est celle du croquis 177, selon l'écran ([PlaceLueurs]). */
 class Lueurs(val haut: Lueur, val bas: Lueur) {
     companion object {
-        /** Celles de la [matiere], telles que le croquis 175 les donne. */
+        /** Rien à dire : le fond nu. */
+        val AUCUNE = Lueurs(Lueur(Color.Transparent), Lueur(Color.Transparent))
+        /** Les lueurs de décor d'une matière (croquis 175), pour qui les veut encore. */
         fun de(matiere: Matiere): Lueurs = Lueurs(Lueur(matiere.lueurHaut), Lueur(matiere.lueurBas))
     }
 }
 
 /**
- * Les lueurs que l'application veut derrière ses écrans (rien : celles de la matière). Posé une fois, en haut de
- * l'application, il pilote le fond de TOUS les écrans à la matière d'Igor sans retoucher aucune page : on y branchera
- * l'état de la maison. La fonction est relue au dessin : une valeur animée y passe sans recomposition.
+ * Les lueurs que l'application montre derrière ses écrans (croquis 177 : « pas d'information, pas de lueur »). Posé une
+ * fois, en haut de l'application, par [FondVivant] ; lu une seule fois, par le fond ([fondIgor]). Sans lui : le fond nu.
  */
 val LocalLueurs = compositionLocalOf<(() -> Lueurs)?> { null }
 
 /**
- * Le fond d'un écran : la matière unie et deux lueurs très larges derrière (une chaude en haut à gauche, une froide en bas
- * à droite), pour que le verre ait une couleur à laisser passer. Trois aplats, rien de flou.
- *
- * Il se peint UNE fois, derrière tout l'écran : une page glissée dans un pager n'a pas de fond à elle (deux fonds côte à
- * côte laissent une couture entre deux pages et une bande sous les onglets ; retour du 23 décembre 2026).
+ * Le fond d'un écran : la matière unie et, derrière, les lueurs que l'application a à dire (croquis 177). Dessinées
+ * comme des dégradés, sans flou, donc sans coût sur l'autoradio.
  */
 fun Modifier.fondIgor(autoradio: Boolean = false): Modifier = fondIgor(if (autoradio) Matiere.Autoradio else Matiere.Igor, autoradio)
 
 /**
+ * [large] : un écran en paysage vu de loin (l'autoradio).
  * [lueurs] : les deux lueurs (couleur et intensité), relues à chaque dessin, donc animables. Sans elles : celles de
- * [LocalLueurs] pour la matière d'Igor, sinon celles de la [matiere].
+ * [LocalLueurs], et rien si l'application n'en dit aucune.
  */
 fun Modifier.fondIgor(matiere: Matiere, large: Boolean = false, lueurs: (() -> Lueurs)? = null): Modifier = this then FondElement(matiere, large, lueurs)
 
@@ -154,29 +153,45 @@ private data class FondElement(val matiere: Matiere, val large: Boolean, val lue
 
 private class FondNoeud(var matiere: Matiere, var large: Boolean, var lueurs: (() -> Lueurs)?) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     override fun ContentDrawScope.draw() {
-        val l = (lueurs ?: if (matiere === Matiere.Igor) currentValueOf(LocalLueurs) else null)?.invoke() ?: Lueurs.de(matiere)
-        dessineFond(matiere.fond, l, large)
+        val l = (lueurs ?: currentValueOf(LocalLueurs))?.invoke() ?: Lueurs.AUCUNE
+        dessineFond(matiere.fond, l, PlaceLueurs.de(large, size.width, size.height))
         drawContent()
     }
 }
 
-/** Le fond et ses deux lueurs, aux places du croquis 175 ([large] : l'autoradio). */
-internal fun DrawScope.dessineFond(fond: Color, lueurs: Lueurs, large: Boolean) {
+/**
+ * Où se posent les deux lueurs (croquis 177) : des ellipses, centre et rayons en parts de l'écran.
+ * - [TELEPHONE] (planche A) : le haut, au centre du bord haut ; le bas, au centre du bord bas.
+ * - [TABLETTE] (planche B, et le mur) : le haut vient de la gauche, à hauteur des tuiles ; le bas, au centre du bord bas.
+ * - [AUTORADIO] (planche D) : le « bas » est derrière la colonne du guidage, à gauche ; le « haut » derrière la vitesse.
+ */
+enum class PlaceLueurs(internal val haut: FloatArray, internal val bas: FloatArray) {
+    TELEPHONE(floatArrayOf(0.50f, 0f, 1.20f, 0.40f), floatArrayOf(0.50f, 1f, 1.20f, 0.36f)),
+    TABLETTE(floatArrayOf(0f, 0.26f, 0.75f, 0.36f), floatArrayOf(0.50f, 1f, 1.20f, 0.36f)),
+    AUTORADIO(floatArrayOf(0.12f, 0.16f, 0.42f, 0.58f), floatArrayOf(0.14f, 0.66f, 0.52f, 0.95f));
+
+    companion object {
+        fun de(autoradio: Boolean, largeur: Float, hauteur: Float): PlaceLueurs = when {
+            autoradio -> AUTORADIO
+            largeur > hauteur -> TABLETTE
+            else -> TELEPHONE
+        }
+    }
+}
+
+/** Le fond et ses deux lueurs, aux places du croquis 177. */
+fun DrawScope.dessineFond(fond: Color, lueurs: Lueurs, place: PlaceLueurs, largeur: Float = size.width, hauteur: Float = size.height) {
     drawRect(fond)
-    // Une lueur : un disque dégradé, aplati en ellipse autour de son centre.
-    fun lueur(c: Color, cx: Float, cy: Float, rx: Float, ry: Float) {
+    // Une lueur : un disque dégradé, aplati en ellipse autour de son centre, éteint à 72 % de son rayon (aucun flou).
+    fun lueur(c: Color, p: FloatArray) {
         if (c.alpha <= 0f) return
+        val cx = largeur * p[0]; val cy = hauteur * p[1]; val rx = largeur * p[2]; val ry = hauteur * p[3]
         scale(1f, ry / rx, Offset(cx, cy)) {
             drawCircle(Brush.radialGradient(0f to c, 0.72f to c.copy(alpha = 0f), 1f to c.copy(alpha = 0f), center = Offset(cx, cy), radius = rx), rx, Offset(cx, cy))
         }
     }
-    if (large) {
-        lueur(lueurs.haut.teinte, size.width * 0.44f, size.height * 0.30f, size.width * 0.46f, size.height * 0.62f)
-        lueur(lueurs.bas.teinte, size.width, size.height, size.width * 0.42f, size.height * 0.60f)
-    } else {
-        lueur(lueurs.haut.teinte, 0f, size.height * 0.26f, size.width * 0.75f, size.height * 0.36f)
-        lueur(lueurs.bas.teinte, size.width, size.height * 0.78f, size.width * 0.80f, size.height * 0.40f)
-    }
+    lueur(lueurs.haut.teinte, place.haut)
+    lueur(lueurs.bas.teinte, place.bas)
 }
 
 /** Un dégradé linéaire à l'angle CSS [degres] (0° vers le haut, 90° vers la droite), de bord à bord comme en CSS. */

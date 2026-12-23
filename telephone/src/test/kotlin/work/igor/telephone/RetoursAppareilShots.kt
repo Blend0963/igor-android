@@ -82,12 +82,6 @@ internal fun PiecesAppui(presse: Boolean, bornes: Bornes = Bornes()) {
 class RetoursAppareilShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = Pliant.ou(Pliant.EXTERIEUR))
 
-    // — Point 6 : l'appui d'Igor ; le bouton et l'onglet « Trajets » qui s'enfoncent (une suite d'images) —
-    @Test fun appui() {
-        val v = ComposeView(paparazzi.context).apply { setContent { SocleIgor { PiecesAppui(true) } } }
-        paparazzi.gif(v, "enfonce", start = 0, end = 400, fps = 10)
-    }
-
     // — Points 1 et 2 : un seul fond derrière les onglets et toutes les pages ; aucune couture entre deux pages glissées —
     @Test fun glissementAgendaNotes() = paparazzi.snapshot { MaquetteGlisse.Vue(ONGLET_AGENDA, 0.48f) }
     @Test fun glissementMaisonSante() = paparazzi.snapshot { MaquetteGlisse.Vue("pieces", 0.45f) }

@@ -24,11 +24,19 @@ import work.igor.commun.theme.Mouvement
 /** La courbe unique du croquis 176 : départ vif, arrivée douce. */
 val CourbeIgor = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
+/** Le réglage « supprimer les animations » d'Android (l'échelle des animations à zéro), lu dans [ctx]. */
+fun animationsSupprimees(ctx: android.content.Context): Boolean =
+    runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) == 0f
+
+/** Impose la réponse de [animationsReduites] (les essais, les captures) ; null : le réglage d'Android. */
+val LocalAnimationsReduites = androidx.compose.runtime.compositionLocalOf<Boolean?> { null }
+
 /** Vrai quand Android demande de réduire les animations (échelle des animations à zéro) : tout devient un fondu court. */
 @Composable
 fun animationsReduites(): Boolean {
+    LocalAnimationsReduites.current?.let { return it }
     val ctx = LocalContext.current
-    return remember(ctx) { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) == 0f }
+    return remember(ctx) { animationsSupprimees(ctx) }
 }
 
 /** Une animation d'Igor de [ms] millisecondes (une des durées de [Mouvement]), sur [CourbeIgor]. */

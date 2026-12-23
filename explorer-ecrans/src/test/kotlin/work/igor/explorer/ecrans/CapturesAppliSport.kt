@@ -128,8 +128,9 @@ private fun explorer(): ExplorerEtat {
 }
 
 @Composable
-private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean = false, portions: Boolean = false, sorties: (EtatSorties.() -> Unit)? = null) {
+private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean = false, portions: Boolean = false, filtre: work.igor.commun.sport.FiltreSeance? = null, sorties: (EtatSorties.() -> Unit)? = null) {
     val a = EtatAppliSport { jour }
+    filtre?.let { a.filtre.value = it }
     a.onglet.value = onglet
     sorties?.let { a.sortiesOuvertes.value = true; a.sortiesEtat.it() }
     if (pistes) { a.ongletCollection.value = OngletCollection.PISTES; a.collection.value = kotlinx.coroutines.runBlocking { SportFactice().collection() } }
@@ -158,6 +159,16 @@ class CapturesAppliSport {
     @org.junit.Before fun heure() { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun accueil() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) }
+
+    // — Les lueurs du fond (croquis 177, planche C) : la couleur de la discipline choisie ou de la séance ouverte, rien sinon —
+    @Composable private fun Lueur(filtre: work.igor.commun.sport.FiltreSeance, ouverte: Boolean = false) =
+        androidx.compose.runtime.CompositionLocalProvider(work.igor.theme.LocalLueursFigees provides true) {
+            work.igor.theme.SocleIgor { Appli(OngletSport.SEANCES, ouverte = ouverte, filtre = filtre) }
+        }
+    @Test fun lueurAucune() = paparazzi.snapshot { Lueur(work.igor.commun.sport.FiltreSeance.TOUT) }
+    @Test fun lueurTrail() = paparazzi.snapshot { Lueur(work.igor.commun.sport.FiltreSeance.TRAIL) }
+    @Test fun lueurSki() = paparazzi.snapshot { Lueur(work.igor.commun.sport.FiltreSeance.SKI) }
+    @Test fun lueurSeanceOuverte() = paparazzi.snapshot { Lueur(work.igor.commun.sport.FiltreSeance.TOUT, ouverte = true) }
     @Test fun seances() = paparazzi.snapshot { Appli(OngletSport.SEANCES) }
     @Test fun seanceOuverte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true) }
     /** Croquis 164, planche C : les portions dans la fiche, la 3e allumée ; les boutons de la carte à droite. */

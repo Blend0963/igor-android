@@ -21,7 +21,7 @@ import work.igor.telephone.cards.CardEnv
 import java.time.LocalDateTime
 
 /** La tablette du croquis 172, planche B : 1180 × 760 dp, en paysage. */
-private val TABLETTE_CROQUIS = DeviceConfig.NEXUS_7.copy(
+internal val TABLETTE_CROQUIS = DeviceConfig.NEXUS_7.copy(
     screenWidth = 1770, screenHeight = 1140, xdpi = 240, ydpi = 240, density = Density.HIGH, orientation = ScreenOrientation.LANDSCAPE,
 )
 

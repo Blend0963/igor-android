@@ -127,12 +127,15 @@ fun echellePlanche(largeurDp: Float, hauteurDp: Float): Float = minOf(largeurDp 
 /** Met le contenu à l'échelle de l'écran : dedans, les dp sont ceux de la planche du croquis, et le texte ne suit pas la taille de police d'Android. */
 @Composable
 fun Planche(contenu: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
-        val d = LocalDensity.current
-        val echelle = echellePlanche(maxWidth.value, maxHeight.value)
-        // Le toucher d'Igor (un léger éclaircissement arrondi) au lieu du voile noir par défaut de Compose.
-        CompositionLocalProvider(LocalDensity provides Density(d.density * echelle, 1f), LocalIndication provides ToucherIgor) {
-            Box(Modifier.fillMaxSize()) { contenu() }
+    // Les lueurs vivantes du fond (croquis 177) : posées une fois ici, autour du fond unique de l'autoradio.
+    work.igor.theme.FondVivant {
+        BoxWithConstraints(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
+            val d = LocalDensity.current
+            val echelle = echellePlanche(maxWidth.value, maxHeight.value)
+            // Le toucher d'Igor (un léger éclaircissement arrondi) au lieu du voile noir par défaut de Compose.
+            CompositionLocalProvider(LocalDensity provides Density(d.density * echelle, 1f), LocalIndication provides ToucherIgor) {
+                Box(Modifier.fillMaxSize()) { contenu() }
+            }
         }
     }
 }

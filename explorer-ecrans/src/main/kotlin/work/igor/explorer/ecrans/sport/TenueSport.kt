@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.SolidColor
 import work.igor.commun.theme.ThemeIgor
 import work.igor.theme.Lettres
 import work.igor.theme.Matiere
+import work.igor.theme.dessineFond
 import work.igor.theme.Teintes
 import work.igor.theme.creux
 import work.igor.theme.verre
@@ -127,23 +128,21 @@ object TenueSport {
     val teinte = Teinte(Color(0xFF0E1627), Color(0xFF121B2E), Color(0xFF1A2338), filet, texte, pale, sourd)
 }
 
-/** Le fond d'Igor Sport sur une surface de [l] × [h] px : la matière bleu nuit, une lueur orange en haut à gauche, une bleue en bas à droite. */
-internal fun DrawScope.fondSportSur(l: Float, h: Float) {
-    drawRect(Matiere.Sport.fond)
-    // Les deux lueurs de la planche G : des ellipses dégradées, éteintes à 72 % de leur rayon (aucun flou).
-    fun lueur(c: Color, cx: Float, cy: Float, rx: Float, ry: Float) = scale(1f, ry / rx, Offset(cx, cy)) {
-        drawCircle(Brush.radialGradient(0f to c, 0.72f to c.copy(alpha = 0f), 1f to c.copy(alpha = 0f), center = Offset(cx, cy), radius = rx), rx, Offset(cx, cy))
-    }
-    lueur(Matiere.Sport.lueurHaut, 0f, h * 0.22f, l * 0.75f, h * 0.34f)
-    lueur(Matiere.Sport.lueurBas, l, h * 0.80f, l * 0.80f, h * 0.40f)
-}
-
 /**
- * Le fond d'une page d'Igor Sport. [hauteurTotale] : la hauteur (px) de l'écran entier quand la page n'en occupe que le
- * haut (la barre d'onglets est dessous) : les lueurs se placent sur l'écran, et passent sous la barre.
+ * Le fond d'une page d'Igor Sport : la matière bleu nuit et, derrière, la lueur que l'application a à dire (croquis 177 :
+ * la couleur de la discipline choisie ou de la séance ouverte, rien sinon), lue dans le socle. [hauteurTotale] : la
+ * hauteur (px) de l'écran entier quand la page n'en occupe que le haut (la barre d'onglets est dessous) : la lueur se
+ * place sur l'écran, et passe sous la barre.
  */
-fun Modifier.fondSport(hauteurTotale: () -> Int = { 0 }): Modifier = drawBehind {
-    clipRect { fondSportSur(size.width, maxOf(size.height, hauteurTotale().toFloat())) }
+@androidx.compose.runtime.Composable
+fun Modifier.fondSport(hauteurTotale: () -> Int = { 0 }): Modifier {
+    val lueurs = work.igor.theme.LocalLueurs.current
+    return drawBehind {
+        val h = maxOf(size.height, hauteurTotale().toFloat())
+        clipRect {
+            dessineFond(Matiere.Sport.fond, lueurs?.invoke() ?: work.igor.theme.Lueurs.AUCUNE, work.igor.theme.PlaceLueurs.de(false, size.width, h), size.width, h)
+        }
+    }
 }
 
 /** La part d'une ombre gaussienne encore présente à la distance [d] de son bord (écart type [sigma]) : de 1 (dedans) à 0 (loin). */

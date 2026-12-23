@@ -96,6 +96,9 @@ fun AppliIgorSport(
     val onglet by appli.onglet.collectAsState()
     val ouverte by appli.ouverte.collectAsState()
     val seance = onglet == OngletSport.SEANCES && ouverte != null
+    // La lueur du fond (croquis 177) : la couleur de la séance ouverte ou de la discipline choisie ; rien sinon.
+    val filtreLueur by appli.filtre.collectAsState()
+    work.igor.theme.LueursDuFond(couleurLueurSport(ouverte?.resume, filtreLueur)?.let { work.igor.theme.lueurDe(it, work.igor.commun.theme.LueursFond.SPORT) }, null)
     val sorties by appli.sortiesOuvertes.collectAsState()
     val vue by appli.vueSeance.collectAsState()
     val bilan by appli.bilanOuvert.collectAsState()

@@ -56,13 +56,16 @@ class Releve(val cibles: List<String>, val tropPetites: List<String>, val textes
 abstract class CapturesAutoradio(config: DeviceConfig) {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
 
-    protected fun capture(portes: FaussesPortes, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false): Releve {
+    protected fun capture(portes: FaussesPortes, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false, lueursFigees: Boolean = false): Releve {
         if (courbes) remplit(etat, portes.voiture.value)
         var releve = Releve(emptyList(), emptyList(), emptyList())
         paparazzi.snapshot {
             val racine = LocalView.current
             Box(Modifier.fillMaxSize().onGloballyPositioned { releve = releve(racine as RootForTest, racine.resources.displayMetrics.density) }) {
-                HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE)
+                // (Une image fixe ne montre pas un fondu : pour voir une lueur du fond, on la demande telle qu'elle sera une fois posée.)
+                androidx.compose.runtime.CompositionLocalProvider(work.igor.theme.LocalLueursFigees provides lueursFigees) {
+                    HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE)
+                }
             }
         }
         assertTrue("aucune cible relevée : le relevé ne voit pas l'écran", releve.cibles.size >= 5)
@@ -191,6 +194,23 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         FaussesPortes(voiture, lien, telephone = Jeu.TELEPHONE, route = route)
     @Test fun routeSansItineraire() { capture(tel(JeuRoute.route())) }
     @Test fun routeGuidee() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE))) }
+
+    // ── Les lueurs du fond (croquis 177, planche D) : une lueur derrière la colonne du guidage, de la couleur de la flèche ──
+    private val simple = JeuRoute.GUIDEE.copy(reste = JeuRoute.GUIDEE.reste!!.copy(etape = null))
+    @Test fun lueurSansTrajet() { capture(tel(JeuRoute.route()), lueursFigees = true) }
+    @Test fun lueurGuidageSimple() { capture(tel(JeuRoute.route(simple)), lueursFigees = true) }
+    @Test fun lueurEtape() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE)), lueursFigees = true) }
+    @Test fun lueurGuidageDegrade() {
+        val r = JeuRoute.route(simple)
+        capture(tel(r.copy(guidage = r.guidage.copy(etat = work.igor.voiture.guidage.EtatColonne.Degrade,
+            degrade = work.igor.voiture.guidage.VueDegrade("mode dégradé", "GPS de l'autoradio", "annonces un peu plus tôt, distances arrondies")))), lueursFigees = true)
+    }
+    /** À l'approche d'un radar : le rouge derrière la vitesse s'ajoute à la lueur du trajet. */
+    @Test fun lueurRadar() {
+        val r = JeuRoute.route(simple.copy(radar = work.igor.commun.guidage.RadarTrame(400, "Radar fixe")))
+        assertTrue("le jeu d'essai n'annonce pas le radar au milieu", r.milieu.milieu is work.igor.voiture.guidage.Milieu.Radar)
+        capture(tel(r), lueursFigees = true)
+    }
 
     // ── « Parler à Igor » (croquis 170, V2b) : la zone du bas, l'écran sous sa vitre, la vitesse et la manœuvre nettes ──
     private fun parler(e: work.igor.voiture.ecrans.parler.EtatParler, route: RouteVue = JeuRoute.route(JeuRoute.GUIDEE), voiture: EtatVoiture = Jeu.LECTURE, o: Onglet = Onglet.Route) =

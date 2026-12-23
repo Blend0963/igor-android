@@ -36,14 +36,18 @@ class RetoursAppareilPreuvesTest {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = Pliant.EXTERIEUR, snapshotHandler = garde)
 
     /** La dernière image d'une courte suite (les mouvements ont eu le temps de finir). */
+    /**
+     * La dernière image d'une courte suite. L'horloge de Paparazzi est commune à tous les essais et ne recule pas : rien
+     * ici ne dépend d'elle (les animations sont supprimées, comme par le réglage d'Android : la pièce est enfoncée ou non).
+     */
     private fun image(contenu: @Composable () -> Unit): BufferedImage {
         garde.images.clear()
-        // (L'horloge de Paparazzi ne recule pas : chaque vue prend sa demi-seconde après la précédente, sinon rien ne bouge.)
-        paparazzi.gif(ComposeView(paparazzi.context).apply { setContent(contenu) }, "preuve", start = heure, end = heure + 500, fps = 10)
-        heure += 1_000
+        val vue = ComposeView(paparazzi.context).apply {
+            setContent { androidx.compose.runtime.CompositionLocalProvider(work.igor.theme.LocalAnimationsReduites provides true, content = contenu) }
+        }
+        paparazzi.gif(vue, "preuve", start = 0, end = 500, fps = 10)
         return garde.images.last()
     }
-    private var heure = 0L
     private fun ecart(a: BufferedImage, b: BufferedImage, x: Int, y: Int): Int {
         val p = a.getRGB(x, y); val q = b.getRGB(x, y)
         return max(abs((p shr 16 and 255) - (q shr 16 and 255)), max(abs((p shr 8 and 255) - (q shr 8 and 255)), abs((p and 255) - (q and 255))))
@@ -60,7 +64,9 @@ class RetoursAppareilPreuvesTest {
         fun Rect.reduit() = Rect((left * k).toInt() + 1f, (top * k).toInt() + 1f, (right * k).toInt().toFloat(), (bottom * k).toInt().toFloat())
         bouton = bouton.reduit(); onglet = onglet.reduit()
     }
-    private companion object { const val LARGEUR = 1080f }
+    private companion object {
+        const val LARGEUR = 1080f
+    }
 
     /** Les quatre coins de [r], hors de la forme arrondie : un carré de [c] points dans chacun. */
     private fun coins(r: Rect, c: Float) = listOf(Rect(r.left, r.top, r.left + c, r.top + c), Rect(r.right - c, r.top, r.right, r.top + c),

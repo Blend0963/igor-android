@@ -490,6 +490,11 @@ class MainActivity : FragmentActivity() {
         val states by House.store.states.collectAsState()
         val pending by House.store.pending.collectAsState()
         val freshness by House.freshness.collectAsState()
+        // Les lueurs du fond (croquis 177) : ce que la maison dit déjà à l'application, lu ici une seule fois. Sans la
+        // maison (plus rien ne répond, appareil refusé), elles s'éteignent en fondu.
+        work.igor.theme.LueursDuFond(remember(states, freshness) {
+            work.igor.commun.theme.LueursFond.maison(states.values, enDirect = freshness == work.igor.commun.Freshness.Live || freshness == work.igor.commun.Freshness.Reading)
+        })
         val others by House.others.collectAsState()
         // The way through the boards: the landing board first, then those opened from it (croquis 53 §3).
         var trail by remember { mutableStateOf<Trail?>(null) }

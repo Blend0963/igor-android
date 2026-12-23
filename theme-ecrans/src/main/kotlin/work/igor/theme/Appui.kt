@@ -10,7 +10,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.node.DrawModifierNode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -34,7 +37,7 @@ object AppuiIgor : IndicationNodeFactory {
     override fun equals(other: Any?): Boolean = other === this
     override fun hashCode(): Int = 1_760
 
-    private class Noeud(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    private class Noeud(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
         private val echelle = Animatable(1f)
         private var enCours: Job? = null
 
@@ -51,8 +54,11 @@ object AppuiIgor : IndicationNodeFactory {
                     val presse = presses.isNotEmpty()
                     if (presse != avant) {
                         enCours?.cancel()
+                        // « Supprimer les animations » (réglage d'Android) : la pièce est enfoncée ou ne l'est pas, sans mouvement.
+                        val fige = currentValueOf(LocalAnimationsReduites) ?: animationsSupprimees(currentValueOf(LocalContext))
                         enCours = coroutineScope.launch {
-                            if (presse) echelle.animateTo(ENFONCE, mouvement(Mouvement.APPUI_MS))
+                            if (fige) echelle.snapTo(if (presse) ENFONCE else 1f)
+                            else if (presse) echelle.animateTo(ENFONCE, mouvement(Mouvement.APPUI_MS))
                             else {
                                 // Un toucher bref : la pièce finit de s'enfoncer avant de ressortir, sinon on ne verrait rien.
                                 echelle.animateTo(ENFONCE, mouvement(Mouvement.APPUI_MS))
@@ -74,7 +80,8 @@ object AppuiIgor : IndicationNodeFactory {
 
 /**
  * Le socle d'une application d'Igor : ce qui vaut pour tous ses écrans, posé une fois autour du contenu de chaque
- * activité. Aujourd'hui l'appui ([AppuiIgor]) ; les fenêtres et les feuilles ouvertes dedans en héritent.
+ * activité. L'appui ([AppuiIgor]) et les lueurs vivantes du fond ([FondVivant]) ; les fenêtres et les feuilles ouvertes
+ * dedans en héritent.
  */
 @Composable
-fun SocleIgor(contenu: @Composable () -> Unit) = CompositionLocalProvider(LocalIndication provides AppuiIgor, content = contenu)
+fun SocleIgor(contenu: @Composable () -> Unit) = CompositionLocalProvider(LocalIndication provides AppuiIgor) { FondVivant(contenu) }

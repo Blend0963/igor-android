@@ -99,6 +99,11 @@ import work.igor.commun.guidage.frise.Vignettes
 @Composable
 internal fun EcranRoute(v: Vue, r: RouteVue) {
     val horsLigne = r.horsLigne ?: if (v.lien != EtatLien.EnDirect) VueHorsLigne(appaire = v.lien != EtatLien.NonAppaire) else null
+    // La lueur du fond (croquis 177) : UNE, derrière la colonne du guidage, de la couleur que porte déjà la flèche (rien
+    // sans trajet, sarcelle en guidage simple, violet tant qu'une étape reste, ambre en guidage dégradé) ; et le rouge
+    // derrière la vitesse tant que le radar est annoncé au milieu. Fondus : 2 s, 0,6 s pour l'arrivée du radar.
+    work.igor.theme.LueursDuFond(work.igor.commun.theme.LueursFond.route(
+        guide = guide(r), etape = r.guidage.etape != null, degrade = r.guidage.etat == EtatColonne.Degrade, radar = r.milieu.milieu is Milieu.Radar))
     // Quand Igor répond sur un rang, sa zone dépasse la rangée des lanceurs : les cartes remontent d'autant. La réserve
     // est lue à la mise en page (pas à la composition) : elle vaut dès la première image.
     val halo = LocalHaloParler.current
