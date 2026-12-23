@@ -15,6 +15,11 @@ object Pliant {
 
     /** Le gabarit demandé par IGOR_PLIANT à la place d'un gabarit de téléphone ; les autres (tablette, autoradio) restent. */
     fun ou(c: DeviceConfig): DeviceConfig {
+        // IGOR_DEFILE=<px> : toutes les pages s'ouvrent déjà défilées, sur un écran court (elles ont de quoi défiler), pour
+        // relire chaque page EN COURS de défilement sous son élément fixe (jamais enregistré comme référence).
+        val defile = System.getenv("IGOR_DEFILE")?.toIntOrNull() ?: 0
+        work.igor.theme.DefilementDeDepart.px = defile
+        if (defile > 0 && c.screenWidth == 1080) return c.copy(screenHeight = 1300)
         val p = when (System.getenv("IGOR_PLIANT")) { "exterieur" -> EXTERIEUR; "deplie" -> DEPLIE; "partage" -> PARTAGE; else -> return c }
         if (c.screenWidth != 1080) return c
         val long = c.screenHeight > 2400

@@ -5,23 +5,17 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import work.igor.commun.theme.PalierVerre
 
 /** Croquis 170 (V1, V2b, VC) : l'écoute A2 de l'autoradio, ses durées et ses règles, sans écran. */
 class SpecEcouteAutoradioTest {
     private val s = SpecEcouteAutoradio
 
-    @Test fun `le vrai flou seulement a partir d Android 12, la version reelle et non affichee`() {
-        assertEquals(PalierVitre.Voile, s.palier(29))
-        assertEquals(PalierVitre.Voile, s.palier(30))
-        assertEquals(PalierVitre.Flou, s.palier(31))
-        assertEquals(PalierVitre.Flou, s.palier(34))
-    }
-
     @Test fun `les valeurs de la vitre par palier, guidage ou non`() {
-        assertEquals(ValeursVitre(5f, 0.50f, 0.35f, 0.985f), s.vitre(PalierVitre.Flou, guidage = false))
-        assertEquals(ValeursVitre(5f, 0.50f, 0.35f, 0.985f), s.vitre(PalierVitre.Flou, guidage = true))
-        // Android 10 ou 11 : aucun flou, un voile plus sombre et désaturé, un léger recul.
-        val v = s.vitre(PalierVitre.Voile, guidage = false)
+        assertEquals(ValeursVitre(5f, 0.50f, 0.35f, 0.985f), s.vitre(PalierVerre.Flou, guidage = false))
+        assertEquals(ValeursVitre(5f, 0.50f, 0.35f, 0.985f), s.vitre(PalierVerre.Flou, guidage = true))
+        // Sans flou possible, un voile plus sombre et désaturé, un léger recul.
+        val v = s.vitre(PalierVerre.Plein, guidage = false)
         assertEquals(0f, v.flouDp)
         assertEquals(0.62f, v.voile)
         assertEquals(0.30f, v.saturation)

@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,9 +54,10 @@ fun BoxScope.RepriseSurLaCarte() {
 }
 
 @Composable
-fun EncartRepriseCarte(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun EncartRepriseCarte(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier: Modifier = Modifier) = CompositionLocalProvider(LocalTeinte provides LocalTeinte.current.dansVolet()) {
     val forme = RoundedCornerShape(20.dp)
-    val fond = modifier.verreCarte(forme).border(1.5.dp, Couleurs.cyan.copy(alpha = if (e.question) 0.75f else 0.5f), forme)
+    // Croquis 183 : le verre fumé des volets d'Explorer, la carte floutée derrière ; sans elle, presque plein.
+    val fond = modifier.drawBehind { ombreDuVerre(forme) }.clip(forme).verreDeVolet(LocalTeinte.current.verre, 0f, 1f).border(1.5.dp, Couleurs.cyan.copy(alpha = if (e.question) 0.75f else 0.5f), forme)
     if (e.question) {
         Column(fond.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -82,7 +85,7 @@ fun EncartRepriseCarte(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier:
 private fun BoutonReprise(b: BoutonReprise, modifier: Modifier, onReponse: (Boolean) -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Box(
-        modifier.verre(12.dp).then(if (b.principal) Modifier.border(1.dp, Couleurs.cyan.copy(alpha = 0.55f), forme) else Modifier)
+        modifier.verre(12.dp, matiere = Couleurs.matiere).then(if (b.principal) Modifier.border(1.dp, Couleurs.cyan.copy(alpha = 0.55f), forme) else Modifier)
             .clickable(role = Role.Button, onClickLabel = b.texte) { onReponse(b.reprendre) }.padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {

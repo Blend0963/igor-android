@@ -328,12 +328,10 @@ class CarteMapbox(
         }
     }
 
-    override fun departSportRelache() { style?.let(departs::relache) }
-
     override fun departsSport(vue: VueDepartsSport?) {
         signeSport = vue != null && geo != null
         signeOuRetire()
-        style?.let { departs.applique(it, vue, geo?.base) } ?: run { departsEnAttente = vue }
+        style?.let { departs.applique(it, vue, geo?.base, animationsReduites) } ?: run { departsEnAttente = vue }
     }
     /** La vue des départs demandée avant que le style soit prêt : posée à son chargement. */
     private var departsEnAttente: VueDepartsSport? = null
@@ -368,7 +366,7 @@ class CarteMapbox(
             couches(s)
             Couche.entries.forEach { remets(s, it) }
             // La carte Igor Sport reposée à chaque style (thème, satellite, carte de secours).
-            departs.applique(s, departsEnAttente ?: departs.vue, geo?.base)
+            departs.applique(s, departsEnAttente ?: departs.vue, geo?.base, animationsReduites)
             departsEnAttente = null
         }
     }
@@ -510,7 +508,7 @@ class CarteMapbox(
 
     override fun randonnee(vue: work.igor.commun.explorer.VueRandonnee) {
         randonnee = vue
-        style?.let { CoucheRandonnee.applique(it, vue, !secours, varianteClaire()) }
+        style?.let { CoucheRandonnee.applique(it, vue, !secours, varianteClaire(), sous = src(Couche.entries.first(), "zone")) }
     }
 
     // --- les calques que le moteur dessine (trafic et relief : Mapbox seulement) ---
@@ -1253,7 +1251,7 @@ class CarteMapbox(
             vue.post {
                 when {
                     trouve != null && !long -> e.pointTouche(trouve.first, trouve.second)
-                    !long && departs.touche(sport, carte.cameraState.zoom, e, style, animationsReduites) -> {}
+                    !long && departs.touche(sport, carte.cameraState.zoom, e) -> {}
                     long -> e.appuiLong(ou)
                     duFond != null -> e.lieuTouche(duFond)
                     else -> e.carteTouchee(ou)

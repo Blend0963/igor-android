@@ -275,7 +275,10 @@ class LiaisonTrajets(
         val s = etat.sentiers
         // Au demi-zoom près : la largeur et les noms suivent le zoom sans tout redessiner à chaque geste.
         val zoom = etat.carte.camera.map { Math.floor((it?.zoom ?: 14.0) * 2) / 2 }.distinctUntilChanged()
-        combine(s.visibles, s.choisi, zoom) { _, _, z -> z }.collect { z ->
+        // En Sport, un départ choisi : les autres tracés s'effacent, le sien est seul (croquis 178, planche B).
+        val seul = etat.sport.choix.map { it != null }.distinctUntilChanged()
+        combine(s.visibles, s.choisi, zoom, seul) { _, _, z, c -> z to c }.collect { (z, c) ->
+            if (c) { carte.lignes(Couche.SENTIERS, emptyList()); return@collect }
             val choisi = s.choisi.value?.id
             val large = Sentiers.largeur(z)
             val lignes = s.visibles.value.flatMapIndexed { i, st ->
@@ -318,15 +321,19 @@ class LiaisonTrajets(
     private suspend fun dessinePistes() {
         val s = etat.sentiers
         val zoom = etat.carte.camera.map { Math.floor((it?.zoom ?: 14.0) * 2) / 2 }.distinctUntilChanged()
-        combine(s.pistes, s.piste, zoom) { _, _, z -> z }.collect { z ->
+        combine(s.pistes, s.piste, zoom, etat.sport.choix) { _, _, z, c -> z to c }.collect { (z, c) ->
+            // En Sport (croquis 178, planche B), la piste choisie est dessinée à part, en plein ; les autres restent, à 25 %.
+            val fait = (c as? ChoixSport.UnePiste)?.piste?.id
+            fun teinte(couleur: String) = if (c == null) couleur else work.igor.commun.explorer.TracesSport.pale(couleur, work.igor.commun.explorer.TracesSport.AUTRES_PISTES)
             val choisie = s.piste.value?.id
             val large = work.igor.commun.explorer.Pistes.largeur(z)
             carte.lignes(Couche.PISTES, s.pistes.value.flatMapIndexed { i, p ->
-                val couleur = work.igor.commun.explorer.Pistes.couleur(p)
+                if (p.id == fait) return@flatMapIndexed emptyList()
+                val couleur = teinte(work.igor.commun.explorer.Pistes.couleur(p))
                 p.traces.mapIndexed { j, tr ->
                     LigneCarte("p-$i-$j-${p.id}", tr, couleur, if (p.id == choisie) large * 1.6f else large,
                         pointillee = work.igor.commun.explorer.Pistes.pointillee(p), halo = p.id == choisie,
-                        lisere = work.igor.commun.explorer.Pistes.lisere(p), texte = work.igor.commun.explorer.Pistes.texte(p, z))
+                        lisere = teinte(work.igor.commun.explorer.Pistes.lisere(p)), texte = if (c == null) work.igor.commun.explorer.Pistes.texte(p, z) else null)
                 }
             })
         }
@@ -335,7 +342,8 @@ class LiaisonTrajets(
     /** Mes tracés GPX affichés, sur leur couche, chacun dans sa couleur sur un liseré blanc ; le tracé choisi en halo. */
     private suspend fun dessineTraces() {
         val s = etat.sentiers
-        combine(s.gardees, s.trace) { l, choisi -> l to choisi?.nom }.distinctUntilChanged().collect { (l, choisi) ->
+        val seul = etat.sport.choix.map { it != null }.distinctUntilChanged()
+        combine(s.gardees, s.trace, seul) { l, choisi, c -> (if (c) emptyList() else l) to choisi?.nom }.distinctUntilChanged().collect { (l, choisi) ->
             carte.lignes(Couche.TRACES_GPX, l.withIndex().filter { it.value.visible }.flatMap { (i, t) ->
                 t.lignes.mapIndexed { j, tr -> LigneCarte("gpx-$i-$j", tr, t.couleur, 4f, halo = t.nom == choisi, lisere = "#FFFFFF") }
             })
@@ -454,6 +462,8 @@ class LiaisonTrajets(
     }
 
     private fun sentierTouche(p: work.igor.commun.explorer.PointGeo) {
+        // En Sport, la carte Igor Sport s'en charge (MoteurIgorSport) : jamais la fiche d'Explorer.
+        if (etat.carte.mode.value == ModeCarte.SPORT) return
         when (val t = etat.sentierSous(p)) {
             is SentierSous.Trace -> etat.sentiers.choisisTrace(t.trace)
             is SentierSous.Balise -> etat.sentiers.choisisSentier(t.sentier)

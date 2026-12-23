@@ -93,9 +93,6 @@ interface Carte {
      */
     fun departsSport(vue: VueDepartsSport?) {}
 
-    /** Plus de départ choisi (sa fiche fermée) : l'épingle touchée, restée grossie, reprend sa taille. Par défaut : rien. */
-    fun departSportRelache() {}
-
     fun survol(etapes: List<work.igor.commun.explorer.EtapeSurvol>) { etapes.lastOrNull()?.let { vueDuPied(it.camera) } }
 
     /** Montre tous ces points (un itinéraire, des résultats), avec une marge en dp. Coupe le suivi, et le dit à l'écouteur. */
@@ -225,8 +222,6 @@ enum class Couche {
     SENTIERS,
     /** Les pistes de ski et les remontées (Igor Sport, croquis 148), au-dessus des sentiers. */
     PISTES,
-    /** La course choisie sur la carte Sport (croquis 148) : son tracé orange en tirets. */
-    TRACE_SPORT,
     /** Le tracé de la séance choisie dans Igor Sport (croquis 149, planche C). */
     SEANCE,
     /** Mes tracés GPX (EtatSentiers.gardees) : à part des sentiers balisés, chacun dans sa couleur. */
@@ -372,10 +367,12 @@ data class ZoneCarte(
 
 /**
  * Ce que la carte Igor Sport montre (croquis 156) : [filtre] null pour « tout » ; [faites] les ids `osm-r…` déjà
- * faits (l'anneau or, le trait plein) ; [mesDeparts] et [mesTraces] le GeoJSON de mes séances (MesDepartsSport).
+ * faits (l'anneau or, le trait plein) ; [mesDeparts] et [mesTraces] le GeoJSON de mes séances (MesDepartsSport) ;
+ * [choisi] : ce qui est choisi, son tracé seul et son épingle en grand (croquis 178) ; les autres tracés se cachent.
  */
 data class VueDepartsSport(
     val filtre: work.igor.commun.explorer.FamilleSport?, val faites: Set<String>, val mesDeparts: String, val mesTraces: String,
+    val choisi: work.igor.commun.explorer.ChoisiSport? = null,
 )
 
 data class CameraCarte(val centre: PointGeo, val zoom: Double, val cap: Double, val inclinaison: Double)

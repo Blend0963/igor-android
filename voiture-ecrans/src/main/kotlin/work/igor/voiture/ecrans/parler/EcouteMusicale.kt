@@ -84,19 +84,29 @@ fun Egaliseur(niveau: Float, tick: Int, largeur: Dp, hauteur: Dp, barres: Int = 
     }
 }
 
+/** L'onde de la voix, en chiffres : sa hauteur est le niveau du micro, rien d'autre ; elle n'ondule que si l'on parle. */
+object OndeVoix {
+    /** Sous ce niveau, le micro n'entend que la pièce : une ligne droite et fine. */
+    const val SILENCE = 0.04f
+    fun hauteur(niveau: Float): Float = if (niveau < SILENCE) 0f else niveau.coerceAtMost(1f)
+    /** L'onde avance-t-elle ? Jamais au silence, jamais avec les mouvements réduits (elle suit alors le niveau, posée). */
+    fun avance(hauteur: Float, reduit: Boolean): Boolean = !reduit && hauteur > 0f
+}
+
 /**
- * La courbe de la voix : une onde lisse dont l'amplitude suit [niveau] (0 à 1), lissée. [figee] : les mouvements
- * réduits d'Android, la courbe reste posée à mi-hauteur, sans bouger.
+ * La courbe de la voix : une onde lisse dont l'amplitude suit [niveau] (0 à 1), lissée ; une ligne droite au silence.
+ * [figee] : les mouvements réduits d'Android, l'onde monte et descend avec la voix, sans avancer.
  */
 @Composable
 fun CourbeVoix(niveau: Float, largeur: Dp, hauteur: Dp, couleur: Color = CLAIR, modifier: Modifier = Modifier, figee: Boolean = false) {
     val fixe = LocalInspectionMode.current || figee
-    val n = animateFloatAsState(if (figee) 0.5f else maxOf(0.06f, niveau.coerceIn(0f, 1f)), tween(120), label = "voix")
+    val n = animateFloatAsState(OndeVoix.hauteur(niveau), tween(120), label = "voix")
     val t = rememberInfiniteTransition(label = "courbe")
     val phase = t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1_400, easing = LinearEasing), RepeatMode.Restart), label = "phase")
     Canvas(modifier.size(largeur, hauteur)) {
-        val ph = if (fixe) 1f else phase.value
         val niv = n.value
+        // (La phase n'est lue que si l'onde avance : au silence, rien n'est redessiné.)
+        val ph = if (OndeVoix.avance(niv, fixe)) phase.value else 1f
         val p = Path()
         for (k in 0..60) {
             val u = k / 60f

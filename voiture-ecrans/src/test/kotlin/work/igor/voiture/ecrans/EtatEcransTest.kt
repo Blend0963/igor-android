@@ -140,4 +140,15 @@ class EtatEcransTest {
         assertEquals(Onglet.entries.indices.toList(), Onglet.entries.map { it.ordinal })
         assertEquals(Onglet.Route, Onglet.entries.first())
     }
+
+    @Test fun `une fenetre rouverte est une autre fenetre (elle se leve de nouveau)`() {
+        val e = EtatEcrans()
+        assertTrue(e.fenetresOuvertes().isEmpty())
+        e.ouvreEtapes(); val etapes = e.fenetresOuvertes().single()
+        e.fermeFenetres(); assertTrue(e.fenetresOuvertes().isEmpty())
+        e.ouvreEtapes(); assertTrue(e.fenetresOuvertes().single() !== etapes)
+        e.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination); val c = e.fenetresOuvertes().single()
+        assertTrue(c === e.chercher)
+        e.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination); assertTrue(e.fenetresOuvertes().single() !== c)
+    }
 }

@@ -60,7 +60,7 @@ fun PanneauSouvenir(etat: ExplorerEtat, ctx: ContexteExplorer) {
     TitrePanneau(Photos.titre(p, s.zone), dessous = 12.dp)
     val bitmap = remember(image) { image?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
     Box(
-        Modifier.fillMaxWidth().height(260.dp).verre(16.dp)
+        Modifier.fillMaxWidth().height(260.dp).verre(16.dp, matiere = Couleurs.matiere)
             .pointerInput(p.id) {
                 var dx = 0f
                 detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {

@@ -248,7 +248,7 @@ fun PageReconnuesVue(
     horsLigne: Boolean = false, probleme: String? = null, suite: Boolean = false,
     onRetour: () -> Unit = {}, onLigne: (Reconnue) -> Unit = {}, onSupprime: (Reconnue) -> Unit = {}, onSuite: () -> Unit = {},
     onMenu: () -> Unit = {}, menu: @Composable () -> Unit = {},
-    etat: LazyListState = rememberLazyListState(),
+    etat: LazyListState = rememberLazyListState(0, work.igor.theme.DefilementDeDepart.px),
 ) {
     Column(Modifier.fillMaxSize().fondIgor()) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

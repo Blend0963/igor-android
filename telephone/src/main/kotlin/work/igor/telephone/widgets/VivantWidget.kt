@@ -158,7 +158,7 @@ class VivantWidget internal constructor(
         val proches = transports ?: if (d is EtatVivantWidget.Pret) runCatching { ProchesFavoris.bande(context) }.getOrNull() else null
         // Toutes les tailles du widget dans la mémoire d'images permise (21 décembre : refus d'Android sur un pliable).
         val idAndroid = runCatching { androidx.glance.appwidget.GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrNull()
-        val dessin = Dessin(context, imposee = BudgetImages.pour(context, idAndroid, bourse = valeurs.isNotEmpty()))
+        val dessin = Dessin(context, imposee = BudgetImages.pour(context, idAndroid, pages = valeurs.size))
         provideContent {
             val page = androidx.glance.currentState<androidx.datastore.preferences.core.Preferences>()[PAGE_BOURSE] ?: 0
             ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, dessin, valeurs, page, proches)
@@ -274,8 +274,7 @@ fun ContenuVivantWidget(
             // Largeur de la colonne et image ajustée sans déformation : si le lanceur donne un peu moins que la taille
             // annoncée, l'image rétrécit au lieu d'être coupée à droite (16 décembre : « sans pluie probable avan »).
             Box(S.dedans(GlanceModifier.fillMaxWidth())) {
-                Image(ImageProvider(img), phrase, GlanceModifier.fillMaxWidth().height(hPhrase.dp)
-                    .clickable(OuvreWidget.conversation()), contentScale = ContentScale.Fit)
+                ImageNette(img, phrase, dessin.exacte, GlanceModifier.fillMaxWidth().height(hPhrase.dp).clickable(OuvreWidget.conversation()))
             }
             // Le bas (19 décembre) : chaque case sur sa ligne si la place le permet, puis toute la place partagée
             // pour que les sections aient la même hauteur ; rien de vide en bas (RepartitionVivant).
@@ -288,9 +287,8 @@ fun ContenuVivantWidget(
             val plan = RepartitionVivant.de(libre, avecBande, avecBourse, cases)
             if (avecBande) {
                 val b = dessin.bande(meteo!!, largeur, plan.meteo + 8f, couleur(ton))
-                Image(ImageProvider(b), "Météo : ${BandeMeteo.temperature(meteo) ?: ""} ${BandeMeteo.titre(meteo)}",
-                    GlanceModifier.fillMaxWidth().height((plan.meteo + 8f).dp).clickable(OuvreWidget.meteo(meteo.lieu.cle, jeton)),
-                    contentScale = ContentScale.Fit)
+                ImageNette(b, "Météo : ${BandeMeteo.temperature(meteo) ?: ""} ${BandeMeteo.titre(meteo)}", dessin.exacte,
+                    GlanceModifier.fillMaxWidth().height((plan.meteo + 8f).dp).clickable(OuvreWidget.meteo(meteo.lieu.cle, jeton)))
             }
             if (avecBourse) {
                 val ctx = androidx.glance.LocalContext.current
@@ -298,7 +296,7 @@ fun ContenuVivantWidget(
                 Row(S.relief(GlanceModifier.fillMaxWidth().height((plan.bourse + 8f).dp)), verticalAlignment = Alignment.CenterVertically) {
                     if (plusieurs) FlecheTexte("‹", "Valeur précédente", fleche(-1, bourse.size))
                     Box(GlanceModifier.defaultWeight().fillMaxHeight()) {
-                        androidx.glance.appwidget.AndroidRemoteViews(BandeBourse.vues(ctx, bourse, largeur - 8f, plan.bourse, dessin, pageBourse), GlanceModifier.fillMaxSize())
+                        androidx.glance.appwidget.AndroidRemoteViews(BandeBourse.vues(ctx, bourse, largeur - S.MARGES, plan.bourse + 8f - S.MARGES, dessin, pageBourse), GlanceModifier.fillMaxSize())
                     }
                     if (plusieurs) FlecheTexte("›", "Valeur suivante", fleche(+1, bourse.size))
                 }
@@ -357,7 +355,7 @@ private fun Case(c: CaseMoment, largeur: Float, hauteur: Float, seule: Boolean, 
         Row(GlanceModifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val j = c.jauge
             val gauche = if (j != null && seule) 46f else 22f
-            if (j != null) Image(ImageProvider(dessin.jauge(j, argb(ton), gauche)), null, GlanceModifier.size(gauche.dp))
+            if (j != null) ImageNette(dessin.jauge(j, argb(ton), gauche), null, dessin.exacte, GlanceModifier.size(gauche.dp))
             else Image(ImageProvider(icone(c.type)), null, GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(if (ton == TonCouleur.TEXTE) S.pale else couleurTitre))
             Spacer(GlanceModifier.width(10.dp))
             val courbe = seule && j != null && j.courbe.size >= 2
@@ -370,7 +368,7 @@ private fun Case(c: CaseMoment, largeur: Float, hauteur: Float, seule: Boolean, 
             // La petite courbe de la jauge, à droite (12 points au plus).
             if (courbe) {
                 Spacer(GlanceModifier.width(8.dp))
-                Image(ImageProvider(dessin.courbe(j!!.courbe, argb(ton), COURBE_DP, 26f)), null, GlanceModifier.width(COURBE_DP.dp).height(26.dp))
+                ImageNette(dessin.courbe(j!!.courbe, argb(ton), COURBE_DP, 26f), null, dessin.exacte, GlanceModifier.width(COURBE_DP.dp).height(26.dp))
             }
         }
     }

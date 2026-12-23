@@ -1,5 +1,6 @@
 package work.igor.liaison
 
+import work.igor.commun.theme.ThemeIgor
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -110,10 +111,10 @@ class EtatActivity : Activity() {
 
     private companion object {
         const val IGOR = "work.igor.telephone"
-        val FOND = Color.parseColor("#191C20")
-        val CARTE = Color.parseColor("#1F2021")
+        val FOND = ThemeIgor.MATIERE.toInt()
+        val CARTE = ThemeIgor.BOSSE_BAS.toInt()
         val TEXTE = Color.parseColor("#ECE7DE")
-        val PALE = Color.parseColor("#9A948A")
+        val PALE = ThemeIgor.PALE.toInt()
         val AMBRE = Color.parseColor("#E2A94A")
     }
 }

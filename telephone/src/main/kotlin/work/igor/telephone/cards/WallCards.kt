@@ -153,13 +153,12 @@ fun NewsView(card: NewsCard, env: CardEnv) {
     val r = rememberRead("news:${card.url}:${card.limit}", 600_000, env) { it.read("nives.news", dataOf("url" to card.url, "limit" to card.limit)) }
     val now = env.now()
     val look = newsLook(r.value, now.toInstant().toEpochMilli(), now.zone)
-    val view = LocalView.current
     Frame(card.title ?: look.source.ifBlank { "actualités" }) {
         (if (r.value == null) "Lecture…" else look.empty)?.let { Quiet(it) }
         look.rows.forEach { n ->
             val link = n.link?.takeIf { !env.tablet }
             Row(
-                Modifier.fillMaxWidth().let { m -> if (link != null) m.clickable(role = Role.Button) { Haptics.touch(view); env.onLink(link) } else m }.padding(vertical = 5.dp),
+                Modifier.fillMaxWidth().let { m -> if (link != null) m.clickable(role = Role.Button) { env.onLink(link) } else m }.padding(vertical = 5.dp),
             ) {
                 Text(n.time, style = small.copy(color = IgorColors.sourd), modifier = Modifier.width(44.dp))
                 Text(n.title, style = text.copy(fontSize = 14.sp, color = if (n.old) IgorColors.pale else IgorColors.texte), maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -172,7 +171,6 @@ fun NewsView(card: NewsCard, env: CardEnv) {
 @Composable
 fun AlarmClockView(card: AlarmClockCard, env: CardEnv) {
     val look = alarmClockLook(card, rememberRegistry(env), env.states, env.now().toInstant().toEpochMilli())
-    val view = LocalView.current
     Frame(null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -181,7 +179,7 @@ fun AlarmClockView(card: AlarmClockCard, env: CardEnv) {
             }
             look.enabled?.let { sw ->
                 work.igor.telephone.coeur.Interrupteur(look.on, Modifier.clip(RoundedCornerShape(13.dp))
-                    .clickable(role = Role.Switch) { Haptics.touch(view); env.onCall(ServiceCall("switch.toggle", sw)) }, largeur = 46.dp, hauteur = 26.dp)
+                    .clickable(role = Role.Switch) { env.onCall(ServiceCall("switch.toggle", sw)) }, largeur = 46.dp, hauteur = 26.dp)
             }
         }
         if (look.ringing) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,7 +254,6 @@ private val ACTION_WORDS = mapOf("open_cover" to "ouvrir", "close_cover" to "fer
 @Composable
 fun ControlView(card: ControlCard, env: CardEnv) {
     val s = env.states[card.entity]
-    val view = LocalView.current
     Frame(null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (card.icon != null) { MdiIcon(card.icon, IgorColors.texte, 24.dp); Spacer(Modifier.width(10.dp)) }
@@ -267,7 +264,6 @@ fun ControlView(card: ControlCard, env: CardEnv) {
             card.buttons.forEach { b ->
                 Box(
                     Modifier.padding(start = 6.dp).size(40.dp).clip(CircleShape).background(IgorColors.carte2).clickable(role = Role.Button) {
-                        Haptics.touch(view)
                         env.onButton(ButtonSpec(card.name ?: s?.name ?: "", b.icon, ButtonAction.Service(b.service, b.entities.ifEmpty { listOf(card.entity) }, b.data)))
                     },
                     contentAlignment = Alignment.Center,

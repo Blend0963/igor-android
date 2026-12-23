@@ -127,7 +127,7 @@ private fun ListeDesNotes(e: NotesEtat, a: NotesActions, maintenant: Long, zone:
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = MARGE).padding(top = 12.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(ECART)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = MARGE).padding(top = 12.dp, bottom = sousLePouce()), horizontalArrangement = Arrangement.spacedBy(ECART)) {
             Bouton("Note", { a.onFeuille(FeuilleNote.Nouvelle(SorteNote.NOTE)) }, Modifier.weight(1f), SorteBouton.PRINCIPAL, picto = "plus")
             Bouton("Liste", { a.onFeuille(FeuilleNote.Nouvelle(SorteNote.LISTE)) }, Modifier.weight(1f), picto = "plus")
         }

@@ -164,7 +164,7 @@ fun EncartIgor(m: MessageIgor, reste: Float?, modifier: Modifier = Modifier, onA
     // le titre léger en grand, un seul rang de boutons en pastille, et le filet du délai tout en bas, bord à bord.
     // Au croquis 175 l'encart garde son fond sombre et son halo du coin (17 % puis 2 %), liseré teinté, dans le relief d'une carte.
     Column(modifier.relief(RAYON_CARTE).drawBehind {
-        drawRect(Color(0xFF17181A))
+        drawRect(work.igor.theme.Teintes.feuilleBas)
         // « radial-gradient(130% 120% at 0% 0%) » : une ellipse depuis le coin haut gauche.
         val rx = size.width * 1.3f; val ry = size.height * 1.2f
         scale(1f, ry / rx, Offset.Zero) {

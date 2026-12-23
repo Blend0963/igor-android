@@ -158,6 +158,16 @@ object FriseMeteo {
 
     /** Le facteur unique qui grossit le bloc dans [hauteur] dp : 0,9 à 1,4 (rien n'est étiré, tout grossit pareil). */
     fun facteur(hauteur: Float): Float = (hauteur / BLOC).coerceIn(0.9f, 1.4f)
+
+    /** Ce que la case « Maint. » dépasse du bloc, en haut comme en bas (dp). */
+    const val DEBORD = 3f
+
+    /**
+     * L'air (dp) ajouté entre les lignes du bloc quand la bande est plus haute que le bloc grossi au maximum : la frise
+     * occupe alors toute la [hauteur] de sa zone (moins le débord de la case « Maint. »), au lieu de laisser un vide
+     * au-dessus et au-dessous. Zéro tant que le bloc remplit sa zone ; jamais plus de la moitié du bloc.
+     */
+    fun air(hauteur: Float, k: Float): Float = (hauteur - 2 * DEBORD - BLOC * k).coerceIn(0f, BLOC * k * 0.5f)
 }
 
 /** Les hauteurs (dp) de la bande météo et de la bande Bourse ; 0 pour une bande absente. */

@@ -1,5 +1,6 @@
 package work.igor.telephone.meteo
 
+import work.igor.telephone.coeur.fondDePage
 import work.igor.theme.defileSansCouper
 import androidx.compose.ui.graphics.drawscope.withTransform
 import work.igor.telephone.coeur.carteVigilance
@@ -147,7 +148,7 @@ private fun deg(v: Double?) = v?.let { "${it.roundToInt()}°" } ?: "—"
 fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId) {
     // Les marges du système, comme la Bourse (18 décembre : l'en-tête et les onglets passaient sous la barre d'Android).
     val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas()
-    Box(Modifier.fillMaxSize().fondIgor().then(marges)) {
+    Box(Modifier.fillMaxSize().fondDePage().then(marges)) {
         Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Météo", a.onRetour)
             OngletsLieux(e, a)

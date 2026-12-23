@@ -1,7 +1,6 @@
 package work.igor.explorer
 
 import android.Manifest
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -45,8 +44,6 @@ import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.SourceGeo
-import work.igor.commun.explorer.TrajetsDemandes
-import work.igor.commun.explorer.guidage.ModeTrajet
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.LiaisonCarte
 import work.igor.explorer.ecrans.etat.LiaisonTrajets
@@ -64,8 +61,8 @@ import work.igor.explorer.ecrans.ui.margeDesCoins
 
 /**
  * Igor Sport (croquis 149) : la troisième entrée de l'application, avec son icône et sa tâche, comme Explorer (même
- * appairage, même cœur). La carte est celle d'Explorer, ouverte en Sport et sans guidage : « Y aller » passe la main à
- * Explorer. Autour, les quatre pages d'Igor Sport (explorer-ecrans, sport/appli). Pas d'Igor Sport sur l'autoradio :
+ * appairage, même cœur). La carte est celle d'Explorer, ouverte en Sport et sans guidage ; rien n'y mène à Explorer
+ * (croquis 178). Autour, les quatre pages d'Igor Sport (explorer-ecrans, sport/appli). Pas d'Igor Sport sur l'autoradio :
  * l'activité n'y est jamais ouverte (aucun lien vers elle depuis l'écran de la voiture).
  */
 class IgorSportActivity : ComponentActivity(), ActionsExplorer {
@@ -92,7 +89,7 @@ class IgorSportActivity : ComponentActivity(), ActionsExplorer {
         hote = HoteTrajets(this, explorer)
         lieuDemande(intent)
         charge()
-        setContent { Ecran() }
+        setContent { work.igor.theme.SocleIgor { Ecran() } }
     }
 
     // Rouverte depuis Explorer (« Igor Sport ↗ » d'un sentier) : la carte va au départ du sentier.
@@ -188,18 +185,6 @@ class IgorSportActivity : ComponentActivity(), ActionsExplorer {
     override fun montrePossible(): Boolean = hote.montrePossible()
     override fun envoieMontre(t: work.igor.commun.explorer.TraceGpx) = hote.envoieMontre(t)
 
-    /** « Y aller » : l'itinéraire se prépare dans Explorer (le jeton de ce processus, comme la notification d'Igor). */
-    override fun yAller(point: PointGeo, nom: String): Boolean = runCatching {
-        startActivity(Intent().setComponent(ComponentName(packageName, EXPLORER))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra(TrajetsDemandes.EXTRA_JETON, TrajetsDemandes.jeton)
-            .putExtra(TrajetsDemandes.EXTRA_NOM, nom.take(TrajetsDemandes.NOM_MAX))
-            .putExtra(TrajetsDemandes.EXTRA_LAT, point.lat)
-            .putExtra(TrajetsDemandes.EXTRA_LON, point.lon)
-            .putExtra(TrajetsDemandes.EXTRA_MODE, ModeTrajet.VOITURE.cle))
-        true
-    }.getOrDefault(false)
-
     override suspend fun scanne(): String? = LecteurCodeBarre.lis(this)
 
     override fun envoieGpx(): Boolean = runCatching {
@@ -243,6 +228,5 @@ class IgorSportActivity : ComponentActivity(), ActionsExplorer {
         @Volatile private var etatSport: ExplorerEtat? = null
         private const val MAISON = "work.igor.telephone.MainActivity"
         private const val DEMANDER = "work.igor.telephone.AskActivity"
-        private const val EXPLORER = "work.igor.explorer.ExplorerActivity"
     }
 }

@@ -21,6 +21,18 @@ internal object RepriseAutoradio {
     const val POSITION_FRAICHE_MS = 10_000L
     /** La zone de la maison est relue au site au plus toutes les 30 min (elle ne bouge pas). */
     const val MAISON_MS = 30 * 60_000L
+    /** Tant que la dernière lecture a échoué ou n'a pas donné la maison : on redemande après une minute. */
+    const val MAISON_ESSAI_MS = 60_000L
+
+    /** Faut-il relire la maison au site ? [essaiA] : le dernier essai (0 : aucun) ; [donnee] : cet essai l'a donnée. */
+    fun relireMaison(maintenant: Long, essaiA: Long, donnee: Boolean): Boolean =
+        maintenant < essaiA || maintenant - essaiA >= (if (donnee) MAISON_MS else MAISON_ESSAI_MS)
+
+    /**
+     * La maison après une lecture ([etats] ; null : ratée) : celle que le site donne, sinon la dernière connue. Une réponse
+     * sans `zone.home` (droit retiré, réponse partielle) n'efface rien : seul l'oubli de l'appareil le fait.
+     */
+    fun maisonGardee(connue: PointGeo?, etats: List<EntityState>?): PointGeo? = etats?.let(::maison) ?: connue
 
     /** Le centre de la zone `zone.home` dans les états du site ; null : pas de maison. */
     fun maison(etats: List<EntityState>): PointGeo? = Maisons.lis(etats).maison?.centre

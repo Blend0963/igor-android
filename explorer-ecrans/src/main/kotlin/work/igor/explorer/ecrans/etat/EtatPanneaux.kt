@@ -20,6 +20,8 @@ enum class Panneau(val nom: String, val picto: String) {
     LIEU("Lieu", "map-marker"),
     LIEUX_IGOR("Lieux d'Igor", "map-marker"),
     ITINERAIRES("Itinéraires", "directions"),
+    /** Croquis 180 : choisir le départ ou l'arrivée du trajet, par-dessus les itinéraires. */
+    BOUT("Départ et arrivée", "map-marker"),
     GUIDAGE("Guidage", "navigation-variant"),
     TRANSPORT("Gare et transports", "subway-variant"),
     SENTIER("Sentier", "hiking"),

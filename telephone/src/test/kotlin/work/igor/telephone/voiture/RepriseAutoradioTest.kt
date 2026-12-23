@@ -57,4 +57,28 @@ class RepriseAutoradioTest {
         assertEquals(work.igor.voiture.guidage.Favori("Maison", 48.9, 2.3), RepriseAutoradio.favoriMaison(PointGeo(48.9, 2.3)))
         assertEquals(null, RepriseAutoradio.favoriMaison(null))
     }
+
+    /** Retour du 23 décembre 2026 : une seule lecture ratée laissait « Maison » grisé pendant une demi-heure. */
+    @Test fun `la maison pas encore donnee est redemandee au bout d'une minute, sinon au bout de trente`() {
+        val t = 10_000_000L
+        // Jamais demandée : tout de suite.
+        assertTrue(RepriseAutoradio.relireMaison(t, essaiA = 0, donnee = false))
+        // La dernière lecture a échoué, ou n'a pas donné la maison : une minute, pas moins.
+        assertFalse(RepriseAutoradio.relireMaison(t + 59_000, essaiA = t, donnee = false))
+        assertTrue(RepriseAutoradio.relireMaison(t + 60_000, essaiA = t, donnee = false))
+        // La dernière lecture l'a donnée : trente minutes.
+        assertFalse(RepriseAutoradio.relireMaison(t + 29 * 60_000L, essaiA = t, donnee = true))
+        assertTrue(RepriseAutoradio.relireMaison(t + 30 * 60_000L, essaiA = t, donnee = true))
+        // L'horloge de l'autoradio a reculé : on relit.
+        assertTrue(RepriseAutoradio.relireMaison(t - 1, essaiA = t, donnee = true))
+    }
+
+    @Test fun `une lecture sans la maison garde la derniere connue`() {
+        val connue = PointGeo(45.5, 4.75)
+        assertEquals(connue, RepriseAutoradio.maisonGardee(connue, null))
+        assertEquals(connue, RepriseAutoradio.maisonGardee(connue, emptyList()))
+        assertEquals(connue, RepriseAutoradio.maisonGardee(connue, listOf(zone("zone.travail", 1.0, 2.0))))
+        assertEquals(PointGeo(46.0, 5.0), RepriseAutoradio.maisonGardee(connue, listOf(zone("zone.home", 46.0, 5.0))))
+        assertNull(RepriseAutoradio.maisonGardee(null, emptyList()))
+    }
 }

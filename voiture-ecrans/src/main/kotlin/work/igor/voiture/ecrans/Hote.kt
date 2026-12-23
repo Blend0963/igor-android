@@ -1,6 +1,11 @@
 package work.igor.voiture.ecrans
 
+import androidx.compose.ui.graphics.graphicsLayer
 import work.igor.theme.verreFlottant
+import work.igor.theme.gardePourFlou
+import work.igor.theme.rememberFondFlou
+import work.igor.theme.LocalFondFlou
+import work.igor.theme.LocalPalierDessin
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import androidx.activity.compose.BackHandler
@@ -88,6 +93,14 @@ class Vue(
     val ignores: Set<String> get() = reglages.ignores.map { it.code }.toSet()
 }
 
+/** La fenêtre de l'autoradio qui s'ouvre (croquis 176) : elle monte de 14 px en fondu, 220 ms ; [posee] : déjà là, sans mouvement. */
+@Composable
+private fun fenetreQuiSeLeve(posee: Boolean): Modifier {
+    val part = remember { Animatable(if (posee) 1f else 0f) }
+    LaunchedEffect(Unit) { if (part.value < 1f) part.animateTo(1f, work.igor.theme.mouvement(work.igor.commun.theme.Mouvement.ETAT_MS)) }
+    return Modifier.graphicsLayer { val p = part.value; if (p < 1f) { alpha = p; translationY = work.igor.commun.theme.Mouvement.leveeFenetre(p, 14.dp.toPx()) } }
+}
+
 /**
  * Les écrans de l'autoradio : le bandeau et ses onglets, les réglages à deux colonnes, « Plus », « Parler à Igor ».
  * [etat], [horloge] et [zone] ont leurs valeurs d'usage ; les captures les fixent.
@@ -154,7 +167,9 @@ fun HoteAutoradio(
         }
     }
     LaunchedEffect(motParler) { if (motParler != null) { delay(SpecEcouteAutoradio.LIBELLE_MS); motParler = null } }
-    val palier = SpecEcouteAutoradio.palier(android.os.Build.VERSION.SDK_INT)
+    val palier = LocalPalierDessin.current
+    // Croquis 183 : l'écran n'est gardé pour être flouté que lorsqu'un encart est posé dessus.
+    val fondFlou = rememberFondFlou(voulu = etat.refus != null || route.encartReprise != null || message != null, palier = palier)
     val vitrePosee by remember { androidx.compose.runtime.derivedStateOf { vitre.value > 0f } }
     val laVitre = if (etat.parler || vitrePosee) {
         remember(palier, enGuidage) { Vitre(palier, SpecEcouteAutoradio.vitre(palier, enGuidage), { vitre.value }, { lanceurs.value }) }
@@ -168,9 +183,15 @@ fun HoteAutoradio(
         mouvementsReduits = reduits,
         onFin = { mot -> if (mot != null) motParler = mot },
     )
+    // Croquis 176 : une fenêtre se lève de 14 px en fondu (220 ms) ; rien d'autre ne bouge. Celles déjà ouvertes quand
+    // l'écran se compose (une rotation, les captures) sont posées d'un coup : on retient LESQUELLES (chaque ouverture crée
+    // son propre objet), pas « la première composition » : la page se compose plus tard que cet hôte.
+    val auDepart = remember { etat.fenetresOuvertes() }
+    val leve: @Composable (Any) -> Modifier = { f -> fenetreQuiSeLeve(posee = reduits || auDepart.any { it === f }) }
     Planche {
       val halo = remember { HaloParler() }
       CompositionLocalProvider(LocalVitre provides laVitre, LocalContexteEcoute provides contexte, LocalMotParler provides motParler, LocalHaloParler provides halo) {
+        Box(Modifier.fillMaxSize().gardePourFlou(fondFlou)) {
         // La lueur de la zone d'écoute, sous les cartes de la page (croquis 175) : elle ne se voit qu'entre elles.
         Box(Modifier.fillMaxSize().haloParler(halo))
         // Croquis 172 : le bandeau fait 58 de haut, son liseré compris. Ses cibles gardent 60 (48 dp sur l'écran le plus
@@ -183,7 +204,7 @@ fun HoteAutoradio(
         Box(Modifier.sousVitre()) { Bandeau(vue, meteo, route.igor) }
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
         etat.chercher?.let { c ->
-            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(c)).fondIgor(autoradio = true)) {
                 Chercher(
                     c, voiture.mesures[Pids.VITESSE]?.valeur?.takeIf { Regles.enLecture(voiture) }, guide(route),
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) },
@@ -193,7 +214,7 @@ fun HoteAutoradio(
             }
         }
         etat.stations?.let { st ->
-            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(st)).fondIgor(autoradio = true)) {
                 Stations(
                     st, guide(route), maintenant,
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() },
@@ -202,14 +223,14 @@ fun HoteAutoradio(
             }
         }
         etat.surLeTrajet?.let { s ->
-            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(s)).fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreSurLeTrajet(
                     s, onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
                 )
             }
         }
         if (etat.etapes) {
-            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(etat.fenetreEtapes)).fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreEtapes(
                     route.etapes,
                     onGeste = { g -> vue.geste(GesteAutoradio.Trajet(g)) },
@@ -217,12 +238,13 @@ fun HoteAutoradio(
                 )
             }
         }
-        etat.refus?.let { Refus(it) { etat.refus = null } }
+        }
+        CompositionLocalProvider(LocalFondFlou provides fondFlou) { etat.refus?.let { Refus(it) { etat.refus = null } } }
         etat.confirmation?.let { c ->
             Confirme(c, onNon = { etat.annule() }, onOui = { etat.confirme(voiture, horloge())?.let(portes::geste) })
         }
         // « Reprendre le trajet ? » et le bandeau « Trajet repris » : par-dessus tous les onglets et fenêtres, sous la voix.
-        route.encartReprise?.let { e -> CoucheReprise(e) { portes.geste(GesteAutoradio.Reprise(it)) } }
+        CompositionLocalProvider(LocalFondFlou provides fondFlou) { route.encartReprise?.let { e -> CoucheReprise(e) { portes.geste(GesteAutoradio.Reprise(it)) } } }
         // Parler à Igor : la zone du bas, l'écran sous sa vitre (croquis 170, V2b). Le doigt posé à côté ne touche rien
         // de ce qui est derrière.
         if (etat.parler) {
@@ -231,10 +253,10 @@ fun HoteAutoradio(
       }
         // Un message du téléphone lu à voix haute : par-dessus tout, de courtes indications seulement.
         message?.let { m ->
-            EcranMessage(
+            CompositionLocalProvider(LocalFondFlou provides fondFlou) { EcranMessage(
                 m, onOui = { portes.geste(GesteAutoradio.ReponseMessage(true)) }, onNon = { portes.geste(GesteAutoradio.ReponseMessage(false)) },
                 onArreter = { portes.geste(GesteAutoradio.ArreterMessage) },
-            )
+            ) }
         }
     }
 }

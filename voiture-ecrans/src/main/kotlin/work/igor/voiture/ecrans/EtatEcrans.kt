@@ -70,7 +70,15 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     fun ouvreEtapes() {
         chercher = null; stations = null; surLeTrajet = null
         etapes = true
+        fenetreEtapes = Any()
     }
+
+    /** Ce qui désigne l'ouverture en cours de la fenêtre « Étapes » (les autres fenêtres ont leur propre état, neuf à chaque fois). */
+    var fenetreEtapes = Any()
+        private set
+
+    /** Les fenêtres ouvertes en ce moment, chacune désignée par l'objet de CETTE ouverture : rouverte, c'en est une autre. */
+    fun fenetresOuvertes(): List<Any> = listOfNotNull(chercher, stations, surLeTrajet, fenetreEtapes.takeIf { etapes })
 
     fun ouvreChercher(sorte: SorteRecherche) {
         stations = null

@@ -10,65 +10,87 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
+ * La taille en pixels d'une image de widget (retour du 23 décembre 2026 : « le widget est toujours flou »). L'image est
+ * dessinée à la densité EXACTE de l'écran et posée sans être étirée ni réduite (`centerInside`) : un pixel de l'image
+ * est un pixel de l'écran. Avant, elle était dessinée à une finesse plafonnée (3 ; 2 pour la Bourse) ou réduite par un
+ * compte de mémoire trop prudent, puis ajustée à sa boîte par Android (`fitCenter`), qui la rééchantillonnait.
+ */
+object TailleImage {
+    /** Les pixels d'une longueur de [dp] à cette [echelle] : jamais plus que la boîte qu'Android pose pour elle. */
+    fun pixels(dp: Float, echelle: Float): Int = max(1, (dp * echelle + 0.001f).toInt())
+
+    /** Vrai quand l'image est à la finesse de l'écran : elle se pose telle quelle, sans ajustement. */
+    fun exacte(echelle: Float, densite: Float): Boolean = echelle >= densite - 0.001f
+}
+
+/**
  * La mémoire des images d'un widget (retour du 21 décembre 2026 : « RemoteViews for widget update exceeds maximum
  * bitmap memory usage (used: 36182088, max: 26805312) »). Android additionne les images de TOUTES les tailles qu'un
  * widget doit avoir (portrait, paysage ; plié, déplié sur un pliable) et refuse le tout au-delà de 6 × la surface de
- * l'écran en pixels. Les dessins d'Igor ([Dessin]) prennent donc une finesse qui tient dans [PART] de cette limite :
- * celle de l'écran (3 au plus) quand il y a la place, moins pour un très grand widget, jamais sous [PLANCHER].
+ * l'écran en pixels. Les dessins d'Igor ([Dessin]) prennent la finesse de l'ÉCRAN ; seulement si le tout dépasse [PART]
+ * de cette limite, la Bourse baisse d'abord (jusqu'à [PLANCHER_BOURSE]), puis le reste, le moins possible.
+ *
+ * Le compte (23 décembre) majore ce qui est réellement dessiné, sans plus compter deux fois : la phrase, la météo et les
+ * cases tiennent sous l'en-tête et hors de la bande Bourse ; la Bourse compte ses pages réelles, à leur vraie largeur.
  */
 object BudgetImages {
-    /**
-     * La part de la limite d'Android que les images d'Igor s'autorisent. Le compte est déjà large (toute la surface du
-     * widget, alors que les dessins n'en couvrent qu'une partie) : 0,8 laisse encore de la marge.
-     */
+    /** La part de la limite d'Android que les images d'Igor s'autorisent (le compte majore déjà ce qui est dessiné). */
     const val PART = 0.8
-    /** 3 : la densité des écrans les plus fins (2,5 laissait un léger agrandissement à 2,625 ou 2,75). */
-    const val PLAFOND = 3f
-    /** La Bourse ne dépasse jamais 2 (Dessin.pageBourse). */
-    const val PLAFOND_BOURSE = 2f
+    /** Garde-fou seulement : aucun écran n'est plus fin. */
+    const val PLAFOND = 4.5f
     const val PLANCHER = 0.75f
     /** Retour du 21 décembre (soir) : « très flou ». La Bourse cède d'abord, jusqu'ici, avant la phrase et la météo. */
     const val PLANCHER_BOURSE = 1.25f
+    /** Ce que le cadre et l'en-tête prennent en hauteur (dp) : aucune image n'y est dessinée. */
+    const val ENTETE = 40f
+    /** La hauteur (dp) au-delà de laquelle une page de la Bourse n'est plus dessinée (elle se centre dans sa bande). */
+    const val PAGE_MAX = 120f
 
     /** Les deux finesses : la phrase, la météo, les jauges ([principale]) ; les pages de la bande Bourse ([bourse]). */
     data class Echelles(val principale: Float, val bourse: Float)
 
-    private fun surfacePrincipale(tailles: List<Pair<Float, Float>>) = tailles.sumOf { (l, h) -> l.toDouble() * h }
-    private fun surfaceBourse(tailles: List<Pair<Float, Float>>) =
-        tailles.sumOf { (l, _) -> l.toDouble() * PlaceLibre.BOURSE_MAX * PageBourse.MAX_IMAGES }
+    /** La hauteur (dp) d'une page de la Bourse dans un widget haut de [h], au plus. */
+    fun hauteurPage(h: Float): Float = min(max(h - ENTETE - 36f, PlaceLibre.BOURSE), PAGE_MAX)
 
-    /** Les octets de toutes les images pour ces tailles (dp), chacune à sa finesse. */
-    fun octets(e: Echelles, tailles: List<Pair<Float, Float>>, bourse: Boolean): Long {
-        val p = surfacePrincipale(tailles) * e.principale * e.principale
-        val b = if (bourse) surfaceBourse(tailles) * e.bourse * e.bourse else 0.0
+    private fun surfacePrincipale(tailles: List<Pair<Float, Float>>, pages: Int) =
+        tailles.sumOf { (l, h) -> l.toDouble() * max(0f, h - ENTETE - if (pages > 0) PlaceLibre.BOURSE + RepartitionVivant.ECART else 0f) }
+    private fun surfaceBourse(tailles: List<Pair<Float, Float>>, pages: Int): Double {
+        val n = min(pages, PageBourse.MAX_IMAGES)
+        return tailles.sumOf { (l, h) -> n * max(0f, l - 26f - if (pages > 1) 2 * BandeBourse.FLECHE else 0f).toDouble() * hauteurPage(h) }
+    }
+
+    /** Les octets de toutes les images pour ces tailles (dp), chacune à sa finesse ; [pages] : les valeurs de la Bourse. */
+    fun octets(e: Echelles, tailles: List<Pair<Float, Float>>, pages: Int): Long {
+        val p = surfacePrincipale(tailles, pages) * e.principale * e.principale
+        val b = surfaceBourse(tailles, pages) * e.bourse * e.bourse
         return ((p + b) * 4).toLong()
     }
 
     /**
-     * Les finesses qui tiennent dans [PART] de la limite : celle de l'écran (bornée) quand il y a la place ; sinon la
-     * Bourse baisse d'abord (jusqu'à [PLANCHER_BOURSE]), puis seulement la phrase et la météo (jamais sous [PLANCHER]).
+     * Les finesses : celle de l'écran partout quand le tout tient dans [PART] de la limite ; sinon la Bourse baisse
+     * d'abord (jusqu'à [PLANCHER_BOURSE]), puis seulement la phrase et la météo (jamais sous [PLANCHER]).
      */
-    fun echelles(densite: Float, tailles: List<Pair<Float, Float>>, bourse: Boolean, maxOctets: Long): Echelles {
+    fun echelles(densite: Float, tailles: List<Pair<Float, Float>>, pages: Int, maxOctets: Long): Echelles {
         val e = min(max(densite, 1f), PLAFOND)
-        val pleine = Echelles(e, min(e, PLAFOND_BOURSE))
+        val pleine = Echelles(e, e)
         if (tailles.isEmpty() || maxOctets <= 0) return pleine
         val budget = maxOctets * PART / 4 * 0.999   // en dp² × échelle²
-        val a = surfacePrincipale(tailles)
-        val bo = if (bourse) surfaceBourse(tailles) else 0.0
-        if (a <= 0) return pleine
+        val a = surfacePrincipale(tailles, pages)
+        val bo = surfaceBourse(tailles, pages)
+        if (a <= 0 && bo <= 0) return pleine
         fun racine(x: Double) = if (x <= 0) 0f else sqrt(x).toFloat()
-        if (a * e * e + bo * pleine.bourse * pleine.bourse <= budget) return pleine
+        if (a * e * e + bo * e * e <= budget) return pleine
         // 1. La Bourse baisse seule.
         if (bo > 0) {
             val b = racine((budget - a * e * e) / bo)
-            if (b >= PLANCHER_BOURSE) return Echelles(e, min(b, pleine.bourse))
+            if (b >= PLANCHER_BOURSE) return Echelles(e, min(b, e))
         }
         // 2. La Bourse à son plancher, la phrase et la météo prennent le reste.
-        val b = if (bo > 0) min(PLANCHER_BOURSE, pleine.bourse) else 0f
-        val p = racine((budget - bo * b * b) / a)
-        if (p >= PLANCHER) return Echelles(min(p, e), if (bo > 0) min(b, p) else pleine.bourse)
+        val b = if (bo > 0) min(PLANCHER_BOURSE, e) else 0f
+        val p = if (a > 0) racine((budget - bo * b * b) / a) else e
+        if (p >= PLANCHER) return Echelles(min(p, e), if (bo > 0) min(b, p) else e)
         // 3. Très petit écran : les planchers (mieux vaut un peu flou que pas de widget).
-        return Echelles(PLANCHER, if (bo > 0) max(PLANCHER, min(b, racine((budget - a * PLANCHER * PLANCHER) / bo))) else pleine.bourse)
+        return Echelles(PLANCHER, if (bo > 0) max(PLANCHER, min(b, racine((budget - a * PLANCHER * PLANCHER) / bo))) else e)
     }
 
     /** Les tailles (dp) qu'Android demande pour ce widget ; vide si inconnues. */
@@ -119,9 +141,9 @@ object BudgetImages {
     }
 
     /** Les finesses pour ce widget, lues sur le téléphone. */
-    fun pour(ctx: Context, appWidgetId: Int?, bourse: Boolean): Echelles {
+    fun pour(ctx: Context, appWidgetId: Int?, pages: Int): Echelles {
         val d = ctx.resources.displayMetrics.density
         val t = appWidgetId?.let { tailles(ctx, it) }.orEmpty()
-        return echelles(d, t, bourse, maxOctets(ctx))
+        return echelles(d, t, pages, maxOctets(ctx))
     }
 }

@@ -150,7 +150,7 @@ fun PanneauTransport(etat: ExplorerEtat, ctx: ContexteExplorer) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             correspondances.forEach { (o, m) ->
                 val forme = RoundedCornerShape(19.dp)
-                Row(Modifier.height(38.dp).verre(19.dp)
+                Row(Modifier.height(38.dp).verre(19.dp, matiere = Couleurs.matiere)
                     .clickable(role = Role.Button) { t.choisis(o.position, "", o) }.padding(start = 4.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     PlaqueStation(PlaquesArrets.de(o, 18.0), description = Gares.sousTitre(o))

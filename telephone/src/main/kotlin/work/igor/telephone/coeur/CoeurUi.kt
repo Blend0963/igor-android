@@ -1,7 +1,10 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.placeDuTrait
+import work.igor.theme.traitGlissant
 import work.igor.theme.fondIgor
 import work.igor.theme.creux
+import work.igor.theme.pastilleGlissante
 import work.igor.theme.verre
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
@@ -88,6 +91,14 @@ enum class OngletCoeur(val titre: String) {
  */
 internal val LocalPageTableau = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/**
+ * Le fond d'une page de l'application : celui d'Igor quand elle est ouverte seule ; RIEN quand elle est un onglet du
+ * tableau, dont le fond unique est déjà peint derrière toutes les pages. Une page qui repeignait le sien laissait une
+ * couture entre deux pages glissées et une bande sous les onglets (retour du 23 décembre 2026).
+ */
+@Composable
+internal fun Modifier.fondDePage(): Modifier = if (LocalPageTableau.current) this else fondIgor()
+
 /** « ← Igor », l'œil et le titre ; à droite, ce que la page ajoute. Dans le tableau : le titre et la droite seuls. */
 @Composable
 internal fun EnteteCoeur(titre: String, onRetour: () -> Unit, retour: String = "Igor", droite: @Composable RowScope.() -> Unit = {}) {
@@ -135,13 +146,15 @@ internal fun BarreRetour(titre: String, onRetour: () -> Unit, sous: (@Composable
 internal fun Onglets(actif: OngletCoeur, visibles: List<OngletCoeur>, onChoix: (OngletCoeur) -> Unit) {
     if (visibles.size < 2) return
     // Croquis 172, planche A : les pages d'Igor en mots, celle qu'on regarde en clair sur un trait rouge.
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = MARGE).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Croquis 176 : le trait glisse d'un mot à l'autre (220 ms).
+    val traits = remember { work.igor.theme.PlacesTrait() }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = MARGE).padding(bottom = 14.dp).traitGlissant(traits, visibles, actif, IgorColors.rouge), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         visibles.forEach { o ->
             val oui = o == actif
             Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).cible48(28.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onChoix(o) }, verticalArrangement = Arrangement.Center) {
                 Text(o.titre, style = txt.copy(fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = if (oui) IgorColors.texte else IgorColors.pale), maxLines = 1)
                 Spacer(Modifier.height(7.dp))
-                Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (oui) IgorColors.rouge else Color.Transparent))
+                Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth().height(2.5.dp).placeDuTrait(traits, o))
             }
         }
     }
@@ -151,9 +164,10 @@ internal fun Onglets(actif: OngletCoeur, visibles: List<OngletCoeur>, onChoix: (
 @Composable
 internal fun Segments(titres: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
     // Croquis 175 : une piste en creux, le segment choisi en clair au fond, haut de 32, à 4 du bord (40 en tout).
-    Row(modifier.padding(horizontal = MARGE).fillMaxWidth().creux(20.dp).padding(4.dp)) {
+    // Croquis 176 : le segment clair glisse d'un choix à l'autre (220 ms), au lieu de sauter.
+    Row(modifier.padding(horizontal = MARGE).fillMaxWidth().creux(20.dp).padding(4.dp).pastilleGlissante(choisi, titres.size, IgorColors.texte, 16.dp)) {
         titres.forEachIndexed { i, t ->
-            Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (i == choisi) IgorColors.texte else Color.Transparent)
+            Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(16.dp))
                 .clickable(role = Role.Tab) { onChoix(i) }, contentAlignment = Alignment.Center) {
                 Text(t, style = txt.copy(fontSize = 13.sp, color = if (i == choisi) encreSurClair else IgorColors.pale, fontWeight = FontWeight.Medium), maxLines = 1)
             }
@@ -204,8 +218,15 @@ internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Mod
 /** Le grand bouton sous le pouce (« ＋ Nouveau fil »). */
 @Composable
 internal fun BoutonPouce(texte: String, onClick: () -> Unit) {
-    Bouton(texte, onClick, Modifier.padding(horizontal = MARGE).padding(top = 12.dp, bottom = 10.dp).fillMaxWidth(), SorteBouton.PRINCIPAL, picto = "plus")
+    Bouton(texte, onClick, Modifier.padding(horizontal = MARGE).padding(top = 12.dp, bottom = sousLePouce()).fillMaxWidth(), SorteBouton.PRINCIPAL, picto = "plus")
 }
+
+/**
+ * Ce qui reste sous un bouton posé en bas de page. Dans un onglet du tableau, le bas de la page s'efface en fondu
+ * (28 dp, [work.igor.theme.fonduBas]) : le bouton se tient au-dessus, entier et sa lueur avec lui.
+ */
+@Composable
+internal fun sousLePouce(): Dp = if (LocalPageTableau.current) 32.dp else 10.dp
 
 /** Deux boutons côte à côte (Annuler / Confirmer). */
 @Composable
@@ -217,9 +238,9 @@ internal fun DeuxBoutons(gauche: String, onGauche: () -> Unit, droite: String, o
 }
 
 /** Le fond d'une feuille (croquis 175, `.feuille`, inchangé depuis le 172) : un dégradé sombre du haut vers le bas, opaque. */
-internal val fondFeuille = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF26282C), Color(0xFF17181A)))
+internal val fondFeuille = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(work.igor.theme.Teintes.feuilleHaut, work.igor.theme.Teintes.feuilleBas))
 /** La teinte moyenne d'une feuille, sous un bouton choisi posé dessus. */
-internal val feuilleMilieu = Color(0xFF1F2023)
+internal val feuilleMilieu = Color(work.igor.commun.theme.ThemeIgor.MATIERE)
 
 /** Une feuille qui monte du bas, sur un voile ; toucher le voile ferme. */
 @Composable
@@ -331,7 +352,7 @@ internal fun Vide(titre: String, texte: String, modifier: Modifier = Modifier) {
 /** La colonne de lecture d'une page du cœur : centrée, 840 dp au plus (Fold ouvert, tablette). */
 @Composable
 internal fun PageCoeur(contenu: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().fondIgor(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().fondDePage(), contentAlignment = Alignment.TopCenter) {
         val marges = if (LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas().imePadding()
         Column(Modifier.widthIn(max = READING).fillMaxSize().then(marges), content = contenu)
     }

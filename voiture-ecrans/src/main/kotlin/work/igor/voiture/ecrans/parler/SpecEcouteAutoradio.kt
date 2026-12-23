@@ -1,19 +1,18 @@
 package work.igor.voiture.ecrans.parler
 
+import work.igor.commun.theme.PalierVerre
+
 /*
  * Croquis 170 (choix de l'utilisateur, 21 décembre 2026) : « Parler à Igor » sur l'autoradio prend le geste A2 du mur
  * (croquis 168, style S1 Liquide), un peu plus vif. La tuile s'étire sur toute la rangée du bas sur un ressort, les
  * autres lanceurs se dissolvent, l'écran passe derrière une vitre ; la vitesse reste nette par-dessus, et la manœuvre
  * aussi pendant un guidage (V2b). En roulant, une seule ligne à lire ; Stop en bas à droite.
  *
- * Le flou de Compose (`RenderEffect`) n'existe qu'à partir d'Android 12 (API 31) ; l'autoradio affiche « Android 13 »
- * mais tourne en vrai sous Android 10 ou 11 : le palier se choisit par `Build.VERSION.SDK_INT` (VC). Tout est pur ici
+ * Le flou ou le voile (VC) se choisit par ce que l'appareil sait vraiment faire, jamais par la version qu'il affiche :
+ * la règle commune est [work.igor.commun.theme.ReglePalier]. Tout est pur ici
  * (essayé sur la JVM) ; le dessin (ZoneParler.kt, Vitre.kt) ne fait que lire ces valeurs. Durées non essayées sur le
  * vrai autoradio.
  */
-
-/** Palier 1 : le vrai flou ; palier 2 : voile sombre, désaturé, léger recul (Android 10 et 11). */
-enum class PalierVitre { Flou, Voile }
 
 /** [flouDp] : rayon du flou ; [voile] : opacité du noir posé dessus ; [saturation] : 1 = intacte ; [recul] : échelle. */
 data class ValeursVitre(val flouDp: Float, val voile: Float, val saturation: Float, val recul: Float)
@@ -58,12 +57,11 @@ object SpecEcouteAutoradio {
 
     fun duree(ms: Int, reduits: Boolean): Int = if (reduits) REDUIT_MS else ms
 
-    fun palier(sdk: Int): PalierVitre = if (sdk >= 31) PalierVitre.Flou else PalierVitre.Voile
-
-    fun vitre(p: PalierVitre, guidage: Boolean): ValeursVitre = when (p) {
+    /** La vitre : le vrai flou, ou sans lui un voile sombre, désaturé, avec un léger recul. */
+    fun vitre(p: PalierVerre, guidage: Boolean): ValeursVitre = when (p) {
         // Croquis 175 (« .c-vi ») : flou de 5, saturation à 35 %, luminosité à 50 %, en guidage ou non.
-        PalierVitre.Flou -> ValeursVitre(5f, 0.50f, 0.35f, 0.985f)
-        PalierVitre.Voile -> ValeursVitre(0f, 0.62f, 0.30f, 0.985f)
+        PalierVerre.Flou -> ValeursVitre(5f, 0.50f, 0.35f, 0.985f)
+        PalierVerre.Plein -> ValeursVitre(0f, 0.62f, 0.30f, 0.985f)
     }
 
     fun nettes(guidage: Boolean): Set<Nette> = if (guidage) setOf(Nette.Vitesse, Nette.Manoeuvre) else setOf(Nette.Vitesse)

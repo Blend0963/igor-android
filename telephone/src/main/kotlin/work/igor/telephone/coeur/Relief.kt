@@ -1,5 +1,8 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.PartAppui
+import work.igor.theme.creuxSousLeDoigt
+import work.igor.theme.piece
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
@@ -35,10 +38,18 @@ internal val billeArret = Color(0xFF77726A)
  * puis le relief entier du croquis (6 6 14 sombre, −5 −5 12 clair), puis le dégradé [pinceau]. Le texte posé dessus est à l'encre.
  */
 internal fun Modifier.plein(rayon: Dp, pinceau: Brush = degradeAmbre, lueur: Color = Color(0x73E2A94A)): Modifier =
-    ombre(lueur, 0.dp, 22.dp, (-4).dp, rayon)
-        .ombre(Color(0x12FFFFFF), (-5).dp, 12.dp, 0.dp, rayon, dx = (-5).dp)
-        .ombre(Color(0x85000000), 6.dp, 14.dp, 0.dp, rayon, dx = 6.dp)
-        .clip(RoundedCornerShape(rayon)).background(pinceau)
+    // Croquis 176 : le bouton plein s'enfonce d'un seul tenant et « sa lueur s'éteint un instant » sous le doigt.
+    PartAppui().let { appui -> piece(appui) { enfoncee -> lueurDuPlein(rayon, lueur, enfoncee) }.corpsDuPlein(rayon, pinceau, appui) }
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.lueurDuPlein(rayon: Dp, lueur: Color, enfoncee: Float) {
+    val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+    ombrePortee(lueur.copy(alpha = lueur.alpha * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)), 0f, 0f, 22.dp.toPx(), r, retrait = 4.dp.toPx())
+}
+
+private fun Modifier.corpsDuPlein(rayon: Dp, pinceau: Brush, appui: PartAppui): Modifier =
+    ombre(Color(0x12FFFFFF), (-5).dp, 12.dp, 0.dp, rayon, dx = (-5).dp) { 1f - appui.part }
+        .ombre(Color(0x85000000), 6.dp, 14.dp, 0.dp, rayon, dx = 6.dp) { 1f - appui.part }
+        .clip(RoundedCornerShape(rayon)).background(pinceau).creuxSousLeDoigt(rayon, appui, plein = true)
 
 /** Le nombre de paliers du socle (pour les ombres intérieures, encore en paliers comme le creux du socle). */
 private fun nombreDePaliers(flouPx: Float, alpha: Float): Int = work.igor.commun.theme.ThemeIgor.nombreDePaliers(flouPx, alpha.toDouble())
@@ -92,21 +103,22 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.ombrePortee(c: Colo
 
 /**
  * Une ombre CSS (« dx dy flou étalement couleur ») dessinée sans flou, par la méthode du socle (des dégradés sur une
- * cloche de Gauss d'écart-type flou / 2). À poser avant le fond ; elle déborde de la pièce.
+ * cloche de Gauss d'écart-type flou / 2). À poser avant le fond ; elle déborde de la pièce. [force] : ce qu'il en reste (sous le doigt, rien).
  */
-internal fun Modifier.ombre(couleur: Color, dy: Dp, flou: Dp, etale: Dp, rayon: Dp, dx: Dp = 0.dp): Modifier = drawBehind {
+internal fun Modifier.ombre(couleur: Color, dy: Dp, flou: Dp, etale: Dp, rayon: Dp, dx: Dp = 0.dp, force: () -> Float = { 1f }): Modifier = drawBehind {
+    val f = force(); if (f <= 0f) return@drawBehind
     val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-    ombrePortee(couleur, dx.toPx(), dy.toPx(), flou.toPx(), r, retrait = -etale.toPx())
+    ombrePortee(if (f == 1f) couleur else couleur.copy(alpha = couleur.alpha * f), dx.toPx(), dy.toPx(), flou.toPx(), r, retrait = -etale.toPx())
 }
 
 /**
  * Une carte dont l'état s'allume SANS devenir du verre (croquis 175 : `.sonne`, `.a-vig`) : en relief, un fond presque
- * noir (#1A1B1C), le halo de la couleur parti du coin haut gauche (de [fort] à 3 % à [arret] du rayon, ellipse de
+ * noir ([work.igor.theme.Teintes.sombre]), le halo de la couleur parti du coin haut gauche (de [fort] à 3 % à [arret] du rayon, ellipse de
  * [rx] × [ry] fois la carte) et un filet net de 1 dp. Ni reflet ni lueur autour.
  */
 internal fun Modifier.carteAllumee(rayon: Dp, couleur: Color, fort: Float, bord: Float, rx: Float, ry: Float, arret: Float): Modifier =
     verre(rayon).drawBehind {
-        drawRect(Color(0xFF1A1B1C))
+        drawRect(work.igor.theme.Teintes.sombre)
         val w = size.width * rx
         scale(1f, (size.height * ry) / w, Offset.Zero) {
             drawRect(Brush.radialGradient(0f to couleur.copy(alpha = fort), arret to couleur.copy(alpha = 0.03f), 1f to couleur.copy(alpha = 0.03f), center = Offset.Zero, radius = w),

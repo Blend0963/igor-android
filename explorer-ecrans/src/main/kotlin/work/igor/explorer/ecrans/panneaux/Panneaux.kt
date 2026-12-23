@@ -37,6 +37,7 @@ fun ContenuPanneau(p: Panneau, etat: ExplorerEtat, ctx: ContexteExplorer) = when
     Panneau.LIEUX_IGOR -> PanneauLieuxIgor(etat, ctx)
     // Itinéraires et guidage.
     Panneau.ITINERAIRES -> PanneauItineraires(etat, ctx)
+    Panneau.BOUT -> PanneauBout(etat)
     Panneau.GUIDAGE -> PanneauGuidage(etat, ctx)
     // Transports, sentiers, souvenirs, trajets.
     Panneau.TRANSPORT -> PanneauTransport(etat, ctx)

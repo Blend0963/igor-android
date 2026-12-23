@@ -533,7 +533,7 @@ class MoteurChercher(
             is Touche.Poi -> {
                 // Un lieu de Mapbox (son nom, son genre) : sa fiche, complétée par igor-geo (place/more) et Igor.
                 val ouvert = etat.panneaux.ouvert.value
-                if (ouvert != null && ouvert !in MES_PANNEAUX) return
+                if (ouvert != null && ouvert !in MES_PANNEAUX && !etat.boutAttendu()) return
                 lieuxTouchables[t.lieu.id] = t.lieu
                 etat.choisisLieu(t.lieu)
             }
@@ -546,6 +546,8 @@ class MoteurChercher(
 
     /** La carte touchée ailleurs : le lieu nommé sous le doigt (à 60 m), sinon « Ce point ». */
     private suspend fun carteTouchee(ici: PointGeo) {
+        // En Sport, rien de la ville ne s'ouvre (croquis 178 : « tout ce qui est lié au sport reste dans le sport »).
+        if (etat.carte.mode.value == work.igor.commun.explorer.ModeCarte.SPORT) return
         val ouvert = etat.panneaux.ouvert.value
         if (ouvert != null && ouvert !in MES_PANNEAUX) return
         // Un sentier (ou un tracé gardé) sous le doigt : sa fiche s'ouvre (LiaisonTrajets), pas celle d'un lieu.

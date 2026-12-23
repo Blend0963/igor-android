@@ -10,8 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,9 +76,9 @@ fun CarteMaisonVue(e: EtatMaison, refus: String?, onActiverInvite: () -> Unit, o
                 Text("Mode invité", style = txt.copy(fontSize = 15.sp))
                 Text("Activer : un toucher, sans empreinte (cela ne fait que fermer).", style = txt.copy(fontSize = 12.sp, color = IgorColors.pale))
             }
-            Switch(false, { if (it) onActiverInvite() }, colors = SwitchDefaults.colors(
-                checkedTrackColor = VIOLET, uncheckedTrackColor = IgorColors.carte2, uncheckedThumbColor = IgorColors.pale, uncheckedBorderColor = IgorColors.trait,
-            ))
+            // L'interrupteur d'Igor, le même que partout (il s'enfonce, sans l'ondulation de Material).
+            Box(Modifier.size(52.dp, 48.dp).semantics { contentDescription = "Mode invité"; stateDescription = "éteint" }
+                .clickable(role = Role.Switch, onClick = onActiverInvite), contentAlignment = Alignment.Center) { work.igor.telephone.coeur.Interrupteur(false) }
         }
         e.sourdine?.let { s ->
             Row(

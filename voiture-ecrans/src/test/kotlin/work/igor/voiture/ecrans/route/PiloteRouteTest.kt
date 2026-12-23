@@ -25,6 +25,13 @@ class PiloteRouteTest {
         assertNull(r.horsLigne)
     }
 
+    @Test fun `le bouton Maison s'allume des que son adresse est connue, au tour suivant`() {
+        val p = PiloteRoute(zone = Jeu.ZONE)
+        fun maison(f: work.igor.voiture.guidage.Favori?) = p.tour(EntreeRoute(T, Jeu.LECTURE, maison = f)).vue.boutons.boutons.first { it.nom == "maison" }
+        assertFalse(maison(null).actif)
+        assertTrue(maison(JeuRoute.MAISON).actif)
+    }
+
     @Test fun `guidee, la colonne guide, la frise et Stop sont la`() {
         val r = JeuRoute.route(JeuRoute.GUIDEE)
         assertEquals(EtatColonne.Guide, r.guidage.etat)

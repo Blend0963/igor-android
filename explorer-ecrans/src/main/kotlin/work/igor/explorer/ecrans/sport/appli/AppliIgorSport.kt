@@ -96,10 +96,15 @@ fun AppliIgorSport(
     val onglet by appli.onglet.collectAsState()
     val ouverte by appli.ouverte.collectAsState()
     val seance = onglet == OngletSport.SEANCES && ouverte != null
+    // La lueur du fond (croquis 177) : la couleur de la séance ouverte ou de la discipline choisie ; rien sinon.
+    val filtreLueur by appli.filtre.collectAsState()
+    work.igor.theme.LueursDuFond(couleurLueurSport(ouverte?.resume, filtreLueur)?.let { work.igor.theme.lueurDe(it, work.igor.commun.theme.LueursFond.SPORT) }, null)
     val sorties by appli.sortiesOuvertes.collectAsState()
     val vue by appli.vueSeance.collectAsState()
     val bilan by appli.bilanOuvert.collectAsState()
     LaunchedEffect(seance) { explorer.sport.epure.value = seance }
+    // Quitter la carte ferme ce qui y était choisi (croquis 178).
+    LaunchedEffect(onglet) { if (onglet != OngletSport.CARTE) explorer.sport.ferme() }
     // La séance sur la même carte (croquis 164, planche C) : bornes, portion choisie, relecture.
     val carteSeance by appli.carteSeance.collectAsState()
     val cs = carteSeance.takeIf { seance }
@@ -194,7 +199,9 @@ fun AppliIgorSport(
                         SorteEcran.PAGE -> Box(Modifier.fillMaxSize().fondSport { ecranPx }.windowInsetsPadding(WindowInsets.statusBars)) {
                             when (e.onglet) {
                                 OngletSport.ACCUEIL -> when {
-                                    e.sorties -> PageSorties(appli, ctx, { explorer.carte.position.value?.point }) { appli.sortiesOuvertes.value = false }
+                                    e.sorties -> PageSorties(appli, ctx, { explorer.carte.position.value?.point },
+                                        surLaCarte = { f, sp -> explorer.sport.choisis(work.igor.explorer.ecrans.etat.choixDeSortie(f, sp)); appli.sortiesOuvertes.value = false; appli.onglet.value = OngletSport.CARTE },
+                                    ) { appli.sortiesOuvertes.value = false }
                                     e.bilan -> PageBilan(appli, moteur)
                                     else -> PageAccueil(appli, moteur, explorer, ctx.igor != null)
                                 }
@@ -312,6 +319,17 @@ private fun PageAccueil(appli: EtatAppliSport, moteur: MoteurAppliSport, explore
             Row(col.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (d in departs.take(2)) CarteProche(d, Modifier.weight(1f).fillMaxHeight()) { s.choisis(d); appli.onglet.value = OngletSport.CARTE }
                 if (departs.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        // Les courbes de niveau de la carte Sport (croquis 178, planche C) : éteintes, l'ombrage suffit ; remises ici.
+        val reglages by explorer.carte.reglages.collectAsState()
+        Panneau(col.fillMaxWidth().padding(top = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    TitreSport("Courbes de niveau", TenueSport.texte, 19.sp)
+                    Courant("Sur la carte, une sur cinq, très pâles", TenueSport.pale, 13.sp, Modifier.padding(top = 4.dp))
+                }
+                InterrupteurSport(reglages.courbesSport, "Courbes de niveau", explorer.carte::courbesSport)
             }
         }
         if (!appaire) Courant("Ouvrez d'abord Igor pour appairer ce téléphone.", TenueSport.pale, 14.sp, col.padding(top = 16.dp))

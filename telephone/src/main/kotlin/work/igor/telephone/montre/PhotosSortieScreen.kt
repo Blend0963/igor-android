@@ -13,7 +13,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
+import work.igor.telephone.poseIgor
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -183,7 +183,7 @@ class PhotosSortieActivity : ComponentActivity() {
         duree = intent.getIntExtra(EXTRA_DUREE, -1)
         if (debut <= 0 || duree < 0) { finish(); return }
         deja = intent.getStringArrayExtra(EXTRA_DEJA)?.filter(PhotosSortie.PID::matches)?.toSet().orEmpty()
-        setContent {
+        poseIgor {
             Box(Modifier.fillMaxSize().fondIgor().margesFenetre()) {
                 ChoixPhotosVue(etat, choisies, { id, m ->
                     val b by produceState<Bitmap?>(null, id) { value = withContext(Dispatchers.IO) { PhotosMontre.vignette(this@PhotosSortieActivity, id) } }

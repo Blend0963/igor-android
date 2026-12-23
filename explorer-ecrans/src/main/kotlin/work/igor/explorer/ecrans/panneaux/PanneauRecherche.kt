@@ -235,7 +235,7 @@ fun SectionMesLieux(etat: ExplorerEtat, ici: PointGeo?, mode: ModeDeplacement) {
             Texte(nomMonLieu(p), Couleurs.sourd, 13.sp)
             LienTexte("Changer") { etat.changeMonLieu(p) }
             // « Retirer » seulement pour une place gardée (la maison de Home Assistant ne se retire pas d'ici).
-            if (remember(mes, p) { etat.peutRetirerMonLieu(p) }) LienTexte("Retirer", Couleurs.rouge) { etat.retireMonLieu(p) }
+            if (remember(mes, p) { etat.peutRetirerMonLieu(p) }) LienTexte("Retirer", Couleurs.rougeMot) { etat.retireMonLieu(p) }
             LienTexte("Annuler", Couleurs.pale) { etat.annuleMonLieu() }
         }
     }

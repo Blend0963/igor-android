@@ -11,7 +11,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,9 +56,8 @@ private fun Head(title: String, side: String) {
 
 @Composable
 private fun BankLine(r: BankRow, onClick: (() -> Unit)?) {
-    val view = LocalView.current
     Column(
-        Modifier.fillMaxWidth().let { m -> if (onClick != null) m.clickable(role = Role.Button) { Haptics.touch(view); onClick() } else m }.padding(vertical = 5.dp),
+        Modifier.fillMaxWidth().let { m -> if (onClick != null) m.clickable(role = Role.Button) { onClick() } else m }.padding(vertical = 5.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (r.icon != null) { MdiIcon(r.icon, levelColor(r.level, IgorColors.pale), 18.dp); Spacer(Modifier.width(8.dp)) }

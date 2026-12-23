@@ -6,13 +6,14 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 
 /**
- * Le thème « verre et relief » d'Igor (croquis 175, retenu le 22 déc. ; pictogrammes du 173) : LA source des couleurs de l'interface,
+ * Le thème « verre et relief » d'Igor (croquis 175, retenu le 22 déc. ; pictogrammes du 173 ; gris neutre du 182, B, retenu le 23 déc.) : LA source des couleurs de l'interface,
  * en ARGB, sans Compose. Téléphone, tablette, autoradio, Explorer et Igor Sport s'y branchent par `theme-ecrans`.
  *
  * Les règles :
  *   - trois niveaux de texte : [TEXTE], [PALE], [SOURD] ;
  *   - la couleur dit un état, jamais un décor : rouge = Igor et le danger, ambre = actif ou à surveiller, vert = bon,
  *     bleu = la pluie et le froid, sarcelle = la trace, violet = le guidage et le son ;
+ *   - la matière est un gris NEUTRE (rouge = vert = bleu), hors Igor Sport, bleu nuit ;
  *   - une seule matière mate ([MATIERE]) : ce qui est au repos en SORT (relief, de [BOSSE_HAUT] à [BOSSE_BAS], deux ombres),
  *     ce qui se règle ou se remplit s'y ENFONCE ([CREUX]), ce qui est allumé devient du VERRE teinté ([verreAllume]) ;
  *   - une flèche ou un chevron n'est jamais au troisième niveau ([FLECHE_REPOS]) ; la route non prise est un gris
@@ -21,8 +22,8 @@ import kotlin.math.roundToLong
  */
 object ThemeIgor {
     const val TEXTE = 0xFFECE7DEL
-    const val PALE = 0xFF9A948AL
-    const val SOURD = 0xFF6F6A62L
+    const val PALE = 0xFFA29C92L
+    const val SOURD = 0xFF767168L
 
     const val ROUGE = 0xFFE5323BL
     const val AMBRE = 0xFFE2A94AL
@@ -36,22 +37,29 @@ object ThemeIgor {
     const val ORANGE = 0xFFFF6B2CL
 
     /** La matière : le fond uni de tous les écrans, d'où sortent les reliefs. Celle d'Igor Sport est bleu nuit. */
-    const val MATIERE = 0xFF22262DL
+    const val MATIERE = 0xFF202020L
     const val SPORT_MATIERE = 0xFF182033L
     /** Le relief : un dégradé en biais, du coin haut gauche (éclairé) au coin bas droit. */
-    const val BOSSE_HAUT = 0xFF282D35L
-    const val BOSSE_BAS = 0xFF1E2228L
+    const val BOSSE_HAUT = 0xFF343434L
+    const val BOSSE_BAS = 0xFF292929L
     const val SPORT_BOSSE_HAUT = 0xFF1E2940L
     const val SPORT_BOSSE_BAS = 0xFF141B2CL
     /** Le creux : le fond d'une gorge (jauge, interrupteur, sélecteur). */
-    const val CREUX = 0xFF1C2026L
+    const val CREUX = 0xFF171717L
     const val SPORT_CREUX = 0xFF131A2AL
     /** Les deux ombres du relief : la sombre (bas droite) et la claire (haut gauche). */
     const val OMBRE = 0x85000000L
-    const val LUMIERE = 0x12FFFFFFL
+    const val LUMIERE = 0x0EFFFFFFL
     const val SPORT_LUMIERE = 0x17AAC3FFL
     /** La plaque du verre allumé, sous sa teinte, et les deux lueurs posées derrière les écrans. */
-    const val PLAQUE = 0xFF30353DL
+    const val PLAQUE = 0xFF353535L
+    /** Le fond opaque d'une feuille ou d'une boîte posée devant l'écran, du haut vers le bas. */
+    const val FEUILLE_HAUT = 0xFF282828L
+    const val FEUILLE_BAS = 0xFF181818L
+    /** Le dessous sombre d'une plaque teintée d'un halo (bouton allumé, encart). */
+    const val SOMBRE = 0xFF1B1B1BL
+    /** L'intérieur d'un petit rond posé sur un rail (frise, vignettes, lignes de transport). */
+    const val JETON = 0xFF1F1F1FL
     const val LUEUR_CHAUDE = 0x57B9762AL
     const val LUEUR_FROIDE = 0x5C1D7F8FL
     const val LUEUR_AUTO = 0x4D6B4BB8L
@@ -65,7 +73,7 @@ object ThemeIgor {
     const val FOND_AUTO_HAUT = MATIERE
     const val FOND_AUTO_MILIEU = MATIERE
     const val FOND_AUTO_BAS = MATIERE
-    const val CARTE = 0xFF23282FL
+    const val CARTE = 0xFF272727L
     const val VERRE_HAUT = BOSSE_HAUT
     const val VERRE_BAS = BOSSE_BAS
     /** Un filet de séparation (blanc à 7,5 %) et le reflet du haut d'une plaque de verre (blanc à 26 %). */
@@ -74,7 +82,7 @@ object ThemeIgor {
     /** L'encre sombre posée sur un aplat de couleur (bouton ambre, case violette, pastille ivoire). */
     const val ENCRE = 0xFF17140FL
     /** Le voile qui assombrit l'écran derrière une feuille. */
-    const val VOILE = 0xB80B0C0EL
+    const val VOILE = 0xB80C0C0CL
 
     const val FLECHE_REPOS = PALE
     const val ROUTE_NON_PRISE = 0xFF827C74L
@@ -104,7 +112,7 @@ object ThemeIgor {
 
     /**
      * Le nombre de paliers d'une ombre dessinée sans flou : un par pixel de flou (de 7 à 48), mais jamais tant que la
-     * part de chacun tombe sous 2/255 d'opacité, qu'un écran 8 bits arrondit à rien (la lumière du relief, à 7 %).
+     * part de chacun tombe sous 2/255 d'opacité, qu'un écran 8 bits arrondit à rien (la lumière du relief, à 5,5 %).
      */
     fun nombreDePaliers(flouPx: Float, alpha: Double): Int =
         min(flouPx.toInt().coerceIn(7, 48), max(3, Math.round(alpha * 255 / 2).toInt()))

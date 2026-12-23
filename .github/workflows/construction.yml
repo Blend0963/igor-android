@@ -97,7 +97,10 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/igor.jks"' EXIT
           echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/igor.jks"
           # Les trois applications signées de la même clé : les permissions de signature de Liaison et de Connect l'exigent.
-          SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/igor.jks" ./gradlew --console=plain :telephone:assembleRelease :liaison:assembleRelease :connect:assembleRelease
+          # L'empaquetage du téléphone échoue parfois sans dire pourquoi, après les essais, dans le même Gradle de 2 Go :
+          # on repart d'un Gradle neuf avec 4 Go, et `--stacktrace` donnera la cause si cela revient.
+          ./gradlew --stop
+          SIGNING_KEYSTORE_FILE="$RUNNER_TEMP/igor.jks" ./gradlew --console=plain --stacktrace "-Dorg.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8" :telephone:assembleRelease :liaison:assembleRelease :connect:assembleRelease
           rm -f "$RUNNER_TEMP/igor.jks"
       - uses: actions/upload-artifact@v6
         # Un dépôt refusé (quota plein) ne bloque ni l'APK signé ni la publication.

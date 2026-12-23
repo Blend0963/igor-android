@@ -86,7 +86,13 @@ fun BoxScope.OptionsACote(
         Modifier.fillMaxSize().semantics { contentDescription = "Fermer les options" }
             .clickable(interactionSource = null, indication = null, onClick = onFermer),
     )
-    AnimatedVisibility(state != null, Modifier.align(Alignment.TopEnd), enter = fadeIn(), exit = fadeOut()) {
+    // Croquis 176 : la feuille se pose à droite en glissant de 24 avec un fondu (220 ms) ; les tuiles ne bougent pas.
+    val reduit = work.igor.theme.animationsReduites()
+    val glisse = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.roundToPx() }
+    val duree = work.igor.commun.theme.Mouvement.ETAT_MS
+    AnimatedVisibility(state != null, Modifier.align(Alignment.TopEnd),
+        enter = fadeIn(work.igor.theme.mouvementOuRien(duree, reduit)) + androidx.compose.animation.slideInHorizontally(work.igor.theme.mouvementOuRien(duree, reduit)) { glisse },
+        exit = fadeOut(work.igor.theme.mouvementOuRien(duree, reduit)) + androidx.compose.animation.slideOutHorizontally(work.igor.theme.mouvementOuRien(duree, reduit)) { glisse }) {
         // 96 du haut (sous les onglets et l'heure), 28 du bord ; en bas, la barre « Demander à Igor » reste libre.
         if (state != null) Box(
             Modifier.margeHaut().margeBas().padding(top = 96.dp, end = TableauTablette.MARGE.dp, bottom = 100.dp)
@@ -98,16 +104,13 @@ fun BoxScope.OptionsACote(
 /** L'interrupteur de la tête de la feuille : ambre, 56 × 32 (la cible fait 48 de haut). */
 @Composable
 internal fun InterrupteurTete(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
-    val view = LocalView.current
     Box(
         Modifier.height(52.dp).semantics { contentDescription = o.label; stateDescription = if (o.on) "oui" else "non" }
-            .clickable(interactionSource = null, indication = null, role = Role.Switch) { Haptics.touch(view); onCall(o.call) },
+            .clickable(interactionSource = null, indication = work.igor.theme.AppuiIgor.SansDessin, role = Role.Switch) { onCall(o.call) },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.size(56.dp, 32.dp),
-            contentAlignment = if (o.on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.matchParentSize().creux(16.dp)); Box(Modifier.padding(3.dp).size(26.dp).bille(if (o.on) work.igor.telephone.coeur.billeMarche else work.igor.telephone.coeur.billeArret)) }
+        // La même pièce que partout (croquis 176 : la bille roule dans son creux).
+        work.igor.telephone.coeur.Interrupteur(o.on, largeur = 56.dp, hauteur = 32.dp)
     }
 }
 
@@ -143,6 +146,19 @@ private fun Rail(
     nom: String, valeur: String, part: Float?, fond: Brush?, plein: Brush?, repere: Color, cercle: Boolean,
     description: String, etat: String, cle: Any, onPart: (Float) -> Unit, onFin: () -> Unit,
 ) {
+    // Le geste garde sa clé (le nom du réglage) d'une mise à jour d'état à l'autre ; il lit toujours les dernières fonctions.
+    val onPart by androidx.compose.runtime.rememberUpdatedState(onPart)
+    val onFin by androidx.compose.runtime.rememberUpdatedState(onFin)
+    // Croquis 176 : un cran tous les dix pour cent sous le doigt, la butée aux deux bouts.
+    val vue = LocalView.current
+    val derniere = remember { FloatArray(1) { Float.NaN } }
+    fun glisse(p: Float) {
+        val apres = p.coerceIn(0f, 1f)
+        val avant = derniere[0].takeIf { !it.isNaN() } ?: (part ?: apres)
+        derniere[0] = apres
+        Haptics.slider(vue, avant, apres)
+        onPart(p)
+    }
     Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(nom, style = style.copy(color = IgorColors.pale, fontSize = 14.sp), maxLines = 1, modifier = Modifier.width(66.dp))
         Spacer(Modifier.width(12.dp))
@@ -151,7 +167,7 @@ private fun Rail(
             Modifier.weight(1f).fillMaxHeight()
                 .semantics { contentDescription = description; stateDescription = etat }
                 .pointerInput(cle) {
-                    detectHorizontalDragGestures(onDragEnd = onFin, onHorizontalDrag = { change, _ -> onPart(change.position.x / size.width) })
+                    detectHorizontalDragGestures(onDragEnd = { derniere[0] = Float.NaN; onFin() }, onDragCancel = { derniere[0] = Float.NaN; onFin() }, onHorizontalDrag = { change, _ -> glisse(change.position.x / size.width) })
                 }
                 .pointerInput(cle) { detectTapGestures { p -> onPart(p.x / size.width); onFin() } },
             contentAlignment = Alignment.CenterStart,
@@ -187,16 +203,17 @@ private val CHALEUR = Brush.horizontalGradient(listOf(Color(0xFFFFB35C), Color(0
 /** Un réglage à curseur (intensité, volume, position, consigne…) : glissé ou touché, envoyé quand on lâche. */
 @Composable
 private fun CurseurReglage(o: Option.Slider, ambre: Boolean, onCall: (ServiceCall) -> Unit) {
-    var value by remember(o.value) { mutableFloatStateOf(o.value) }
+    val r = reglage(o.value)
+    val value = r.valeur
     val view = LocalView.current
     val dit = "${if (o.step < 1f) value.toString().replace('.', ',') else value.roundToInt().toString()} ${o.unit}".trim()
     Rail(
         // Le croquis nomme « Intensité » la luminosité d'une lampe.
         nom = if (o.label == "Luminosité") "Intensité" else o.label, valeur = dit, part = TableauTablette.partCurseur(value, o.min, o.max),
         fond = null, plein = if (ambre) PLEIN_AMBRE else PLEIN_CLAIR, repere = if (ambre) Color(0xFFFFF3D8) else IgorColors.texte, cercle = false,
-        description = o.label, etat = dit, cle = o,
-        onPart = { value = TableauTablette.valeurCurseur(it, o.min, o.max, o.step) },
-        onFin = { Haptics.touch(view); onCall(o.call(value)) },
+        description = o.label, etat = dit, cle = o.label,
+        onPart = { r.prend(TableauTablette.valeurCurseur(it, o.min, o.max, o.step)) },
+        onFin = { if (r.enMain) { Haptics.touch(view); onCall(o.call(r.lache())) } },
     )
 }
 
@@ -204,28 +221,28 @@ private fun CurseurReglage(o: Option.Slider, ambre: Boolean, onCall: (ServiceCal
 @Composable
 private fun CurseurChaleur(o: Option.White, onCall: (ServiceCall) -> Unit) {
     val view = LocalView.current
-    var kelvin by remember(o.kelvin) { mutableIntStateOf(o.kelvin ?: -1) }
+    val r = reglage(o.kelvin ?: -1)
+    val kelvin = r.valeur
     Rail(
         nom = "Chaleur", valeur = if (kelvin > 0) TableauTablette.kelvins(kelvin) else "—",
         part = if (kelvin > 0) TableauTablette.partCurseur(kelvin.toFloat(), o.min.toFloat(), o.max.toFloat()) else null,
         fond = CHALEUR, plein = null, repere = Color(0xFF141516), cercle = true,
-        description = "Blanc, du chaud au froid", etat = if (kelvin > 0) "$kelvin kelvins" else "aucun", cle = o,
-        onPart = { kelvin = (o.min + it.coerceIn(0f, 1f) * (o.max - o.min)).roundToInt() },
-        onFin = { if (kelvin > 0) { Haptics.touch(view); onCall(o.call(kelvin)) } },
+        description = "Blanc, du chaud au froid", etat = if (kelvin > 0) "$kelvin kelvins" else "aucun", cle = o.label,
+        onPart = { r.prend((o.min + it.coerceIn(0f, 1f) * (o.max - o.min)).roundToInt()) },
+        onFin = { if (r.enMain) { val k = r.lache(); if (k > 0) { Haptics.touch(view); onCall(o.call(k)) } } },
     )
 }
 
 /** « Couleur » : les pastilles du croquis, celle de la lampe cerclée ; « Roue › » garde la roue entière. */
 @Composable
 private fun Pastilles(o: Option.Hue, chosen: (Hs) -> Unit, onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit) {
-    val view = LocalView.current
     val choisie = if (o.current != null) TableauTablette.pastilleChoisie(o.hue, o.saturation) else null
     // « Roue › » prend sa cible vers le haut (l'écart d'avant l'étiquette), sans déplacer l'étiquette du croquis.
     Row(verticalAlignment = Alignment.Bottom) {
         EtiquetteCarte(o.label, Modifier.weight(1f).padding(bottom = 5.5.dp))
         Text("Roue ›", style = style.copy(color = IgorColors.pale, fontSize = 12.5.sp, lineHeight = 17.sp),
             modifier = Modifier.semantics { contentDescription = "Roue des couleurs" }.clip(RoundedCornerShape(10.dp))
-                .clickable(role = Role.Button) { Haptics.touch(view); onOpen(o.label) }.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
+                .clickable(role = Role.Button) { onOpen(o.label) }.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         TableauTablette.PASTILLES.forEachIndexed { i, p ->
@@ -233,8 +250,8 @@ private fun Pastilles(o: Option.Hue, chosen: (Hs) -> Unit, onOpen: (String) -> U
             // La cible fait 48 de haut ; la pastille dessinée 38.
             Box(
                 Modifier.size(38.dp, 48.dp).semantics { contentDescription = "couleur ${i + 1}"; stateDescription = if (on) "choisie" else "" }
-                    .clickable(interactionSource = null, indication = null, role = Role.Button) {
-                        Haptics.touch(view); chosen(p.hs); onCall(o.call(p.hs.hue.toDouble(), p.hs.saturation.toDouble()))
+                    .clickable(interactionSource = null, indication = work.igor.theme.AppuiIgor.SansDessin, role = Role.Button) {
+                        chosen(p.hs); onCall(o.call(p.hs.hue.toDouble(), p.hs.saturation.toDouble()))
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -243,7 +260,7 @@ private fun Pastilles(o: Option.Hue, chosen: (Hs) -> Unit, onOpen: (String) -> U
                         .drawBehind {
                             if (on) {
                                 drawCircle(IgorColors.texte, size.minDimension / 2 + 4.dp.toPx())
-                                drawCircle(Color(0xFF1C1D20), size.minDimension / 2 + 2.dp.toPx())
+                                drawCircle(work.igor.theme.Teintes.jeton, size.minDimension / 2 + 2.dp.toPx())
                             }
                         }
                         .clip(CircleShape).background(Color(p.argb)).border(2.dp, Color.White.copy(alpha = 0.14f), CircleShape),
@@ -256,7 +273,6 @@ private fun Pastilles(o: Option.Hue, chosen: (Hs) -> Unit, onOpen: (String) -> U
 /** Une liste à choisir (effet, mode, source…) : des pilules deux par deux, celle en cours en ambre. */
 @Composable
 private fun Pilules(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
-    val view = LocalView.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         o.choices.chunked(2).forEach { paire ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -264,7 +280,7 @@ private fun Pilules(o: Option.Choices, onCall: (ServiceCall) -> Unit) {
                     Box(
                         Modifier.weight(1f).height(46.dp).then(if (c.selected) Modifier.boutonChoisi(23.dp, IgorColors.ambre, work.igor.telephone.coeur.feuilleMilieu) else Modifier.verre(23.dp))
                             .semantics { stateDescription = if (c.selected) "choisi" else "" }
-                            .clickable(role = Role.RadioButton) { Haptics.touch(view); onCall(c.call) }.padding(horizontal = 18.dp),
+                            .clickable(role = Role.RadioButton) { onCall(c.call) }.padding(horizontal = 18.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(c.label, style = style.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (c.selected) IgorColors.ambre else IgorColors.texte), maxLines = 1,

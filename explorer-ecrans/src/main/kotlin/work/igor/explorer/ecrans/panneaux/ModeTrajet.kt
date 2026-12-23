@@ -118,7 +118,7 @@ private fun Chiffre(nom: String, valeur: String, unite: String, modifier: Modifi
 @Composable
 private fun Action(nom: String, picto: String, c: Color, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.height(62.dp).verre(14.dp).clickable(role = Role.Button, onClick = onClick),
+        modifier.height(62.dp).verre(14.dp, matiere = Couleurs.matiere).clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Picto(picto, if (c == Couleurs.texte) Couleurs.pale else c, 20.dp)

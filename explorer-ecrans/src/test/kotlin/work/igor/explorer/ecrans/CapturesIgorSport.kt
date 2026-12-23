@@ -65,7 +65,6 @@ private fun etatSport(fiche: Boolean = false, fin: Boolean = false, piste: Boole
         DepartCourse("osm-r13", "Tour du Lac", SportCourse.TRAIL, 9.4, 320.0, true, true, PointGeo(45.12, 5.81), 6.0, 70, null, "osm"),
         DepartCourse("osm-r14", "Le Belvédère", SportCourse.TRAIL, 21.0, 1640.0, false, true, PointGeo(45.13, 5.82), 9.5, 190, null, "osm"),
     )
-    e.sport.anime = false
     e.sport.departs.value = d
     val h0 = onze
     e.sport.donnees.value = DonneesSport(
@@ -90,7 +89,7 @@ private fun etatSport(fiche: Boolean = false, fin: Boolean = false, piste: Boole
             pi("p3", "Les Lièvres", work.igor.commun.explorer.Piste.Niveau.BLEU, 6), pi("p4", "Le Lac", work.igor.commun.explorer.Piste.Niveau.BLEU, 6),
             pi("p5", "La Combe", work.igor.commun.explorer.Piste.Niveau.ROUGE, 8))
         e.sentiers.pistes.value = l
-        e.sentiers.piste.value = l[0]
+        e.sport.choisis(work.igor.explorer.ecrans.etat.ChoixSport.UnePiste(l[0])); e.sport.ouvreFiche()
     }
     if (fin) e.course.resultat.value = ResultatCourse(6531, 6723)
     return e

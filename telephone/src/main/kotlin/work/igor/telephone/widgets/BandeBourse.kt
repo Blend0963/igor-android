@@ -120,8 +120,10 @@ object BandeBourse {
         val montree = PageBourse.montree(page, valeurs.size)
         PageBourse.fenetre(montree, valeurs.size).forEach { i ->
             val v = valeurs[i]
-            val vue = RemoteViews(ctx.packageName, R.layout.widget_bourse_page)
-            vue.setImageViewBitmap(R.id.bourse_image, dessin.pageBourse(v.nom, v.prix, v.variation, v.hausse, v.mini, i, valeurs.size, pageL, hauteur))
+            // Au pixel de l'écran, la page se pose telle quelle ; réduite par la mémoire permise, elle est agrandie à sa boîte.
+            val vue = RemoteViews(ctx.packageName, if (dessin.bourseExacte) R.layout.widget_bourse_page_nette else R.layout.widget_bourse_page)
+            // (Au-delà de [BudgetImages.PAGE_MAX], la page n'est plus dessinée plus haute : elle se centre dans sa bande.)
+            vue.setImageViewBitmap(R.id.bourse_image, dessin.pageBourse(v.nom, v.prix, v.variation, v.hausse, v.mini, i, valeurs.size, pageL, minOf(hauteur, BudgetImages.PAGE_MAX)))
             vue.setContentDescription(R.id.bourse_image, v.description)
             vue.setOnClickPendingIntent(R.id.bourse_image, ouvre)
             rv.addView(R.id.bourse_flipper, vue)

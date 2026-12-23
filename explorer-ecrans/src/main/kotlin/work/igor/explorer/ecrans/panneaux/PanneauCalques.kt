@@ -51,7 +51,7 @@ fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val r by etat.carte.reglages.collectAsState()
     val modes by etat.chercher.couche.modesTransport.collectAsState()
     VueCalques(r, onCalque = etat.carte::bascule, onZoomCarrefour = etat.carte::zoomCarrefour, onSatellite = etat.carte::satellite,
-        modes = modes, onMode = { etat.basculeModeTransport(it) })
+        modes = modes, onMode = { etat.basculeModeTransport(it) }, onCourbes = etat.carte::courbesSport)
 }
 
 /** Le panneau seul, sans état (captures). */
@@ -59,6 +59,7 @@ fun PanneauCalques(etat: ExplorerEtat, ctx: ContexteExplorer) {
 fun VueCalques(
     r: ReglagesCarte, onCalque: (Calque, Boolean) -> Unit, onZoomCarrefour: (Boolean) -> Unit = {}, onSatellite: (Boolean) -> Unit = {},
     modes: Set<ModeTransport> = FiltreTransports.TOUT, onMode: (ModeTransport) -> Unit = {},
+    onCourbes: (Boolean) -> Unit = {},
 ) {
     TitrePanneau("Calques")
     // Le fond (12 décembre 2026) : la vue satellite, juste au-dessus des calques ; gardée d'une ouverture à l'autre.
@@ -78,6 +79,8 @@ fun VueCalques(
             // ligne suivante les sépare de la suite.
             if (c == Calque.TRANSPORTS && c in montres) PucesModesTransport(modes, onMode)
         }
+        // Croquis 178, planche C : en Sport, les courbes sont éteintes ; on peut les remettre.
+        if (sport) LigneReglage("terrain", "Courbes de niveau", "une sur cinq, très pâles", r.courbesSport, false, onCourbes)
     }
     if (sport) Texte("Mode Sport : sentiers, pistes et relief toujours montrés, trafic caché.", Couleurs.pale, 12.sp, Modifier.padding(start = 4.dp, top = 8.dp))
     // Croquis 86 : le réglage qui coupe le zoom aux ronds-points et sorties (la carte reste en 3D qui suit).

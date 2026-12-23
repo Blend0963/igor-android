@@ -232,6 +232,8 @@ fun ExplorerEtat.choisisResultat(r: ResultatRecherche) {
  * devient (la fiche dit « Gardé comme Travail »). Un point sans nom (« Ce point ») est gardé sous le nom de la place.
  */
 fun ExplorerEtat.choisisLieu(l: Lieu, sorte: SorteFiche = SorteFiche.LIEU) {
+    // Un bout du trajet se choisit (croquis 180) : le lieu touché sur la carte le devient.
+    if (boutAttendu()) { poseBout(l); return }
     val p = recherche.aDefinir.value.takeIf { attendMonLieu() }
     annuleMonLieu()
     ouvreFiche(l, sorte)

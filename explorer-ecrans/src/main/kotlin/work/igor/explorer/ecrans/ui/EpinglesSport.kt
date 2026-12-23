@@ -12,10 +12,10 @@ import work.igor.commun.explorer.StyleDepartsSport
 import kotlin.math.ceil
 
 /**
- * Les images des épingles de la carte Igor Sport (croquis 164, planche A, puis 175, planche G), dessinées sans Mapbox.
- * Un départ : une goutte au trait, nuit, cernée d'orange, avec le pictogramme de sa famille, cernée d'or s'il est
- * fait. Un groupe : la tête sombre entourée de l'anneau partagé entre les familles (le nombre est écrit
- * par la carte), un liseré doré s'il contient des faits. Le sol est à [StyleDepartsSport.MARGE_SOL_DP] du bas de l'image.
+ * Les images des épingles de la carte Igor Sport (croquis 164, 175, puis 178, planches A et B), dessinées sans Mapbox.
+ * Un départ : une goutte au trait, nuit, cernée de la couleur de son sport, avec son pictogramme de la même couleur ;
+ * cernée d'or s'il est fait ; choisi, il passe de 30 à 40 dp, dans un halo. Un groupe : la tête sombre entourée de
+ * l'anneau partagé entre les familles (le nombre est écrit par la carte), un filet doré s'il contient des faits. Le sol est à [StyleDepartsSport.MARGE_SOL_DP] du bas de l'image.
  */
 object EpinglesSport {
     private const val CONTOUR = 0xFF0B1020.toInt()
@@ -24,11 +24,12 @@ object EpinglesSport {
     private const val OMBRE = 0x73000000
     /** L'écriture sourde de la planche (« --dim »), pour le pictogramme d'une épingle neutre. */
     private const val DIM = 0xFF9A948A.toInt()
-    private const val RAYON_DEPART = 13f
-    private const val RAYON_GROUPE = 19f
+    /** La tête d'un groupe (36 dp) et son anneau (jusqu'à 46). */
+    private const val RAYON_GROUPE = 18f
 
     /** L'image du nom [nom] (voir [StyleDepartsSport.nomEpingle] et [StyleDepartsSport.nomGroupe]) ; null sinon. */
     fun image(nom: String, densite: Float): Bitmap? {
+        StyleDepartsSport.epingleChoisieDe(nom)?.let { (famille, fait) -> return depart(famille, fait, densite, cote = 40f) }
         StyleDepartsSport.epingleDe(nom)?.let { (famille, fait) -> return depart(famille, fait, densite) }
         StyleDepartsSport.epingleNeutreDe(nom)?.let { return depart(it, false, densite, neutre = true) }
         StyleDepartsSport.groupeDe(nom)?.let { (parts, fait) -> return groupe(parts, fait, densite) }
@@ -54,67 +55,64 @@ object EpinglesSport {
         style = Paint.Style.STROKE; strokeWidth = epaisseur; strokeCap = Paint.Cap.ROUND
     }
 
-    /** L'ombre, la tige (bordée de sombre) jusqu'à la tête, et le point au sol. */
-    private fun Canvas.pied(couleur: Int, haut: Float, ombre: Float, point: Float, tige: Float) {
-        drawOval(RectF(-ombre, 1f - ombre * 0.37f, ombre, 1f + ombre * 0.37f), plein(OMBRE))
-        drawLine(0f, 0f, 0f, -haut, trait(CONTOUR, tige + 2.2f))
-        drawLine(0f, 0f, 0f, -haut, trait(couleur, tige))
-        drawCircle(0f, 0f, point, plein(couleur))
-        drawCircle(0f, 0f, point, trait(CONTOUR, 1.5f))
-    }
-
     /**
-     * Un départ (croquis 175, planche G) : une goutte au trait, fond nuit, liseré de 1 dp orange, pointe au sol, et le
-     * pictogramme de sa famille au trait ; le liseré est doré s'il est fait. L'image garde sa taille d'avant.
-     * [neutre] (« g-dep n » : une autre discipline que la choisie) : le liseré clair à 45 %, le pictogramme en gris.
+     * Un départ (croquis 178) : une goutte au trait de [cote] dp (30, ou 40 pour le choisi), fond nuit, liseré à la couleur
+     * de sa famille (or s'il est fait), pointe au sol, et son pictogramme de la même couleur.
+     * [neutre] (une autre discipline que la choisie, ou un départ choisi ailleurs) : liseré clair à 45 %, pictogramme gris.
      */
-    private fun depart(f: FamilleSport, fait: Boolean, densite: Float, neutre: Boolean = false): Bitmap {
-        val h = StyleDepartsSport.TETE_DEPART_DP.toFloat()
+    private fun depart(f: FamilleSport, fait: Boolean, densite: Float, neutre: Boolean = false, cote: Float = 30f): Bitmap {
+        val teinte = if (neutre) DIM else Color.parseColor(f.couleur)
         // « rgba(236,231,222,.45) » pour le liseré neutre, « --dim » pour son pictogramme.
-        val orange = if (neutre) DIM else 0xFFFF6B2C.toInt()
-        val lisere = if (neutre) 0x73ECE7DE else orange
-        return toile(40f, h + 20f + StyleDepartsSport.MARGE_SOL_DP.toFloat(), densite) {
-            // La goutte de 30 : un carré aux coins de 15, sauf celui de la pointe (4), tourné de 45° ; son centre à 19,6 du sol.
-            val cy = -19.6f
+        val lisere = if (neutre) 0x73ECE7DE else if (fait) Color.parseColor(FamilleSport.OR) else teinte
+        val choisie = cote > 30f
+        val r = cote / 2
+        // Un carré aux coins de la moitié, sauf celui de la pointe (4), tourné de 45° : la distance de son centre à sa pointe.
+        val haut = r * 1.4142f - 4f * 0.4142f
+        val halo = if (choisie) 6f else 0f
+        return toile(cote + 10f + 2 * halo, haut + r + halo + 3f + StyleDepartsSport.MARGE_SOL_DP.toFloat(), densite) {
+            val cy = -haut
             val goutte = android.graphics.Path().apply {
-                addRoundRect(RectF(-15f, -15f, 15f, 15f), floatArrayOf(15f, 15f, 15f, 15f, 15f, 15f, 4f, 4f), android.graphics.Path.Direction.CW)
+                addRoundRect(RectF(-r, -r, r, r), floatArrayOf(r, r, r, r, r, r, 4f, 4f), android.graphics.Path.Direction.CW)
                 transform(Matrix().apply { setRotate(-45f); postTranslate(0f, cy) })
             }
+            if (choisie) drawPath(goutte, plein(0x0FFFFFFF).apply { style = Paint.Style.FILL_AND_STROKE; strokeWidth = 2 * halo; strokeJoin = Paint.Join.ROUND })
             // L'ombre portée, sans flou : quelques gouttes décalées, de plus en plus légères.
-            for (i in 1..6) {
-                val o = android.graphics.Path(goutte).apply { offset(0f, i * 1.3f) }
-                drawPath(o, plein(0x12000000))
-            }
+            for (i in 1..6) drawPath(android.graphics.Path(goutte).apply { offset(0f, i * 1.3f) }, plein(0x12000000))
             drawPath(goutte, plein(0xFF101829.toInt()))
-            // Le liseré est à l'intérieur du contour (le « border » de la planche, qui s'affiche à 1 dp) : un trait de 2 à
-            // cheval sur le contour, dont la découpe ne garde que la moitié du dedans.
-            // Fait : le liseré passe à l'or (la goutte garde sa forme et sa taille).
-            save(); clipPath(goutte); drawPath(goutte, trait(if (fait) Color.parseColor(FamilleSport.OR) else lisere, 2f)); restore()
-            val k = 15f / 24f
+            // Le liseré est à l'intérieur du contour (le « border » de la planche) : un trait deux fois trop large, à cheval
+            // sur le contour, dont la découpe ne garde que la moitié du dedans.
+            save(); clipPath(goutte); drawPath(goutte, trait(lisere, if (choisie) 4f else 3f)); restore()
+            val taille = r
+            val k = taille / 24f
             val place = android.graphics.Path()
             val auTrait = work.igor.explorer.ecrans.sport.PictosSportTrait.TRACES[f.picto]
             if (auTrait != null) {
                 androidx.compose.ui.graphics.vector.PathParser().parsePathString(auTrait).toPath().asAndroidPath()
-                    .transform(Matrix().apply { setScale(k, k); postTranslate(-7.5f, cy - 7.5f) }, place)
-                drawPath(place, trait(orange, work.igor.explorer.ecrans.sport.PictosSportTrait.LARGEUR * k).apply { strokeJoin = Paint.Join.ROUND })
+                    .transform(Matrix().apply { setScale(k, k); postTranslate(-taille / 2, cy - taille / 2) }, place)
+                drawPath(place, trait(teinte, work.igor.explorer.ecrans.sport.PictosSportTrait.LARGEUR * k).apply { strokeJoin = Paint.Join.ROUND })
             } else {
                 val chemin = Pictos.chemin(f.picto)?.asAndroidPath() ?: return@toile
-                chemin.transform(Matrix().apply { setScale(k, k); postTranslate(-7.5f, cy - 7.5f) }, place)
-                drawPath(place, plein(orange))
+                chemin.transform(Matrix().apply { setScale(k, k); postTranslate(-taille / 2, cy - taille / 2) }, place)
+                drawPath(place, plein(teinte))
             }
         }
     }
 
+    /** Un groupe (croquis 178, planche A) : la tête de 36 dans son anneau de 5, sur une tige courte ; le sol est à 35 dp de son centre. */
     private fun groupe(parts: List<Pair<FamilleSport, Int>>, fait: Boolean, densite: Float): Bitmap {
         val h = StyleDepartsSport.TETE_GROUPE_DP.toFloat()
         val r = RAYON_GROUPE
         return toile(58f, h + 29f + StyleDepartsSport.MARGE_SOL_DP.toFloat(), densite) {
-            pied(TIGE_GROUPE, h - r, 9f, 3.4f, 2.6f)
-            if (fait) drawCircle(0f, -h, r + 8f, trait(Color.parseColor(FamilleSport.OR), 1.8f))
-            val rayon = r + 3.5f
+            drawOval(RectF(-8f, -2f, 8f, 4f), plein(OMBRE))
+            // La tige : 3 de large, bordée d'un filet sombre.
+            drawRoundRect(RectF(-2.5f, -15f, 2.5f, 1f), 2.5f, 2.5f, plein(CONTOUR))
+            drawRoundRect(RectF(-1.5f, -14f, 1.5f, 0f), 1.5f, 1.5f, plein(TIGE_GROUPE))
+            for (i in 1..5) drawCircle(0f, -h + i * 1.2f, r + 5f, plein(0x12000000))
+            if (fait) drawCircle(0f, -h, r + 7f, trait(Color.parseColor(FamilleSport.OR), 1.8f))
+            val rayon = r + 2.5f
             val cadre = RectF(-rayon, -h - rayon, rayon, -h + rayon)
             var depuis = -90f
-            // Sans part : le groupe neutre (aucun départ de la discipline choisie), anneau du liseré d'une épingle neutre.
+            // Sans part : l'image de secours, à l'anneau pâle, vue le temps que l'anneau partagé soit dessiné.
             if (parts.isEmpty()) drawArc(cadre, 0f, 360f, false, trait(0x73ECE7DE, 5f))
             for ((f, n) in parts) {
                 val angle = 360f * n / 8
@@ -122,7 +120,6 @@ object EpinglesSport {
                 depuis += angle
             }
             drawCircle(0f, -h, r, plein(TETE_GROUPE))
-            drawCircle(0f, -h, r, trait(CONTOUR, 1f))
         }
     }
 }

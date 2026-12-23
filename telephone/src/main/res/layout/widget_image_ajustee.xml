@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Une image d'Igor que la mémoire permise à un widget a obligé à dessiner moins fine que l'écran : agrandie pour
+     remplir sa boîte, sans déformation. Voir ImageNette. -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/image"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="fitCenter" />

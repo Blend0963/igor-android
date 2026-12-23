@@ -187,3 +187,18 @@ internal object OuvreWidget {
         is OuvreMoment.Tableau -> tableau(o.nom, jeton)
     }
 }
+
+/**
+ * Une image dessinée par [Dessin], posée dans le widget. À la finesse de l'écran ([nette]), elle est posée pixel pour
+ * pixel (`centerInside` : jamais agrandie, réduite seulement si le lanceur donne moins de place qu'annoncé) ; l'`Image`
+ * de Glance, elle, ajuste toujours l'image à sa boîte et la rééchantillonne, d'où un texte baveux (23 décembre 2026).
+ * Réduite par la mémoire permise, elle est agrandie à sa boîte comme avant. [modifier] porte la taille et le toucher.
+ */
+@Composable
+internal fun ImageNette(image: android.graphics.Bitmap, description: String?, nette: Boolean, modifier: GlanceModifier = GlanceModifier) {
+    val ctx = androidx.glance.LocalContext.current
+    val rv = android.widget.RemoteViews(ctx.packageName, if (nette) R.layout.widget_image_nette else R.layout.widget_image_ajustee)
+    rv.setImageViewBitmap(R.id.image, image)
+    if (description != null) rv.setContentDescription(R.id.image, description)
+    androidx.glance.appwidget.AndroidRemoteViews(rv, modifier)
+}

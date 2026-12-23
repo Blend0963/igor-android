@@ -39,6 +39,14 @@ class TileColourTest {
 }
 
 class TileLookTest {
+    @Test fun `un lecteur en pause est gris, avec son mot, et en lecture il est allume`() {
+        val t = tile("media_player.a")
+        val pause = tileLook(t, s("media_player.a", "paused"))
+        assertEquals(false, pause.on); assertEquals("en pause", pause.detail)
+        for (e in listOf("idle", "standby", "off")) assertEquals(e, false, tileLook(t, s("media_player.a", e)).on)
+        for (e in listOf("playing", "buffering", "on")) assertEquals(e, true, tileLook(t, s("media_player.a", e)).on)
+    }
+
     @Test fun `a lamp lit in red takes its colour and says its brightness`() {
         val l = tileLook(tile("light.a"), s("light.a", "on", """{"rgb_color":[255,0,0],"brightness":128}"""))
         assertTrue(l.on)

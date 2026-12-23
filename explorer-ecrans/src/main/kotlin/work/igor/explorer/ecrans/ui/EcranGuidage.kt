@@ -482,7 +482,7 @@ fun BarreDuTrajet(reperes: List<Repere>, modifier: Modifier = Modifier, debut: C
 }
 
 /** Le filet de la frise, tel que le nomment les dégradés du trafic ; à l'écran c'est du blanc à 14 %, translucide ([couleurFrise]). */
-internal const val FILET_FRISE = "#3a3b3e"
+internal const val FILET_FRISE = "#3b3b3b"
 
 /** La couleur d'un arrêt du dégradé de la frise : le filet neutre est translucide (croquis 172, « f-fr »), le trafic opaque. */
 internal fun couleurFrise(c: String): Color = if (c == FILET_FRISE) Color(0x24FFFFFF) else hex(c)
@@ -498,7 +498,7 @@ internal fun Marque(picto: String, c: Color, modifier: Modifier, plein: Boolean 
         Teintes.pale -> Color.White.copy(alpha = .2f); Teintes.rougeClair -> Color(0xB3E5323B); Couleurs.texte -> c.copy(alpha = .5f)
         else -> c.copy(alpha = .6f)
     }
-    Box(modifier.size(30.dp).clip(CircleShape).background(if (plein) Couleurs.texte else Color(0xFF1E1F22))
+    Box(modifier.size(30.dp).clip(CircleShape).background(if (plein) Couleurs.texte else work.igor.theme.Teintes.jeton)
         .then(if (plein) Modifier else Modifier.border(1.5.dp, cerne, CircleShape)), contentAlignment = Alignment.Center) {
         Picto(picto, if (plein) Color(0xFF141516) else c, 16.dp)
     }
@@ -516,26 +516,6 @@ internal fun pictoRepere(sorte: String): Pair<String, Color> = when (sorte) {
     "zfe" -> "alert" to Teintes.ambre
     "etape" -> "flag-variant" to Teintes.texte
     else -> "map-marker" to Teintes.pale
-}
-
-/** L'en-tête des itinéraires (croquis 59, image 6) : « De votre position → Pontoise, place du Grand Martroy ». */
-@Composable
-fun EnTeteItineraires(etat: ExplorerEtat, modifier: Modifier = Modifier) {
-    val d by etat.itineraires.destination.collectAsState()
-    // Croquis 172, « e-ou it » : une pilule de verre fumé de 60 dp, la croix, « De votre position » puis la destination.
-    Row(modifier.fillMaxWidth().height(60.dp).verreCarte(RoundedCornerShape(24.dp)).padding(start = 6.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { etat.retour() }.semantics { contentDescription = "Retour" },
-            contentAlignment = Alignment.Center) { Picto("close", Couleurs.texte, 22.dp) }
-        Column(Modifier.weight(1f)) {
-            Texte("De votre position", Couleurs.pale, 12.5.sp, lignes = 1, hauteurLigne = 15.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Picto("arrow-right", Couleurs.pale, 14.dp)
-                Spacer(Modifier.width(6.dp))
-                Texte(d?.nom ?: "", Couleurs.texte, 16.5.sp, poids = FontWeight.Medium, lignes = 1, hauteurLigne = 20.6.sp)
-            }
-        }
-    }
 }
 
 /** La pastille « Partir à l'heure » (gps-leave-on-time.js) : le rendez-vous, quand partir, Y aller. */

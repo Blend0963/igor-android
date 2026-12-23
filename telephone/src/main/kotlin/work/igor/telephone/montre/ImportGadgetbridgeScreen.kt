@@ -9,7 +9,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import work.igor.telephone.poseIgor
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -278,7 +278,7 @@ class ImportGadgetbridgeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Montre.branche(this)
-        setContent {
+        poseIgor {
             val e by ImportMontre.etat.collectAsState()
             val reprendre = ImportMontre.dernier?.let { u -> { ImportMontre.lance(this, u) } }
             Box(Modifier.fillMaxSize().fondIgor().margesFenetre()) {

@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -24,6 +28,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onSizeChanged
@@ -79,15 +85,18 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte), taille = { taille }).suis() } }
     Box(Modifier.fillMaxSize()) {
     // La carte est-elle claire (le jour ou l'aube du fond, hors satellite) ? Ce qui flotte dessus y passe son écriture
-    // secondaire au clair (croquis 175, « e-jour ») ; les feuilles opaques gardent la leur (Feuille, ConfirmeArret).
+    // secondaire au clair (croquis 175, « e-jour ») ; la boîte opaque garde la sienne (ConfirmeArret).
     val lumiereCarte by etat.carte.lumiere.collectAsState()
     val reglagesCarte by etat.carte.reglages.collectAsState()
-    val carteClaire = !reglagesCarte.satellite && (lumiereCarte == work.igor.commun.explorer.Eclairage.JOUR || lumiereCarte == work.igor.commun.explorer.Eclairage.AUBE)
-    val teinte = LocalTeinte.current
+    val fondCarte = FondDeCarte.de(lumiereCarte, reglagesCarte.satellite)
+    val carteClaire = fondCarte == FondDeCarte.JOUR
+    // Les volets et la barre du bas : un verre fumé qui suit le fond de carte (croquis 179). (Igor Sport a sa matière et ses icônes.)
+    val teinte = LocalTeinte.current.copy(verre = verreDuFond(fondCarte))
+    if (etat.carte.mode.collectAsState().value != work.igor.commun.explorer.ModeCarte.SPORT) IconesDuSysteme(carteClaire)
     // Le reflet de la carte (le flou derrière le verre, croquis 175) : posé une fois ici pour tout ce qui flotte.
     val pose = remember(ctx.carte) { PoseReflet(ctx.carte.reflet) }
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalTeinte provides if (carteClaire) teinte.surCarteClaire() else teinte.opaque(), LocalRefletCarte provides pose, LocalCarteExplorer provides ctx.carte,
+        LocalTeinte provides if (carteClaire) teinte.surCarteClaire(autoradio = ecran.screenWidthDp > 600 && ecran.screenHeightDp < 800) else teinte.opaque(), LocalRefletCarte provides pose, LocalCarteExplorer provides ctx.carte,
     ) {
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { pose.origine = it.positionInRoot() }.carteIci(etat.carte.obstacles)) {
         vueCarte()
@@ -95,6 +104,7 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         val large = maxWidth > 600.dp
         val largeurMax = if (large) 480.dp else maxWidth
         val largeurPanneau = if (large) 560.dp else maxWidth
+        val hauteurEcran = maxHeight
         val hauteurPanneau = maxHeight * 0.8f
         val hauteurRepliee = maxHeight * work.igor.commun.explorer.RechercheSurCarte.PART_REPLIEE.toFloat()
         val aCote = work.igor.commun.explorer.RechercheSurCarte.feuilleACote(maxWidth.value.toInt())
@@ -121,11 +131,11 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         if (modeCarte == work.igor.commun.explorer.ModeCarte.SPORT) {
             // Les marges de la planche G (16) et les boutons de la carte dans la matière d'Igor Sport ; Explorer garde les siens.
             val hautSport = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = maxOf(margeCoins, 16.dp), end = maxOf(margeCoins, 16.dp), top = 12.dp)
-            EcranIgorSport(etat, ctx, hautSport, largeurMax, largeurPanneau, hauteurPanneau, large && maxHeight < 800.dp) { work.igor.explorer.ecrans.sport.BoutonsDeCarteSport(etat, positionPermise, ctx.actions, it) }
+            EcranIgorSport(etat, ctx, hautSport, largeurMax, largeurPanneau, hauteurPanneau, large && maxHeight < 800.dp, largeurCarte = maxWidth) { work.igor.explorer.ecrans.sport.BoutonsDeCarteSport(etat, positionPermise, ctx.actions, it) }
             return@BoxWithConstraints
         }
         Column(haut.fillMaxWidth()) {
-            if (ouvert == Panneau.ITINERAIRES) EnTeteItineraires(etat, Modifier.widthIn(max = largeurMax))
+            if (ouvert == Panneau.ITINERAIRES || ouvert == Panneau.BOUT) EnTeteItineraires(etat, Modifier.widthIn(max = largeurMax))
             // Sur un écran large, la feuille de la recherche monte jusque sur cette barre : deux champs l'un sur l'autre.
             // La barre garde alors sa place (les boutons de carte ne bougent pas) mais ne se voit plus et ne se lit plus.
             else BarreRecherche("Où allez-vous ?", onMaison = ctx.actions::maison, onChercher = { etat.panneaux.ouvre(Panneau.RECHERCHE) },
@@ -134,19 +144,24 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
             BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
             BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 14.dp))
         }
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().then(if (ouvert == Panneau.BOUT) Modifier.imePadding() else Modifier)) {
             val p = ouvert
             // La recherche repliée sur ses résultats (Entrée sur un genre de lieu) laisse voir la carte et ses épingles ;
             val repliee by etat.recherche.repliee.collectAsState()
             // sur un écran assez large pour cela (l'autoradio) la feuille est à gauche et ne les cache pas.
-            val hauteurFeuille = if (p == Panneau.RECHERCHE && repliee && !aCote) hauteurRepliee else hauteurPanneau
+            // Sous les deux lignes du trajet (croquis 180) : la feuille ne monte pas dessus, on y écrit et on les touche.
+            // Le clavier ouvert pour choisir un bout : la feuille se tient au-dessus.
+            val clavier = if (p == Panneau.BOUT) WindowInsets.ime.asPaddingValues().calculateBottomPadding() else 0.dp
+            val placeTrajet = hauteurEcran - PLACE_EN_TETE_TRAJET - 76.dp - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val hauteurFeuille = if (p == Panneau.ITINERAIRES || p == Panneau.BOUT) minOf(hauteurPanneau, placeTrajet - clavier).coerceAtLeast(96.dp) else if (p == Panneau.RECHERCHE && repliee && !aCote) hauteurRepliee else hauteurPanneau
             // La hauteur réelle de la feuille va au moteur : un lieu montré au-dessus d'une fiche longue s'y replace.
             val densite = androidx.compose.ui.platform.LocalDensity.current.density
             androidx.compose.runtime.DisposableEffect(p != null) { onDispose { etat.panneaux.hauteurFeuille.value = null } }
-            if (p != null) Feuille(onFerme = etat::fermePanneaux, hauteurMax = hauteurFeuille, modifier = Modifier.widthIn(max = largeurPanneau).onSizeChanged { etat.panneaux.hauteurFeuille.value = Math.round(it.height / densite) }, pied = piedPanneau(p, etat)) {
+            // Tirée vers le bas, la feuille passe SOUS le bord de la barre : le verre est translucide, elle y est coupée.
+            if (p != null) Box(Modifier.drawWithContent { clipRect(left = -size.width, top = -size.height, right = 2 * size.width, bottom = size.height) { this@drawWithContent.drawContent() } }) { Feuille(surBarre = true, onFerme = etat::fermePanneaux, hauteurMax = hauteurFeuille, modifier = Modifier.widthIn(max = largeurPanneau).onSizeChanged { etat.panneaux.hauteurFeuille.value = Math.round(it.height / densite) }, pied = piedPanneau(p, etat)) {
                 ContenuPanneau(p, etat, ctx)
-            }
-            BarreDuBas(ouvert, onOnglet = etat::onglet)
+            } }
+            BarreDuBas(ouvert, onOnglet = etat::onglet, volet = if (p == null) 0.dp else largeurPanneau)
         }
     }
     // « Reprendre le trajet ? » de l'autoradio, quand Explorer y est ouvert (rien sur un téléphone).

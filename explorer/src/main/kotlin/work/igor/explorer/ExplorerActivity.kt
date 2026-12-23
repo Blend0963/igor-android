@@ -98,7 +98,7 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         // La carte de secours d'igor-geo (si Mapbox ne charge pas) passe par la porte signée du site : la carte pose la
         // signature de ses tuiles seulement alors (CarteMapbox.passeAuSecours), et la retire en s'en allant.
         charge()
-        setContent { Ecran() }
+        setContent { work.igor.theme.SocleIgor { Ecran() } }
     }
 
     // Rouverte par la notification « Trajet en cours » (singleTask) : revenir au mode trajet.

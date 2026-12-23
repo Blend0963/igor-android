@@ -1,5 +1,9 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.PartAppui
+import work.igor.theme.creuxSousLeDoigt
+import work.igor.theme.gorgeSousLeDoigt
+import work.igor.theme.piece
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -83,10 +87,10 @@ import work.igor.theme.verre
 
 /**
  * Le verre posé sur la carte (croquis 175, « e-v », « f-v », « e-nav ») : un verre FUMÉ translucide, le même de nuit et
- * de jour : « linear-gradient(160deg, blanc 15 %, blanc 4 %) » sur « rgba(24,27,32,.55) », posé sur le flou de la carte
+ * de jour : « linear-gradient(160deg, blanc 15 %, blanc 4 %) » sur « rgba(27,27,27,.55) », posé sur le flou de la carte
  * ([refletCarte]) quand la carte en donne un ; sinon la carte se voit nette à travers.
  */
-private val FumeVerre = Color(0x8C181B20)
+private val FumeVerre = Teinte.FUME
 
 /** Le reflet du haut d'une plaque posée sur la carte (« inset 0 1px 0 », blanc à 26 %) : il suit les coins et s'éteint en descendant. */
 private val RefletCarte = Color(0x42FFFFFF)
@@ -128,16 +132,16 @@ fun Modifier.refletCarte(): Modifier = composed {
  * Le fond d'un verre posé sur la carte : le flou de la carte derrière (s'il y en a un), puis le voile fumé.
  * [haut], [cotes], [bas] : l'épaisseur du filet de chaque bord (voir [fondVerreFume]).
  */
-internal fun Modifier.fondDeVerre(haut: Dp = 0.dp, cotes: Dp = 0.dp, bas: Dp = cotes): Modifier =
-    refletCarte().drawBehind { fondVerreFume(haut.toPx(), cotes.toPx(), bas.toPx()) }
+internal fun Modifier.fondDeVerre(haut: Dp = 0.dp, cotes: Dp = 0.dp, bas: Dp = cotes, fume: Color = FumeVerre): Modifier =
+    refletCarte().drawBehind { fondVerreFume(haut.toPx(), cotes.toPx(), bas.toPx(), fume) }
 
 /**
  * Le fond du verre fumé : le voile sombre, puis le dégradé blanc à 160° (vers le bas, un peu vers la droite).
  * Comme en CSS, le dégradé est celui du DEDANS du filet et se répète dessous : sous le filet du haut passe donc sa fin,
  * la plus sombre (et sous celui de gauche, son bord droit). C'est ce qui rend le filet du croquis si discret.
  */
-internal fun DrawScope.fondVerreFume(haut: Float = 0f, cotes: Float = 0f, bas: Float = cotes) {
-    drawRect(FumeVerre)
+internal fun DrawScope.fondVerreFume(haut: Float = 0f, cotes: Float = 0f, bas: Float = cotes, fume: Color = FumeVerre) {
+    drawRect(fume)
     val l = size.width - 2 * cotes; val h = size.height - haut - bas
     if (l <= 0f || h <= 0f) return
     val dedans = Size(l, h)
@@ -171,9 +175,12 @@ fun Modifier.verreCarte(forme: Shape): Modifier = verreCarte(forme, ombre = true
  */
 fun Modifier.verreCarte(forme: Shape, ombre: Boolean): Modifier = composed {
     val filet = Couleurs.filetVerre
+    val fume = LocalTeinte.current.fume
+    // Un bouton posé sur la carte s'enfonce comme les autres : son ombre s'efface, il se creuse (croquis 176).
+    val appui = remember { PartAppui() }
     this
-        .then(if (!ombre) Modifier else Modifier.drawBehind { ombreDuVerre(forme) })
-        .clip(forme).then(if (ombre) Modifier.fondDeVerre(1.dp, 1.dp).border(1.dp, filet, forme) else Modifier.fondDeVerre(haut = 1.dp).drawBehind { refletDuHaut(forme, filet) })
+        .then(if (!ombre) Modifier else Modifier.piece(appui).drawBehind { ombreDuVerre(forme, 1f - appui.part) })
+        .clip(forme).then(if (ombre) Modifier.fondDeVerre(1.dp, 1.dp, fume = fume).drawBehind { if (appui.part > 0f) gorgeSousLeDoigt(rayonDe(forme), appui.part) }.border(1.dp, filet, forme) else Modifier.fondDeVerre(haut = 1.dp, fume = fume).drawBehind { refletDuHaut(forme, filet) })
         .drawWithContent {
             drawContent()
             // Deux lignes, comme le croquis : le filet, puis le reflet juste dessous.
@@ -189,10 +196,11 @@ private fun DrawScope.rayonDe(forme: Shape): Float =
  * L'ombre du verre posé sur la carte : « 0 16px 30px -14px rgba(0,0,0,.7) », douce, rentrée sur les côtés. Comme en
  * CSS, elle ne passe pas SOUS la plaque (le verre est translucide : elle l'assombrirait) : la forme en est découpée.
  */
-internal fun DrawScope.ombreDuVerre(forme: Shape) {
+internal fun DrawScope.ombreDuVerre(forme: Shape, force: Float = 1f) {
+    if (force <= 0f) return
     val trou = Path().apply { addOutline(forme.createOutline(size, layoutDirection, this@ombreDuVerre)) }
     clipPath(trou, ClipOp.Difference) {
-        ombreEnDegrades(Color.Black.copy(alpha = 0.7f), 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayonDe(forme))
+        ombreEnDegrades(Color.Black.copy(alpha = 0.7f * force), 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayonDe(forme))
     }
 }
 
@@ -223,9 +231,11 @@ val AmbrePlein = listOf(Color(0xFFF0BD62), Color(0xFFC98F33))
  * Le bouton plein ambre (croquis 175) : le relief de la matière, le dégradé en biais, et son halo ambre
  * (« 0 0 22px -4px rgba(226,169,74,.45) », sans flou : ombreEnDegrades).
  */
-fun Modifier.plein(rayon: Dp): Modifier = this
-    .drawBehind { ombreEnDegrades(Color(0x73E2A94A), 0f, 22.dp.toPx(), -4.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
-    .verre(rayon).drawBehind { drawRect(degradeEnBiais(145f, AmbrePlein)) }
+fun Modifier.plein(rayon: Dp): Modifier = plein(rayon, PartAppui())
+private fun Modifier.plein(rayon: Dp, appui: PartAppui): Modifier = this
+    // Croquis 176 : le bouton plein s'enfonce d'un seul tenant et sa lueur s'éteint un instant sous le doigt.
+    .piece(appui) { enfoncee -> ombreEnDegrades(Color(0x73E2A94A).let { it.copy(alpha = it.alpha * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)) }, 0f, 22.dp.toPx(), -4.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
+    .verre(rayon).drawBehind { drawRect(degradeEnBiais(145f, AmbrePlein)) }.creuxSousLeDoigt(rayon, appui, plein = true)
 
 /** Le rouge d'« Arrêter » et de la vitesse au-dessus de la limite (« stop », « trop ») : de haut en bas. */
 internal val RougeArret = listOf(Color(0xFFEF4049), Color(0xFFD42630))
@@ -301,7 +311,7 @@ fun PuceEtat(
     val forme = RoundedCornerShape(50)
     val encre = when (ton) {
         TonPuce.NEUTRE -> Couleurs.pale; TonPuce.CHOISIE -> Color(0xFF141516); TonPuce.AMBRE -> Couleurs.ambre
-        TonPuce.ROUGE -> Teintes.rougeClair; TonPuce.VERT -> Couleurs.vert; TonPuce.BLEU -> Couleurs.bleu
+        TonPuce.ROUGE -> Couleurs.rougePuce; TonPuce.VERT -> Couleurs.vert; TonPuce.BLEU -> Couleurs.bleu
     }
     val fond = when (ton) {
         TonPuce.NEUTRE -> Color.Transparent; TonPuce.CHOISIE -> Couleurs.texte; TonPuce.AMBRE -> Couleurs.ambre.copy(alpha = 0.12f)
@@ -328,7 +338,7 @@ fun Modifier.tuile(choisie: Boolean = false, rayon: Dp = 16.dp, voile: Float = 0
             val r = rayon.toPx().coerceAtMost(size.minDimension / 2); val un = 1.dp.toPx()
             if (size.width > 2 * r) drawRect(Color.Black.copy(alpha = 0.105f), Offset(r, 0f), Size(size.width - 2 * r, un))
         }
-    else verre(rayon)
+    else verre(rayon, matiere = Couleurs.matiere)
 }
 
 /** Une tuile (« e-tu ») : un pictogramme au-dessus de son nom ; mode de trajet, catégorie, action d'une fiche. */
@@ -357,7 +367,7 @@ fun Bouton(
     val forme = RoundedCornerShape(rayon)
     val encre = if (plein) Color(0xFF1A1408) else Couleurs.texte
     // Croquis 175 : le bouton neutre sort de la matière (relief) ; le bouton plein est un relief ambre, en dégradé.
-    val fond = if (plein) Modifier.plein(rayon) else Modifier.verre(rayon)
+    val fond = if (plein) Modifier.plein(rayon) else Modifier.verre(rayon, matiere = Couleurs.matiere)
     Row(
         modifier.height(hauteur).then(fond).clip(forme).clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}.padding(horizontal = if (detail != null) 18.dp else 22.dp),
@@ -377,7 +387,7 @@ fun Bouton(
 @Composable
 fun Groupe(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) =
     // Le filet de 1 dp compte dans la boîte (« box-sizing:border-box ») : il pousse les lignes.
-    Column(modifier.fillMaxWidth().verre(20.dp).padding(horizontal = 14.dp, vertical = 1.dp)) { contenu() }
+    Column(modifier.fillMaxWidth().verre(20.dp, matiere = Couleurs.matiere).padding(horizontal = 14.dp, vertical = 1.dp)) { contenu() }
 
 /** Une ligne d'un groupe (« e-l ») : 56 dp au moins, un filet au-dessus sauf pour la [premiere]. */
 @Composable

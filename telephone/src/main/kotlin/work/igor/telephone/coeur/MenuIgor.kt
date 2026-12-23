@@ -1,12 +1,21 @@
 package work.igor.telephone.coeur
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -42,15 +51,19 @@ fun MenuDeroulantIgor(ouvert: Boolean, onFerme: () -> Unit, contenu: @Composable
 /** Une entrée de menu d'Igor (texte crème sur le fond sombre, icône à gauche ; effacée si indisponible). */
 @Composable
 fun EntreeMenuIgor(texte: String, icone: Int?, actif: Boolean = true, couleurTexte: Color = MenuIgor.texte, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(texte, style = txt.copy(fontSize = 15.sp, color = Color.Unspecified)) }, // la couleur vient du menu (active ou non)
-        leadingIcon = icone?.let { { Icon(painterResource(it), contentDescription = null, modifier = Modifier.size(20.dp)) } },
-        enabled = actif, onClick = onClick,
-        colors = MenuDefaults.itemColors(
-            textColor = couleurTexte, leadingIconColor = MenuIgor.icone,
-            disabledTextColor = MenuIgor.inactif, disabledLeadingIconColor = MenuIgor.inactif,
-        ),
-    )
+    // Une ligne à nous (celle de Material garde son ondulation, quoi qu'on fasse) aux mesures de Material : 48 de haut, 12 de
+    // marge, 112 de large au moins ; l'appui est celui de toute l'application.
+    val encre = if (actif) couleurTexte else MenuIgor.inactif
+    Row(
+        Modifier.fillMaxWidth().widthIn(min = 112.dp, max = 280.dp).heightIn(min = 48.dp).clickable(enabled = actif, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icone != null) {
+            Box(Modifier.widthIn(min = 24.dp)) { Icon(painterResource(icone), contentDescription = null, modifier = Modifier.size(20.dp), tint = if (actif) MenuIgor.icone else MenuIgor.inactif) }
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(texte, style = txt.copy(fontSize = 15.sp, color = encre))
+    }
 }
 
 /** Les entrées du « + » du fil : prendre une photo, joindre un fichier. */

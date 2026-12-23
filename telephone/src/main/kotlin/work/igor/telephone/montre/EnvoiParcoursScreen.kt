@@ -9,7 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import work.igor.telephone.poseIgor
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -146,7 +146,7 @@ class EnvoiParcoursActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Montre.branche(this)
         envoi = EnvoiParcours(Montre::envoieParcours, { UUID.randomUUID().toString() }, System::currentTimeMillis)
-        setContent {
+        poseIgor {
             val e by envoi.etat.collectAsState()
             LaunchedEffect(e is EtatEnvoi.Envoi) { while (isActive && envoi.etat.value is EtatEnvoi.Envoi) { delay(1_000); envoi.tic() } }
             Box(Modifier.fillMaxSize().fondIgor().margesFenetre()) {

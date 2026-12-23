@@ -53,7 +53,6 @@ class CarteFactice : Carte {
     override fun nord() { journal += "nord" }
     var departsSport: VueDepartsSport? = null; private set
     override fun departsSport(vue: VueDepartsSport?) { departsSport = vue; journal += "departsSport ${vue?.filtre}" }
-    override fun departSportRelache() { journal += "relache" }
     var zoomRecentre: Double? = null; private set
     override fun recentre(point: PointGeo, zoom: Double?) { zoomRecentre = zoom; centre = point; suivi = false; journal += "recentre"; ecouteur?.suiviCoupe() }
     override fun cadre(points: List<PointGeo>, margeDp: Int) { cadre = points; suivi = false; journal += "cadre ${points.size}"; ecouteur?.suiviCoupe() }

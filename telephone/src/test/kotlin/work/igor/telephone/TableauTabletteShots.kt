@@ -21,7 +21,7 @@ import work.igor.telephone.cards.CardEnv
 import java.time.LocalDateTime
 
 /** La tablette du croquis 172, planche B : 1180 × 760 dp, en paysage. */
-private val TABLETTE_CROQUIS = DeviceConfig.NEXUS_7.copy(
+internal val TABLETTE_CROQUIS = DeviceConfig.NEXUS_7.copy(
     screenWidth = 1770, screenHeight = 1140, xdpi = 240, ydpi = 240, density = Density.HIGH, orientation = ScreenOrientation.LANDSCAPE,
 )
 
@@ -60,8 +60,15 @@ class TableauTabletteShots {
     private val env = CardEnv(etats, tablet = true)
     private val heure = LocalDateTime.of(2026, 12, 2, 19, 32)
 
+    /** Le tableau sur son fond, avec les lueurs que l'application lit dans les mêmes états. */
+    private fun capture(contenu: @androidx.compose.runtime.Composable () -> Unit) = paparazzi.snapshot {
+        androidx.compose.runtime.CompositionLocalProvider(work.igor.theme.LocalLueursFigees provides true) {
+            work.igor.theme.SocleIgor { work.igor.theme.LueursDuFond(work.igor.commun.theme.LueursFond.maison(etats.values, enDirect = true)); contenu() }
+        }
+    }
+
     /** La tablette de rôle : onglets, heure, grille de quatre, la feuille de la lampe à droite, « Demander à Igor ». */
-    @Test fun lampeOuverte() = paparazzi.snapshot {
+    @Test fun lampeOuverte() = capture {
         Box(Modifier.fillMaxSize()) {
             BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
                 bottomBar = { BarreTablette(onEteindre = {}, demander = {}) })
@@ -70,13 +77,13 @@ class TableauTabletteShots {
     }
 
     /** Sans feuille : les tuiles gardent leur place, à gauche. */
-    @Test fun ferme() = paparazzi.snapshot {
+    @Test fun ferme() = capture {
         BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
             bottomBar = { BarreTablette(onEteindre = {}, demander = {}) })
     }
 
     /** Un autre appareil dans la même feuille : le ventilateur (interrupteur en tête, vitesse, mode, oscillation). */
-    @Test fun ventilateurOuvert() = paparazzi.snapshot {
+    @Test fun ventilateurOuvert() = capture {
         Box(Modifier.fillMaxSize()) {
             BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
                 bottomBar = { BarreTablette(onEteindre = {}, demander = {}) })
@@ -85,7 +92,7 @@ class TableauTabletteShots {
     }
 
     /** Le lecteur : gestes de lecture, volume, sources. */
-    @Test fun enceinteOuverte() = paparazzi.snapshot {
+    @Test fun enceinteOuverte() = capture {
         Box(Modifier.fillMaxSize()) {
             BoardView(tableau, "salon", {}, env, Freshness.Live, fill = true, quiet = true, tablette = true, now = heure,
                 bottomBar = { BarreTablette(onEteindre = {}, demander = {}) })

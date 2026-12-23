@@ -20,7 +20,7 @@ import work.igor.telephone.position.PositionSettingsView
 import work.igor.telephone.position.RelaySettingsView
 
 /** A car radio, landscape: 1024×600 at 160 dpi (1024×600 dp). */
-private val RADIO_1024 = DeviceConfig.NEXUS_7.copy(
+internal val ECRAN_1024 = DeviceConfig.NEXUS_7.copy(
     screenWidth = 1024, screenHeight = 600, xdpi = 160, ydpi = 160, density = Density.MEDIUM, orientation = ScreenOrientation.LANDSCAPE,
 )
 /** A car radio, landscape: 1280×720 at 240 dpi (853×480 dp, the tighter case). */
@@ -29,7 +29,7 @@ private val RADIO_1280 = DeviceConfig.NEXUS_7.copy(
 )
 
 class Autoradio1024Shots {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(RADIO_1024))
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(ECRAN_1024))
 
     @Test fun tableau() = paparazzi.snapshot { BoardView(Maquette.board, "commandes", {}, Maquette.env, Freshness.Live, bottomBar = { AskBar({}) }, fill = true) }
 

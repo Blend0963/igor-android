@@ -585,6 +585,11 @@ private fun APropos(v: Vue) {
         Filet()
         Ligne("Cet appareil", r.appareil ?: Textes.VIDE, hauteur = 46.dp)
         Filet()
+        // Ce que l'appareil sait vraiment faire : il peut annoncer « Android 13 » sans l'être (croquis 183).
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val dessin = work.igor.theme.LocalPalierDessin.current
+        Ligne("Android réel", androidx.compose.runtime.remember(dessin) { work.igor.commun.theme.ReglePalier.ligne(android.os.Build.VERSION.SDK_INT, dessin, work.igor.theme.CapaciteFlou.fenetres(ctx)) }, hauteur = 46.dp)
+        Filet()
         Ligne("Pictogrammes", "Material Design Icons · Apache 2.0", hauteur = 46.dp)
     }
 }

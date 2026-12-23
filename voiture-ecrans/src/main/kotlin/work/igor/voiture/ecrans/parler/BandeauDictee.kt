@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -107,7 +108,7 @@ private fun BoutonDictee(nom: String, principal: Boolean, actif: Boolean, onClic
     val fond = if (principal) (if (actif) Couleurs.texte else Couleurs.carte2) else Color.Transparent
     val encre = if (principal) (if (actif) Couleurs.fond else Couleurs.sourd) else Couleurs.pale
     Box(
-        Modifier.heightIn(min = 44.dp).then(if (principal) Modifier.relief(20.dp).background(fond) else Modifier.relief(20.dp))
+        Modifier.heightIn(min = 44.dp).then(if (principal) Modifier.relief(20.dp, fond = SolidColor(fond), plein = true) else Modifier.relief(20.dp))
             .clickable(enabled = actif, role = Role.Button, onClickLabel = nom, onClick = onClick)
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,

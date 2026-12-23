@@ -33,10 +33,10 @@ class TransitionsSportTest {
     }
 
     @Test fun leRebondEnTroisTempsSansRelayoutAChaqueImage() {
-        // ×1,3 tout de suite, ×1,15 à 150 ms, et c'est fini : deux poses de « icon-size », pas une par image.
-        assertEquals(listOf(0L to 1.3, 150L to 1.15), TransitionsSport.etapesRebond(reduites = false))
-        // Animations réduites : posée grossie, sans rebond.
-        assertEquals(listOf(0L to 1.15), TransitionsSport.etapesRebond(reduites = true))
+        // L'épingle choisie est déjà la grande (40 dp, croquis 178) : ×1,15 tout de suite, sa taille à 150 ms, et c'est fini.
+        assertEquals(listOf(0L to 1.15, 150L to 1.0), TransitionsSport.etapesRebond(reduites = false))
+        // Animations réduites : posée grande, sans rebond.
+        assertEquals(listOf(0L to 1.0), TransitionsSport.etapesRebond(reduites = true))
     }
 
     @Test fun leZoomDUnGroupeTouche() {
@@ -53,10 +53,5 @@ class TransitionsSportTest {
     @Test fun leZoomDUnDepartTouche() {
         assertEquals(TransitionsSport.ZOOM_DEPART, TransitionsSport.zoomDepart(8.0), 0.0)
         assertEquals(15.2, TransitionsSport.zoomDepart(15.2), 0.0)
-    }
-
-    @Test fun laTailleDeLEpingleTouchee() {
-        assertEquals("""["case",["==",["get","id"],"osm-r12"],1.3,1.0]""", StyleDepartsSport.tailleEpingle("osm-r12", 1.3))
-        assertEquals("1.0", StyleDepartsSport.tailleEpingle(null, 1.3))
     }
 }

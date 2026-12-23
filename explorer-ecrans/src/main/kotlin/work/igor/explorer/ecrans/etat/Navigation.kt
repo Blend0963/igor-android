@@ -32,7 +32,9 @@ import work.igor.commun.explorer.Itineraire
 import work.igor.commun.explorer.Lecture
 import work.igor.commun.explorer.PaletteExplorer
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.guidage.DepartTrajet
 import work.igor.commun.explorer.guidage.DistanceVive
+import work.igor.commun.explorer.guidage.PlaceAuDepart
 import work.igor.commun.explorer.guidage.Annonce
 import work.igor.commun.explorer.guidage.Carburant
 import work.igor.commun.explorer.guidage.Choix
@@ -168,6 +170,10 @@ class Navigation(
     private val limiteur = Limiteur()
     private var limiteEnCours = false
     private var prixLocal: Double? = null
+    /** Autour d'où [prixLocal] a été lu : un départ ailleurs (croquis 180) a ses prix à lui. */
+    private var prixLocalDe: PointGeo? = null
+    /** Quand les itinéraires montrés ont été calculés. */
+    private var calculeA = Long.MIN_VALUE / 2
     private var dernier: PositionCarte? = null
     /** Le GPS se tait (un tunnel) : la position estimée le long de l'itinéraire (conception « GPS fluide »). */
     private val estime = EstimeTunnel()
@@ -261,6 +267,7 @@ class Navigation(
                     is OrdreGuidage.VersStation -> versLaStation(o.ligne)
                     OrdreGuidage.Choisi -> if (options.isNotEmpty() && !gu.actif.value && it_.mode.value != ModeTrajet.TRANSPORTS) lanceDepart(this)
                     OrdreGuidage.Attendre -> {}
+                    OrdreGuidage.Regarder -> if (!gu.actif.value) dessineChoix(cadre = true)
                     OrdreGuidage.Annuler -> if (!gu.actif.value) { calcul?.cancel(); options = emptyList(); videChoix(); oublieItineraire() }
                 }
             }
@@ -279,7 +286,17 @@ class Navigation(
                 if (t is Touche.Point && t.couche == Couche.VOITURE) versLaVoiture()
                 // Un appui long pendant le choix de l'itinéraire : une étape (3 au plus).
                 // Sur l'écran déporté, c'est la vignette qui le fait (PublicationGuidage.appuiLong).
+                // Un bout du trajet se choisit (croquis 180) : l'appui long le pose.
+                if (t is Touche.Long && etat.boutAttendu()) { etat.poseBout(t.point, DepartTrajet.POINT_CARTE); return@collect }
                 if (t is Touche.Long && etat.panneaux.ouvert.value == Panneau.ITINERAIRES && !publication.deporte) it_.ajouteEtape(t.point, "Étape ${(it_.destination.value?.etapes?.size ?: 0) + 1}")
+            }
+        }
+        // Arrivé au départ choisi (croquis 180) : le bouton redevient « Partir » tout seul ; un calcul vieux de plus de
+        // 5 min est refait, les bouchons ont changé. Rien ne part sans le doigt.
+        launch {
+            combine(etat.carte.position, it_.depart) { _, _ -> it_.place() }.distinctUntilChanged().collect { p ->
+                if (p == PlaceAuDepart.PRES && options.isNotEmpty() && !gu.actif.value && etat.panneaux.ouvert.value == Panneau.ITINERAIRES &&
+                    it_.detail.value == null && !it_.regarde.value && horloge() - calculeA > VIEUX_CALCUL_MS) { calcul?.cancel(); calcul = launch { calcule() } }
             }
         }
         // Un trajet proposé de dehors (la notification « Itinéraire vers … ») : pris dès que le moteur tourne, une fois.
@@ -325,10 +342,17 @@ class Navigation(
         val g = geo ?: run { it_.erreur.value = "La carte n'est pas reliée au site d'Igor."; return@coroutineScope }
         it_.enCours.value = true; it_.erreur.value = null
         etat.panneaux.ouvre(Panneau.ITINERAIRES)
-        val de = ici() ?: run { it_.enCours.value = false; it_.erreur.value = "Position inconnue : la carte attend le GPS du téléphone."; return@coroutineScope }
+        // Le départ choisi (croquis 180), sinon la position : sans GPS, un trajet depuis ailleurs se calcule quand même.
+        val de = it_.depart.value?.position ?: ici() ?: run { it_.enCours.value = false; it_.erreur.value = "Position inconnue : la carte attend le GPS du téléphone."; return@coroutineScope }
+        if (DepartTrajet.memeEndroit(de, d)) {
+            it_.enCours.value = false; videChoix()
+            it_.erreur.value = DepartTrajet.MEME_ENDROIT
+            return@coroutineScope
+        }
         val mode = it_.mode.value
         val voiture = mode == ModeTrajet.VOITURE
-        if (voiture && prixLocal == null) launch { prixLocal = prixAutour(g, de) }
+        if (prixLocalDe?.let { Geodesie.distance(it, de) > PRIX_AILLEURS_M } == true) prixLocal = null
+        if (voiture && prixLocal == null) { prixLocalDe = de; launch { prixAutour(g, de).let { p -> if (prixLocalDe == de) prixLocal = p } } }
         val opts: List<Option>
         var erreur: String? = null
         if (voiture) {
@@ -342,7 +366,7 @@ class Navigation(
             opts = Choix.optionsSansVoiture(mode, r.json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes.orEmpty())
         }
         it_.enCours.value = false
-        options = opts
+        options = opts; calculeA = horloge()
         longsChoix = emptyMap()
         if (opts.isEmpty()) {
             it_.choix.value = emptyList()
@@ -391,7 +415,7 @@ class Navigation(
 
     private suspend fun demande(g: Geo, d: Destination, de: PointGeo, mode: ModeTrajet, evite: List<String>, plusCourt: Boolean, variantes: Int): ReponseRoute {
         val voiture = mode == ModeTrajet.VOITURE
-        val cap = dernier?.cap?.takeIf { voiture && vitesse > 2.8 }
+        val cap = dernier?.cap?.takeIf { voiture && vitesse > 2.8 && it_.depart.value == null }
         val corps = buildJsonObject {
             put("from", JsonArray(listOf(JsonPrimitive(de.lat), JsonPrimitive(de.lon))))
             put("to", JsonArray(listOf(JsonPrimitive(d.position.lat), JsonPrimitive(d.position.lon))))
@@ -478,6 +502,7 @@ class Navigation(
         carte.points(Couche.DESTINATION, if (d == null) emptyList() else
             teintes().let { t ->
                 // Les drapeaux dans les couleurs du trajet (croquis 116) : l'arrivée en turquoise, les étapes en violet.
+                listOfNotNull(it_.depart.value?.let { PointCarte("depart", it.position, "#F3EFE7", titre = it.nom) }) +
                 listOf(PointCarte("destination", d.position, t.arrivee, "flag-checkered", d.nom, grand = true)) +
                     d.etapes.mapIndexed { k, e -> PointCarte("etape$k", e.position, t.etape, "flag-variant", e.nom) }
             })
@@ -490,6 +515,8 @@ class Navigation(
      */
     private fun lanceDepart(portee: CoroutineScope) {
         arreteDepart()
+        // Depuis un autre départ, rien ne part tout seul (croquis 180).
+        if (!DepartTrajet.departAuto(it_.place())) return
         val delai = if (publication.ecoute) PublicationGuidage.DELAI_CHOIX_MS else Choix.DELAI_CHOIX_MS
         minuteur = portee.launch {
             var reste = delai
@@ -514,6 +541,9 @@ class Navigation(
     private fun pars(indice: Int) {
         val o = options.getOrNull(indice) ?: return
         val d = it_.destination.value ?: return
+        // Loin du départ choisi, aucun guidage, d'où que vienne la demande (l'écran, l'autoradio, un tracé touché).
+        if (!DepartTrajet.peutPartir(it_.place())) return
+        it_.depart.value = null; it_.regarde.value = false
         o.route.transports?.let { tr -> parsEnTransports(o, d, tr); return }
         arreteDepart()
         option = o
@@ -1083,6 +1113,9 @@ class Navigation(
     }
 
     private companion object {
+        /** Au-delà, un départ choisi a ses prix de carburant à lui ; et l'âge d'un calcul que l'arrivée au départ refait. */
+        const val PRIX_AILLEURS_M = 10_000.0
+        const val VIEUX_CALCUL_MS = 5 * 60_000L
         const val VOIX = "voix"
         /** Pendant l'estime, une position moins précise que cela (le réseau) est ignorée. */
         const val PRECISION_TUNNEL_M = 60.0

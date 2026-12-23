@@ -169,6 +169,22 @@ fun couleurSeance(sport: String, activite: String?): Color = when {
     else -> TeintesAppli.pale
 }
 
+/**
+ * La lueur du fond d'Igor Sport (croquis 177) : la couleur de la séance ouverte, sinon celle de la discipline choisie
+ * dans le filtre des séances ; null : rien à dire (« Tout », aucune séance), le fond reste nu.
+ */
+fun couleurLueurSport(ouverte: work.igor.commun.montre.SeanceResume?, filtre: work.igor.commun.sport.FiltreSeance): Color? = when {
+    ouverte != null -> couleurSeance(ouverte.sport, ouverte.activite)
+    else -> when (filtre) {
+        work.igor.commun.sport.FiltreSeance.TOUT -> null
+        work.igor.commun.sport.FiltreSeance.TRAIL -> couleurSeance("trail", null)
+        work.igor.commun.sport.FiltreSeance.RANDO -> couleurSeance("randonnee", null)
+        work.igor.commun.sport.FiltreSeance.COURSE -> couleurSeance("course", null)
+        work.igor.commun.sport.FiltreSeance.SKI -> couleurSeance("ski", "ski")
+        work.igor.commun.sport.FiltreSeance.VTT -> couleurSeance("vtt", null)
+    }
+}
+
 /** Le nom du sport en tête d'une ligne (« TRAIL », « RANDO », « SKI »). */
 fun nomSport(sport: String, activite: String?): String = when {
     (activite ?: "").startsWith("ski") -> "Ski"

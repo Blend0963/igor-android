@@ -99,6 +99,9 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
         val p = panneaux.ouvert.value
         // Le détail d'une option en transports : retour à la liste.
         if (p == Panneau.ITINERAIRES && !guidage.actif.value && itineraires.detail.value != null) { itineraires.detail.value = null; return true }
+        // Un bout qui se choisissait, ou le trajet regardé : retour à la liste des itinéraires.
+        if (p == Panneau.BOUT) { fermeBout(); return true }
+        if (p == Panneau.ITINERAIRES && !guidage.actif.value && itineraires.regarde.value) { itineraires.regarde.value = false; return true }
         if (p == Panneau.ITINERAIRES && !guidage.actif.value) { itineraires.annuler(); panneaux.retour(); return true }
         if (p != null) return panneaux.retour()
         if (carte.mode.value == work.igor.commun.explorer.ModeCarte.SPORT && sport.retour()) return true
@@ -115,6 +118,7 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
 
     /** La feuille fermée (glissée, croix) : pendant le choix, le choix est abandonné avec elle. */
     fun fermePanneaux() {
+        if (panneaux.ouvert.value == Panneau.BOUT) { fermeBout(); return }
         if (panneaux.contient(Panneau.ITINERAIRES) && !guidage.actif.value) itineraires.annuler()
         panneaux.fermeTout()
     }

@@ -5,8 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import work.igor.commun.SiteException
 import work.igor.commun.SourceCarte
 import work.igor.commun.explorer.IgorDuSite
@@ -25,10 +23,6 @@ object Explorer {
     private fun composant(ctx: Context) = ComponentName(ctx.packageName, ACTIVITE)
 
     fun present(ctx: Context): Boolean = runCatching { ctx.packageManager.getActivityInfo(composant(ctx), 0); true }.getOrDefault(false)
-
-    /** L'icône d'Explorer, la même que sur l'écran d'accueil (croquis 63, B1). */
-    fun icone(ctx: Context): ImageBitmap? = if (!present(ctx)) null else
-        runCatching { ctx.packageManager.getActivityIcon(composant(ctx)).toBitmap(120, 120).asImageBitmap() }.getOrNull()
 
     fun ouvre(ctx: Context) {
         runCatching { ctx.startActivity(Intent().setComponent(composant(ctx)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

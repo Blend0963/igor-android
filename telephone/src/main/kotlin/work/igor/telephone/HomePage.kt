@@ -16,6 +16,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import work.igor.theme.verre
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -55,8 +62,14 @@ fun HomeHead(w: Welcome, env: CardEnv) {
         // Le mode invité et la sourdine (maison/CarteMaison.kt) : rien tant que l'état n'est pas lu.
         if (!LocalInspectionMode.current) work.igor.telephone.maison.CarteMaison()
         Column {
-            Text(w.date, style = text.copy(color = IgorColors.pale, fontSize = 13.sp))
-            Text(w.greeting, style = text.copy(fontSize = 34.sp, fontWeight = FontWeight.Light), modifier = Modifier.padding(top = 2.dp))
+            // Le bouton de la carte est À CÔTÉ de la date et du bonjour : un long prénom ou une grande police passent à la ligne avant lui.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(w.date, style = text.copy(color = IgorColors.pale, fontSize = 13.sp))
+                    Text(w.greeting, style = text.copy(fontSize = 34.sp, fontWeight = FontWeight.Light), modifier = Modifier.padding(top = 2.dp))
+                }
+                env.onExplorer?.let { BoutonExplorer(it, Modifier.padding(start = 12.dp)) }
+            }
             if (w.sentence.isNotBlank()) Text(w.sentence, style = text.copy(fontSize = 17.sp, color = IgorColors.texte), modifier = Modifier.padding(top = 4.dp))
         }
         if (w.alerts.isNotEmpty()) Column(
@@ -91,6 +104,22 @@ fun HomeHead(w: Welcome, env: CardEnv) {
     }
 }
 
+/** Explorer (la carte) : un rond en relief de 46, une carte pliée au trait (croquis 182) . */
+@Composable
+private fun BoutonExplorer(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val trace = androidx.compose.runtime.remember { iconPath("M9 4.500L3.500 6.700V19.500L9 17.300L15 19.500L20.500 17.300V4.500L15 6.700ZM9 4.500V17.300M15 6.700V19.500")!! }
+    androidx.compose.foundation.layout.Box(
+        modifier.size(46.dp).verre(23.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "Ouvrir Explorer, la carte" },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
+            scale(size.minDimension / 24f, androidx.compose.ui.geometry.Offset.Zero) {
+                drawPath(trace, IgorColors.texte, style = Stroke(IconesTrait.LARGEUR, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun Chips(chips: List<Chip>, env: CardEnv) {
@@ -110,7 +139,9 @@ private fun Chips(chips: List<Chip>, env: CardEnv) {
                     .then(
                         if (tile != null) Modifier.combinedClickable(
                             role = Role.Button,
-                            onClick = { Haptics.touch(view); env.onTap(tile) },
+                            onClick = { env.onTap(tile) },
+                            // (La vibration est la nôtre : celle de Compose ferait un second coup.)
+                            hapticFeedbackEnabled = false,
                             onLongClick = { Haptics.long(view); env.onLong(tile) },
                         ) else Modifier,
                     )

@@ -1,7 +1,9 @@
 package work.igor.explorer
 
+import com.mapbox.bindgen.Value
 import com.mapbox.maps.Style
 import com.mapbox.maps.extension.style.layers.addLayer
+import com.mapbox.maps.extension.style.layers.addLayerBelow
 import com.mapbox.maps.extension.style.layers.generated.lineLayer
 import com.mapbox.maps.extension.style.layers.generated.rasterLayer
 import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
@@ -22,14 +24,18 @@ import work.igor.commun.explorer.VueRandonnee
  * La couleur des courbes vient de la table des thèmes par usage ([PaletteUsages.courbes], croquis 94), selon la
  * variante du thème ([clair]) ; le style est rechargé quand la variante change, et les courbes reposées avec.
  *
+ * Allumées pendant que la carte est ouverte (réglage de Sport), elles se glissent sous le calque [sous] : jamais par-dessus
+ * les tracés ni les épingles.
+ *
  * Écrit sur les appels Mapbox déjà employés par CarteMapbox (addSource, addLayer, vectorSource, lineLayer) ;
- * rasterSource et rasterLayer sont ceux de la même extension de style. Non construit ici (jeton Mapbox absent).
+ * addLayerBelow vient de la documentation du SDK 11.36 ; rasterSource et rasterLayer sont ceux de la même extension de style. Non construit ici (jeton Mapbox absent).
  */
 internal object CoucheRandonnee {
     private const val SENTIERS = "igor-wmt"
     private const val COURBES = "igor-courbes"
+    private const val COURBES_DISCRETES = "igor-courbes-discretes"
 
-    fun applique(s: Style, vue: VueRandonnee, mapbox: Boolean, clair: Boolean = false) {
+    fun applique(s: Style, vue: VueRandonnee, mapbox: Boolean, clair: Boolean = false, sous: String? = null) {
         runCatching {
             if (vue.sentiers) {
                 if (!s.styleSourceExists(SENTIERS)) {
@@ -51,23 +57,32 @@ internal object CoucheRandonnee {
             if (vue.courbes && mapbox) {
                 if (!s.styleSourceExists(COURBES)) {
                     s.addSource(vectorSource(COURBES) { url(SentiersWaymarked.COURBES_SOURCE) })
-                    s.addLayer(lineLayer(COURBES, COURBES) {
+                }
+                // Pleines en Ville, une sur cinq et pâles en Sport : le calque est refait quand on passe de l'une à l'autre.
+                val calque = if (vue.discretes) COURBES_DISCRETES else COURBES
+                retireCalque(s, if (vue.discretes) COURBES else COURBES_DISCRETES)
+                if (!s.styleLayerExists(calque)) {
+                    s.addLayerBelow(lineLayer(calque, COURBES) {
                         sourceLayer(SentiersWaymarked.COURBES_CALQUE)
-                        minZoom(SentiersWaymarked.COURBES_ZOOM)
+                        minZoom(if (vue.discretes) SentiersWaymarked.COURBES_DISCRETES_ZOOM else SentiersWaymarked.COURBES_ZOOM)
                         lineJoin(LineJoin.ROUND)
                         val trait = PaletteUsages.courbes(clair)
                         lineColor(trait.couleur)
-                        lineOpacity(trait.opacite)
+                        lineOpacity(if (vue.discretes) SentiersWaymarked.COURBES_DISCRETES_OPACITE else trait.opacite)
                         lineWidth(0.8)
                         lineEmissiveStrength(1.0)
-                    })
+                    }, sous?.takeIf(s::styleLayerExists))
+                    // Le filtre écrit en JSON par `commun`, comme les autres expressions.
+                    SentiersWaymarked.filtreCourbes(vue.discretes)?.let { f -> Value.fromJson(f).value }?.let { f -> s.setStyleLayerProperty(calque, "filter", f) }
                 }
-            } else retire(s, COURBES)
+            } else { retireCalque(s, COURBES_DISCRETES); retire(s, COURBES) }
         }
     }
 
+    private fun retireCalque(s: Style, id: String) { if (s.styleLayerExists(id)) s.removeStyleLayer(id) }
+
     private fun retire(s: Style, id: String) {
-        if (s.styleLayerExists(id)) s.removeStyleLayer(id)
+        retireCalque(s, id)
         if (s.styleSourceExists(id)) s.removeStyleSource(id)
     }
 }

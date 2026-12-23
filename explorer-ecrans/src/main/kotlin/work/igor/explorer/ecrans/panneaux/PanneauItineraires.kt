@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.guidage.Choix
+import work.igor.commun.explorer.guidage.DepartTrajet
 import work.igor.commun.explorer.guidage.Evitement
 import work.igor.commun.explorer.guidage.ItineraireTransports
 import work.igor.commun.explorer.guidage.ModeTrajet
@@ -80,7 +81,7 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
     if (mode == ModeTrajet.TRANSPORTS && ouverte != null && dt != null) {
         EnTeteDetailTransports(ouverte.option.route, dt)
         // La frise compacte (croquis 122, écran 3) : les premiers pas, la carte reste visible ; « Tout le trajet » déplie le reste.
-        val pas = ItineraireTransports.frise(dt, destination?.nom ?: "Arrivée")
+        val pas = ItineraireTransports.frise(dt, destination?.nom ?: "Arrivée", depart = it.depart.collectAsState().value?.nom ?: DepartTrajet.VOTRE_POSITION)
         var tout by remember(detail) { mutableStateOf(false) }
         FriseTransports(if (tout || pas.size <= PAS_COMPACTS + 1) pas else pas.take(PAS_COMPACTS))
         if (!tout && pas.size > PAS_COMPACTS + 1) {
@@ -94,6 +95,8 @@ fun PanneauItineraires(etat: ExplorerEtat, ctx: ContexteExplorer) {
         }
         return
     }
+    // « Voir le trajet » (croquis 180) : le choix retenu seul, la carte montre le reste.
+    if (it.regarde.collectAsState().value && ouverte == null) { choix.getOrNull(choisi)?.let { c -> CarteChoix(c, true, mode) { it.regarde.value = false } }; return }
     ModesDeTrajet(mode, 56.dp) { m -> it.changeMode(m) }
     when {
         enCours && choix.isEmpty() -> Texte("Calcul des itinéraires…", Couleurs.pale, 15.sp, Modifier.padding(vertical = 18.dp))
@@ -142,13 +145,24 @@ fun PiedPanneauItineraires(etat: ExplorerEtat) {
     val mode by it.mode.collectAsState()
     val detail by it.detail.collectAsState()
     // En transports (croquis 122) : la liste mène au détail d'une option, le détail à « Démarrer ».
+    val depart by it.depart.collectAsState()
+    val ici by etat.carte.position.collectAsState()
+    // Le départ choisi (croquis 180) : la phrase dit pourquoi le GPS part ou non ; elle change toute seule en arrivant.
+    val place = DepartTrajet.place(depart?.position, ici?.point)
+    val peutPartir = DepartTrajet.peutPartir(place)
+    val phrase = DepartTrajet.phrase(place)?.takeIf { choix.isNotEmpty() }
     if (mode == ModeTrajet.TRANSPORTS && choix.any { c -> c.option.route.transports != null }) {
-        if (detail != null) PiedDetailTransports(onListe = { it.detail.value = null }, onDemarrer = it::partir)
+        phrase?.let { p -> PhraseDepart(p) }
+        if (detail != null && !peutPartir) Bouton("Options", Modifier.fillMaxWidth()) { it.detail.value = null }
+        else if (detail != null) PiedDetailTransports(onListe = { it.detail.value = null }, onDemarrer = it::partir)
         else PiedItineraires(partirPossible = true, departDans = null, onAnnuler = { etat.retour() }, onPartir = { it.voirDetail(choisi) }, libelle = "Voir le trajet")
         return
     }
+    phrase?.let { p -> PhraseDepart(p) }
+    if (it.regarde.collectAsState().value && !peutPartir) { Bouton("Les itinéraires", Modifier.fillMaxWidth()) { it.regarde.value = false }; return }
     departDans?.let { n -> CompteARebours(n, choix.getOrNull(choisi)?.option?.libelle, it::attends) }
-    PiedItineraires(partirPossible = choix.isNotEmpty(), departDans = departDans, onAnnuler = { etat.retour() }, onPartir = it::partir)
+    PiedItineraires(partirPossible = choix.isNotEmpty(), departDans = departDans, onAnnuler = { etat.retour() }, onPartir = if (peutPartir) it::partir else it::regarder,
+        libelle = if (peutPartir) "Partir" else "Voir le trajet")
 }
 
 /**
@@ -189,7 +203,7 @@ internal fun PiedItineraires(partirPossible: Boolean, departDans: Int?, onAnnule
         Bouton("Annuler", Modifier.widthIn(min = 100.3.dp), onClick = onAnnuler)   // la largeur du croquis (« e-b », 100,3 dp)
         val texte = if (departDans != null) "$libelle · $departDans s" else libelle
         if (partirPossible) Bouton(texte, Modifier.weight(1f), "directions", plein = true, onClick = onPartir)
-        else Row(Modifier.weight(1f).height(54.dp).verre(27.dp),
+        else Row(Modifier.weight(1f).height(54.dp).verre(27.dp, matiere = Couleurs.matiere),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             Picto("directions", Couleurs.sourd, 20.dp)
             Texte(texte, Couleurs.sourd, 16.sp, poids = FontWeight.Medium)

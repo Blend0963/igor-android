@@ -112,6 +112,9 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     /** La puce « 2D carrefour » touchée : retour à la 3D pour cette jonction. */
     fun refuseZoomJonction() { _zoomJonction.value?.let { jonctionRefusee = it.cle }; _zoomJonction.value = null }
     /** La vue satellite (Calques) : gardée d'une ouverture à l'autre. */
+    /** Les courbes de niveau en mode Sport (croquis 178), gardé. */
+    fun courbesSport(oui: Boolean) = change { it.copy(courbesSport = oui) }
+
     fun satellite(oui: Boolean) = change { it.copy(satellite = oui) }
 
     /** Le réglage : la carte se pose sur les ronds-points et sorties, ou jamais. */

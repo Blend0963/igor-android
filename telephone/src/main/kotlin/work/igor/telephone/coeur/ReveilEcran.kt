@@ -1,5 +1,7 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.placeDeChoix
+import work.igor.theme.pastilleSuivie
 import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -140,10 +142,14 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
         Row(verticalAlignment = Alignment.CenterVertically) {
             EtiquetteCarte("Régler", Modifier.weight(1f), picto = "alarm")
             if (r.actif != null) {
-                Row(Modifier.creux(17.dp).padding(3.dp)) {
-                    listOf("Marche" to true, "Arrêt" to false).forEach { (t, marche) ->
+                // Croquis 176 : la pastille claire glisse de « Marche » à « Arrêt » et prend la largeur du mot.
+                val places = remember { work.igor.theme.PlacesChoix() }
+                Row(Modifier.creux(17.dp).padding(3.dp).pastilleSuivie(places, if (e.actif) 0 else 1, 2) { x, l ->
+                    drawRoundRect(IgorColors.texte, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size(l, size.height), androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()))
+                }) {
+                    listOf("Marche" to true, "Arrêt" to false).forEachIndexed { rang, (t, marche) ->
                         val oui = e.actif == marche
-                        Box(Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(if (oui) IgorColors.texte else Color.Transparent)
+                        Box(Modifier.placeDeChoix(places, rang).height(28.dp).clip(RoundedCornerShape(14.dp))
                             .semantics { selected = oui }
                             .clickable(role = Role.Tab) { if (!oui) a.onChange(r, e.copy(actif = marche)) }.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
                             Text(t, style = txt.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (oui) encreSurClair else IgorColors.pale))

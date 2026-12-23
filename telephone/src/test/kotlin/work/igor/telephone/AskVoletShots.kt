@@ -34,10 +34,25 @@ class AskVoletShots {
             )
         } }
 
+    /**
+     * Croquis 183 : le volet translucide, tel que l'appareil le dessine quand Android floute derrière lui. Paparazzi ne sait
+     * pas flouter entre deux fenêtres : ce qui se voit ici à travers est NET, le vrai flou ne se voit que sur un appareil.
+     */
+    @Test fun verreTranslucideSansSonFlou() = paparazzi.snapshot {
+        CompositionLocalProvider(LocalInspectionMode provides true) { Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.BottomCenter) {
+            AskVolet(AskState.Listening("Baisse la lumière du salon"), VoiceLevel(0.6f, 4), seuil = Micro.seuil(autoradio = false), reduit = false, clavier = true,
+                onTyped = {}, onSend = {}, onListen = {}, onKeyboard = {}, onTouch = {}, onDragDown = {}, palier = work.igor.commun.theme.PalierVerre.Flou, verreFige = 1f)
+        } }
+    }
+
     /** L'écoute, voix forte : la pupille dilatée au-delà du cercle pointillé du seuil. */
     @Test fun ecouteVoix() = paparazzi.snapshot { Ecran(AskState.Listening(""), VoiceLevel(0.8f, 4)) }
     /** L'écoute, en silence : la pupille au plus petit, le cercle du seuil autour. */
     @Test fun ecouteSilence() = paparazzi.snapshot { Ecran(AskState.Listening("")) }
+    /** Les mots arrivent : l'onde reste, le trait rouge au bout du dernier mot. Le volet a la même hauteur qu'au silence. */
+    @Test fun ecouteVoixEtTexte() = paparazzi.snapshot { Ecran(AskState.Listening("Baisse la lumière du salon"), VoiceLevel(0.6f, 4)) }
+    /** Une longue phrase : ses deux dernières lignes, le volet ne grandit pas. */
+    @Test fun ecouteLonguePhrase() = paparazzi.snapshot { Ecran(AskState.Listening("Baisse la lumière du salon, ferme les volets de la chambre et dis à Camille que le dîner est prêt dans dix minutes"), VoiceLevel(0.3f, 4)) }
     @Test fun reflexion() = paparazzi.snapshot { Ecran(AskState.Thinking("Baisse la lumière du salon")) }
     /** Croquis 83, 1 : le mode essai de « Musique entendue » (ce que le petit modèle entend, en cyan). */
     @Test fun ecouteEssai() = paparazzi.snapshot { Ecran(AskState.Listening("", essai = "musique 85 % · parole 5 %"), VoiceLevel(0.6f, 3)) }
@@ -53,4 +68,17 @@ class AskVoletShots {
     @Test fun finFermeture() = paparazzi.snapshot { Ecran(AskState.Answered("Baisse la lumière du salon", "C'est fait.", emptyList()), finFige = SpecPaupiere.FERME_DUREE / 2) }
     /** La fin : le trait descend vers la barre de geste, le volet s'efface. */
     @Test fun finDescente() = paparazzi.snapshot { Ecran(AskState.Answered("Baisse la lumière du salon", "C'est fait.", emptyList()), finFige = SpecPaupiere.DESCENTE_DEBUT + SpecPaupiere.DESCENTE_DUREE / 2) }
+}
+
+/** Le même volet sur l'autoradio (1024 × 600), sans clavier. */
+class AskVoletAutoradioShots {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = ECRAN_1024)
+    @Composable private fun Ecran(state: AskState, voice: VoiceLevel) = CompositionLocalProvider(LocalInspectionMode provides true) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF22262C)), contentAlignment = Alignment.BottomCenter) {
+            AskVolet(state, voice, seuil = Micro.seuil(autoradio = true), reduit = false, clavier = false,
+                onTyped = {}, onSend = {}, onListen = {}, onKeyboard = {}, onTouch = {}, onDragDown = {})
+        }
+    }
+    @Test fun ecouteSilence() = paparazzi.snapshot { Ecran(AskState.Listening(""), VoiceLevel.Quiet) }
+    @Test fun ecouteVoixEtTexte() = paparazzi.snapshot { Ecran(AskState.Listening("Emmène-moi à la maison"), VoiceLevel(0.6f, 4)) }
 }

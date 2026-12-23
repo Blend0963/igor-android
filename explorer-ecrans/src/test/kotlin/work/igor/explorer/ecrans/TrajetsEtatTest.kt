@@ -275,18 +275,19 @@ class TrajetsEtatTest {
     private val SENTIERS = """{"ok":true,"geojson":{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[6.0,45.0],[6.01,45.0]]},
         "properties":{"id":"r9","name":"Tour du lac","ref":"GR 96","net":"nwn","colour":""}}]}}"""
 
-    @Test fun `a touch near a trail opens its sheet, its facts and profile read, Igor prepares`() = runTest {
+    @Test fun `in Sport a touch near a trail underlines it, its facts and profile read, no Explorer sheet, Igor prepares`() = runTest {
         val g = GeoTrajets(mutableMapOf("trails?" to SENTIERS, "trails/info" to """{"ok":true,"trail":{"id":"r9","distance":"42","ascent":"820"}}""",
             "elevation" to """{"ok":true,"z":[500,520,560,540],"up":60,"down":20}""", "places/near" to """{"ok":true,"places":[]}"""))
         val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS), mode = ModeCarte.SPORT))
         val c = CarteFactice()
         val questions = mutableListOf<DemandePhrase>()
         lance(e, c, g, demande = { questions += it; "Facile. Partez avant 14 h." })
+        backgroundScope.launch { work.igor.explorer.ecrans.etat.MoteurIgorSport(e, null, null, c).suis() }; runCurrent()
         c.glisse(CameraCarte(PointGeo(45.0, 6.005), 14.0, 0.0, 0.0)); advanceTimeBy(400); runCurrent()
         assertEquals(1, e.sentiers.visibles.value.size)
         assertEquals("#E5323B", c.lignes[Couche.SENTIERS]!!.single().couleur)
         c.toucheCarte(PointGeo(45.0001, 6.004)); runCurrent()
-        assertEquals(Panneau.SENTIER, e.panneaux.ouvert.value)
+        assertNull(e.panneaux.ouvert.value)
         assertEquals("GR 96 · Tour du lac", e.sentiers.titre())
         assertEquals("42", e.sentiers.sentier.value!!.infos["distance"])
         assertEquals(4, e.sentiers.profil.value!!.altitudes.size)
@@ -344,7 +345,7 @@ class TrajetsEtatTest {
         assertEquals("Sentiers balisés : cet accès ne permet pas les sentiers.", e.sentiers.avis.value)
     }
 
-    @Test fun `a touch on a trail opens only the trail, not a place nor this point, the search engine running too`() = runTest {
+    @Test fun `in Sport a touch opens nothing of the city, on a trail or beside it, the search engine running too`() = runTest {
         val g = GeoTrajets(mutableMapOf("trails?" to SENTIERS, "places/near" to """{"ok":true,"places":[]}"""))
         val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS), mode = ModeCarte.SPORT))
         val c = CarteFactice()
@@ -352,12 +353,17 @@ class TrajetsEtatTest {
         backgroundScope.launch { MoteurChercher(e, g, c, null, MemoireEnRam()).suis() }
         runCurrent()
         lance(e, c, g)
+        backgroundScope.launch { work.igor.explorer.ecrans.etat.MoteurIgorSport(e, null, null, c).suis() }; runCurrent()
         c.glisse(CameraCarte(PointGeo(45.0, 6.005), 14.0, 0.0, 0.0)); advanceTimeBy(400); runCurrent()
         c.toucheCarte(PointGeo(45.0001, 6.004)); runCurrent()
-        assertEquals(Panneau.SENTIER, e.panneaux.ouvert.value)
-        assertNull(e.lieu.lieu.value)
-        // Loin du sentier : la recherche ouvre « Ce point », la fiche du sentier n'est plus là.
-        e.panneaux.fermeTout(); runCurrent()
+        assertEquals("r9", e.sentiers.choisi.value?.id)
+        assertNull(e.panneaux.ouvert.value); assertNull(e.lieu.lieu.value)
+        // Loin du sentier (croquis 178 : tout reste dans le Sport) : le sentier n'est plus souligné, « Ce point » ne s'ouvre pas.
+        c.toucheCarte(PointGeo(45.02, 6.004)); runCurrent()
+        assertNull(e.sentiers.choisi.value)
+        assertNull(e.panneaux.ouvert.value); assertNull(e.lieu.lieu.value)
+        // En Ville, la même touche ouvre « Ce point », comme avant.
+        e.carte.basculeMode(ModeCarte.VILLE); runCurrent()
         c.toucheCarte(PointGeo(45.02, 6.004)); runCurrent()
         assertEquals(Panneau.LIEU, e.panneaux.ouvert.value)
         assertEquals("Ce point", e.lieu.lieu.value!!.nom)

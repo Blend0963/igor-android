@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Brush
@@ -35,18 +36,18 @@ import work.igor.theme.Teintes
 import work.igor.explorer.ecrans.etat.Panneau
 
 /**
- * La barre du bas, cinq entrées (croquis 172, « e-nav ») : Stations, Lieux, Calques, Trajets, Voix. 78 dp, le même verre
- * fumé que le reste (croquis 175), filet et reflet en haut ; l'onglet ouvert en clair, souligné d'un petit trait rouge.
+ * La barre du bas, cinq entrées (croquis 172, « e-nav ») : Stations, Lieux, Calques, Trajets, Voix. 78 dp, la suite du
+ * verre des volets (croquis 179) : sous un volet large de [volet] (0 : aucun), un filet très léger ; ailleurs, le filet du haut ; l'onglet ouvert en clair, souligné d'un petit trait rouge.
  */
 @Composable
-fun BarreDuBas(ouvert: Panneau?, onOnglet: (Panneau) -> Unit, modifier: Modifier = Modifier) {
-    val filet = Couleurs.filetVerre
+fun BarreDuBas(ouvert: Panneau?, onOnglet: (Panneau) -> Unit, modifier: Modifier = Modifier, volet: Dp = 0.dp) = androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides LocalTeinte.current.dansVolet()) {
+    val verre = LocalTeinte.current.verre
     Box(
-        modifier.fillMaxWidth().fondDeVerre(haut = 1.dp)
-            // Le filet en haut seulement (« border-top »), et le reflet d'un trait juste dessous.
+        modifier.fillMaxWidth().verreDeVolet(verre, VerreVolet.COUTURE, 1f)
             .drawBehind {
-                drawRect(filet, size = Size(size.width, 1.dp.toPx()))
-                drawRect(Color(0x42FFFFFF), Offset(0f, 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+                val v = volet.toPx().coerceAtMost(size.width); val un = 1.dp.toPx()
+                if (v > 0f) drawRect(Color.White.copy(alpha = 0.10f), Offset(16.dp.toPx(), 0f), Size((v - 32.dp.toPx()).coerceAtLeast(0f), un))
+                if (v < size.width) drawRect(Color.White.copy(alpha = 0.16f), Offset(v, 0f), Size(size.width - v, un))
             }
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {

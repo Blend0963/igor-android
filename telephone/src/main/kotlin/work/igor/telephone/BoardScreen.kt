@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.placeDuTrait
+import work.igor.theme.traitGlissant
 import work.igor.theme.defileSansCouper
 import work.igor.theme.fonduBas
 import work.igor.theme.fondIgor
@@ -43,10 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
@@ -116,6 +120,8 @@ fun BoardView(
      * de quatre à gauche (la feuille d'options s'ouvre à leur droite, voir [OptionsACote]). L'autoradio ne la prend pas.
      */
     tablette: Boolean = false,
+    /** Une capture : les pages figées à mi-glissement, de cette part de la largeur (0 : la page choisie seule). */
+    glissement: Float = 0f,
 ) {
     var ticking by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(now) { while (now == null) { delay(60_000L - System.currentTimeMillis() % 60_000L); ticking = LocalDateTime.now() } }
@@ -134,7 +140,7 @@ fun BoardView(
     val pages: List<Onglet> = if (showTabs && (extra != null || (current != null && board.tabs.any { it.path == current.path }))) allTabs
         else listOfNotNull(current?.let { Onglet.Maison(it) })
     val start = pages.indexOfFirst { it.path == currentPath }.coerceAtLeast(0)
-    val pager = rememberPagerState(initialPage = start) { pages.size }
+    val pager = rememberPagerState(initialPage = start, initialPageOffsetFraction = glissement) { pages.size }
     // A tab touched: the pages slide there; a page slid to: the tab follows.
     LaunchedEffect(start) { if (pager.currentPage != start) pager.animateScrollToPage(start) }
     val shownPath by rememberUpdatedState(currentPath)
@@ -310,8 +316,11 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
         if (target != scroll.value) { if (first) scroll.scrollTo(target) else scroll.animateScrollTo(target, tween(280)) }
         first = false
     }
+    // Croquis 176 : le trait rouge glisse d'un onglet à l'autre et prend la largeur du mot, au lieu de sauter.
+    val traits = remember(board) { work.igor.theme.PlacesTrait() }
     Row(
-        Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll).padding(horizontal = bord),
+        Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll).padding(horizontal = bord)
+            .traitGlissant(traits, tabs.map { it.path }, current, IgorColors.rouge),
     ) {
         tabs.forEach { v ->
             val on = v.path == current
@@ -331,13 +340,13 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
                     Text(v.title, maxLines = 1, style = style.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (on) IgorColors.texte else IgorColors.pale))
                     // (Croquis 175, planche B : le trait de 3, son haut à 64 de l'écran.)
                     Spacer(Modifier.height(6.6.dp))
-                    Box(Modifier.height(3.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
+                    Box(Modifier.height(3.dp).fillMaxWidth().placeDuTrait(traits, v.path))
                 } else {
                     // Croquis 175, planche A : Barlow 500 de 15, pâle quand il n'est pas choisi ; le trait rouge a la largeur du mot,
                     // 2,5 de haut, arrondi, à 6,5 sous le mot.
                     Text(v.title, maxLines = 1, style = style.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (on) IgorColors.texte else IgorColors.pale))
                     Spacer(Modifier.height(6.5.dp))
-                    Box(Modifier.height(2.5.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
+                    Box(Modifier.height(2.5.dp).fillMaxWidth().placeDuTrait(traits, v.path))
                 }
             }
         }
@@ -361,17 +370,55 @@ private sealed interface Onglet {
 /** The bar at the bottom: the conversation with Igor (croquis 51). */
 @Composable
 fun AskBar(onAsk: () -> Unit, label: String = "Demander à Igor…") {
-    Row(
-        // Croquis 175, planche A (`.saisie`) : 58 de haut, à 14 des bords et 16 du bas, l'œil à 9 du bord, le micro de 22 à 21.
-        Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp).fillMaxWidth().height(58.dp).verre(29.dp)
-            .clickable(role = Role.Button, onClick = onAsk).padding(start = 9.dp, end = 21.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        EyePlein(42.dp)
-        Spacer(Modifier.size(12.dp))
-        Text(label, style = style.copy(color = IgorColors.pale, fontSize = 16.sp), modifier = Modifier.weight(1f))
-        // Croquis 172 : le micro dit que la barre écoute dès qu'on la touche (le micro du téléphone).
-        MdiIcon("microphone", IgorColors.pale, 22.dp)
+    // Croquis 175, planche A (`.saisie`) : 58 de haut, à 14 des bords et 16 du bas.
+    PiluleDemander(onAsk, label, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp).fillMaxWidth())
+}
+
+/** La pilule « Demander à Igor » : l'œil à 9 du bord, le micro de 22 à 21 ; tout se touche. */
+@Composable
+private fun PiluleDemander(onAsk: () -> Unit, label: String, modifier: Modifier) = Row(
+    modifier.height(58.dp).verre(29.dp).clickable(role = Role.Button, onClick = onAsk).padding(start = 9.dp, end = 21.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    EyePlein(42.dp)
+    Spacer(Modifier.size(12.dp))
+    Text(label, style = style.copy(color = IgorColors.pale, fontSize = 16.sp), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // Croquis 172 : le micro dit que la barre écoute dès qu'on la touche (le micro du téléphone).
+    MdiIcon("microphone", IgorColors.pale, 22.dp)
+}
+
+/**
+ * La barre du bas du tableau, tout entière (croquis 181) : la pilule « Demander à Igor », qui s'arrête avant ses voisins et
+ * garde son micro, puis « Téléphone » sur l'autoradio ([onTelephone]), puis les réglages, un bouton rond à part de la même
+ * hauteur. Les pièces sont CÔTE À CÔTE, jamais l'une sur l'autre : c'est la pilule qui cède la place. Sur un écran étroit ou
+ * avec une grande police, « Téléphone » se réduit à son icône.
+ */
+@Composable
+fun BarreDuTableau(
+    onAsk: () -> Unit, onReglages: () -> Unit, onTelephone: (() -> Unit)? = null,
+) = androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val large = maxWidth >= 480.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        PiluleDemander(onAsk, "Demander à Igor…", Modifier.weight(1f))
+        if (onTelephone != null) Box(
+            Modifier.height(58.dp).then(if (large) Modifier else Modifier.width(58.dp)).verre(29.dp).clickable(role = Role.Button, onClick = onTelephone)
+                .semantics { contentDescription = "Téléphone" }.padding(horizontal = if (large) 20.dp else 0.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (large) Text("Téléphone", style = style.copy(color = IgorColors.texte, fontSize = 17.sp), maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+            else androidx.compose.foundation.Canvas(Modifier.size(13.dp, 21.dp)) {
+                // Un téléphone au trait (1,9, bouts ronds), comme les autres icônes.
+                val t = 1.9.dp.toPx()
+                drawRoundRect(IgorColors.texte, androidx.compose.ui.geometry.Offset(t / 2, t / 2), androidx.compose.ui.geometry.Size(size.width - t, size.height - t),
+                    androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()), androidx.compose.ui.graphics.drawscope.Stroke(t))
+                drawLine(IgorColors.texte, androidx.compose.ui.geometry.Offset(size.width / 2 - 1.2.dp.toPx(), size.height - 4.dp.toPx()), androidx.compose.ui.geometry.Offset(size.width / 2 + 1.2.dp.toPx(), size.height - 4.dp.toPx()), t, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
+        Box(Modifier.size(58.dp).verre(29.dp).clickable(role = Role.Button, onClick = onReglages).semantics { contentDescription = "Réglages" }, contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.size(18.dp, 4.dp)) {
+                for (x in 0..2) drawCircle(IgorColors.pale, 1.6.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width * (1 + 3 * x) / 8f, size.height / 2))
+            }
+        }
     }
 }
 

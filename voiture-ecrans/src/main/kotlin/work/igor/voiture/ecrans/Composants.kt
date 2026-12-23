@@ -1,11 +1,16 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.billeQuiRoule
 import work.igor.theme.Lettres
 import work.igor.theme.Teintes
 import work.igor.theme.fondEcran
 import work.igor.theme.fondIgor
 import work.igor.theme.melange
 import work.igor.theme.creux
+import work.igor.commun.theme.Mouvement
+import work.igor.theme.PartAppui
+import work.igor.theme.creuxSousLeDoigt
+import work.igor.theme.piece
 import work.igor.theme.verre
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
@@ -127,12 +132,15 @@ fun echellePlanche(largeurDp: Float, hauteurDp: Float): Float = minOf(largeurDp 
 /** Met le contenu à l'échelle de l'écran : dedans, les dp sont ceux de la planche du croquis, et le texte ne suit pas la taille de police d'Android. */
 @Composable
 fun Planche(contenu: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
-        val d = LocalDensity.current
-        val echelle = echellePlanche(maxWidth.value, maxHeight.value)
-        // Le toucher d'Igor (un léger éclaircissement arrondi) au lieu du voile noir par défaut de Compose.
-        CompositionLocalProvider(LocalDensity provides Density(d.density * echelle, 1f), LocalIndication provides ToucherIgor) {
-            Box(Modifier.fillMaxSize()) { contenu() }
+    // Les lueurs vivantes du fond (croquis 177) : posées une fois ici, autour du fond unique de l'autoradio.
+    work.igor.theme.FondVivant {
+        BoxWithConstraints(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
+            val d = LocalDensity.current
+            val echelle = echellePlanche(maxWidth.value, maxHeight.value)
+            // Le toucher d'Igor (un léger éclaircissement arrondi) au lieu du voile noir par défaut de Compose.
+            CompositionLocalProvider(LocalDensity provides Density(d.density * echelle, 1f), LocalIndication provides ToucherIgor) {
+                Box(Modifier.fillMaxSize()) { contenu() }
+            }
         }
     }
 }
@@ -269,7 +277,7 @@ fun PictoDeTrace(trace: String, couleur: Color, taille: Dp, modifier: Modifier =
     }
 }
 
-/** Une cible tactile : un bouton pour TalkBack, au moins [CIBLE] de côté ; touchée, elle s'éclaircit un peu ([ToucherIgor]). */
+/** Une cible tactile : un bouton pour TalkBack, au moins [CIBLE] de côté ; touchée, elle s'enfonce ([ToucherIgor]). */
 fun Modifier.cible(nom: String, actif: Boolean = true, onClick: () -> Unit): Modifier =
     this.defaultMinSize(minWidth = CIBLE, minHeight = CIBLE)
         .clickable(interactionSource = null, indication = ToucherIgor, enabled = actif, onClickLabel = nom, role = Role.Button, onClick = onClick)
@@ -425,13 +433,15 @@ val BOSSE = listOf(Teintes.verreHaut, Teintes.verreBas)
 private val OMBRE_RELIEF = Color(ThemeIgor.OMBRE)
 private val LUMIERE_RELIEF = Color(ThemeIgor.LUMIERE)
 
-fun DrawScope.ombresRelief(rayon: Float, doux: Boolean = false) {
+fun DrawScope.ombresRelief(rayon: Float, doux: Boolean = false, force: Float = 1f) {
+    if (force <= 0f) return
+    fun Color.a() = if (force == 1f) this else copy(alpha = alpha * force)
     if (doux) {
-        ombreCss(OMBRE_RELIEF, rayon, 4.dp.toPx(), 4.dp.toPx(), 9.dp.toPx())
-        ombreCss(LUMIERE_RELIEF, rayon, -3.dp.toPx(), -3.dp.toPx(), 8.dp.toPx())
+        ombreCss(OMBRE_RELIEF.a(), rayon, 4.dp.toPx(), 4.dp.toPx(), 9.dp.toPx())
+        ombreCss(LUMIERE_RELIEF.a(), rayon, -3.dp.toPx(), -3.dp.toPx(), 8.dp.toPx())
     } else {
-        ombreCss(OMBRE_RELIEF, rayon, 6.dp.toPx(), 6.dp.toPx(), 14.dp.toPx())
-        ombreCss(LUMIERE_RELIEF, rayon, -5.dp.toPx(), -5.dp.toPx(), 12.dp.toPx())
+        ombreCss(OMBRE_RELIEF.a(), rayon, 6.dp.toPx(), 6.dp.toPx(), 14.dp.toPx())
+        ombreCss(LUMIERE_RELIEF.a(), rayon, -5.dp.toPx(), -5.dp.toPx(), 12.dp.toPx())
     }
 }
 
@@ -458,14 +468,19 @@ fun Modifier.relief(
     rayon: Dp = RAYON_CARTE, doux: Boolean = false, filet: Color? = null, fond: Brush? = null,
     /** Un fond translucide : comme en CSS, les ombres ne passent pas sous la pièce (elles se verraient à travers). */
     translucide: Boolean = false,
+    /** Un bouton plein : sa [lueur] s'éteint sous le doigt, sa couleur reste franche. */
+    plein: Boolean = false, lueur: (DrawScope.(enfoncee: Float) -> Unit)? = null,
 ): Modifier {
     val forme = RoundedCornerShape(rayon)
     val pinceau = fond ?: degradeCss(145f, BOSSE)
-    return drawBehind {
-        val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-        if (translucide) clipPath(contourArrondi(r), ClipOp.Difference) { ombresRelief(r, doux) } else ombresRelief(r, doux)
+    // Croquis 176 : touchée, la pièce se creuse ; ses ombres du dehors s'effacent d'autant (rien de plus au repos).
+    val appui = PartAppui()
+    return piece(appui, lueur).drawBehind {
+        val r = rayon.toPx().coerceAtMost(size.minDimension / 2); val force = 1f - appui.part
+        if (translucide) clipPath(contourArrondi(r), ClipOp.Difference) { ombresRelief(r, doux, force) } else ombresRelief(r, doux, force)
     }
         .clip(forme).drawBehind { fondSousBordure(pinceau, rayon.toPx().coerceAtMost(size.minDimension / 2)) }
+        .creuxSousLeDoigt(rayon, appui, plein = plein)
         .then(if (filet != null) Modifier.border(1.dp, filet, forme) else Modifier)
 }
 
@@ -515,20 +530,25 @@ fun Modifier.lueur(c: Color, rayon: Dp, flou: Dp, dy: Dp = 0.dp, etalement: Dp =
 
 /** Le bouton PLEIN ambre (« .c-b.p ») : le relief, le dégradé à 145° (#F0BD62 → #C98F33) et la lueur « 0 0 22 −4 » à 45 %. */
 fun Modifier.pleinAmbre(rayon: Dp = RAYON_BOUTON): Modifier =
-    lueur(Couleurs.ambre.copy(alpha = 0.45f), rayon, 22.dp, etalement = (-4).dp).relief(rayon, fond = degradeCss(145f, AMBRE_PLEIN))
+    relief(rayon, fond = degradeCss(145f, AMBRE_PLEIN), plein = true) { enfoncee ->
+        ombreCss(Couleurs.ambre.copy(alpha = 0.45f * Mouvement.lueurSousLeDoigt(enfoncee)), rayon.toPx().coerceAtMost(size.minDimension / 2), 0f, 0f, 22.dp.toPx(), -4.dp.toPx())
+    }
 
 /**
  * Le rouge plein d'Igor et de « Stop » (« .c-b.r », « .c-l.ig ») : un dégradé vertical, un reflet d'un trait en haut ;
  * [lueur] : la lueur rouge portée dessous (« Parler à Igor » : « 0 12px 24px −12px » à 70 %).
  */
-fun Modifier.pleinRouge(rayon: Dp = RAYON_BOUTON, lueur: Boolean = false): Modifier =
-    (if (lueur) lueur(Couleurs.rouge.copy(alpha = 0.70f), rayon, 24.dp, dy = 12.dp, etalement = (-12).dp) else this)
+fun Modifier.pleinRouge(rayon: Dp = RAYON_BOUTON, lueur: Boolean = false): Modifier = pleinRouge(rayon, lueur, PartAppui())
+private fun Modifier.pleinRouge(rayon: Dp, lueur: Boolean, appui: PartAppui): Modifier =
+    piece(appui) { enfoncee ->
+        if (lueur) ombreCss(Couleurs.rouge.copy(alpha = 0.70f * Mouvement.lueurSousLeDoigt(enfoncee)), rayon.toPx().coerceAtMost(size.minDimension / 2), 0f, 12.dp.toPx(), 24.dp.toPx(), -12.dp.toPx())
+    }
         .clip(RoundedCornerShape(rayon)).drawBehind {
             val r = rayon.toPx().coerceAtMost(size.minDimension / 2); val b = 1.dp.toPx()
             fondSousBordure(Brush.verticalGradient(ROUGE_IGOR), r)
             // « inset 0 1px 0 » : le reflet suit l'intérieur de la bordure.
             clipPath(contourArrondi(r, dy = b, rentre = b), ClipOp.Difference) { drawPath(contourArrondi(r, rentre = b), Color.White.copy(alpha = 0.3f)) }
-        }
+        }.creuxSousLeDoigt(rayon, appui, plein = true)
 
 /** Un bouton : un relief ; [k] colore son mot et son pictogramme (celui qui compte). */
 @Composable
@@ -555,8 +575,8 @@ fun Bouton(
 @Composable
 fun BoutonPicto(nom: String, icone: Icone, k: Color? = null, modifier: Modifier = Modifier, large: Boolean = false, onClick: () -> Unit) {
     // Au repos : le relief d'un bouton. Allumé ([k], « .c-b.jeu » au croquis 175) : le même relief, rempli du halo de sa
-    // couleur qui vient du haut (ellipse de 120 % : 26 % puis 6 %) sur #1A1B1D, et un filet teinté à 45 %.
-    val fond = if (k == null) Modifier.verreBouton() else Modifier.relief(RAYON_BOUTON, filet = k.copy(alpha = 0.45f), fond = SolidColor(Color(0xFF1A1B1D))).drawBehind {
+    // couleur qui vient du haut (ellipse de 120 % : 26 % puis 6 %) sur un fond sombre, et un filet teinté à 45 %.
+    val fond = if (k == null) Modifier.verreBouton() else Modifier.relief(RAYON_BOUTON, filet = k.copy(alpha = 0.45f), fond = SolidColor(work.igor.theme.Teintes.sombre)).drawBehind {
         haloCss(1.2f, 1.2f, 0.5f, 0f, 0f to k.copy(alpha = 0.26f), 1f to k.copy(alpha = 0.06f))
     }
     Box(
@@ -629,12 +649,13 @@ fun Bascule(allume: Boolean) {
             .then(if (allume) Modifier.clip(forme).background(Couleurs.ambre.copy(alpha = 0.22f)).border(1.dp, Couleurs.ambre.copy(alpha = 0.55f), forme) else Modifier.creux(17.dp)),
         contentAlignment = if (allume) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Box(Modifier.padding(horizontal = if (allume) 3.dp else 4.dp).size(26.dp).clip(CircleShape)
+        // Croquis 176 : la bille roule (220 ms), par une translation seule : rien à mesurer ni à redessiner sur l'autoradio.
+        Box(Modifier.padding(horizontal = if (allume) 3.dp else 4.dp).billeQuiRoule(allume, 25.dp).size(26.dp).clip(CircleShape)
             .then(if (allume) Modifier.background(Couleurs.ambre) else Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(BILLE_ARRET))))
     }
 }
 
-private val BILLE_ARRET = listOf(Color(0xFF565B63), Color(0xFF3A3E45))
+private val BILLE_ARRET = listOf(Color(0xFF5B5B5B), Color(0xFF3E3E3E))
 
 @Composable
 fun Pastille(couleur: Color, taille: Dp = 8.dp, modifier: Modifier = Modifier) = Box(modifier.size(taille).clip(CircleShape).background(couleur))
