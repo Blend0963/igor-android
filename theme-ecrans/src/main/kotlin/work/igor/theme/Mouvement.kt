@@ -17,6 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -77,6 +80,61 @@ private fun Modifier.drawBehindPastille(
 }
 
 /**
+ * La bille d'un interrupteur qui ROULE (croquis 176, 220 ms), sans rien demander à la machine au repos : la bille est
+ * posée là où elle doit être pour [allume] (comme avant), et ce modificateur ne fait que la décaler pendant qu'elle roule,
+ * sur [course] (la distance entre ses deux places). Une translation seule : ni mesure, ni recomposition, ni dessin refait
+ * (bon aussi pour l'autoradio). Au repos, les pixels sont ceux d'avant.
+ */
+@Composable
+fun Modifier.billeQuiRoule(allume: Boolean, course: androidx.compose.ui.unit.Dp): Modifier {
+    val part = partGlissante(if (allume) 1f else 0f)
+    val cible = if (allume) 1f else 0f
+    return graphicsLayer { translationX = (part.value - cible) * course.toPx() }
+}
+
+/** Les places des choix d'un sélecteur dont les largeurs diffèrent : chaque choix y inscrit la sienne ([placeDeChoix]). */
+class PlacesChoix { internal val places = androidx.compose.runtime.mutableStateMapOf<Int, Pair<Float, Float>>() }
+
+/** Ce choix (le [rang]-ième) dit où il est dans la rangée, pour [pastilleSuivie]. */
+fun Modifier.placeDeChoix(places: PlacesChoix, rang: Int): Modifier = onPlaced { c ->
+    val place = c.positionInParent().x to c.size.width.toFloat()
+    if (places.places[rang] != place) places.places[rang] = place
+}
+
+/**
+ * La pastille d'un sélecteur dont les choix n'ont pas la même largeur (croquis 176) : elle glisse du choix quitté au
+ * choix pris et s'ajuste à sa largeur en chemin (220 ms). À poser sur la rangée ; [dessin] peint la pastille dans le
+ * rectangle donné (un aplat, un relief). Au repos elle est exactement sur le choix.
+ */
+@Composable
+fun Modifier.pastilleSuivie(places: PlacesChoix, choisi: Int, nombre: Int, dessin: DrawScope.(x: Float, largeur: Float) -> Unit): Modifier {
+    val rang = partGlissante(choisi.toFloat())
+    return drawBehind {
+        val liste = (0 until nombre).map { places.places[it] ?: return@drawBehind }
+        val (x, l) = Mouvement.pastilleEntre(rang.value, liste) ?: return@drawBehind
+        dessin(x, l)
+    }
+}
+
+/** Une valeur qui rejoint [cible] en [ms] (la jauge d'une tuile qui se remplit) ; elle part de [cible] : rien ne bouge à l'ouverture. */
+@Composable
+fun valeurGlissante(cible: Float, ms: Int = Mouvement.ETAT_MS): androidx.compose.runtime.State<Float> = partGlissante(cible, ms)
+
+/**
+ * Le verre d'une tuile qui s'allume ou s'éteint (croquis 176) : [verre] au repos, et le fondu du relief au verre (220 ms)
+ * quand [allume] change, c'est-à-dire quand la maison a confirmé l'état. Avec les animations supprimées : d'un coup.
+ */
+@Composable
+fun Modifier.verreVivant(rayon: androidx.compose.ui.unit.Dp, allume: androidx.compose.ui.graphics.Color?, matiere: Matiere = Matiere.Igor): Modifier {
+    val part = partGlissante(if (allume != null) 1f else 0f)
+    // La couleur du verre qui s'en va, tant qu'il n'est pas parti.
+    val derniere = remember { arrayOf(allume) }
+    if (allume != null) derniere[0] = allume
+    val couleur = allume ?: derniere[0] ?: return verre(rayon, null, matiere)
+    return verreEntreDeux(rayon, couleur, part.value, matiere)
+}
+
+/**
  * Le retour haptique d'Igor (croquis 176) : de petites vibrations fournies par Android, sans permission, par UN seul
  * point d'entrée. Elles suivent le réglage « retour tactile » du téléphone (Android s'en charge : on ne le contourne
  * jamais) et ne font rien sur un appareil sans vibreur (l'autoradio). Jamais décoratives : chacune répond à un geste ou
@@ -107,6 +165,14 @@ class Retour(private val vue: View) {
     fun curseur(avant: Float, apres: Float, pas: Float = 0.1f) {
         if (Mouvement.buteeAtteinte(avant, apres)) bascule() else if (Mouvement.cranFranchi(avant, apres, pas)) cran()
     }
+}
+
+/** Ce que fait un curseur de Material sous le doigt : [onChange], et le cran ou la butée qu'il vient de passer ([valeur] : celle montrée). */
+@Composable
+fun avecCrans(valeur: Float, plage: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit): (Float) -> Unit {
+    val retour = retour()
+    val l = plage.endInclusive - plage.start
+    return { v -> if (l > 0f) retour.curseur((valeur - plage.start) / l, (v - plage.start) / l); onChange(v) }
 }
 
 /** Quel motif d'Android pour quel geste, selon la version (la logique seule, sans appareil). */

@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.theme.verreVivant
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.offset
 import work.igor.theme.verre
@@ -112,7 +113,7 @@ fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifie
     val icon = if (!look.on && t.iconOff != null) t.iconOff else t.icon ?: state?.attributes?.get("icon")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
     val height = when (size) { TileSize.Small -> 52.dp; TileSize.Big -> 84.dp; TileSize.Giant -> 96.dp }
     Box(
-        (if (fill) modifier.fillMaxHeight() else modifier.height(height)).verre(16.dp, lit)
+        (if (fill) modifier.fillMaxHeight() else modifier.height(height)).verreVivant(16.dp, lit)
             .alpha(if (look.gone) .45f else if (t.entity in env.pending) .85f else 1f)
             .semantics { contentDescription = name; stateDescription = look.detail }
             .combinedClickable(
@@ -164,7 +165,7 @@ private fun TuileCroquis(t: TileSpec, env: CardEnv, modifier: Modifier, hauteur:
     val icon = if (!look.on && t.iconOff != null) t.iconOff else t.icon ?: state?.attributes?.get("icon")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
     val domaine = state?.domain ?: t.entity?.substringBefore('.')
     Box(
-        modifier.height(hauteur).verre(20.dp, lit)
+        modifier.height(hauteur).verreVivant(20.dp, lit)
             .alpha(if (look.gone) .45f else if (t.entity in env.pending) .85f else 1f)
             .semantics { contentDescription = name; stateDescription = look.detail }
             .combinedClickable(
@@ -183,8 +184,10 @@ private fun TuileCroquis(t: TileSpec, env: CardEnv, modifier: Modifier, hauteur:
             // Une scène n'a pas d'état : le croquis dit ce qu'elle est.
             Text(look.detail.ifBlank { if (domaine == "scene") "scène" else " " }, style = text.copy(color = sub, fontSize = 12.5.sp, lineHeight = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        // Croquis 176 : « la jauge se remplit » (220 ms) quand la maison donne la nouvelle part.
+        val plein = work.igor.theme.valeurGlissante(jauge ?: 0f)
         if (jauge != null && lit != null) Box(Modifier.align(Alignment.BottomStart).padding(1.dp).fillMaxWidth().height(3.dp).rail(0.dp)) {
-            Box(Modifier.fillMaxWidth(jauge).fillMaxHeight().clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(lit))
+            Box(Modifier.fillMaxWidth(plein.value.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)).background(lit))
         }
     }
 }

@@ -468,7 +468,12 @@ private fun Level(o: Option.Slider, color: Color, onCall: (ServiceCall) -> Unit)
                     detectVerticalDragGestures(
                         onDragEnd = { Haptics.touch(view); onCall(o.call(r.lache())) },
                         onDragCancel = { r.lache() },
-                        onVerticalDrag = { change, _ -> r.prend(at(change.position.y, size.height.toFloat())) },
+                        // Croquis 176 : un cran tous les dix pour cent sous le doigt, et la butée aux deux bouts ; rien d'autre.
+                        onVerticalDrag = { change, _ ->
+                            val avant = (r.valeur - o.min) / (o.max - o.min)
+                            r.prend(at(change.position.y, size.height.toFloat()))
+                            Haptics.slider(view, avant, (r.valeur - o.min) / (o.max - o.min))
+                        },
                     )
                 }
                 .pointerInput(o.label) { detectTapGestures { p -> r.prend(at(p.y, size.height.toFloat())); Haptics.touch(view); onCall(o.call(r.lache())) } },
@@ -486,7 +491,7 @@ private fun LineSlider(o: Option.Slider, onCall: (ServiceCall) -> Unit) {
     val steps = (((o.max - o.min) / o.step).roundToInt() - 1).coerceIn(0, 200)
     Label("${o.label} · ${if (o.step < 1f) value.toString().replace('.', ',') else value.roundToInt().toString()} ${o.unit}")
     Slider(
-        value = value, onValueChange = { r.prend(it) }, valueRange = o.min..o.max, steps = if (steps <= 100) steps else 0,
+        value = value, onValueChange = work.igor.theme.avecCrans(value, o.min..o.max) { r.prend(it) }, valueRange = o.min..o.max, steps = if (steps <= 100) steps else 0,
         onValueChangeFinished = { onCall(o.call(r.lache())) },
         colors = SliderDefaults.colors(thumbColor = IgorColors.texte, activeTrackColor = IgorColors.texte, inactiveTrackColor = work.igor.theme.Matiere.Igor.creux,
             activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),

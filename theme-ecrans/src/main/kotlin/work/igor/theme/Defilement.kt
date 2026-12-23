@@ -27,8 +27,11 @@ import androidx.compose.ui.unit.dp
 /** L'air laissé au-dessus d'une zone qui défile : la portée de l'ombre claire d'un relief et de la lueur d'un verre allumé. */
 val AIR_DEFILEMENT = 20.dp
 
+/** Le nombre de segments droits qui dessinent la courbe du fondu. */
+private const val PALIERS = 8
+
 /** La longueur du fondu sous le haut d'une zone qui défile : ce qui monte s'y efface AVANT l'élément fixe posé au-dessus. */
-val FONDU_DEFILEMENT = 16.dp
+val FONDU_DEFILEMENT = 28.dp
 
 /**
  * Le masque du haut d'une zone qui défile, en chiffres (essayés dans DefilementTest). La zone est haussée de l'[air] : de
@@ -46,10 +49,18 @@ object MasqueHaut {
 
     /** Ce qui reste visible (0 à 1) à la hauteur [y] de la zone haussée, pour la part [t] du masque. */
     fun alpha(y: Float, air: Float, fondu: Float, t: Float): Float {
-        val k = if (y <= air) 0f else if (fondu <= 0f) 1f else ((y - air) / fondu).coerceIn(0f, 1f)
+        val v = if (y <= air) 0f else if (fondu <= 0f) 1f else ((y - air) / fondu).coerceIn(0f, 1f)
+        // Douce aux deux bouts : un grand chiffre s'éteint avant l'élément fixe, au lieu d'y paraître coupé net.
+        val k = v * v * (3f - 2f * v)
         return 1f - t * (1f - k)
     }
 }
+
+/**
+ * Pour les captures d'écran seulement : de combien (px) les pages s'ouvrent déjà défilées, afin de voir CHAQUE page en
+ * cours de défilement sous son élément fixe. Zéro partout ailleurs ; aucune application ne le change.
+ */
+object DefilementDeDepart { @Volatile var px: Int = 0 }
 
 /**
  * Un défilement vertical qui ne coupe pas ce qui dépasse de sa première ligne (l'ombre claire d'un relief, la lueur d'une
@@ -59,7 +70,7 @@ object MasqueHaut {
  * avant le haut de la zone ([MasqueHaut]) : un élément fixe posé au-dessus n'est jamais recouvert.
  */
 @Composable
-fun Modifier.defileSansCouper(etat: ScrollState = rememberScrollState(), air: Dp = AIR_DEFILEMENT): Modifier =
+fun Modifier.defileSansCouper(etat: ScrollState = rememberScrollState(DefilementDeDepart.px), air: Dp = AIR_DEFILEMENT): Modifier =
     zoneHaussee(air).fonduHaut(air) { f -> MasqueHaut.part(etat.value.toFloat(), f) }.verticalScroll(etat).padding(top = air)
 
 /**
@@ -68,7 +79,7 @@ fun Modifier.defileSansCouper(etat: ScrollState = rememberScrollState(), air: Dp
  */
 @Composable
 fun ListeSansCouper(
-    modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(),
+    modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(0, DefilementDeDepart.px),
     verticalArrangement: Arrangement.Vertical = Arrangement.Top, content: LazyListScope.() -> Unit,
 ) = LazyColumn(
     Modifier.zoneHaussee().fonduHaut(AIR_DEFILEMENT) { f -> MasqueHaut.partListe(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, state.canScrollBackward, f) }.then(modifier), state,
@@ -95,11 +106,12 @@ fun Modifier.fonduHaut(air: Dp, fondu: Dp = FONDU_DEFILEMENT, part: (fonduPx: Fl
         val f = fondu.toPx()
         val t = part(f)
         if (t > 0f) {
-            val a = air.toPx().coerceAtMost(size.height)
+            // Au point entier : à cheval sur un point, ni l'un ni l'autre des deux masques ne l'effaçait entièrement (un filet restait).
+            val a = kotlin.math.round(air.toPx()).coerceAtMost(size.height)
             val bas = (a + f).coerceAtMost(size.height)
             if (a > 0f) drawRect(Color.Black.copy(alpha = MasqueHaut.alpha(0f, a, f, t)), size = Size(size.width, a), blendMode = BlendMode.DstIn)
             if (bas > a) drawRect(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = MasqueHaut.alpha(a, a, f, t)), Color.Black), startY = a, endY = a + f),
+                Brush.verticalGradient((0..PALIERS).map { Color.Black.copy(alpha = MasqueHaut.alpha(a + f * it / PALIERS, a, f, t)) }, startY = a, endY = a + f),
                 topLeft = Offset(0f, a), size = Size(size.width, bas - a), blendMode = BlendMode.DstIn,
             )
         }

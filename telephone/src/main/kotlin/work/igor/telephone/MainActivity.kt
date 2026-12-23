@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import androidx.compose.ui.graphics.graphicsLayer
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import android.Manifest
@@ -92,6 +93,13 @@ import androidx.compose.foundation.layout.statusBars
 import work.igor.commun.horsligne.SuiviMaison
 
 private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, ModelesIa, Montre, Meteo, Reconnues, Bourse, Trajets, Apis }
+
+/** À quelle profondeur est une page : le tableau (0), ce qu'on ouvre depuis lui (1), ce qu'on ouvre depuis les réglages (2). */
+private fun profondeur(s: Screen): Int = when (s) {
+    Screen.Board -> 0
+    Screen.Talk, Screen.Settings, Screen.Coeur, Screen.Reveil, Screen.Meteo, Screen.Reconnues, Screen.Bourse -> 1
+    else -> 2
+}
 
 class MainActivity : FragmentActivity() {
     /** Chaque toucher, pour la re-veille de 30 s de « maison éteinte » (Orders.dernierToucher). */
@@ -466,7 +474,7 @@ class MainActivity : FragmentActivity() {
                         val r = withContext(Dispatchers.Default) { AppLock.tryCode(this@MainActivity, code) }
                         when (r) {
                             AppLock.Tried.Open -> onOpen()
-                            is AppLock.Tried.Wrong -> message = if (r.waitMs > 0) "Code faux. Attendez ${r.waitMs / 1000} s." else "Code faux."
+                            is AppLock.Tried.Wrong -> { Haptics.refused(window.decorView); message = if (r.waitMs > 0) "Code faux. Attendez ${r.waitMs / 1000} s." else "Code faux." }
                             is AppLock.Tried.Wait -> message = "Attendez encore ${r.ms / 1000 + 1} s."
                         }
                         typed = ""
@@ -722,6 +730,15 @@ class MainActivity : FragmentActivity() {
         if (texteBandeau != null) work.igor.telephone.horsligne.BandeauMaison(texteBandeau) { House.masqueBandeau() }
         Box(Modifier.weight(1f).fillMaxWidth().then(if (texteBandeau != null) Modifier.consumeWindowInsets(margesHaut()) else Modifier)) {
             val b = board
+            // Croquis 176, le téléphone seulement : une page arrive par la droite (280 ms) et « retour » fait l'inverse (PageQuiGlisse) ;
+            // sous la feuille d'options, l'écran recule un peu (320 ms). Rien si les animations sont supprimées.
+            val enMouvement = !wall && autoradio == null
+            val aCoteTot = wall && work.igor.commun.TableauTablette.partage(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()).feuilleACote
+            val recul = work.igor.theme.partGlissante(if (enMouvement && !aCoteTot && sheet?.entity?.let(states::get) != null) 1f else 0f, work.igor.commun.theme.Mouvement.FEUILLE_MS)
+            PageQuiGlisse(screen, profondeur(screen), actif = enMouvement, Modifier.fillMaxSize().graphicsLayer {
+                val r = work.igor.commun.theme.Mouvement.echelleSousFeuille(recul.value)
+                if (r != 1f) { scaleX = r; scaleY = r; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.3f) }
+            }) {
             when {
                 // Avant le tableau : les écrans de la voiture lisent la mémoire de l'application, ils marchent sans le site.
                 autoradio != null && screen == Screen.Board -> work.igor.telephone.voiture.DemarrageAutoradioEcran(autoradio)
@@ -879,6 +896,7 @@ class MainActivity : FragmentActivity() {
                     extraPages = if (here == null || here.board == landing?.board) pagesAppli else emptyList(),
                     bottomBar = barreDuBas,
                 ) } }
+            }
             }
             // L'ouverture de l'application (croquis 74, 3.4) : l'œil cligne, descend dans la barre « Demander à Igor », puis
             // une onde éveille l'accueil. Le téléphone seulement (ni tablette ni autoradio), une seule fois par lancement.

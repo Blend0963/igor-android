@@ -98,7 +98,7 @@ internal fun dort(r: NuitResume): Int {
 fun SanteVue(d: DonneesSante, onglet: OngletSante, onOnglet: (OngletSante) -> Unit, onCoeur: () -> Unit, maintenant: Long, zone: ZoneId,
              nuitId: String? = null, onNuit: (String) -> Unit = {}, onDetailNuit: (() -> Unit)? = null, enTete: (@Composable () -> Unit)? = null,
              /** Où en est le défilement de la page (une capture le fixe). */
-             defilement: androidx.compose.foundation.ScrollState = androidx.compose.foundation.rememberScrollState()) {
+             defilement: androidx.compose.foundation.ScrollState = androidx.compose.foundation.rememberScrollState(work.igor.theme.DefilementDeDepart.px)) {
     Column(Modifier.fillMaxWidth()) {
         TitrePage("Santé", null, if (onglet == OngletSante.Sommeil) etatCourt(d.montre, zone, batterie = false) else etatCourt(d.montre, zone))
         // L'entrée d'Igor Sport, en haut de Santé quand l'application est là (l'onglet Sport s'y est fondu).

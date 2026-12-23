@@ -93,6 +93,25 @@ class RetoursAppareilPreuvesTest {
         for (c in coins(b.onglet, 5f)) assertEquals("un coin de l'onglet a changé", 0f, change(repos, presse, c, seuil = 0))
     }
 
+    /** Le bord gauche de [r] (son liseré), sur le tiers du milieu de sa hauteur, ramené à l'image. */
+    private fun bordGauche(r: Rect, image: BufferedImage): Rect {
+        val k = image.width / LARGEUR
+        return Rect((r.left * k).toInt().toFloat(), (r.top + r.height / 3) * k, (r.left * k).toInt() + 2f, (r.bottom - r.height / 3) * k)
+    }
+
+    @Test fun `la matiere s'enfonce avec le doigt meme quand le toucher est pose apres elle, et jamais celle du parent`() {
+        // Dans le vrai code, la matière vient avant le `clickable` (une tuile : `.verre(…).combinedClickable(…)`) : sans la
+        // pièce du socle, seules les lettres rétrécissaient, la plaque ne bougeait pas.
+        val b = BornesPieces()
+        val repos = image { SocleIgor { PiecesMatierePuisToucher(false, b) } }
+        val presse = image { SocleIgor { PiecesMatierePuisToucher(true, b) } }
+        // La plaque touchée rétrécit : son liseré quitte son bord.
+        assertTrue("la plaque ne s'enfonce pas", change(repos, presse, bordGauche(b.seule, repos)) > 0.5f)
+        assertTrue("le bouton dans la carte ne s'enfonce pas", change(repos, presse, bordGauche(b.enfant, repos)) > 0.5f)
+        // La carte qui contient le bouton touché ne bouge pas.
+        assertEquals("la carte du parent a bougé", 0f, change(repos, presse, bordGauche(b.parent, repos), seuil = 0))
+    }
+
     @Test fun `l'essai sait voir le rectangle d'avant, celui de Compose sans le socle`() {
         val b = Bornes()
         val repos = image { PiecesAppui(false, b) }

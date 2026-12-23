@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import androidx.compose.ui.graphics.graphicsLayer
 import work.igor.theme.verreFlottant
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
@@ -88,6 +89,14 @@ class Vue(
     val ignores: Set<String> get() = reglages.ignores.map { it.code }.toSet()
 }
 
+/** La fenêtre de l'autoradio qui s'ouvre (croquis 176) : elle monte de 14 px en fondu, 220 ms ; [posee] : déjà là, sans mouvement. */
+@Composable
+private fun fenetreQuiSeLeve(posee: Boolean): Modifier {
+    val part = remember { Animatable(if (posee) 1f else 0f) }
+    LaunchedEffect(Unit) { if (part.value < 1f) part.animateTo(1f, work.igor.theme.mouvement(work.igor.commun.theme.Mouvement.ETAT_MS)) }
+    return Modifier.graphicsLayer { val p = part.value; if (p < 1f) { alpha = p; translationY = work.igor.commun.theme.Mouvement.leveeFenetre(p, 14.dp.toPx()) } }
+}
+
 /**
  * Les écrans de l'autoradio : le bandeau et ses onglets, les réglages à deux colonnes, « Plus », « Parler à Igor ».
  * [etat], [horloge] et [zone] ont leurs valeurs d'usage ; les captures les fixent.
@@ -168,6 +177,11 @@ fun HoteAutoradio(
         mouvementsReduits = reduits,
         onFin = { mot -> if (mot != null) motParler = mot },
     )
+    // Croquis 176 : une fenêtre se lève de 14 px en fondu (220 ms) ; rien d'autre ne bouge. Celles déjà ouvertes quand
+    // l'écran se compose (une rotation, les captures) sont posées d'un coup : on retient LESQUELLES (chaque ouverture crée
+    // son propre objet), pas « la première composition » : la page se compose plus tard que cet hôte.
+    val auDepart = remember { etat.fenetresOuvertes() }
+    val leve: @Composable (Any) -> Modifier = { f -> fenetreQuiSeLeve(posee = reduits || auDepart.any { it === f }) }
     Planche {
       val halo = remember { HaloParler() }
       CompositionLocalProvider(LocalVitre provides laVitre, LocalContexteEcoute provides contexte, LocalMotParler provides motParler, LocalHaloParler provides halo) {
@@ -183,7 +197,7 @@ fun HoteAutoradio(
         Box(Modifier.sousVitre()) { Bandeau(vue, meteo, route.igor) }
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
         etat.chercher?.let { c ->
-            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(c)).fondIgor(autoradio = true)) {
                 Chercher(
                     c, voiture.mesures[Pids.VITESSE]?.valeur?.takeIf { Regles.enLecture(voiture) }, guide(route),
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) },
@@ -193,7 +207,7 @@ fun HoteAutoradio(
             }
         }
         etat.stations?.let { st ->
-            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(st)).fondIgor(autoradio = true)) {
                 Stations(
                     st, guide(route), maintenant,
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() },
@@ -202,14 +216,14 @@ fun HoteAutoradio(
             }
         }
         etat.surLeTrajet?.let { s ->
-            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(s)).fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreSurLeTrajet(
                     s, onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
                 )
             }
         }
         if (etat.etapes) {
-            Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(etat.fenetreEtapes)).fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreEtapes(
                     route.etapes,
                     onGeste = { g -> vue.geste(GesteAutoradio.Trajet(g)) },

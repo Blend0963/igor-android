@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.billeQuiRoule
 import androidx.compose.ui.draw.drawBehind
 import work.igor.theme.verre
 import work.igor.theme.Matiere
@@ -81,7 +82,8 @@ fun Interrupteur(allume: Boolean, nom: String, onChange: (Boolean) -> Unit, modi
             .clickable(role = Role.Switch) { onChange(!allume) }
             .semantics { contentDescription = nom; stateDescription = if (allume) "allumé" else "éteint" },
     ) {
-        Box(Modifier.align(if (allume) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 4.dp).size(18.dp)
+        // Croquis 176 : la bille roule dans son creux (220 ms).
+        Box(Modifier.align(if (allume) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 4.dp).billeQuiRoule(allume, 18.dp).size(18.dp)
             .drawBehind {
                 // Allumée, la bille porte une ombre diffuse (« 0 2px 5px rgba(0,0,0,.4) »), en paliers.
                 if (allume) ombreEnDegrades(Color.Black.copy(alpha = 0.4f), 2.dp.toPx(), 5.dp.toPx(), 0f, size.minDimension / 2)

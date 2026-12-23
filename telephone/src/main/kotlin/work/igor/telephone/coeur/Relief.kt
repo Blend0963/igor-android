@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.piece
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
@@ -35,10 +36,23 @@ internal val billeArret = Color(0xFF77726A)
  * puis le relief entier du croquis (6 6 14 sombre, −5 −5 12 clair), puis le dégradé [pinceau]. Le texte posé dessus est à l'encre.
  */
 internal fun Modifier.plein(rayon: Dp, pinceau: Brush = degradeAmbre, lueur: Color = Color(0x73E2A94A)): Modifier =
-    ombre(lueur, 0.dp, 22.dp, (-4).dp, rayon)
-        .ombre(Color(0x12FFFFFF), (-5).dp, 12.dp, 0.dp, rayon, dx = (-5).dp)
+    // Croquis 176 : le bouton plein s'enfonce d'un seul tenant et « sa lueur s'éteint un instant » sous le doigt.
+    piece { enfoncee -> lueurDuPlein(rayon, lueur, enfoncee) }.corpsDuPlein(rayon, pinceau)
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.lueurDuPlein(rayon: Dp, lueur: Color, enfoncee: Float) {
+    val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+    ombrePortee(lueur.copy(alpha = lueur.alpha * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)), 0f, 0f, 22.dp.toPx(), r, retrait = 4.dp.toPx())
+}
+
+private fun Modifier.corpsDuPlein(rayon: Dp, pinceau: Brush): Modifier =
+    ombre(Color(0x12FFFFFF), (-5).dp, 12.dp, 0.dp, rayon, dx = (-5).dp)
         .ombre(Color(0x85000000), 6.dp, 14.dp, 0.dp, rayon, dx = 6.dp)
         .clip(RoundedCornerShape(rayon)).background(pinceau)
+
+/** Pour les captures : le bouton plein tel qu'il est quand il est enfoncé de [enfoncee] (la lueur seule ; l'échelle est donnée à côté). */
+internal object PleinPourCapture {
+    fun Modifier.pleinFige(rayon: Dp, enfoncee: Float): Modifier = drawBehind { lueurDuPlein(rayon, Color(0x73E2A94A), enfoncee) }.corpsDuPlein(rayon, degradeAmbre)
+}
 
 /** Le nombre de paliers du socle (pour les ombres intérieures, encore en paliers comme le creux du socle). */
 private fun nombreDePaliers(flouPx: Float, alpha: Float): Int = work.igor.commun.theme.ThemeIgor.nombreDePaliers(flouPx, alpha.toDouble())

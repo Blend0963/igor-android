@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.piece
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -224,7 +225,8 @@ val AmbrePlein = listOf(Color(0xFFF0BD62), Color(0xFFC98F33))
  * (« 0 0 22px -4px rgba(226,169,74,.45) », sans flou : ombreEnDegrades).
  */
 fun Modifier.plein(rayon: Dp): Modifier = this
-    .drawBehind { ombreEnDegrades(Color(0x73E2A94A), 0f, 22.dp.toPx(), -4.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
+    // Croquis 176 : le bouton plein s'enfonce d'un seul tenant et sa lueur s'éteint un instant sous le doigt.
+    .piece { enfoncee -> ombreEnDegrades(Color(0x73E2A94A).let { it.copy(alpha = it.alpha * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)) }, 0f, 22.dp.toPx(), -4.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
     .verre(rayon).drawBehind { drawRect(degradeEnBiais(145f, AmbrePlein)) }
 
 /** Le rouge d'« Arrêter » et de la vitesse au-dessus de la limite (« stop », « trop ») : de haut en bas. */

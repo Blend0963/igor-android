@@ -15,6 +15,16 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.TraversableNode
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.node.traverseAncestors
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import work.igor.commun.theme.Mouvement
@@ -30,16 +40,19 @@ import work.igor.commun.theme.Mouvement
  */
 object AppuiIgor : IndicationNodeFactory {
     /** La taille de la pièce sous le doigt, et celle du rebond quand elle ressort. */
-    const val ENFONCE = 0.97f
-    const val REBOND = 1.02f
+    const val ENFONCE = Mouvement.ENFONCE
+    const val REBOND = Mouvement.REBOND
 
     override fun create(interactionSource: InteractionSource): DelegatableNode = Noeud(interactionSource)
     override fun equals(other: Any?): Boolean = other === this
     override fun hashCode(): Int = 1_760
 
-    private class Noeud(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+    private class Noeud(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode, LayoutAwareModifierNode {
         private val echelle = Animatable(1f)
         private var enCours: Job? = null
+        /** La pièce (verre, bouton plein) posée AVANT le `clickable` sur le même élément : c'est elle qui s'enfonce, matière comprise. */
+        private var piece: PieceNoeud? = null
+        private var cherchee = false
 
         override fun onAttach() {
             coroutineScope.launch {
@@ -53,6 +66,7 @@ object AppuiIgor : IndicationNodeFactory {
                     }
                     val presse = presses.isNotEmpty()
                     if (presse != avant) {
+                        cherchePiece()
                         enCours?.cancel()
                         // « Supprimer les animations » (réglage d'Android) : la pièce est enfoncée ou ne l'est pas, sans mouvement.
                         val fige = currentValueOf(LocalAnimationsReduites) ?: animationsSupprimees(currentValueOf(LocalContext))
@@ -71,10 +85,73 @@ object AppuiIgor : IndicationNodeFactory {
             }
         }
 
+        override fun onDetach() { piece?.let { it.echelle = null; it.invalidateDraw() }; piece = null; cherchee = false }
+
+        /**
+         * La pièce la plus en dehors qui occupe EXACTEMENT le rectangle de ce `clickable` : la matière posée avant lui sur
+         * le même élément. Jamais celle d'un parent plus grand : toucher un bouton dans une carte n'enfonce pas la carte.
+         */
+        private fun cherchePiece() {
+            // (Une pièce retirée de l'écran, une tuile dont la matière a changé : on la cherche de nouveau.)
+            if (piece?.isAttached == false) { piece = null; cherchee = false }
+            if (cherchee) return
+            // Pas encore posé à l'écran (un appui avant la première mise en page) : on cherchera une fois posé ([onPlaced]).
+            val pose = runCatching { requireLayoutCoordinates().let { it.isAttached && it.size != IntSize.Zero } }.getOrDefault(false)
+            if (!pose) return
+            cherchee = true
+            piece = pieceDuMemeElement()?.also { it.echelle = { echelle.value }; it.invalidateDraw() }
+            if (piece != null) invalidateDraw()
+        }
+
+        override fun onPlaced(coordinates: LayoutCoordinates) { if (!cherchee && echelle.value != 1f) cherchePiece() }
+
+        private fun pieceDuMemeElement(): PieceNoeud? {
+            fun place(n: DelegatableNode) = runCatching { n.requireLayoutCoordinates().takeIf { it.isAttached }?.let { it.positionInRoot() to it.size } }.getOrNull()
+            val mienne = place(this) ?: return null
+            var trouvee: PieceNoeud? = null
+            traverseAncestors(ClePiece) { n ->
+                val p = n as? PieceNoeud
+                val sienne = p?.let(::place)
+                if (p != null && sienne != null && sienne.second == mienne.second && (sienne.first - mienne.first).getDistance() < 1f) { trouvee = p; true } else false
+            }
+            return trouvee
+        }
+
         override fun ContentDrawScope.draw() {
             val e = echelle.value
-            if (e == 1f) drawContent() else scale(e, e, center) { this@draw.drawContent() }
+            if (e == 1f || piece != null) drawContent() else scale(e, e, center) { this@draw.drawContent() }
         }
+    }
+}
+
+private object ClePiece
+
+/**
+ * Une PIÈCE : ce qui s'enfonce d'un seul tenant sous le doigt, matière comprise (le relief, la plaque, ses ombres, sa
+ * lueur). Un `clickable` posé APRÈS la matière sur le même élément n'atteint que ce qui est dessiné après lui (les
+ * lettres) : la pièce, posée en tête de la matière ([verre] le fait), reçoit l'échelle de l'appui et se dessine entière
+ * à cette échelle. [lueur] : ce que la pièce dessine sous elle et qui s'éteint sous le doigt (le bouton plein du croquis
+ * 176 : « sa lueur s'éteint un instant ») ; elle reçoit de combien la pièce est enfoncée (0 au repos, 1 au fond).
+ * Sans appui, elle ne fait rien : ni calcul ni dessin de plus.
+ */
+fun Modifier.piece(lueur: (DrawScope.(enfoncee: Float) -> Unit)? = null): Modifier = this then PieceElement(lueur)
+
+private class PieceElement(private val lueur: (DrawScope.(Float) -> Unit)?) : ModifierNodeElement<PieceNoeud>() {
+    override fun create() = PieceNoeud(lueur)
+    override fun update(node: PieceNoeud) { if (node.lueur !== lueur) { node.lueur = lueur; node.invalidateDraw() } }
+    override fun equals(other: Any?): Boolean = other is PieceElement && other.lueur === lueur
+    override fun hashCode(): Int = lueur?.hashCode() ?: 0
+}
+
+internal class PieceNoeud(var lueur: (DrawScope.(Float) -> Unit)?) : Modifier.Node(), DrawModifierNode, TraversableNode {
+    override val traverseKey: Any = ClePiece
+    /** L'échelle que lui donne l'appui ; null : personne n'appuie. */
+    var echelle: (() -> Float)? = null
+
+    override fun ContentDrawScope.draw() {
+        val e = echelle?.invoke() ?: 1f
+        if (e == 1f) { lueur?.invoke(this, 0f); drawContent() }
+        else scale(e, e, center) { lueur?.invoke(this, Mouvement.partEnfoncee(e)); this@draw.drawContent() }
     }
 }
 

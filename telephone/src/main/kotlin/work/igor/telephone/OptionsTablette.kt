@@ -110,10 +110,8 @@ internal fun InterrupteurTete(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
             .clickable(interactionSource = null, indication = null, role = Role.Switch) { Haptics.touch(view); onCall(o.call) },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.size(56.dp, 32.dp),
-            contentAlignment = if (o.on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.matchParentSize().creux(16.dp)); Box(Modifier.padding(3.dp).size(26.dp).bille(if (o.on) work.igor.telephone.coeur.billeMarche else work.igor.telephone.coeur.billeArret)) }
+        // La même pièce que partout (croquis 176 : la bille roule dans son creux).
+        work.igor.telephone.coeur.Interrupteur(o.on, largeur = 56.dp, hauteur = 32.dp)
     }
 }
 
@@ -152,6 +150,16 @@ private fun Rail(
     // Le geste garde sa clé (le nom du réglage) d'une mise à jour d'état à l'autre ; il lit toujours les dernières fonctions.
     val onPart by androidx.compose.runtime.rememberUpdatedState(onPart)
     val onFin by androidx.compose.runtime.rememberUpdatedState(onFin)
+    // Croquis 176 : un cran tous les dix pour cent sous le doigt, la butée aux deux bouts.
+    val vue = LocalView.current
+    val derniere = remember { FloatArray(1) { Float.NaN } }
+    fun glisse(p: Float) {
+        val apres = p.coerceIn(0f, 1f)
+        val avant = derniere[0].takeIf { !it.isNaN() } ?: (part ?: apres)
+        derniere[0] = apres
+        Haptics.slider(vue, avant, apres)
+        onPart(p)
+    }
     Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(nom, style = style.copy(color = IgorColors.pale, fontSize = 14.sp), maxLines = 1, modifier = Modifier.width(66.dp))
         Spacer(Modifier.width(12.dp))
@@ -160,7 +168,7 @@ private fun Rail(
             Modifier.weight(1f).fillMaxHeight()
                 .semantics { contentDescription = description; stateDescription = etat }
                 .pointerInput(cle) {
-                    detectHorizontalDragGestures(onDragEnd = { onFin() }, onDragCancel = { onFin() }, onHorizontalDrag = { change, _ -> onPart(change.position.x / size.width) })
+                    detectHorizontalDragGestures(onDragEnd = { derniere[0] = Float.NaN; onFin() }, onDragCancel = { derniere[0] = Float.NaN; onFin() }, onHorizontalDrag = { change, _ -> glisse(change.position.x / size.width) })
                 }
                 .pointerInput(cle) { detectTapGestures { p -> onPart(p.x / size.width); onFin() } },
             contentAlignment = Alignment.CenterStart,

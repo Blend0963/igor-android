@@ -272,43 +272,90 @@ fun Modifier.verre(
 ): Modifier {
     val forme = RoundedCornerShape(rayon)
     return this
-        .drawBehind {
-            val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-            // Les petites pièces (pastilles, boutons ronds) ont des ombres plus courtes que les cartes.
-            val k = (size.minDimension / 64.dp.toPx()).coerceIn(0.45f, 1f)
-            if (allume == null) {
-                // Comme en CSS, la première ombre listée (la sombre) passe au-dessus : la claire se peint d'abord.
-                ombrePortee(matiere.lumiere, -5.dp.toPx() * k, -5.dp.toPx() * k, 12.dp.toPx() * k, r)
-                ombrePortee(Matiere.sombre, 6.dp.toPx() * k, 6.dp.toPx() * k, 14.dp.toPx() * k, r)
-            } else clipPath(contour(r), ClipOp.Difference) {
-                // La plaque est translucide : ni l'ombre ni la lueur ne doivent se voir à travers elle.
-                ombrePortee(allume.copy(alpha = 0.55f), 0f, 0f, 26.dp.toPx() * k, r, retrait = 8.dp.toPx() * k)
-                ombrePortee(Color.Black.copy(alpha = 0.70f), 0f, 16.dp.toPx() * k, 30.dp.toPx() * k, r, retrait = 14.dp.toPx() * k)
-            }
-        }
+        .piece()
+        .drawBehind { ombresVerre(rayon, allume, matiere) }
         .clip(forme)
-        .then(if (allume == null) Modifier.background(matiere.bosse) else Modifier.drawBehind {
-            // Le voile blanc de la plaque, à 160° (de haut en bas, un peu vers la droite).
-            if (dense) drawRect(matiere.fond)
-            val vx = 0.342f; val vy = 0.940f
-            val demi = (vx * size.width + vy * size.height) / 2
-            val c = Offset(size.width / 2, size.height / 2)
-            drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.04f)),
-                start = Offset(c.x - vx * demi, c.y - vy * demi), end = Offset(c.x + vx * demi, c.y + vy * demi)))
-            // Le halo : une ellipse partie du coin haut gauche, de rayons 140 % de la largeur et 120 % de la hauteur.
-            val rx = size.width * 1.4f; val ry = size.height * 1.2f
-            scale(1f, ry / rx, pivot = Offset.Zero) {
-                drawRect(Brush.radialGradient(0f to allume.copy(alpha = 0.30f), 0.62f to allume.copy(alpha = 0.05f), 1f to allume.copy(alpha = 0.05f), center = Offset.Zero, radius = rx),
-                    size = Size(size.width, size.height * rx / ry))
-            }
-        })
+        .then(if (allume == null) Modifier.background(matiere.bosse) else Modifier.drawBehind { plaqueVerre(allume, matiere, dense) })
         .then(if (allume == null) Modifier else Modifier.border(1.dp, allume.copy(alpha = 0.42f), forme).drawWithContent {
             drawContent()
-            // Le reflet : un croissant d'un pixel sous le bord du haut, qui suit les deux arrondis.
-            val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-            val un = 1.dp.toPx()
-            clipPath(contour(r, dy = un, rentre = un), ClipOp.Difference) { drawPath(contour(r, rentre = un), Teintes.reflet) }
+            refletVerre(rayon)
         })
+}
+
+/** Les ombres d'une carte, hors d'elle : celles du relief (sans [allume]) ou celles de la plaque de verre. */
+internal fun DrawScope.ombresVerre(rayon: Dp, allume: Color?, matiere: Matiere) {
+    val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+    // Les petites pièces (pastilles, boutons ronds) ont des ombres plus courtes que les cartes.
+    val k = (size.minDimension / 64.dp.toPx()).coerceIn(0.45f, 1f)
+    if (allume == null) {
+        // Comme en CSS, la première ombre listée (la sombre) passe au-dessus : la claire se peint d'abord.
+        ombrePortee(matiere.lumiere, -5.dp.toPx() * k, -5.dp.toPx() * k, 12.dp.toPx() * k, r)
+        ombrePortee(Matiere.sombre, 6.dp.toPx() * k, 6.dp.toPx() * k, 14.dp.toPx() * k, r)
+    } else clipPath(contour(r), ClipOp.Difference) {
+        // La plaque est translucide : ni l'ombre ni la lueur ne doivent se voir à travers elle.
+        ombrePortee(allume.copy(alpha = 0.55f), 0f, 0f, 26.dp.toPx() * k, r, retrait = 8.dp.toPx() * k)
+        ombrePortee(Color.Black.copy(alpha = 0.70f), 0f, 16.dp.toPx() * k, 30.dp.toPx() * k, r, retrait = 14.dp.toPx() * k)
+    }
+}
+
+/** Le dedans de la plaque de verre : le voile blanc et le halo de la couleur. */
+internal fun DrawScope.plaqueVerre(allume: Color, matiere: Matiere, dense: Boolean) {
+    // Le voile blanc de la plaque, à 160° (de haut en bas, un peu vers la droite).
+    if (dense) drawRect(matiere.fond)
+    val vx = 0.342f; val vy = 0.940f
+    val demi = (vx * size.width + vy * size.height) / 2
+    val c = Offset(size.width / 2, size.height / 2)
+    drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.04f)),
+        start = Offset(c.x - vx * demi, c.y - vy * demi), end = Offset(c.x + vx * demi, c.y + vy * demi)))
+    // Le halo : une ellipse partie du coin haut gauche, de rayons 140 % de la largeur et 120 % de la hauteur.
+    val rx = size.width * 1.4f; val ry = size.height * 1.2f
+    scale(1f, ry / rx, pivot = Offset.Zero) {
+        drawRect(Brush.radialGradient(0f to allume.copy(alpha = 0.30f), 0.62f to allume.copy(alpha = 0.05f), 1f to allume.copy(alpha = 0.05f), center = Offset.Zero, radius = rx),
+            size = Size(size.width, size.height * rx / ry))
+    }
+}
+
+/** Le reflet : un croissant d'un pixel sous le bord du haut, qui suit les deux arrondis. */
+internal fun DrawScope.refletVerre(rayon: Dp) {
+    val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
+    val un = 1.dp.toPx()
+    clipPath(contour(r, dy = un, rentre = un), ClipOp.Difference) { drawPath(contour(r, rentre = un), Teintes.reflet) }
+}
+
+/** Dessine [bloc] à [alpha] d'opacité, d'un seul tenant (un calque), avec [marge] de place autour pour ce qui déborde. */
+internal fun DrawScope.calque(alpha: Float, marge: Float = 0f, bloc: DrawScope.() -> Unit) {
+    if (alpha <= 0f) return
+    if (alpha >= 1f) { bloc(); return }
+    val toile = drawContext.canvas
+    toile.saveLayer(androidx.compose.ui.geometry.Rect(-marge, -marge, size.width + marge, size.height + marge), androidx.compose.ui.graphics.Paint().apply { this.alpha = alpha })
+    bloc()
+    toile.restore()
+}
+
+/**
+ * La carte qui DEVIENT du verre (croquis 176 : « la tuile s'enfonce, puis devient du verre : la couleur de la lampe monte
+ * en fondu », 220 ms). Au repos, c'est exactement [verre] ; pendant le changement, le relief s'efface pendant que la
+ * plaque, sa couleur, son liseré et sa lueur montent ([part] : 0 relief, 1 verre ; [couleur] : celle du verre qui arrive
+ * ou qui s'en va).
+ */
+fun Modifier.verreEntreDeux(rayon: Dp, couleur: Color, part: Float, matiere: Matiere = Matiere.Igor): Modifier {
+    if (part <= 0f) return verre(rayon, null, matiere)
+    if (part >= 1f) return verre(rayon, couleur, matiere)
+    val forme = RoundedCornerShape(rayon)
+    return this
+        .piece()
+        .drawBehind {
+            val marge = 48.dp.toPx()
+            calque(1f - part, marge) { ombresVerre(rayon, null, matiere) }
+            calque(part, marge) { ombresVerre(rayon, couleur, matiere) }
+        }
+        .clip(forme)
+        .drawBehind {
+            calque(1f - part) { drawRect(matiere.bosse) }
+            calque(part) { plaqueVerre(couleur, matiere, false) }
+        }
+        .border(1.dp, couleur.copy(alpha = 0.42f * part), forme)
+        .drawWithContent { drawContent(); calque(part) { refletVerre(rayon) } }
 }
 
 /**

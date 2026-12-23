@@ -79,6 +79,24 @@ internal fun PiecesAppui(presse: Boolean, bornes: Bornes = Bornes()) {
     }
 }
 
+/**
+ * L'ordre du vrai code : la matière PUIS le toucher (une tuile, un bouton). [seule] : une plaque touchée ; [parent] : une
+ * carte qui contient [enfant], seul touché.
+ */
+@Composable
+internal fun PiecesMatierePuisToucher(presse: Boolean, bornes: BornesPieces) {
+    val seule = remember { MutableInteractionSource() }
+    val enfant = remember { MutableInteractionSource() }
+    if (presse) LaunchedEffect(Unit) { repeat(3) { kotlinx.coroutines.yield() }; seule.emit(PressInteraction.Press(Offset(20f, 20f))); enfant.emit(PressInteraction.Press(Offset(20f, 20f))) }
+    Column(Modifier.fillMaxSize().fondIgor().padding(40.dp), verticalArrangement = Arrangement.spacedBy(60.dp)) {
+        Box(Modifier.size(220.dp, 110.dp).onGloballyPositioned { bornes.seule = it.boundsInRoot() }.verre(20.dp, allume = Teintes.orange).clickable(seule, LocalIndication.current, role = Role.Button) {})
+        Box(Modifier.size(260.dp, 160.dp).onGloballyPositioned { bornes.parent = it.boundsInRoot() }.verre(20.dp, allume = Teintes.orange), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(120.dp, 56.dp).onGloballyPositioned { bornes.enfant = it.boundsInRoot() }.verre(20.dp, allume = Teintes.orange).clickable(enfant, LocalIndication.current, role = Role.Button) {})
+        }
+    }
+}
+internal class BornesPieces { var seule = androidx.compose.ui.geometry.Rect.Zero; var parent = androidx.compose.ui.geometry.Rect.Zero; var enfant = androidx.compose.ui.geometry.Rect.Zero }
+
 class RetoursAppareilShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = Pliant.ou(Pliant.EXTERIEUR))
 

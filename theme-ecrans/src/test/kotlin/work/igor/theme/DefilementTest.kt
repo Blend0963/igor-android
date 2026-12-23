@@ -26,6 +26,8 @@ class DefilementTest {
         for (y in listOf(0f, 1f, 10f, air)) assertEquals(0f, MasqueHaut.alpha(y, air, fondu, t), 0f)
         // Le fondu se fait SOUS le haut de la zone : croissant, entier au bout de [fondu].
         assertTrue(MasqueHaut.alpha(air + 4f, air, fondu, t) < MasqueHaut.alpha(air + 12f, air, fondu, t))
+        // Presque rien juste sous l'élément fixe : un grand chiffre n'y est pas coupé net (« 63 » sur Santé).
+        assertTrue(MasqueHaut.alpha(air + fondu * 0.12f, air, fondu, t) < 0.05f)
         assertEquals(1f, MasqueHaut.alpha(air + fondu, air, fondu, t), 0f)
         assertEquals(1f, MasqueHaut.alpha(500f, air, fondu, t), 0f)
     }

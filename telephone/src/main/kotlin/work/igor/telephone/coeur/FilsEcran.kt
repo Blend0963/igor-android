@@ -248,7 +248,7 @@ fun FilVue(e: FilEtat, a: FilActions, maintenant: Long, zone: ZoneId, lecture: S
             Text("⋮", style = txt.copy(fontSize = 20.sp, color = IgorColors.pale),
                 modifier = Modifier.semantics { contentDescription = "Menu du fil" }.clickable(role = Role.Button, onClick = a.onMenu).padding(horizontal = 12.dp, vertical = 4.dp))
         }
-        val liste = rememberLazyListState()
+        val liste = rememberLazyListState(0, work.igor.theme.DefilementDeDepart.px)
         val n = (f?.messages?.size ?: 0) + if (e.enCours) 1 else 0
         LaunchedEffect(n, e.partiel.length / 200) { if (n > 0) liste.animateScrollToItem(n - 1) }
         Box(Modifier.weight(1f).fillMaxWidth()) {

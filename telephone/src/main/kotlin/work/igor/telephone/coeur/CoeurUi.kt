@@ -1,5 +1,7 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.placeDuTrait
+import work.igor.theme.traitGlissant
 import work.igor.theme.fondIgor
 import work.igor.theme.creux
 import work.igor.theme.pastilleGlissante
@@ -144,13 +146,15 @@ internal fun BarreRetour(titre: String, onRetour: () -> Unit, sous: (@Composable
 internal fun Onglets(actif: OngletCoeur, visibles: List<OngletCoeur>, onChoix: (OngletCoeur) -> Unit) {
     if (visibles.size < 2) return
     // Croquis 172, planche A : les pages d'Igor en mots, celle qu'on regarde en clair sur un trait rouge.
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = MARGE).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Croquis 176 : le trait glisse d'un mot à l'autre (220 ms).
+    val traits = remember { work.igor.theme.PlacesTrait() }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = MARGE).padding(bottom = 14.dp).traitGlissant(traits, visibles, actif, IgorColors.rouge), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         visibles.forEach { o ->
             val oui = o == actif
             Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).cible48(28.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onChoix(o) }, verticalArrangement = Arrangement.Center) {
                 Text(o.titre, style = txt.copy(fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = if (oui) IgorColors.texte else IgorColors.pale), maxLines = 1)
                 Spacer(Modifier.height(7.dp))
-                Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth().height(2.5.dp).clip(RoundedCornerShape(2.dp)).background(if (oui) IgorColors.rouge else Color.Transparent))
+                Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth().height(2.5.dp).placeDuTrait(traits, o))
             }
         }
     }

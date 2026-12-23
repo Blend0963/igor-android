@@ -397,7 +397,7 @@ internal fun LockAgain(activity: FragmentActivity, onOpen: () -> Unit, onCancel:
                     checking = false
                     when (r) {
                         AppLock.Tried.Open -> onOpen()
-                        is AppLock.Tried.Wrong -> message = if (r.waitMs > 0) "Code faux. Attendez ${r.waitMs / 1000} s." else "Code faux."
+                        is AppLock.Tried.Wrong -> { Haptics.refused(activity.window.decorView); message = if (r.waitMs > 0) "Code faux. Attendez ${r.waitMs / 1000} s." else "Code faux." }
                         is AppLock.Tried.Wait -> message = "Attendez encore ${r.ms / 1000 + 1} s."
                     }
                 }

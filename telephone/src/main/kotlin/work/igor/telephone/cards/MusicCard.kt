@@ -79,7 +79,7 @@ fun MusicView(card: MusicCard, env: CardEnv) {
                 // Followed while the finger moves, sent once when it lets go.
                 var held by remember(player) { mutableStateOf<Float?>(null) }
                 Slider(
-                    value = held ?: v, onValueChange = { held = it }, valueRange = 0f..100f,
+                    value = held ?: v, onValueChange = work.igor.theme.avecCrans(held ?: v, 0f..100f) { held = it }, valueRange = 0f..100f,
                     onValueChangeFinished = { held?.let { env.onCall(volumeCall(player, it)) }; held = null },
                     modifier = Modifier.weight(1f).semantics { contentDescription = "Volume" },
                     colors = SliderDefaults.colors(thumbColor = IgorColors.texte, activeTrackColor = IgorColors.texte, inactiveTrackColor = IgorColors.carte2),

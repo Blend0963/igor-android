@@ -205,11 +205,12 @@ fun TitreBascule(etat: ExplorerEtat, modifier: Modifier = Modifier) {
     val mode by etat.carte.mode.collectAsState()
     var montre by remember { mutableStateOf(false) }
     var premier by remember { mutableStateOf(true) }
-    val vibreur = LocalHapticFeedback.current
+    // Par le point d'entrée unique du socle (croquis 176) : le même motif léger, le réglage d'Android respecté.
+    val vibreur = work.igor.theme.retour()
     LaunchedEffect(mode) {
         if (premier) { premier = false; return@LaunchedEffect }
         if (mode != ModeCarte.SPORT) return@LaunchedEffect
-        vibreur.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        vibreur.cran()
         montre = true; delay(work.igor.commun.explorer.ModeSport.DUREE_BASCULE_MS); montre = false
     }
     AnimatedVisibility(montre, modifier, enter = fadeIn(tween(250)), exit = fadeOut(tween(400))) {

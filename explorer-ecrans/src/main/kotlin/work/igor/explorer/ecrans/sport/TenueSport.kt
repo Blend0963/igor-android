@@ -1,5 +1,9 @@
 package work.igor.explorer.ecrans.sport
 
+import work.igor.theme.placeDeChoix
+import work.igor.theme.pastilleSuivie
+import work.igor.theme.billeQuiRoule
+import work.igor.theme.piece
 import androidx.compose.foundation.verticalScroll
 import work.igor.explorer.ecrans.ui.refletCarte
 import androidx.compose.foundation.Canvas
@@ -292,11 +296,12 @@ fun Modifier.coupe(): Modifier = drawWithContent { clipRect(top = -size.width, b
  * le dégradé tient dans le cadre d'1 dp (transparent) du bouton et s'y répète : le rang du haut reprend le ton du bas,
  * celui du bas le ton clair du haut ; le reflet blanc est juste sous le cadre, en retrait d'1 dp, et suit les arrondis.
  */
-fun Modifier.pleinSport(rayon: Dp): Modifier = drawBehind {
+fun Modifier.pleinSport(rayon: Dp): Modifier = piece { enfoncee ->
+    // Croquis 176 : le bouton plein s'enfonce d'un seul tenant et sa lueur s'éteint un instant sous le doigt ([enfoncee]).
     // Un bouton bas (40 : « Ajouter », 48 : « Montre ») perd de la lueur dans le calcul du flou : elle est remise à la
     // force mesurée sur la planche (celle du grand bouton de 52).
     val force = (1f + (52f - size.height / density) / 12f * 0.29f).coerceIn(1f, 1.29f)
-    ombreBoite(Teintes.orange.copy(alpha = (0.78f * force).coerceAtMost(1f)), 0f, 12.dp.toPx(), 24.dp.toPx(), -10.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2))
+    ombreBoite(Teintes.orange.copy(alpha = (0.78f * force).coerceAtMost(1f) * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)), 0f, 12.dp.toPx(), 24.dp.toPx(), -10.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2))
 }.clip(RoundedCornerShape(rayon)).drawBehind {
     val un = 1.dp.toPx()
     drawRect(Brush.verticalGradient(listOf(Color(0xFFFF7A40), Color(0xFFF25A1C)), startY = un, endY = size.height - un))
@@ -560,7 +565,7 @@ fun InterrupteurSport(allume: Boolean, nom: String, onChange: (Boolean) -> Unit,
         .semantics { contentDescription = nom; stateDescription = if (allume) "allumé" else "éteint" }, contentAlignment = Alignment.CenterEnd) {
         Box(Modifier.size(50.dp, 30.dp)
             .then(if (allume) Modifier.clip(forme).background(TenueSport.orange.copy(alpha = 0.24f)).border(1.dp, TenueSport.orange.copy(alpha = 0.6f), forme) else Modifier.creux(15.dp, Matiere.Sport))) {
-            Box(Modifier.align(if (allume) Alignment.CenterEnd else Alignment.CenterStart).offset(x = if (allume) (-4).dp else 4.dp)
+            Box(Modifier.align(if (allume) Alignment.CenterEnd else Alignment.CenterStart).offset(x = if (allume) (-4).dp else 4.dp).billeQuiRoule(allume, 20.dp)
                 .size(22.dp).clip(CircleShape).background(if (allume) TenueSport.orange else TenueSport.sourd))
         }
     }
@@ -580,14 +585,19 @@ fun SegmentsSport(noms: List<String>, choisi: Int, modifier: Modifier = Modifier
         val p = m.measure(c); val un = 1.dp.roundToPx()
         layout(p.width, (p.height - 2 * un).coerceAtLeast(0)) { p.place(0, -un) }
     }.clip(forme).background(Color(0x38000000)).border(1.dp, TenueSport.filet, forme).padding(5.dp)
+    // Croquis 176 : la case claire glisse d'un choix à l'autre (220 ms) et prend la largeur du mot.
+    val places = remember { work.igor.theme.PlacesChoix() }
+    val pastille = Modifier.pastilleSuivie(places, choisi, noms.size) { x, l ->
+        drawRoundRect(Color(0x1CFFFFFF), Offset(x, 0f), Size(l, size.height), androidx.compose.ui.geometry.CornerRadius(11.dp.toPx()))
+    }
     @Composable fun RowScope.cases() = noms.forEachIndexed { i, n ->
         val oui = i == choisi
-        Box((if (etendu) Modifier.weight(1f) else Modifier).height(34.dp).clip(RoundedCornerShape(11.dp)).background(if (oui) Color(0x1CFFFFFF) else Color.Transparent)
+        Box((if (etendu) Modifier.weight(1f) else Modifier).placeDeChoix(places, i).height(34.dp).clip(RoundedCornerShape(11.dp))
             .clickable(role = Role.Tab) { onChoix(i) }.semantics { selected = oui }.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
             Courant(n, if (oui) TenueSport.texte else TenueSport.pale, 14.sp, lignes = 1, poids = FontWeight.Medium)
         }
     }
-    if (etendu) { Row(modifier.fillMaxWidth().then(bande), horizontalArrangement = Arrangement.spacedBy(2.dp)) { cases() }; return }
+    if (etendu) { Row(modifier.fillMaxWidth().then(bande).then(pastille), horizontalArrangement = Arrangement.spacedBy(2.dp)) { cases() }; return }
     val marge = 20.dp
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
         val place = constraints.maxWidth
@@ -598,7 +608,7 @@ fun SegmentsSport(noms: List<String>, choisi: Int, modifier: Modifier = Modifier
                 val l = if (voulu <= place) place else voulu + 2 * marge.roundToPx()
                 val q = m.measure(c.copy(minWidth = l, maxWidth = l))
                 layout(q.width, q.height) { q.place(0, 0) }
-            }.then(bande), horizontalArrangement = Arrangement.spacedBy(2.dp)) { cases() }
+            }.then(bande).then(pastille), horizontalArrangement = Arrangement.spacedBy(2.dp)) { cases() }
         }
     }
 }
@@ -628,7 +638,7 @@ fun GlissiereSport(valeur: Float, onChange: (Float) -> Unit, modifier: Modifier 
         val p = m.measure(if (c.hasBoundedWidth) c.copy(minWidth = c.maxWidth + 2 * d, maxWidth = c.maxWidth + 2 * d) else c)
         layout(if (c.hasBoundedWidth) c.maxWidth else p.width, p.height) { p.place(if (c.hasBoundedWidth) -d else 0, 0) }
     }
-    androidx.compose.material3.Slider(valeur, onChange, modifier.cibleDebordante(22.dp).then(large), valueRange = plage, steps = pas,
+    androidx.compose.material3.Slider(valeur, work.igor.theme.avecCrans(valeur, plage, onChange), modifier.cibleDebordante(22.dp).then(large), valueRange = plage, steps = pas,
         thumb = { Box(Modifier.size(20.dp).drawBehind { ombreBoite(Color(0x80000000), 0f, 4.dp.toPx(), 10.dp.toPx(), 0f, size.minDimension / 2) }.clip(CircleShape).background(TenueSport.texte)) },
         track = { e ->
             val part = ((e.value - e.valueRange.start) / (e.valueRange.endInclusive - e.valueRange.start).coerceAtLeast(1e-6f)).coerceIn(0f, 1f)

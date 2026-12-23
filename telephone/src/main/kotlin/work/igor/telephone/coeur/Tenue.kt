@@ -99,7 +99,7 @@ internal fun Interrupteur(oui: Boolean, modifier: Modifier = Modifier, actif: Bo
     val part = course ?: roule.value
     Box(modifier.size(largeur, hauteur), contentAlignment = androidx.compose.ui.BiasAlignment(2f * part - 1f, 0f)) {
         Box(Modifier.matchParentSize().creux(hauteur / 2))
-        Box(Modifier.padding(3.dp).size(hauteur - 6.dp).bille(if (part >= 0.85f) billeMarche else billeArret, attenue = !actif))
+        Box(Modifier.padding(3.dp).size(hauteur - 6.dp).bille(if (work.igor.commun.theme.Mouvement.billeArrivee(part)) billeMarche else billeArret, attenue = !actif))
     }
 }
 

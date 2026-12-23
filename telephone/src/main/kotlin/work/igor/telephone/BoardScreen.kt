@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.placeDuTrait
+import work.igor.theme.traitGlissant
 import work.igor.theme.defileSansCouper
 import work.igor.theme.fonduBas
 import work.igor.theme.fondIgor
@@ -312,8 +314,11 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
         if (target != scroll.value) { if (first) scroll.scrollTo(target) else scroll.animateScrollTo(target, tween(280)) }
         first = false
     }
+    // Croquis 176 : le trait rouge glisse d'un onglet à l'autre et prend la largeur du mot, au lieu de sauter.
+    val traits = remember(board) { work.igor.theme.PlacesTrait() }
     Row(
-        Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll).padding(horizontal = bord),
+        Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll).padding(horizontal = bord)
+            .traitGlissant(traits, tabs.map { it.path }, current, IgorColors.rouge),
     ) {
         tabs.forEach { v ->
             val on = v.path == current
@@ -333,13 +338,13 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
                     Text(v.title, maxLines = 1, style = style.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (on) IgorColors.texte else IgorColors.pale))
                     // (Croquis 175, planche B : le trait de 3, son haut à 64 de l'écran.)
                     Spacer(Modifier.height(6.6.dp))
-                    Box(Modifier.height(3.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
+                    Box(Modifier.height(3.dp).fillMaxWidth().placeDuTrait(traits, v.path))
                 } else {
                     // Croquis 175, planche A : Barlow 500 de 15, pâle quand il n'est pas choisi ; le trait rouge a la largeur du mot,
                     // 2,5 de haut, arrondi, à 6,5 sous le mot.
                     Text(v.title, maxLines = 1, style = style.copy(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (on) IgorColors.texte else IgorColors.pale))
                     Spacer(Modifier.height(6.5.dp))
-                    Box(Modifier.height(2.5.dp).fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) IgorColors.rouge else androidx.compose.ui.graphics.Color.Transparent))
+                    Box(Modifier.height(2.5.dp).fillMaxWidth().placeDuTrait(traits, v.path))
                 }
             }
         }

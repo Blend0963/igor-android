@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.billeQuiRoule
 import work.igor.theme.Lettres
 import work.igor.theme.Teintes
 import work.igor.theme.fondEcran
@@ -632,7 +633,8 @@ fun Bascule(allume: Boolean) {
             .then(if (allume) Modifier.clip(forme).background(Couleurs.ambre.copy(alpha = 0.22f)).border(1.dp, Couleurs.ambre.copy(alpha = 0.55f), forme) else Modifier.creux(17.dp)),
         contentAlignment = if (allume) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Box(Modifier.padding(horizontal = if (allume) 3.dp else 4.dp).size(26.dp).clip(CircleShape)
+        // Croquis 176 : la bille roule (220 ms), par une translation seule : rien à mesurer ni à redessiner sur l'autoradio.
+        Box(Modifier.padding(horizontal = if (allume) 3.dp else 4.dp).billeQuiRoule(allume, 25.dp).size(26.dp).clip(CircleShape)
             .then(if (allume) Modifier.background(Couleurs.ambre) else Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(BILLE_ARRET))))
     }
 }

@@ -170,7 +170,7 @@ private fun VolumeSon(label: String, dit: String, valeur: Int, sourdine: Boolean
             Text(held?.let { VueSon.volume(it.roundToInt()) } ?: dit, style = text.copy(fontSize = 15.sp, color = if (sourdine && held == null) IgorColors.sourd else IgorColors.texte))
         }
         Slider(
-            value = held ?: valeur.toFloat(), onValueChange = { held = it }, valueRange = 0f..100f,
+            value = held ?: valeur.toFloat(), onValueChange = work.igor.theme.avecCrans(held ?: valeur.toFloat(), 0f..100f) { held = it }, valueRange = 0f..100f,
             onValueChangeFinished = { held?.let { onLache(it.roundToInt().coerceIn(0, 100)) }; held = null },
             modifier = Modifier.semantics { contentDescription = label },
             colors = SliderDefaults.colors(thumbColor = IgorColors.texte, activeTrackColor = if (sourdine) IgorColors.sourd else IgorColors.texte,
@@ -210,7 +210,7 @@ private fun SoundEntitesView(card: SoundCard, env: CardEnv) {
             if (o != null) {
                 val steps = (((o.max - o.min) / o.step).roundToInt() - 1).coerceIn(0, 200)
                 Slider(
-                    value = held ?: o.value, onValueChange = { held = it }, valueRange = o.min..o.max,
+                    value = held ?: o.value, onValueChange = work.igor.theme.avecCrans(held ?: o.value, o.min..o.max) { held = it }, valueRange = o.min..o.max,
                     steps = if (steps <= 100) steps else 0,
                     onValueChangeFinished = { held?.let { env.onCall(o.call(it)) }; held = null },
                     modifier = Modifier.semantics { contentDescription = "Volume" },

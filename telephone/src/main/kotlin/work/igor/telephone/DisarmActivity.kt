@@ -85,6 +85,8 @@ class DisarmActivity : ComponentActivity() {
                         "Le site ne répond pas : l'essai a peut-être été compté. Vérifiez l'état de l'alarme." to false
                     }
                     client?.let { Site.keep(applicationContext, it) }
+                    // Croquis 176 : le résultat se sent (désarmée : confirmation ; code faux ou refus : le motif du refus).
+                    if (message?.second == true) work.igor.theme.Retour(window.decorView).confirme() else Haptics.refused(window.decorView)
                     busy = false
                 }
             }
