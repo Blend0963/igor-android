@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.interrupteur
 import work.igor.explorer.ecrans.ui.*
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -94,7 +95,7 @@ fun VueCalques(
  */
 @Composable
 private fun LigneReglage(picto: String, nom: String, detail: String, allume: Boolean, premiere: Boolean, onChange: (Boolean) -> Unit) {
-    LigneGroupe(premiere, Modifier.clickable(role = Role.Switch) { onChange(!allume) }) {
+    LigneGroupe(premiere, Modifier.interrupteur(allume) { onChange(!allume) }) {
         Picto(picto, if (allume) Couleurs.texte else Couleurs.pale, 21.dp)
         // Croquis 175 : la ligne reste à 56 dp même quand le détail prend deux lignes (3 dp d'air).
         NomEtDetail(nom, detail, Modifier.weight(1f).padding(vertical = 3.dp), lignesDetail = 3)

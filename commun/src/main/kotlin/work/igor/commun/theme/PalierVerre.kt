@@ -39,8 +39,10 @@ object VerreAssistant {
     const val OPACITE_FLOU = 0.76f
     const val OPACITE_PLEIN = 0.94f
     const val FLOU_DP = 24f
-    /** Le verre s'éclaircit une fois le volet posé (ms) : rien n'est flouté pendant qu'il monte. */
-    const val POSE_MS = 220
+    /** Le verre et son flou viennent ensemble, dès la première image (ms) : jamais un volet sans flou qui se floute ensuite. */
+    const val POSE_MS = 160
+    /** Ce qui est posé sur le verre monte de cette hauteur (dp), avec le ressort du volet. */
+    const val MONTEE_DP = 36f
 
     /** L'opacité de la teinte quand le flou est posé à [part] (0 à 1). */
     fun opacite(part: Float): Float = OPACITE_PLEIN + (OPACITE_FLOU - OPACITE_PLEIN) * part.coerceIn(0f, 1f)

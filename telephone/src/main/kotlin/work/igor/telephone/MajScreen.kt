@@ -1,5 +1,8 @@
 package work.igor.telephone
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import work.igor.theme.interrupteur
 import work.igor.theme.defileSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
@@ -638,7 +641,7 @@ private fun Maison(ui: MajUi, actions: MajActions) {
     ui.dit?.let { Dit(it) }
     ui.problemeMaison?.let { Dit(it) }
     Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().verre(18.dp)
-        .toggleable(value = ui.sauvegarde, role = Role.Switch, onValueChange = { actions.onSauvegarde() }).padding(horizontal = 14.dp, vertical = 12.dp),
+        .semantics { toggleableState = androidx.compose.ui.state.ToggleableState(ui.sauvegarde) }.interrupteur(ui.sauvegarde) { actions.onSauvegarde() }.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Sauvegarde avant d'installer", style = style.copy(fontSize = 16.sp))

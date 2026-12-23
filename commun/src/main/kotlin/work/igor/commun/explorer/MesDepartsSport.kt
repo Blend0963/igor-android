@@ -98,7 +98,7 @@ object LecturesCarteSport {
 
 /**
  * Mes séances sur la carte : un départ par séance qui n'a fait aucune course des tuiles (celle-là est déjà dite par
- * l'anneau or de la course : pas de doublon), et son tracé. Les propriétés suivent celles des tuiles (`d`, `n_*`
+ * l'anneau or de la course : pas de doublon) ; son tracé ne se montre que choisi. Les propriétés suivent celles des tuiles (`d`, `n_*`
  * pour les sommes des groupes), l'identifiant est préfixé « seance- » pour ne jamais croiser un `osm-r…`.
  */
 object MesDepartsSport {
@@ -114,19 +114,6 @@ object MesDepartsSport {
                     put("id", "seance-${s.id}"); put("d", s.famille.cle); put("debut", s.debut)
                     FamilleSport.entries.forEach { f -> put("n_${f.cle}", if (f == s.famille) 1 else 0) }
                 }
-            }
-        }
-    }
-
-    fun traces(seances: List<SeanceCarte>, faites: List<CourseFaite>): String = collection {
-        posees(seances, faites).filter { it.trace.size >= 2 }.forEach { s ->
-            addJsonObject {
-                put("type", "Feature")
-                putJsonObject("geometry") {
-                    put("type", "LineString")
-                    putJsonArray("coordinates") { s.trace.forEach { p -> addJsonArray { add(p.lon); add(p.lat) } } }
-                }
-                putJsonObject("properties") { put("id", "seance-${s.id}"); put("d", s.famille.cle); put("fait", 1) }
             }
         }
     }

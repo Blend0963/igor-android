@@ -1,0 +1,5 @@
+<!-- Pictogramme au trait (croquis 185). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,6a6,6 0 1,0 0.01,0zM9,6.5L9.7,3h4.6l0.7,3.5M9,17.5l0.7,3.5h4.6l0.7,-3.5" />
+</vector>

@@ -5,8 +5,7 @@ import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -347,14 +346,14 @@ private fun Saisie(e: FilEtat, a: FilActions, dictee: VueDictee?) {
         return
     }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().verre(18.dp).padding(10.dp)) {
-        if (e.fichiers.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (e.fichiers.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp).defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             e.fichiers.forEachIndexed { i, f ->
                 Text("📎 ${f.nom} · ${(f.octets.size + 1023) / 1024} Ko  ×", style = txt.copy(fontSize = 12.sp),
                     modifier = Modifier.semantics { contentDescription = "Retirer ${f.nom}" }.verre(10.dp)
                         .clickable(role = Role.Button) { a.onRetireFichier(i) }.padding(horizontal = 9.dp, vertical = 5.dp))
             }
         }
-        if (e.file.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (e.file.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp).defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             e.file.forEachIndexed { i, en ->
                 Text("⏳ ${en.texte}  ×", style = txt.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { contentDescription = "Retirer le message en attente" }.verre(10.dp)

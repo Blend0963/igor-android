@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 
 /*
  * Les transports favoris (croquis 161, 21 décembre 2026) : un favori est une ligne dans un sens, à un arrêt. Ils se
- * choisissent à l'étoile de la fiche des passages d'Explorer ; près de l'arrêt (250 à 600 m), le widget montre leurs
+ * choisissent à l'étoile de la fiche des passages d'Explorer ; près de l'arrêt (la distance se règle), le widget montre leurs
  * prochains passages, en direct quand igor-geo l'a. La position reste dans le téléphone ; la liste des favoris part au site
  * d'Igor, pour les « Prochains passages » du mur (demande du 23 décembre 2026).
  */
@@ -92,24 +92,40 @@ object Favoris {
     }
 }
 
-/** La zone autour d'un arrêt favori. */
+/** Jusqu'où un arrêt favori compte : à pied, ou [TOUJOURS] (le plus proche, où que vous soyez). Retour du 23 décembre : 400 m, c'était trop peu. */
 object ZoneFavoris {
-    val RAYONS = listOf(250, 400, 600)
-    const val DEFAUT = 400
+    const val TOUJOURS = 0
+    /** La distance d'une station quand la position n'est pas connue. */
+    const val INCONNUE = -1
+    val RAYONS = listOf(500, 1000, 2000, TOUJOURS)
+    const val DEFAUT = 1000
 
     fun rayon(m: Int): Int = if (m in RAYONS) m else DEFAUT
 
+    /** « 500 m », « 2 km », « Toujours ». */
+    fun nom(m: Int): String = if (m == TOUJOURS) "Toujours" else if (m >= 1000) "${m / 1000} km" else "$m m"
+
     data class StationProche(val arret: String, val position: PointGeo, val distanceM: Int, val favoris: List<FavoriTransport>)
 
-    /** La station de favoris la plus proche de [ici], si elle est à moins de [rayonM] ; sinon null (rien n'est montré). */
-    fun proche(ici: PointGeo, favoris: List<FavoriTransport>, rayonM: Int): StationProche? =
+    /**
+     * La station de favoris la plus proche de [ici], si elle est à moins de [rayonM] ; sinon null (rien n'est montré). Avec
+     * [TOUJOURS], la plus proche quelle que soit la distance, et la première choisie quand la position manque.
+     */
+    fun proche(ici: PointGeo?, favoris: List<FavoriTransport>, rayonM: Int): StationProche? =
+        if (ici == null) favoris.firstOrNull()?.takeIf { rayonM == TOUJOURS }?.let { f -> StationProche(f.arret, f.position, INCONNUE, favoris.filter { it.cleArret == f.cleArret }) }
+        else
         favoris.groupBy { it.cleArret }.values.map { g ->
             val p = g.first().position
             StationProche(g.first().arret, p, work.igor.commun.Geo.distanceM(ici.lat, ici.lon, p.lat, p.lon).roundToInt(), g)
-        }.filter { it.distanceM <= rayonM }.minByOrNull { it.distanceM }
+        }.filter { rayonM == TOUJOURS || it.distanceM <= rayonM }.minByOrNull { it.distanceM }
 
-    /** « à 180 m » : à vol d'oiseau, à 10 m près. */
-    fun distance(m: Int): String = "à ${((m + 5) / 10) * 10} m"
+    /** « à 180 m » : à vol d'oiseau, à 10 m près ; « à 1,4 km » au-delà ; vide quand elle n'est pas connue. */
+    fun distance(m: Int): String = when {
+        m < 0 -> ""
+        m < 995 -> "à ${((m + 5) / 10) * 10} m"
+        m < 9_950 -> "à ${"%.1f".format(Locale.FRENCH, m / 1000.0).removeSuffix(",0")} km"
+        else -> "à ${(m / 1000.0).roundToInt()} km"
+    }
 }
 
 /** Ce que la bande du widget montre (croquis 161, planche B ; le direct, demandé à la validation). */
@@ -145,9 +161,12 @@ object BandeFavoris {
 
     private fun passage(d: Depart) = Passage(Gares.attente(d.minutes, d.heure), d.tempsReel, d.minutes <= PROCHE_MIN, d.minutes)
 
-    /** null quand aucun favori de la station n'a de passage : le widget ne montre alors rien (jamais une erreur). */
-    fun de(s: ZoneFavoris.StationProche, departs: List<Depart>, maintenant: Long): Bande? {
-        val aJour = Gares.aJour(departs, maintenant)
+    /**
+     * null quand aucun favori de la station n'a de passage : le widget ne montre alors rien (jamais une erreur).
+     * [frais] : lus à l'instant ; sinon les heures restent, mais plus rien n'est dit « en direct ».
+     */
+    fun de(s: ZoneFavoris.StationProche, departs: List<Depart>, maintenant: Long, frais: Boolean = true): Bande? {
+        val aJour = Gares.aJour(departs, maintenant).map { if (frais) it else it.copy(tempsReel = false) }
         val lignes = s.favoris.mapNotNull { f ->
             val siens = aJour.filter { it.ligne.trim().equals(f.ligne.trim(), ignoreCase = true) && memeSens(it.direction, f.direction) }
                 .sortedBy { it.minutes }

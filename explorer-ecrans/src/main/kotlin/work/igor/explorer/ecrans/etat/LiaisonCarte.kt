@@ -77,9 +77,17 @@ class LiaisonCarte(
             combine(vus, ec.mode) { f, m -> if (m == ModeCarte.SPORT) FondVu(Famille.entries.toSet(), false, emptySet(), false) else f }
                 .distinctUntilChanged().collect { f -> carte.lieuxDuFond(f.eteintes, f.enVoiture, f.couverts, f.enRoute) }
         }
+        // Au nord, la carte ne tourne pas, même à deux doigts ; le bouton « Nord » la libère.
+        launch { ec.orientation.collect { carte.rotationPermise(it != Orientation.NORD) } }
         // Un trajet en cours : le point du véhicule descend, pour voir la route à venir.
         launch {
-            combine(etat.guidage.actif, etat.mode) { g, m -> g || m == ModeExplorer.TRAJET }.distinctUntilChanged().collect { carte.pointBas(it) }
+            var etaitEnRoute = false
+            combine(etat.guidage.actif, etat.mode) { g, m -> g || m == ModeExplorer.TRAJET }.distinctUntilChanged().collect { enRoute ->
+                // Arrivé, arrêté : la carte revient au nord (le guidage et le socle l'avaient mise dans le sens de la route).
+                if (!enRoute && etaitEnRoute) ec.orienteVers(Orientation.NORD)
+                etaitEnRoute = enRoute
+                carte.pointBas(enRoute)
+            }
         }
         // Le zoom de jonction (croquis 86) : la carte s'y pose tant qu'elle suit ; une carte recréée (pli du Fold) le reprend.
         launch { ec.zoomJonction.collect { carte.zoomJonction(it) } }
@@ -88,7 +96,8 @@ class LiaisonCarte(
             // Le rang de la demande : « suivre » est toujours appliqué, même si l'état croyait la carte déjà suivie.
             combine(ec.suivi, ec.orientation, ec.demandeSuivi) { s, o, r -> Triple(s, o, r) }.distinctUntilChanged().collect { (s, o, _) ->
                 if (s || avant?.first == true) carte.suivi(s, o)
-                if (!s && o == Orientation.NORD) carte.nord()
+                // Seulement quand on vient de la mettre au nord : le doigt qui glisse une carte déjà au nord n'est pas dérangé.
+                if (!s && o == Orientation.NORD && avant?.second == Orientation.ROUTE) carte.nord()
                 avant = s to o
             }
         }
@@ -96,8 +105,10 @@ class LiaisonCarte(
 
     override fun pointTouche(couche: Couche, id: String) = etat.touche(Touche.Point(couche, id))
     override fun lieuTouche(lieu: Lieu) = etat.touche(Touche.Poi(lieu))
-    override fun departSportTouche(id: String, famille: work.igor.commun.explorer.FamilleSport, nom: String, km: Double, boucle: Boolean, point: PointGeo) =
-        etat.touche(Touche.DepartSport(id, famille, nom, km, boucle, point))
+    override fun stationTouchee(id: String) = etat.touche(Touche.Station(id))
+    override fun departPistesTouche(id: String) = etat.touche(Touche.DepartPistes(id))
+    override fun departSportTouche(id: String, famille: work.igor.commun.explorer.FamilleSport, nom: String, km: Double, boucle: Boolean, point: PointGeo, balise: String?) =
+        etat.touche(Touche.DepartSport(id, famille, nom, km, boucle, point, balise))
     override fun groupeSportTouche(point: PointGeo, zoom: Double) = etat.touche(Touche.GroupeSport(point, zoom))
     override fun carteTouchee(point: PointGeo) = etat.touche(Touche.Carte(point))
     override fun appuiLong(point: PointGeo) = etat.touche(Touche.Long(point))

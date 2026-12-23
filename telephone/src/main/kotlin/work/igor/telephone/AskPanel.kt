@@ -155,6 +155,8 @@ fun AskPanel(
     onAnnuler: (() -> Unit)? = null,
     /** Le verre fumé (croquis 183) : 1 quand ce qui est derrière le volet est flouté, 0 quand il ne l'est pas (presque plein). */
     verre: () -> Float = { 0f },
+    /** De combien le contenu est encore sous sa place (dp), le verre étant déjà posé. */
+    monte: () -> Float = { 0f },
 ) {
     // In a capture (no clock), everything is drawn as it ends.
     val still = LocalInspectionMode.current
@@ -175,6 +177,7 @@ fun AskPanel(
                 size = androidx.compose.ui.geometry.Size(size.width, size.height + 2 * r), cornerRadius = CornerRadius(r), style = Stroke(2.dp.toPx()),
             )
         }
+            .graphicsLayer { translationY = monte() * density }
             .margeBas().imePadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
     ) {
         Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.18f)))
@@ -376,4 +379,4 @@ private fun SendGlyph(tint: Color) {
     }
 }
 
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.clickable(interactionSource = null, indication = work.igor.theme.AppuiIgor.SansDessin, onClick = onClick)
+private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.clickable(interactionSource = null, indication = work.igor.theme.AppuiIgor.MuetSansDessin, onClick = onClick)

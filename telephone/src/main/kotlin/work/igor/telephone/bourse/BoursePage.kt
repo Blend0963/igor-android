@@ -14,7 +14,7 @@ import androidx.glance.appwidget.updateAll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -270,7 +269,7 @@ fun BoursePage(onRetour: () -> Unit) {
 
 @Composable
 private fun Periodes(periodes: List<Pair<String, String>>, choisie: String, onChoix: (String) -> Unit) {
-    Row(Modifier.widthIn(max = READING).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.widthIn(max = READING).fillMaxWidth().defileEnLigne().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         periodes.forEach { (k, l) ->
             val oui = k == choisie
             Text(l, style = txt.copy(fontSize = 13.sp, color = if (oui) IgorColors.fond else IgorColors.pale, fontWeight = if (oui) FontWeight.Medium else FontWeight.Normal),
@@ -406,7 +405,7 @@ private fun MesValeurs(ed: Edition, plusSuivies: List<String>, onChange: (Editio
         }
         if (plusSuivies.isNotEmpty()) {
             Text("LES PLUS SUIVIES", style = txt.copy(fontSize = 11.sp, color = IgorColors.pale, letterSpacing = 0.4.sp), modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 plusSuivies.forEach { p ->
                     val deja = ed.favoris.any { it.equals(p, ignoreCase = true) }
                     Text(p, style = txt.copy(fontSize = 13.sp, color = if (deja) IgorColors.sourd else IgorColors.pale), maxLines = 1,

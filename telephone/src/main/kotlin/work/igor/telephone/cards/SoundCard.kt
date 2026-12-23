@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.theme.interrupteur
 import work.igor.telephone.coeur.rail
 import work.igor.theme.verre
 import androidx.compose.foundation.background
@@ -139,7 +140,7 @@ fun SonSiteVue(title: String, e: EtatSon, panne: String?, onGeste: (GesteSon) ->
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp).verre(14.dp)
                 .semantics { stateDescription = if (on) "oui" else "non" }
-                .clickable(role = Role.Switch) { onGeste(GesteSon.Bluetooth(if (on) ActionBluetooth.Eteindre else ActionBluetooth.Allumer)) }
+                .interrupteur(on) { onGeste(GesteSon.Bluetooth(if (on) ActionBluetooth.Eteindre else ActionBluetooth.Allumer)) }
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -225,7 +226,7 @@ private fun SoundEntitesView(card: SoundCard, env: CardEnv) {
                 Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp).verre(14.dp)
                     .alpha(if (call == null) .45f else 1f)
                     .semantics { stateDescription = if (on) "oui" else "non" }
-                    .clickable(enabled = call != null, role = Role.Switch) { call?.let { env.onCall(it) } }
+                    .interrupteur(on, actif = call != null) { call?.let { env.onCall(it) } }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

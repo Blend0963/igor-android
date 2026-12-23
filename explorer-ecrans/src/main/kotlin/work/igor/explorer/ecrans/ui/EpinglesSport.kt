@@ -1,14 +1,22 @@
 package work.igor.explorer.ecrans.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import androidx.compose.ui.graphics.asAndroidPath
 import work.igor.commun.explorer.FamilleSport
+import androidx.core.content.res.ResourcesCompat
+import work.igor.commun.explorer.DepartsPistes
+import work.igor.commun.explorer.Piste
+import work.igor.commun.explorer.Pistes
+import work.igor.commun.explorer.StationsSki
 import work.igor.commun.explorer.StyleDepartsSport
+import work.igor.explorer.ecrans.R
 import kotlin.math.ceil
 
 /**
@@ -34,7 +42,77 @@ object EpinglesSport {
         StyleDepartsSport.epingleNeutreDe(nom)?.let { return depart(it, false, densite, neutre = true) }
         StyleDepartsSport.groupeDe(nom)?.let { (parts, fait) -> return groupe(parts, fait, densite) }
         if (nom == StyleDepartsSport.NOM_GROUPE_NEUTRE) return groupe(emptyList(), false, densite)
+        DepartsPistes.imageDe(nom)?.let { return departPistes(it, densite) }
+        StationsSki.imageDe(nom)?.let { (titre, mot) -> return station(titre, mot, densite) }
         return null
+    }
+
+    private var policeTitre: Typeface? = null
+    private var policeMot: Typeface? = null
+    private var policeNombre: Typeface? = null
+
+    /** L'écriture des stations (Barlow Condensed italique, Barlow), chargée une fois. */
+    fun polices(c: Context) {
+        if (policeTitre == null) policeTitre = runCatching { ResourcesCompat.getFont(c, R.font.barlow_condensed_semibold_italic) }.getOrNull()
+        if (policeMot == null) policeMot = runCatching { ResourcesCompat.getFont(c, R.font.barlow_regular) }.getOrNull()
+        if (policeNombre == null) policeNombre = runCatching { ResourcesCompat.getFont(c, work.igor.theme.R.font.rubik_medium) }.getOrNull()
+    }
+
+    /** Une station (croquis 188) : l'épingle du ski, puis son nom et le mot dessous, au milieu de la goutte. */
+    private fun station(titre: String, mot: String, densite: Float): Bitmap {
+        val halo = 0xFF0C1322.toInt()
+        val nom = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = policeTitre ?: Typeface.DEFAULT_BOLD; textSize = 17f; letterSpacing = 0.03f }
+        val petit = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = policeMot ?: Typeface.DEFAULT; textSize = 12f }
+        val t = android.text.TextUtils.ellipsize(titre.uppercase(), android.text.TextPaint(nom), 190f, android.text.TextUtils.TruncateAt.END).toString()
+        val epingle = depart(FamilleSport.SKI, false, densite)
+        val d = densite.coerceAtLeast(1f)
+        val x = epingle.width / d + 6f
+        val largeur = x + maxOf(nom.measureText(t), petit.measureText(mot)) + 6f
+        val b = Bitmap.createBitmap(ceil(largeur * d).toInt(), epingle.height, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply {
+            drawBitmap(epingle, 0f, 0f, null)
+            scale(d, d)
+            // Le centre de la goutte.
+            val cy = epingle.height / d - StyleDepartsSport.MARGE_SOL_DP.toFloat() - (15f * 1.4142f - 4f * 0.4142f)
+            fun ecris(s: String, p: Paint, y: Float, c: Int) {
+                p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.strokeJoin = Paint.Join.ROUND; p.color = halo; drawText(s, x, y, p)
+                p.style = Paint.Style.FILL; p.color = c; drawText(s, x, y, p)
+            }
+            ecris(t, nom, cy - 1.5f, 0xFFECE7DE.toInt()); ecris(mot, petit, cy + 13.5f, DIM)
+        }
+        return b
+    }
+
+    /**
+     * Le départ des pistes (croquis 189) : seule, une pastille à la couleur de la piste et son chevron vers le bas ; à
+     * plusieurs, un anneau partagé entre leurs couleurs et leur nombre, cerné de blanc quand il est touché.
+     */
+    private fun departPistes(i: DepartsPistes.ImageDepart, densite: Float): Bitmap {
+        val clair = 0xFFF2EFE9.toInt()
+        val seul = i.nombre <= 1
+        val r = if (seul) 10f else 15f
+        val d = densite.coerceAtLeast(1f)
+        val cote = ceil(2 * (r + 6f) * d).toInt()
+        val b = Bitmap.createBitmap(cote, cote, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply {
+            translate(cote / 2f, cote / 2f); scale(d, d)
+            drawCircle(0f, 0f, r + 4f, plein(0xFF0C1322.toInt()))
+            if (i.choisi) drawCircle(0f, 0f, r + 4f, trait(Color.WHITE, 2.5f))
+            if (seul) {
+                drawCircle(0f, 0f, r, plein(Color.parseColor(Pistes.couleur(Piste.Sorte.ALPIN, i.niveaux.first()))))
+                drawCircle(0f, 0f, r, trait(clair, 2f))
+                drawPath(android.graphics.Path().apply { moveTo(-4f, -2f); lineTo(0f, 2f); lineTo(4f, -2f) }, trait(Color.WHITE, 2.2f).apply { strokeJoin = Paint.Join.ROUND })
+                return@apply
+            }
+            // Le noir ne se verrait pas sur la nuit : la part d'une piste noire est claire, comme son liseré sur la carte.
+            val part = 360f / i.niveaux.size
+            i.niveaux.forEachIndexed { k, n ->
+                val c = if (n == Piste.Niveau.NOIR) clair else Color.parseColor(Pistes.couleur(Piste.Sorte.ALPIN, n))
+                drawArc(RectF(-r, -r, r, r), -90f + k * part + 7f, part - 14f, false, trait(c, 5f).apply { strokeCap = Paint.Cap.BUTT })
+            }
+            drawText("${i.nombre}", 0f, 5f, plein(0xFFECE7DE.toInt()).apply { typeface = policeNombre ?: Typeface.DEFAULT_BOLD; textSize = 14f; textAlign = Paint.Align.CENTER })
+        }
+        return b
     }
 
     /** Une image de [largeur] sur [hauteur] dp ; [dessine] reçoit la toile en dp, l'origine au point posé au sol. */

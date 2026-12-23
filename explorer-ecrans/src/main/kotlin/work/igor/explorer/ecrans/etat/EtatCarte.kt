@@ -20,7 +20,8 @@ class EtatCarte(initial: ReglagesCarte, private val garde: (ReglagesCarte) -> Un
     private val _suivi = MutableStateFlow(true)
     val suivi: StateFlow<Boolean> = _suivi.asStateFlow()
 
-    private val _orientation = MutableStateFlow(Orientation.ROUTE)
+    /** Nord en haut, bloquée, à chaque ouverture (demande du 23 décembre) ; le sens de la route : le guidage, le socle, ou le bouton. */
+    private val _orientation = MutableStateFlow(Orientation.NORD)
     val orientation: StateFlow<Orientation> = _orientation.asStateFlow()
 
     private val _position = MutableStateFlow<PositionCarte?>(null)

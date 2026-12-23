@@ -51,25 +51,64 @@ class TracesSportTest {
         assertEquals(0, Json.parseToJsonElement(TracesSport.geojson(null)).jsonObject["features"]!!.jsonArray.size)
     }
 
-    @Test fun `un depart choisi cache les autres traces et palit les autres epingles`() {
-        val c = lus(StyleDepartsSport.calques(null, setOf("osm-r1"), "osm-r12"))
-        for (id in listOf("sport-traces-halo", "sport-traces-faites", "sport-traces-lisere", "sport-traces", "sport-traces-tirets", "sport-fleches", "sport-noms",
-            "sport-moi-lueur", "sport-moi-lisere", "sport-moi-traces")) assertEquals(id, "none", c.getValue(id)["layout"]!!.jsonObject["visibility"]!!.jsonPrimitive.content)
-        for (id in listOf("sport-departs", "sport-moi-departs")) {
-            val l = c.getValue(id)
-            assertEquals("""["case",["==",["get","id"],"osm-r12"],0,0.55]""", l["paint"]!!.jsonObject["icon-opacity"].toString())
-            assertEquals("""["concat","sport-epingle-",["get","d"],"-n"]""", l["layout"]!!.jsonObject["icon-image"].toString())
-        }
-        // Rien de choisi : tout se voit.
+    private val tuiles = listOf("sport-traces-faites", "sport-traces-lisere", "sport-traces", "sport-traces-tirets", "sport-traces-points")
+    private fun JsonObject.vu() = this["layout"]!!.jsonObject["visibility"]!!.jsonPrimitive.content
+    private fun choisi(id: String, f: FamilleSport = FamilleSport.RANDO, balise: String? = null, lu: Boolean = false, fait: Boolean = false) =
+        ChoisiSport(id, f, fait, pts[0], "", if (lu) TracesSport.course(f, pts, balise = balise) else null, TracesSport.course(f, emptyList(), balise = balise))
+
+    @Test fun `la couleur du trace est celle de son balisage`() {
+        fun t(f: FamilleSport, b: String?) = TracesSport.course(f, pts, balise = b).let { Triple(it.couleur, it.motif, it.fond) }
+        assertEquals(Triple("#E0332B", MotifTrace.TIRETS, "#FFFFFF"), t(FamilleSport.RANDO, "gr"))
+        assertEquals(Triple("#E0332B", MotifTrace.TIRETS, "#FFD21F"), t(FamilleSport.RANDO, "grp"))
+        assertEquals(Triple("#FFD21F", MotifTrace.PLEIN, null), t(FamilleSport.RANDO, "pr"))
+        assertEquals(Triple("#3B9BFF", MotifTrace.TIRETS, "#FFFFFF"), t(FamilleSport.RANDO, "bleu"))
+        assertEquals(Triple("#2E6FD8", MotifTrace.POINTS, null), t(FamilleSport.SKI, "fond-bleu"))
+        assertEquals(Triple("#A45CFF", MotifTrace.POINTS, null), t(FamilleSport.SKI, "fond"))
+        assertEquals(Triple("#A45CFF", MotifTrace.TIRETS, null), t(FamilleSport.SKI, "rando"))
+        assertEquals(MotifTrace.TIRETS, t(FamilleSport.VELO, "vtt").second)
+        // Un mot inconnu (ou venu du web) ne change rien : la couleur du sport.
+        for (b in listOf(null, "", "javascript:", "fond-rose")) for (f in FamilleSport.entries) assertEquals(f.couleur, t(f, b).first)
+        assertEquals("GR", TracesSport.nomBalise(FamilleSport.RANDO, "gr")); assertEquals("Fond · bleue", TracesSport.nomBalise(FamilleSport.SKI, "fond-bleu"))
+        assertNull(TracesSport.nomBalise(FamilleSport.RANDO, "autre")); assertNull(TracesSport.nomBalise(FamilleSport.COURSE, "gr"))
+    }
+
+    @Test fun `aucun trace tant que rien n'est choisi, meme avec un filtre`() {
+        for (f in listOf(null, FamilleSport.SKI)) lus(StyleDepartsSport.calques(f, setOf("osm-r1"))).let { c -> for (id in tuiles) assertEquals(id, "none", c.getValue(id).vu()) }
+    }
+
+    @Test fun `des le toucher, le seul trace du depart choisi, a sa couleur, puis sa fiche prend la suite`() {
+        val c = lus(StyleDepartsSport.calques(null, emptySet(), choisi("osm-r12", balise = "gr")))
+        for (id in tuiles) assertEquals(id, """["==",["get","id"],"osm-r12"]""", c.getValue(id)["filter"].toString())
+        assertEquals(listOf("sport-traces-lisere", "sport-traces", "sport-traces-tirets"), tuiles.filter { c.getValue(it).vu() == "visible" })
+        assertEquals("#FFFFFF", c.getValue("sport-traces")["paint"]!!.jsonObject["line-color"]!!.jsonPrimitive.content)
+        assertEquals("#E0332B", c.getValue("sport-traces-tirets")["paint"]!!.jsonObject["line-color"]!!.jsonPrimitive.content)
+        assertEquals("visible", lus(StyleDepartsSport.calques(null, emptySet(), choisi("osm-r12", fait = true))).getValue("sport-traces-faites").vu())
+        val lu = lus(StyleDepartsSport.calques(null, emptySet(), choisi("osm-r12", balise = "gr", lu = true)))
+        for (id in tuiles) assertEquals(id, "none", lu.getValue(id).vu())
+    }
+
+    @Test fun `un depart choisi reste seul - les autres epingles, les groupes et les noms sont caches`() {
+        val autres = listOf("sport-departs", "sport-moi-departs", "sport-groupes", "sport-groupes-fond", "sport-moi-groupes", "sport-moi-groupes-fond", "sport-noms")
+        val c = lus(StyleDepartsSport.calques(null, setOf("osm-r1"), choisi("osm-r12")))
+        for (id in autres) assertEquals(id, "none", c.getValue(id).vu())
         val libre = lus(StyleDepartsSport.calques(null, setOf("osm-r1")))
-        assertTrue(libre.values.none { "none" == it["layout"]?.jsonObject?.get("visibility")?.jsonPrimitive?.content })
-        assertEquals("1", libre.getValue("sport-departs")["paint"]!!.jsonObject["icon-opacity"].toString())
+        for (id in autres) assertEquals(id, "visible", libre.getValue(id).vu())
+    }
+
+    @Test fun `la marque peinte de chaque balisage`() {
+        assertEquals(MarqueBalise(listOf("#FFFFFF", "#E0332B")), TracesSport.marque(FamilleSport.RANDO, "gr"))
+        assertEquals(MarqueBalise(listOf("#FFD21F", "#E0332B")), TracesSport.marque(FamilleSport.RANDO, "grp"))
+        assertEquals(MarqueBalise(listOf("#FFD21F")), TracesSport.marque(FamilleSport.RANDO, "pr"))
+        assertEquals(MarqueBalise(listOf("#3B9BFF")), TracesSport.marque(FamilleSport.RANDO, "bleu"))
+        assertEquals(MarqueBalise(listOf("#2E6FD8"), ronde = true), TracesSport.marque(FamilleSport.SKI, "fond-bleu"))
+        for (b in listOf(null, "", "inconnu")) assertNull(TracesSport.marque(FamilleSport.RANDO, b))
+        assertNull(TracesSport.marque(FamilleSport.SKI, "rando")); assertNull(TracesSport.marque(FamilleSport.COURSE, "gr"))
     }
 
     @Test fun `les calques gardent leurs noms et leurs proprietes, seules les valeurs changent`() {
         val etats = listOf(
             StyleDepartsSport.calques(null, emptySet()), StyleDepartsSport.calques(FamilleSport.VELO, setOf("osm-r1")),
-            StyleDepartsSport.calques(FamilleSport.RANDO, emptySet(), "osm-r3"),
+            StyleDepartsSport.calques(FamilleSport.RANDO, emptySet(), choisi("osm-r3")),
         ).map(::lus)
         fun cles(o: JsonObject) = o.keys + o["layout"]?.jsonObject?.keys.orEmpty() + o["paint"]?.jsonObject?.keys.orEmpty()
         for (e in etats) {
@@ -86,12 +125,12 @@ class TracesSportTest {
         assertTrue(c.any { it.calque == "sport-groupes" && it.propriete == "text-field" })
         // La taille, l'ancrage, les couleurs : rien à refaire.
         assertTrue(c.none { it.propriete in setOf("icon-anchor", "text-size", "id", "type", "source", "layout", "paint") })
-        // Un départ choisi sur la même discipline : la visibilité et les épingles, sans filtre refait.
-        val choisi = StyleDepartsSport.changements(apres, StyleDepartsSport.calques(FamilleSport.VELO, emptySet(), "osm-r1"))
-        assertTrue(choisi.any { it == ChangementCalque("sport-traces", "visibility", "\"none\"") })
-        assertTrue(choisi.none { it.propriete == "filter" })
+        // Un départ choisi sur la même discipline : son tracé se montre, les épingles pâlissent, sans filtre de départs refait.
+        val choisi = StyleDepartsSport.changements(apres, StyleDepartsSport.calques(FamilleSport.VELO, emptySet(), choisi("osm-r1", FamilleSport.VELO)))
+        assertTrue(choisi.any { it == ChangementCalque("sport-traces", "visibility", "\"visible\"") })
+        assertTrue(choisi.none { it.propriete == "filter" && !it.calque.startsWith("sport-traces") })
         // Et le retour est l'inverse exact.
-        assertEquals(choisi.map { it.calque to it.propriete }, StyleDepartsSport.changements(StyleDepartsSport.calques(FamilleSport.VELO, emptySet(), "osm-r1"), apres).map { it.calque to it.propriete })
+        assertEquals(choisi.map { it.calque to it.propriete }, StyleDepartsSport.changements(StyleDepartsSport.calques(FamilleSport.VELO, emptySet(), choisi("osm-r1", FamilleSport.VELO)), apres).map { it.calque to it.propriete })
     }
 
     @Test fun `aucune epingle n'est cachee par le relief`() {
@@ -141,18 +180,8 @@ class TracesSportTest {
         assertFalse(ModeSport.courbes(ReglagesCarte(courbesSport = true)))
     }
 
-    @Test fun `le survol finit sur le trace entier, au-dessus de la feuille`() {
-        val p = (0..20).map { PointGeo(45.0 + it * 0.001, 5.0 + it * 0.001) }
-        val etapes = SurvolTrace.course(p, emptyList())
-        val m = SurvolTrace.marges(412, 822, 380)
-        assertEquals(404, m.bas)
-        val pose = SurvolTrace.cadre(etapes, p, 412.0, 822.0, m)
-        assertEquals(etapes.dropLast(1), pose.dropLast(1))
-        val c = pose.last().camera
-        // Le centre de la vue est au sud du tracé : le tracé est monté dans la partie libre.
-        assertTrue(c.centre.lat < 45.01); assertEquals(30.0, c.inclinaison, 0.0)
-        // Taille inconnue : le survol d'avant.
-        assertEquals(etapes, SurvolTrace.cadre(etapes, p, 0.0, 0.0, m))
+    @Test fun `le trace se cadre dans ce que la feuille laisse voir`() {
+        assertEquals(404, SurvolTrace.marges(412, 822, 380).bas)
         // Un écran large : la feuille est à gauche.
         assertTrue(SurvolTrace.marges(1024, 600, 380).gauche > 560)
     }

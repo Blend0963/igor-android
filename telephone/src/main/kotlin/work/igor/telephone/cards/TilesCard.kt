@@ -117,6 +117,7 @@ fun Tile(t: TileSpec, size: TileSize, env: CardEnv, modifier: Modifier = Modifie
             .alpha(if (look.gone) .45f else if (t.entity in env.pending) .85f else 1f)
             .semantics { contentDescription = name; stateDescription = look.detail }
             .combinedClickable(
+                interactionSource = null, indication = work.igor.theme.AppuiIgor.Muet, // (Le geste a son propre coup.)
                 role = Role.Button,
                 onClick = { env.onTap(t) },
                 // (La vibration est la nôtre : celle de Compose ferait un second coup.)
@@ -171,6 +172,7 @@ private fun TuileCroquis(t: TileSpec, env: CardEnv, modifier: Modifier, hauteur:
             .alpha(if (look.gone) .45f else if (t.entity in env.pending) .85f else 1f)
             .semantics { contentDescription = name; stateDescription = look.detail }
             .combinedClickable(
+                interactionSource = null, indication = work.igor.theme.AppuiIgor.Muet, // (Le geste a son propre coup.)
                 role = Role.Button,
                 onClick = { env.onTap(t) },
                 // (La vibration est la nôtre : celle de Compose ferait un second coup.)

@@ -50,6 +50,8 @@ class CarteFactice : Carte {
     override fun vueDuPied(c: work.igor.commun.explorer.CameraPied) { pied = c; centre = c.centre; journal += "pied ${c.cap.toInt()}" }
     override fun vue3d(oui: Boolean) { vue3d = oui; journal += "vue3d $oui" }
     override fun suivi(actif: Boolean, orientation: Orientation) { suivi = actif; this.orientation = orientation; journal += "suivi $actif $orientation" }
+    var rotation: Boolean = true; private set
+    override fun rotationPermise(oui: Boolean) { rotation = oui }
     override fun nord() { journal += "nord" }
     var departsSport: VueDepartsSport? = null; private set
     override fun departsSport(vue: VueDepartsSport?) { departsSport = vue; journal += "departsSport ${vue?.filtre}" }

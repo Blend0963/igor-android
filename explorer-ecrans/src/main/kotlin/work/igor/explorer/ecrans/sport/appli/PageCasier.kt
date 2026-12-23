@@ -8,7 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -229,9 +228,9 @@ private fun NouvelObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
             }
         }
         Etiquette("Où il se porte", col)
-        Row(col.horizontalScroll(rememberScrollState())) { for (p in PLACES) PuceSport(p.nom, p == place) { place = p } }
+        Row(col.defileEnLigne()) { for (p in PLACES) PuceSport(p.nom, p == place) { place = p } }
         Etiquette("Pour", col)
-        Row(col.horizontalScroll(rememberScrollState())) { for (c in SPORTS) PuceSport(c.nom, c == categorie) { categorie = c } }
+        Row(col.defileEnLigne()) { for (c in SPORTS) PuceSport(c.nom, c == categorie) { categorie = c } }
         Etiquette("État", col)
         Row(col) { PuceSport("Neuf", !usage) { usage = false }; PuceSport("Déjà utilisé", usage) { usage = true } }
         if (usage) {

@@ -135,7 +135,7 @@ fun Modifier.verreVivant(rayon: androidx.compose.ui.unit.Dp, allume: androidx.co
 }
 
 /**
- * Le retour haptique d'Igor (croquis 176) : de petites vibrations fournies par Android, sans permission, par UN seul
+ * Le retour haptique d'Igor (croquis 176) : de petites vibrations fournies par Android, par UN seul
  * point d'entrée. Elles suivent le réglage « retour tactile » du téléphone (Android s'en charge : on ne le contourne
  * jamais) et ne font rien sur un appareil sans vibreur (l'autoradio). Jamais décoratives : chacune répond à un geste ou
  * confirme un résultat. Quel motif pour quel geste : [MotifRetour].
@@ -149,7 +149,7 @@ class Retour(private val vue: View) {
     }
 
     /**
-     * Un appui. Les boutons, tuiles et onglets n'ont PAS à le demander : [AppuiIgor] joue les deux coups tout seul. Pour
+     * Un appui. Les boutons, tuiles et onglets n'ont PAS à le demander : [AppuiIgor] joue leur coup tout seul. Pour
      * un toucher qui ne passe pas par un `clickable` (la carte).
      */
     fun appui() = joue(MotifRetour.Geste.APPUI)
@@ -159,37 +159,161 @@ class Retour(private val vue: View) {
     fun cran() = joue(MotifRetour.Geste.CRAN)
     /** La butée d'un curseur, ou un interrupteur qui arrive au bout de sa course. */
     fun bascule() = joue(MotifRetour.Geste.BUTEE)
+    /**
+     * Une commande qui allume ou éteint quelque chose : deux coups, l'appui puis la pièce qui remonte [ecartMs] plus tard
+     * (demande du 23 décembre 2026). Allumer monte (doux, puis franc) ; éteindre descend (franc, puis doux). Réservé aux
+     * commandes : partout ailleurs, un geste, UNE vibration.
+     */
+    fun commande(allume: Boolean, ecartMs: Long = REMONTE_MS) {
+        val (un, deux) = MotifRetour.commande(allume)
+        joue(un); vue.postDelayed({ joue(deux) }, ecartMs)
+    }
+
+    /** Un cran ou une butée de barre, à sa [force] (0 à 1), comme le volume d'Android ; sans vibreur réglable, le motif ordinaire. */
+    internal fun barre(geste: MotifRetour.Geste, force: Float) {
+        if (!vibreur) return
+        if (geste != MotifRetour.Geste.CRAN && geste != MotifRetour.Geste.BUTEE) return joue(geste)
+        if (runCatching { VibreurBarre.joue(vue.context, geste == MotifRetour.Geste.BUTEE, force.coerceIn(0.01f, 1f)) }.getOrDefault(false)) return
+        joue(geste)
+    }
+
+    /** Quelque chose s'allume, ou Igor se met à écouter : un coup franc. */
+    fun allume() = joue(MotifRetour.Geste.ALLUME)
+    /** Quelque chose s'éteint, ou Igor a compris la phrase : le même coup, plus doux. */
+    fun eteint() = joue(MotifRetour.Geste.ETEINT)
     /** La maison a confirmé (l'état demandé est arrivé) ou une action importante est faite. */
     fun confirme() = joue(MotifRetour.Geste.CONFIRME)
     /** Refus : code faux, ordre refusé. Rien avant Android 11, plutôt qu'une vibration qui dirait « oui ». */
     fun refus() = joue(MotifRetour.Geste.REFUS)
 
-    /** Le curseur est passé de [avant] à [apres] (de 0 à 1) : un cran s'il en a franchi un, la butée s'il y arrive. */
-    fun curseur(avant: Float, apres: Float, pas: Float = 0.1f) {
-        if (Mouvement.buteeAtteinte(avant, apres)) bascule() else if (Mouvement.cranFranchi(avant, apres, pas)) cran()
+    companion object {
+        /** La pièce touchée ressort 120 ms après le doigt ([Mouvement.APPUI_MS]). */
+        const val REMONTE_MS = Mouvement.APPUI_MS.toLong()
     }
 }
 
-/** Ce que fait un curseur de Material sous le doigt : [onChange], et le cran ou la butée qu'il vient de passer ([valeur] : celle montrée). */
+/**
+ * Les coups dosés d'une barre. Android ne sait pas doser ses motifs tout faits : il faut le vibreur (permission VIBRATE,
+ * accordée d'office). Le réglage « retour tactile » du téléphone est respecté comme pour les autres.
+ */
+private object VibreurBarre {
+    /** Joue le coup ; false si ce vibreur ne sait pas doser (le motif ordinaire prend le relais). */
+    fun joue(ctx: android.content.Context, butee: Boolean, force: Float): Boolean {
+        val api = Build.VERSION.SDK_INT
+        val v = (if (api >= 31) ctx.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+            else {
+                @Suppress("DEPRECATION")
+                ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            }) ?: return false
+        @Suppress("DEPRECATION")
+        if (api < 33 && android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return true
+        val effet = effet(v, api, butee, force) ?: return false
+        if (api >= 33) v.vibrate(effet, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_TOUCH))
+        else {
+            @Suppress("DEPRECATION")
+            v.vibrate(effet, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build())
+        }
+        return true
+    }
+
+    private fun effet(v: android.os.Vibrator, api: Int, butee: Boolean, force: Float): android.os.VibrationEffect? {
+        if (api >= 30) {
+            val p = if (butee) android.os.VibrationEffect.Composition.PRIMITIVE_CLICK
+                else if (api >= 31) android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK else android.os.VibrationEffect.Composition.PRIMITIVE_TICK
+            if (v.areAllPrimitivesSupported(p)) return android.os.VibrationEffect.startComposition().addPrimitive(p, force)
+                // Le tic grave est très court : deux d'affilée se sentent, un seul se perd (Android en enchaîne cinq).
+                .also { if (!butee && api >= 31) it.addPrimitive(p, force) }.compose()
+        }
+        if (!v.hasAmplitudeControl()) return null
+        return android.os.VibrationEffect.createOneShot(if (butee) 20L else 8L, (force * 255).toInt().coerceIn(1, 255))
+    }
+}
+
+/**
+ * Une barre sous le doigt (intensité, chaleur, couleur, volume, vitesse, consigne…), comme le volume d'Android : un cran
+ * léger tous les deux pour cent, faible en bas et plus fort en haut ([MotifRetour.forceCran]), un coup franc à 0 et à 100 %, un seul coup pour un toucher, et RIEN au lâcher. Un glissé très rapide ne fait pas un
+ * bourdonnement : jamais deux crans à moins de [ECART_MS] l'un de l'autre.
+ */
+class CransBarre internal constructor(private val joue: (MotifRetour.Geste, Float) -> Unit, private val horloge: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    constructor(retour: Retour) : this(retour::barre)
+    private var place = Float.NaN
+    private var dernier = Long.MIN_VALUE / 2
+    /** L'écart entre deux crans, en part de la barre : deux pour cent, sauf un réglage qui a le sien (un demi-degré de consigne). */
+    var pas = PAS
+
+    /** La barre a bougé d'elle-même (la maison a répondu) : sa nouvelle place, sans rien jouer. */
+    fun pose(part: Float) { place = part.coerceIn(0f, 1f) }
+
+    /** Le doigt a touché la barre sans glisser. */
+    fun touche() = joue(MotifRetour.Geste.APPUI, 1f)
+
+    /** Le doigt glisse jusqu'à [part] (de 0 à 1). */
+    fun glisse(part: Float) {
+        val apres = part.coerceIn(0f, 1f); val avant = place
+        place = apres
+        if (avant.isNaN()) return
+        if (Mouvement.buteeAtteinte(avant, apres)) { dernier = horloge(); joue(MotifRetour.Geste.BUTEE, MotifRetour.forceButee(apres)) }
+        else if (Mouvement.cranFranchi(avant, apres, pas)) cran(MotifRetour.forceCran(apres))
+    }
+
+    /** Le doigt glisse sur la roue des couleurs : un cran tous les quinze degrés de teinte, ou tous les dix pour cent vers le bord. */
+    fun roue(avantTeinte: Int, avantSaturation: Int, teinte: Int, saturation: Int) {
+        // Près du centre, la teinte saute au moindre mouvement et la couleur reste blanche : seul l'éloignement compte.
+        val tourne = saturation >= 15 && avantTeinte.mod(360) / 15 != teinte.mod(360) / 15
+        if (tourne || avantSaturation / 10 != saturation / 10) cran(MotifRetour.forceCran(0.5f))
+    }
+
+    private fun cran(force: Float) {
+        val t = horloge()
+        if (t - dernier < ECART_MS) return
+        dernier = t; joue(MotifRetour.Geste.CRAN, force)
+    }
+
+    companion object { const val PAS = 0.02f; const val ECART_MS = 30L }
+}
+
+/** Les crans d'une barre de l'écran en cours, remise à [part] (de 0 à 1 ; null : inconnue) quand elle change sans le doigt. */
 @Composable
-fun avecCrans(valeur: Float, plage: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit): (Float) -> Unit {
+fun crans(part: Float?, pas: Float = CransBarre.PAS): CransBarre {
     val retour = retour()
+    val c = remember(retour) { CransBarre(retour) }
+    androidx.compose.runtime.SideEffect { c.pas = pas; if (part != null && !part.isNaN()) c.pose(part) }
+    return c
+}
+
+/** Ce que fait un curseur de Material sous le doigt : [onChange], et le cran ou la butée qu'il vient de passer ([valeur] : celle montrée ; [cran] : l'écart entre deux crans, dans son unité). */
+@Composable
+fun avecCrans(valeur: Float, plage: ClosedFloatingPointRange<Float>, cran: Float? = null, onChange: (Float) -> Unit): (Float) -> Unit {
     val l = plage.endInclusive - plage.start
-    return { v -> if (l > 0f) retour.curseur((valeur - plage.start) / l, (v - plage.start) / l); onChange(v) }
+    val c = crans(if (l > 0f) (valeur - plage.start) / l else null, if (cran != null && l > 0f) cran / l else CransBarre.PAS)
+    return { v -> if (l > 0f) c.glisse((v - plage.start) / l); onChange(v) }
 }
 
 /** Quel motif d'Android pour quel geste, selon la version (la logique seule, sans appareil). */
 object MotifRetour {
-    enum class Geste { APPUI, RELACHER, APPUI_LONG, CRAN, BUTEE, CONFIRME, REFUS }
+    enum class Geste { APPUI, APPUI_LONG, CRAN, BUTEE, ALLUME, ETEINT, CONFIRME, REFUS }
+
+    /** Les deux coups d'une commande : l'appui, puis la pièce qui remonte. */
+    fun commande(allume: Boolean): Pair<Geste, Geste> = if (allume) Geste.ETEINT to Geste.ALLUME else Geste.ALLUME to Geste.ETEINT
+
+    /** La force d'un cran à [part] de la barre : à peine sensible en bas, nette en haut, jamais autant que la butée. */
+    fun forceCran(part: Float): Float = 0.15f + 0.45f * part.coerceIn(0f, 1f)
+
+    /** La force de la butée : franche aux deux bouts, la plus forte à 100 %. */
+    fun forceButee(part: Float): Float = if (part >= 0.5f) 1f else 0.75f
 
     /** La constante de `HapticFeedbackConstants` à jouer ; null : rien (pas de vibreur, ou pas de motif juste sur cette version). */
     fun constante(geste: Geste, api: Int, vibreur: Boolean): Int? = if (!vibreur) null else when (geste) {
         Geste.APPUI -> HapticFeedbackConstants.VIRTUAL_KEY
-        // Le bouton qui remonte, plus léger ; le motif n'existe pas avant Android 8.1 : rien, plutôt qu'un second coup aussi fort.
-        Geste.RELACHER -> if (api >= 27) HapticFeedbackConstants.VIRTUAL_KEY_RELEASE else null
         Geste.APPUI_LONG -> HapticFeedbackConstants.LONG_PRESS
-        Geste.CRAN -> if (api >= 27) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.CLOCK_TICK
-        Geste.BUTEE -> HapticFeedbackConstants.CLOCK_TICK
+        // Le motif fait pour les crans d'une barre (Android 14) ; avant, le tic de l'horloge. (Celui des poignées de texte, essayé
+        // d'abord, ne se sentait presque pas.)
+        Geste.CRAN -> if (api >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+        // Plus net qu'un cran : on sent le bout.
+        Geste.BUTEE -> HapticFeedbackConstants.VIRTUAL_KEY
+        // Les deux motifs faits pour un interrupteur (Android 14) ; avant, l'appui d'une touche et son relâcher, plus doux (Android 8.1).
+        Geste.ALLUME -> if (api >= 34) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.VIRTUAL_KEY
+        Geste.ETEINT -> if (api >= 34) HapticFeedbackConstants.TOGGLE_OFF else if (api >= 27) HapticFeedbackConstants.VIRTUAL_KEY_RELEASE else HapticFeedbackConstants.CLOCK_TICK
         Geste.CONFIRME -> if (api >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
         Geste.REFUS -> if (api >= 30) HapticFeedbackConstants.REJECT else null
     }
@@ -198,7 +322,11 @@ object MotifRetour {
 /** Vrai si l'appareil a un vibreur (le service change de nom à Android 12). Sans réponse : on suppose que non. */
 fun aUnVibreur(ctx: android.content.Context): Boolean = runCatching {
     if (Build.VERSION.SDK_INT >= 31) (ctx.getSystemService(android.os.VibratorManager::class.java))?.defaultVibrator?.hasVibrator() == true
-    else @Suppress("DEPRECATION") (ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator)?.hasVibrator() == true
+    else {
+        @Suppress("DEPRECATION")
+        val v = ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+        v?.hasVibrator() == true
+    }
 }.getOrDefault(false)
 
 /** Le retour haptique de l'écran en cours. */

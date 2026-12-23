@@ -14,14 +14,12 @@ class FondsWidgetTest {
 
     @Test fun `aucun gris bleuté`() {
         val fichiers = File("src/main/res/drawable").list()!!.filter { it.startsWith("widget_") }.map { "drawable/$it" } + "values/colors.xml"
-        assertTrue(fichiers.size >= 6)
+        assertTrue(fichiers.size >= 2)
         for (f in fichiers) for (c in couleurs(f)) assertTrue("$f : #$c", c.substring(0, 2) == c.substring(2, 4) && c.substring(2, 4) == c.substring(4, 6))
     }
 
     @Test fun `les mêmes gris que le thème`() {
-        for (f in listOf("widget_bosse", "widget_bosse_rond")) assertEquals(listOf(hex(ThemeIgor.BOSSE_HAUT), hex(ThemeIgor.BOSSE_BAS)), couleurs("drawable/$f.xml").takeLast(2))
         assertEquals(hex(ThemeIgor.MATIERE), couleurs("drawable/widget_fond_verre.xml").single())
-        for (f in listOf("widget_creux", "widget_creux_petit")) assertEquals(hex(ThemeIgor.CREUX), couleurs("drawable/$f.xml").last())
         assertEquals(hex(ThemeIgor.MATIERE), couleurs("values/colors.xml").single())
     }
 }

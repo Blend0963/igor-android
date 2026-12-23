@@ -30,7 +30,7 @@ class ModeSportEtatTest {
         assertEquals(ModeCarte.SPORT, e.carte.mode.value)
         assertEquals(ModeCarte.SPORT, gardes.last().mode)
         assertEquals(true, c.sport)
-        assertTrue(Calque.SENTIERS in c.calques && Calque.PISTES in c.calques && Calque.RELIEF in c.calques)
+        assertTrue(Calque.SENTIERS !in c.calques && Calque.PISTES in c.calques && Calque.RELIEF in c.calques)
         assertFalse(Calque.TRAFIC in c.calques)
         // Les courbes de niveau : éteintes en Sport (croquis 178), remises discrètes par le réglage, gardé.
         assertEquals(false, c.randonnee?.courbes)

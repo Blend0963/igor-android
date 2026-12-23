@@ -49,6 +49,8 @@ data class DepartCourse(
     val id: String, val nom: String, val sport: SportCourse, val distanceKm: Double, val monteeM: Double?,
     val boucle: Boolean, val complet: Boolean, val depart: PointGeo, val eloignementKm: Double?, val tempsMin: Int?,
     val reseau: String?, val source: String,
+    /** Son type, dit par igor-geo (gr, pr, fond-bleu, vtt…) : la couleur de son tracé ([TracesSport.course]). */
+    val balise: String? = null,
 )
 
 data class Abri(val nom: String, val sorte: String, val point: PointGeo, val distanceM: Int)
@@ -57,7 +59,7 @@ data class Abri(val nom: String, val sorte: String, val point: PointGeo, val dis
 data class FicheCourse(
     val id: String, val nom: String, val points: List<PointGeo>, val profil: List<Double?>, val monteeM: Double?,
     val descenteM: Double?, val pointHautM: Int?, val abris: List<Abri>, val gpx: Boolean, val complet: Boolean,
-    val credits: List<String>, val reseau: String?,
+    val credits: List<String>, val reseau: String?, val balise: String? = null,
 )
 
 enum class SorteMontagne { SOMMET, COL, REFUGE }
@@ -116,7 +118,7 @@ object CarteSport {
                 distanceKm = s.reel("distance_km")?.takeIf { it >= 0 } ?: return@mapNotNull null,
                 monteeM = s.reel("montee_m")?.takeIf { it >= 0 }, boucle = s.bool("boucle") ?: false,
                 complet = s.bool("complet") ?: false, depart = p, eloignementKm = s.reel("eloignement_km"),
-                tempsMin = s.reel("temps_min")?.roundToInt(), reseau = s.texte("reseau"), source = s.texte("source") ?: "osm",
+                tempsMin = s.reel("temps_min")?.roundToInt(), reseau = s.texte("reseau"), source = s.texte("source") ?: "osm", balise = s.texte("balise"),
             )
         }.take(40)
     }
@@ -136,7 +138,7 @@ object CarteSport {
             monteeM = s.reel("montee_m"), descenteM = s.reel("descente_m"), pointHautM = s.reel("point_haut_m")?.roundToInt(),
             abris = abris.take(20), gpx = s.bool("gpx") ?: false, complet = s.bool("complet") ?: pts.isNotEmpty(),
             credits = (s["credits"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content?.take(80) },
-            reseau = s.texte("reseau"),
+            reseau = s.texte("reseau"), balise = s.texte("balise"),
         )
     }
 
@@ -249,6 +251,15 @@ class ClientCarteSport(private val geo: Geo) {
             "rayon_km" to rayonKm.toString(), "sport" to sport.geo)), sport)
 
     suspend fun fiche(id: String): FicheCourse? = CarteSport.fiche(geo.get("sortie/$id"))
+
+    /** Les stations de ski (croquis 188) ; null si igor-geo ne les connaît pas encore. */
+    suspend fun stations(): ListeStations? = StationsSki.lis(geo.get("stations"))
+
+    /** Les pistes et remontées d'une station, morceaux réunis ; `enAttente` : à redemander. */
+    suspend fun domaine(id: String): PistesTuile = Lecture.pistes(geo.get("station", mapOf("id" to id))).let { it.copy(pistes = StationsSki.reunit(it.pistes)) }
+
+    /** Les altitudes le long d'un tracé (IGN), pour son dénivelé et son profil ; null : illisible. */
+    suspend fun altitudes(e: Echantillons): List<Double>? = Lecture.profil(geo.post("elevation", Sentiers.demandeAltitudes(e)))?.altitudes?.takeIf { it.size >= 2 }
 
     /** Chercher un lieu pour les Sorties (« Chamrousse », « Annecy ») : 5 au plus, jamais le premier pris en silence. */
     suspend fun ou(q: String): List<Pair<String, PointGeo>> {
@@ -375,37 +386,11 @@ object SurvolTrace {
         return apercu(points) + longe(points) + EtapeSurvol(fin, 1_800L, vol = false)
     }
 
-    /** Une course : regardée depuis son départ vers son point le plus haut (profil de l'IGN). */
-    fun course(points: List<PointGeo>, profil: List<Double?>): List<EtapeSurvol> {
-        val haut = profil.withIndex().filter { it.value != null && it.index in 1 until points.size }.maxByOrNull { it.value!! }?.index
-        return trace(points, haut?.let { points[it] })
-    }
-
-    /** Une piste (OSM la trace du haut vers le bas) : survolée de bas en haut, puis posée en haut, face à la pente. */
-    fun piste(trace: List<PointGeo>): List<EtapeSurvol> {
-        if (trace.size < 2) return emptyList()
-        val pente = trace[(trace.size * 0.6).toInt().coerceIn(1, trace.lastIndex)]
-        val fin = VueDuPied.camera(trace.first(), pente) ?: return emptyList()
-        val montee = trace.reversed()
-        return apercu(montee) + longe(montee) + EtapeSurvol(fin, 1_800L, vol = false)
-    }
-
-    /**
-     * Le même survol, mais posé à la fin sur le tracé entier, dans ce que la feuille laisse voir (croquis 178, planche B) :
-     * au pied du départ, la feuille le cacherait. Sans la taille de la carte ([largeur], [hauteur] en dp) : inchangé.
-     */
-    fun cadre(etapes: List<EtapeSurvol>, points: List<PointGeo>, largeur: Double, hauteur: Double, marges: MargesCadre): List<EtapeSurvol> {
-        if (etapes.isEmpty() || points.size < 2) return etapes
-        val c = Cadrage.camera(points, largeur, hauteur, marges, POSE_INCLINAISON) ?: return etapes
-        return etapes.dropLast(1) + etapes.last().copy(camera = CameraPied(c.centre, 0.0, POSE_INCLINAISON, c.zoom))
-    }
-
     /** La place prise autour du tracé choisi : l'en-tête et les boutons, et la feuille ([feuilleDp] : sa hauteur mesurée), dessous ou à gauche sur un écran large. */
     fun marges(largeur: Int, hauteur: Int, feuilleDp: Int?): MargesCadre =
         if (largeur > 600) MargesCadre(haut = 40, droite = 84, bas = 32, gauche = 584)
         else MargesCadre(haut = 156, droite = 76, bas = (feuilleDp ?: FEUILLE_DP).coerceAtMost((hauteur * 0.6).toInt().coerceAtLeast(0)) + 24, gauche = 32)
     private const val FEUILLE_DP = 336
-    private const val POSE_INCLINAISON = 30.0
 
     /**
      * L'étape [e] dégagée du relief (demande du 19 décembre : « attention aux montagnes devant la caméra ») : si une

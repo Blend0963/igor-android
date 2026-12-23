@@ -61,7 +61,7 @@ internal object WidgetData {
 
     /** Ce que l'oubli de l'appairage efface : les widgets, et le réglage du résumé du téléphone. */
     val PREFS_OUBLIEES: List<String> = listOf("igor-widgets", work.igor.telephone.widgets.DonneesMoments.PREFS, ANCIENNE_METEO,
-        DonneesAgendaWidget.PREFS, work.igor.telephone.resume.ResumePrefs.PREFS)
+        DonneesAgendaWidget.PREFS, work.igor.telephone.resume.ResumePrefs.PREFS, work.igor.telephone.widgets.DonneesComptes.PREFS)
 
     /** L'oubli de l'appairage : ce que les widgets gardaient s'efface. */
     fun oublie(context: Context) {

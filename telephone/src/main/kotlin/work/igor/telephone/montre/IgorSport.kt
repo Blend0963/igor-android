@@ -8,7 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -283,7 +282,7 @@ private fun FicheMateriel(m: Materiel, nouveau: Boolean, onAnnule: () -> Unit, o
 
 @Composable
 private fun <T> Puces(l: List<T>, choisi: T, nom: (T) -> String, onChoix: (T) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().defileEnLigne().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         l.forEach { x ->
             val oui = x == choisi
             Text(nom(x), style = txt.copy(fontSize = 14.sp, color = if (oui) IgorColors.fond else IgorColors.texte),

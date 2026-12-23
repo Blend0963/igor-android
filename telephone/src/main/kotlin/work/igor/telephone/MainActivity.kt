@@ -645,10 +645,20 @@ class MainActivity : FragmentActivity() {
             tablet = wall,
             son = if (Store(applicationContext).saved != null) remember { work.igor.telephone.son.SonDuSite(applicationContext) } else null,
             onTap = { t ->
+                // Un coup, selon ce que fait le toucher, et deux pour une commande : l'appui, puis la tuile qui remonte ; une action importante attend la réponse.
+                val doigt = work.igor.theme.Retour(view)
+                val geste = work.igor.commun.GesteTuile.de(t, t.entity?.let(states::get))
+                when (geste) {
+                    work.igor.commun.GesteTuile.APPUI -> doigt.appui()
+                    work.igor.commun.GesteTuile.ALLUME -> doigt.commande(true)
+                    work.igor.commun.GesteTuile.ETEINT -> doigt.commande(false)
+                    work.igor.commun.GesteTuile.REFUS -> doigt.refus()
+                    work.igor.commun.GesteTuile.ATTEND -> {}
+                }
                 // La tuile du réveil : l'écran natif (heure, jours, actif) sur le téléphone ; la tablette le laisse au téléphone.
                 if (t.alarm && !wall) screen = Screen.Reveil
                 else when (val tap = tapOf(t, t.entity?.let(states::get))) {
-                    is Tap.Call -> scope.launch { if (House.run(this@MainActivity, tap.call) == Outcome.Done) WidgetData.refreshAll(applicationContext) }
+                    is Tap.Call -> scope.launch { if (House.run(this@MainActivity, tap.call) == Outcome.Done) { if (geste == work.igor.commun.GesteTuile.ATTEND) doigt.confirme(); WidgetData.refreshAll(applicationContext) } }
                     Tap.Options -> sheet = t
                     Tap.Site -> if (wall) say("Se règle sur le téléphone.") else openSite()
                     Tap.Nothing -> say("Cet appareil ne répond pas.")
@@ -890,9 +900,6 @@ class MainActivity : FragmentActivity() {
                 ) } }
             }
             } }
-            // L'ouverture de l'application (croquis 74, 3.4) : l'œil cligne, descend dans la barre « Demander à Igor », puis
-            // une onde éveille l'accueil. Le téléphone seulement (ni tablette ni autoradio), une seule fois par lancement.
-            if (autoradio == null && !tablet && screen == Screen.Board && board != null) OuvertureAppUneFois(actif = true)
             // Igor n'est plus l'assistant d'Android alors qu'il l'a été : le message, par-dessus (AssistantRappel.kt).
             AssistantRappelMessage(me?.role ?: Store(applicationContext).role, Modifier.align(Alignment.TopCenter))
             // The long press: the options, over the board.
@@ -959,7 +966,7 @@ class MainActivity : FragmentActivity() {
             is ButtonAction.Service -> scope.launch {
                 val c = House.client(this@MainActivity) ?: return@launch
                 val r = try { c.service(a.service, a.entities, a.data ?: emptyMap<String, Any?>()) } catch (e: Exception) { Outcome.Failed(e.message ?: "Le site ne répond pas.") }
-                if (r is Outcome.Failed) say(r.reason)
+                if (r is Outcome.Failed) { Haptics.refused(window.decorView); say(r.reason) }
             }
             else -> openSite()
         }
@@ -974,7 +981,7 @@ class MainActivity : FragmentActivity() {
         try {
             recorder.start { stopRecording(lifecycleScope) }
             recording = true
-            Haptics.touch(window.decorView)
+            work.igor.theme.Retour(window.decorView).allume() // Igor écoute.
             // The end of the sentence is heard: sent without touching again (one watcher at a time).
             silenceWatch?.cancel()
             silenceWatch = lifecycleScope.launch {
@@ -998,7 +1005,7 @@ class MainActivity : FragmentActivity() {
         recording = false
         silenceWatch?.cancel()
         val audio = recorder.stop() ?: return
-        Haptics.touch(window.decorView)
+        work.igor.theme.Retour(window.decorView).eteint() // La phrase est prise.
         scope.launch { House.talk.spoken(audio, Recorder.MIME) }
     }
 

@@ -117,7 +117,8 @@ fun AppliIgorSport(
             ouverte != null && vue != VueSeance.FICHE -> appli.vueSeance.value = VueSeance.FICHE
             ouverte != null -> moteur.efface()
             bilan -> appli.bilanOuvert.value = false
-            sorties -> appli.sortiesOuvertes.value = false
+            // Sur la carte, la page Sorties attend derrière : quitter la carte y ramène.
+            sorties && onglet == OngletSport.ACCUEIL -> appli.sortiesOuvertes.value = false
             else -> appli.onglet.value = OngletSport.ACCUEIL
         }
     }
@@ -199,9 +200,7 @@ fun AppliIgorSport(
                         SorteEcran.PAGE -> Box(Modifier.fillMaxSize().fondSport { ecranPx }.windowInsetsPadding(WindowInsets.statusBars)) {
                             when (e.onglet) {
                                 OngletSport.ACCUEIL -> when {
-                                    e.sorties -> PageSorties(appli, ctx, { explorer.carte.position.value?.point },
-                                        surLaCarte = { f, sp -> explorer.sport.choisis(work.igor.explorer.ecrans.etat.choixDeSortie(f, sp)); appli.sortiesOuvertes.value = false; appli.onglet.value = OngletSport.CARTE },
-                                    ) { appli.sortiesOuvertes.value = false }
+                                    e.sorties -> PageSorties(appli, ctx, explorer) { appli.sortiesOuvertes.value = false }
                                     e.bilan -> PageBilan(appli, moteur)
                                     else -> PageAccueil(appli, moteur, explorer, ctx.igor != null)
                                 }
@@ -215,9 +214,26 @@ fun AppliIgorSport(
                   }
                 }
             }
-            BarreOnglets(onglet) { o -> appli.sortiesOuvertes.value = false; appli.bilanOuvert.value = false; if (o != OngletSport.SEANCES && appli.ouverte.value != null) moteur.efface(); appli.onglet.value = o }
+            BarreOnglets(onglet) { o -> appli.sortiesOuvertes.value = false; appli.sortieVue.value = null; appli.bilanOuvert.value = false; if (o != OngletSport.SEANCES && appli.ouverte.value != null) moteur.efface(); appli.onglet.value = o }
         }
     }
+    }
+    // Une sortie (ou une station) ouverte depuis la liste : la fermer y ramène, à la même place. Posé en dernier, il passe
+    // avant le retour de la carte.
+    val sortieVue by appli.sortieVue.collectAsState()
+    val choix by explorer.sport.choix.collectAsState()
+    val station by explorer.sport.ski.choisie.collectAsState()
+    val depart by explorer.sport.ski.depart.collectAsState()
+    val pistes by explorer.sport.ski.listeOuverte.collectAsState()
+    val legende by explorer.sport.legende.collectAsState()
+    val surLaSortie = sortieVue != null && if (choix != null) choix?.id == sortieVue else station?.id == sortieVue && depart == null && !pistes
+    BackHandler(enabled = onglet == OngletSport.CARTE && sorties && surLaSortie && !legende) {
+        if (explorer.sport.ficheComplete.value) explorer.sport.ficheComplete.value = false
+        else {
+            appli.sortieVue.value = null
+            explorer.sport.fermeTout()
+            appli.onglet.value = OngletSport.ACCUEIL
+        }
     }
 }
 

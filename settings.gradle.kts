@@ -49,6 +49,8 @@ include(":theme-ecrans")
 include(":fleches-ecrans")
 // La frise et les vignettes des points de la route (croquis 79 et 93), le même dessin pour l'autoradio et Explorer.
 include(":frise-ecrans")
+// L'habillage commun de ces deux petites applications (simples vues d'Android, MIT).
+include(":compagnon-vues")
 // Igor Liaison : la petite application à part (cible Android 11) qui allume le Bluetooth et le connecte à la voiture.
 include(":liaison")
 // Igor Connect : la montre Garmin (application à part, AGPL-3.0, sans Internet) et son contrat avec Igor (MIT).

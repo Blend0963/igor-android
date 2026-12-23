@@ -30,8 +30,11 @@ object ModeSport {
     /** Les calques du sport : en Ville ils ne sont ni montrés ni offerts, même gardés dans d'anciens réglages. */
     val SPORT_SEULS = setOf(Calque.SENTIERS, Calque.PISTES)
 
-    /** Les calques que le mode Sport montre en plus, sans les garder (Ville rend ceux de l'utilisateur). */
-    val CALQUES = setOf(Calque.SENTIERS, Calque.PISTES, Calque.RELIEF)
+    /**
+     * Les calques que le mode Sport montre en plus, sans les garder (Ville rend ceux de l'utilisateur). Pas les sentiers
+     * balisés : aucun tracé tant que rien n'est choisi (23 décembre) ; le réglage les remet. Les pistes : seulement avec le filtre Ski.
+     */
+    val CALQUES = setOf(Calque.PISTES, Calque.RELIEF)
     /** Les calques que le mode Sport cache (les bouchons n'ont rien à faire sur un sentier). */
     val CACHES = setOf(Calque.TRAFIC)
 

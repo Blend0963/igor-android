@@ -369,7 +369,7 @@ class TrajetsEtatTest {
         assertEquals("Ce point", e.lieu.lieu.value!!.nom)
     }
 
-    @Test fun `Ville asks igor-geo neither trails nor pistes, even kept in old settings, Sport asks them`() = runTest {
+    @Test fun `Ville asks igor-geo neither trails nor pistes, even kept in old settings, Sport asks the pistes only for ski`() = runTest {
         val g = GeoTrajets()
         val e = ExplorerEtat(ReglagesCarte(calques = setOf(Calque.SENTIERS, Calque.PISTES)))
         val c = CarteFactice()
@@ -379,6 +379,9 @@ class TrajetsEtatTest {
         assertEquals(emptyList<String>(), sport())
         e.carte.basculeMode(ModeCarte.SPORT); advanceTimeBy(400); runCurrent()
         assertTrue(sport().any { it.startsWith("trails?t=10/") })
+        // Les pistes : seulement avec le filtre Ski ; sinon la carte ne montre que des départs.
+        assertTrue(sport().none { it.startsWith("pistes") })
+        e.sport.filtre(work.igor.commun.explorer.FamilleSport.SKI); advanceTimeBy(400); runCurrent()
         assertTrue(sport().any { it.startsWith("pistes?t=10/") })
     }
 

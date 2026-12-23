@@ -1,6 +1,6 @@
-<!-- Igor Liaison : l'œil et un anneau liés, sur le verre fumé (croquis 173, A). Fabriqué par outils/icones_lanceur.py. -->
+<!-- Igor Liaison : l'œil est le moyeu d'un volant, sur le gris du thème (croquis 184, A). Fabriqué par outils/icones_lanceur.py. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_fond_verre" />
+    <background android:drawable="@drawable/ic_fond_icone" />
     <foreground android:drawable="@drawable/ic_launcher_oeil" />
     <monochrome android:drawable="@drawable/ic_launcher_mono" />
 </adaptive-icon>

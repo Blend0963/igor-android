@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.interrupteur
 import work.igor.telephone.coeur.boutonChoisi
 import work.igor.telephone.coeur.gorge
 import work.igor.telephone.coeur.bille
@@ -46,7 +47,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -140,7 +140,7 @@ fun BoxScope.OptionsACote(
 internal fun InterrupteurTete(o: Option.Toggle, onCall: (ServiceCall) -> Unit) {
     Box(
         Modifier.height(52.dp).semantics { contentDescription = o.label; stateDescription = if (o.on) "oui" else "non" }
-            .clickable(interactionSource = null, indication = work.igor.theme.AppuiIgor.SansDessin, role = Role.Switch) { onCall(o.call) },
+            .interrupteur(o.on) { onCall(o.call) },
         contentAlignment = Alignment.Center,
     ) {
         // La même pièce que partout (croquis 176 : la bille roule dans son creux).
@@ -183,16 +183,8 @@ private fun Rail(
     // Le geste garde sa clé (le nom du réglage) d'une mise à jour d'état à l'autre ; il lit toujours les dernières fonctions.
     val onPart by androidx.compose.runtime.rememberUpdatedState(onPart)
     val onFin by androidx.compose.runtime.rememberUpdatedState(onFin)
-    // Croquis 176 : un cran tous les dix pour cent sous le doigt, la butée aux deux bouts.
-    val vue = LocalView.current
-    val derniere = remember { FloatArray(1) { Float.NaN } }
-    fun glisse(p: Float) {
-        val apres = p.coerceIn(0f, 1f)
-        val avant = derniere[0].takeIf { !it.isNaN() } ?: (part ?: apres)
-        derniere[0] = apres
-        Haptics.slider(vue, avant, apres)
-        onPart(p)
-    }
+    val crans = work.igor.theme.crans(part)
+    fun glisse(p: Float) { crans.glisse(p); onPart(p) }
     Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(nom, style = style.copy(color = IgorColors.pale, fontSize = 14.sp), maxLines = 1, modifier = Modifier.width(66.dp))
         Spacer(Modifier.width(12.dp))
@@ -201,9 +193,9 @@ private fun Rail(
             Modifier.weight(1f).fillMaxHeight()
                 .semantics { contentDescription = description; stateDescription = etat }
                 .pointerInput(cle) {
-                    detectHorizontalDragGestures(onDragEnd = { derniere[0] = Float.NaN; onFin() }, onDragCancel = { derniere[0] = Float.NaN; onFin() }, onHorizontalDrag = { change, _ -> glisse(change.position.x / size.width) })
+                    detectHorizontalDragGestures(onDragEnd = { onFin() }, onDragCancel = { onFin() }, onHorizontalDrag = { change, _ -> glisse(change.position.x / size.width) })
                 }
-                .pointerInput(cle) { detectTapGestures { p -> onPart(p.x / size.width); onFin() } },
+                .pointerInput(cle) { detectTapGestures { p -> crans.touche(); onPart(p.x / size.width); onFin() } },
             contentAlignment = Alignment.CenterStart,
         ) {
             val forme = RoundedCornerShape(20.dp)
@@ -239,7 +231,6 @@ private val CHALEUR = Brush.horizontalGradient(listOf(Color(0xFFFFB35C), Color(0
 private fun CurseurReglage(o: Option.Slider, ambre: Boolean, onCall: (ServiceCall) -> Unit) {
     val r = reglage(o.value)
     val value = r.valeur
-    val view = LocalView.current
     val dit = "${if (o.step < 1f) value.toString().replace('.', ',') else value.roundToInt().toString()} ${o.unit}".trim()
     Rail(
         // Le croquis nomme « Intensité » la luminosité d'une lampe.
@@ -247,14 +238,13 @@ private fun CurseurReglage(o: Option.Slider, ambre: Boolean, onCall: (ServiceCal
         fond = null, plein = if (ambre) PLEIN_AMBRE else PLEIN_CLAIR, repere = if (ambre) Color(0xFFFFF3D8) else IgorColors.texte, cercle = false,
         description = o.label, etat = dit, cle = o.label,
         onPart = { r.prend(TableauTablette.valeurCurseur(it, o.min, o.max, o.step)) },
-        onFin = { if (r.enMain) { Haptics.touch(view); onCall(o.call(r.lache())) } },
+        onFin = { if (r.enMain) onCall(o.call(r.lache())) },
     )
 }
 
 /** Le blanc d'une lampe, du chaud (à gauche) au froid : glissé ou touché, envoyé quand on lâche ; en couleur, aucun repère. */
 @Composable
 private fun CurseurChaleur(o: Option.White, onCall: (ServiceCall) -> Unit) {
-    val view = LocalView.current
     val r = reglage(o.kelvin ?: -1)
     val kelvin = r.valeur
     Rail(
@@ -263,7 +253,7 @@ private fun CurseurChaleur(o: Option.White, onCall: (ServiceCall) -> Unit) {
         fond = CHALEUR, plein = null, repere = Color(0xFF141516), cercle = true,
         description = "Blanc, du chaud au froid", etat = if (kelvin > 0) "$kelvin kelvins" else "aucun", cle = o.label,
         onPart = { r.prend((o.min + it.coerceIn(0f, 1f) * (o.max - o.min)).roundToInt()) },
-        onFin = { if (r.enMain) { val k = r.lache(); if (k > 0) { Haptics.touch(view); onCall(o.call(k)) } } },
+        onFin = { if (r.enMain) { val k = r.lache(); if (k > 0) onCall(o.call(k)) } },
     )
 }
 
