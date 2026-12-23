@@ -76,23 +76,24 @@ val FondFeuille = listOf(Color(0xFF27292D), Color(0xFF18191B))
  *
  * [fond] et [filet] : la matière du panneau, pour une application qui a la sienne (Igor Sport : bleu nuit) ; de même
  * [hauteurMin] (un panneau qui monte toujours à la même hauteur), [marge], [surPoignee], [sousPoignee], [rayon] et
- * l'ombre portée vers le haut ([ombre] : sa force, [ombreHaut], [ombreFlou]). Sans eux, rien ne change.
+ * l'ombre portée vers le haut ([ombre] : sa force, [ombreHaut], [ombreFlou]) ; [reflet] : la
+ * carte floutée derrière un [fond] translucide (croquis 178). Sans eux, rien ne change.
  */
 @Composable
 fun Feuille(
     onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier = Modifier, pied: (@Composable () -> Unit)? = null,
     fond: Brush = Brush.verticalGradient(FondFeuille), filet: Color = Color.White.copy(alpha = 0.12f),
     hauteurMin: Dp = 0.dp, marge: Dp = 16.dp, surPoignee: Dp = 10.dp, sousPoignee: Dp = 12.dp, rayon: Dp = 28.dp,
-    ombre: Float = 0.5f, ombreHaut: Dp = 24.dp, ombreFlou: Dp = 50.dp, contenu: @Composable () -> Unit,
+    ombre: Float = 0.5f, ombreHaut: Dp = 24.dp, ombreFlou: Dp = 50.dp, reflet: Boolean = false, contenu: @Composable () -> Unit,
     // Une feuille est opaque : elle garde l'écriture d'origine, même posée sur une carte de jour (Teinte.surCarteClaire).
 ) = androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides LocalTeinte.current.opaque()) {
-    FeuilleOpaque(onFerme, hauteurMax, modifier, pied, fond, filet, hauteurMin, marge, surPoignee, sousPoignee, rayon, ombre, ombreHaut, ombreFlou, contenu)
+    FeuilleOpaque(onFerme, hauteurMax, modifier, pied, fond, filet, hauteurMin, marge, surPoignee, sousPoignee, rayon, ombre, ombreHaut, ombreFlou, reflet, contenu)
 }
 
 @Composable
 private fun FeuilleOpaque(
     onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier, pied: (@Composable () -> Unit)?, fond: Brush, filet: Color,
-    hauteurMin: Dp, marge: Dp, surPoignee: Dp, sousPoignee: Dp, rayon: Dp, ombre: Float, ombreHaut: Dp, ombreFlou: Dp, contenu: @Composable () -> Unit,
+    hauteurMin: Dp, marge: Dp, surPoignee: Dp, sousPoignee: Dp, rayon: Dp, ombre: Float, ombreHaut: Dp, ombreFlou: Dp, reflet: Boolean, contenu: @Composable () -> Unit,
 ) {
     val forme = RoundedCornerShape(topStart = rayon, topEnd = rayon)
     val ferme by rememberUpdatedState(onFerme)
@@ -156,7 +157,7 @@ private fun FeuilleOpaque(
             .fillMaxWidth().heightIn(min = hauteurMin.coerceAtMost(hauteurMax), max = hauteurMax).onSizeChanged { hauteur.intValue = it.height }
             // L'ombre de la feuille sur la carte, vers le haut (« 0 -24px 50px rgba(0,0,0,.5) »), en paliers.
             .drawBehind { ombreEnDegrades(Color.Black.copy(alpha = ombre), -ombreHaut.toPx(), ombreFlou.toPx(), 0f, rayon.toPx()) }
-            .clip(forme).background(fond)
+            .clip(forme).then(if (reflet) Modifier.refletCarte() else Modifier).background(fond)
             // Le filet du haut (blanc à 12 %), qui suit les coins et s'éteint dès qu'il descend.
             .border(1.dp, Brush.verticalGradient(0f to filet, 1f to Color.Transparent, endY = 28.dp.value * densite), forme)
             .nestedScroll(liaison),

@@ -391,6 +391,23 @@ object SurvolTrace {
     }
 
     /**
+     * Le même survol, mais posé à la fin sur le tracé entier, dans ce que la feuille laisse voir (croquis 178, planche B) :
+     * au pied du départ, la feuille le cacherait. Sans la taille de la carte ([largeur], [hauteur] en dp) : inchangé.
+     */
+    fun cadre(etapes: List<EtapeSurvol>, points: List<PointGeo>, largeur: Double, hauteur: Double, marges: MargesCadre): List<EtapeSurvol> {
+        if (etapes.isEmpty() || points.size < 2) return etapes
+        val c = Cadrage.camera(points, largeur, hauteur, marges, POSE_INCLINAISON) ?: return etapes
+        return etapes.dropLast(1) + etapes.last().copy(camera = CameraPied(c.centre, 0.0, POSE_INCLINAISON, c.zoom))
+    }
+
+    /** La place prise autour du tracé choisi : l'en-tête et les boutons, et la feuille ([feuilleDp] : sa hauteur mesurée), dessous ou à gauche sur un écran large. */
+    fun marges(largeur: Int, hauteur: Int, feuilleDp: Int?): MargesCadre =
+        if (largeur > 600) MargesCadre(haut = 40, droite = 84, bas = 32, gauche = 584)
+        else MargesCadre(haut = 156, droite = 76, bas = (feuilleDp ?: FEUILLE_DP).coerceAtMost((hauteur * 0.6).toInt().coerceAtLeast(0)) + 24, gauche = 32)
+    private const val FEUILLE_DP = 336
+    private const val POSE_INCLINAISON = 30.0
+
+    /**
      * L'étape [e] dégagée du relief (demande du 19 décembre : « attention aux montagnes devant la caméra ») : si une
      * montagne coupe la vue sur le centre, la caméra tourne autour de lui (±30 à 180°) puis, au besoin, regarde plus
      * d'en haut, comme la relecture (CameraDegagee). L'altitude vient de la carte ; inconnue, rien ne change.

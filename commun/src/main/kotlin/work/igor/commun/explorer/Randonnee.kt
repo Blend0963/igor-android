@@ -24,6 +24,12 @@ object SentiersWaymarked {
     const val COURBES_SOURCE = "mapbox://mapbox.mapbox-terrain-v2"
     const val COURBES_CALQUE = "contour"
     const val COURBES_ZOOM = 12.0
+    /** La version discrète des courbes, en Sport (croquis 178, planche C) : une sur cinq, très pâle, de plus près. */
+    const val COURBES_DISCRETES_ZOOM = 13.0
+    const val COURBES_DISCRETES_OPACITE = 0.25
+
+    /** Une courbe sur cinq : les rangs 5 et 10 du champ « index » (documentation de Mapbox Terrain v2) ; null : toutes. */
+    fun filtreCourbes(discretes: Boolean): String? = if (discretes) """["match",["get","index"],[5,10],true,false]""" else null
 
     /** La couche raster n'est plus jamais montée (les sentiers sont vectoriels). */
     @Suppress("UNUSED_PARAMETER")
@@ -36,8 +42,8 @@ object SentiersWaymarked {
     fun courbes(themeRandonnee: Boolean): Boolean = themeRandonnee
 }
 
-/** Ce que la carte allume pour la randonnée (Carte.randonnee) : la couche de Waymarked Trails, les courbes de niveau. */
-data class VueRandonnee(val sentiers: Boolean, val courbes: Boolean)
+/** Ce que la carte allume pour la randonnée (Carte.randonnee) : la couche de Waymarked Trails, les courbes de niveau, [discretes] en Sport. */
+data class VueRandonnee(val sentiers: Boolean, val courbes: Boolean, val discretes: Boolean = false)
 
 /**
  * Les thèmes par usage (Conduite, Ville, Randonnée, Transports), proposés par igor-geo (`themes/defauts`) dans la

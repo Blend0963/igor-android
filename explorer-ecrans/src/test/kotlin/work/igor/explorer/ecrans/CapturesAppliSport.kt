@@ -115,7 +115,6 @@ private class IgorAppli : work.igor.commun.explorer.IgorPourExplorer by IgorFact
 private fun explorer(): ExplorerEtat {
     val e = ExplorerEtat(ReglagesCarte(mode = ModeCarte.SPORT), horloge = { jour })
     e.carte.lumiereMontree(Eclairage.CREPUSCULE)
-    e.sport.anime = false
     e.sport.departs.value = listOf(
         DepartCourse("osm-r12", "Les Crêtes", SportCourse.TRAIL, 14.2, 1120.0, false, true, PointGeo(45.1, 5.8), 4.2, 125, "Balisage jaune", "osm"),
         DepartCourse("osm-r13", "Tour du Lac", SportCourse.TRAIL, 9.4, 320.0, true, true, PointGeo(45.12, 5.81), 6.0, 70, null, "osm"),

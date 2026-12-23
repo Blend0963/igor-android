@@ -126,14 +126,17 @@ class IgorSportCarteTest {
 
         e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("osm-r12", work.igor.commun.explorer.FamilleSport.COURSE, "Les Crêtes", 14.2, false, PointGeo(45.1, 5.8)))
         advanceTimeBy(1_001); runCurrent()
-        assertEquals("osm-r12", e.sport.choisi.value?.id)
-        assertEquals(3, f.lignes[Couche.TRACE_SPORT]?.single()?.points?.size)
-        assertTrue(f.lignes[Couche.TRACE_SPORT]!!.single().pointillee)
+        advanceTimeBy(100); runCurrent()
+        assertEquals("osm-r12", e.sport.choix.value?.id)
+        // Le tracé choisi, seul, à la couleur de son sport (croquis 178).
+        val choisi = f.departsSport!!.choisi!!
+        assertEquals(3, choisi.trace!!.lignes.single().size)
+        assertEquals("#FF6B2C", choisi.trace!!.couleur)
         // La caméra au pied, tournée vers le point haut du profil (le dernier point), penchée.
         assertEquals(work.igor.commun.explorer.VueDuPied.INCLINAISON, f.pied!!.inclinaison, 0.0)
         assertTrue(f.pied!!.cap in 0.0..90.0)
 
-        assertTrue(e.retour()); assertNull(e.sport.choisi.value)
+        assertTrue(e.retour()); assertNull(e.sport.choix.value)
         e.carte.basculeMode(ModeCarte.VILLE); runCurrent()
         assertNull(f.departsSport)
         assertEquals(emptyList<PointCarte>(), f.points[Couche.SOMMETS])
@@ -206,6 +209,15 @@ class IgorSportCarteTest {
         assertEquals(AnimationCarte(200, vol = false), f.vol!!.third)
     }
 
+    @Test fun `toucher un groupe ferme ce qui etait choisi, sans revenir a la vue d'avant`() = runTest {
+        val (e, f) = enSport()
+        e.sport.choisis(work.igor.explorer.ecrans.etat.ChoixSport.Seance(work.igor.commun.explorer.SeanceCarte("s1", work.igor.commun.explorer.FamilleSport.COURSE, 0L, PointGeo(45.1, 5.8), listOf(PointGeo(45.1, 5.8), PointGeo(45.2, 5.8)))))
+        runCurrent()
+        e.touche(work.igor.explorer.ecrans.etat.Touche.GroupeSport(PointGeo(45.3, 6.0), 7.0)); runCurrent()
+        assertNull(e.sport.choix.value)
+        assertEquals(PointGeo(45.3, 6.0), f.vol!!.first)
+    }
+
     @Test fun `toucher un depart vole jusqu'a lui, le survol suit le vol, le retour rend la vue d'avant`() = runTest {
         val (e, f) = enSport()
         val avant = CameraCarte(PointGeo(45.0, 5.5), 9.0, 0.0, 0.0)
@@ -216,32 +228,85 @@ class IgorSportCarteTest {
         assertEquals(Triple(PointGeo(45.1, 5.8), work.igor.commun.explorer.TransitionsSport.ZOOM_DEPART, AnimationCarte(1_000, vol = true)), f.vol)
         // La fiche est lue, mais le tracé attend que la caméra soit posée.
         assertEquals(survols, f.survols)
-        advanceTimeBy(1_001); runCurrent()
+        assertFalse("la feuille attend que l'épingle soit posée", e.sport.ficheOuverte.value)
+        advanceTimeBy(1_101); runCurrent()
+        assertTrue(e.sport.ficheOuverte.value)
         assertEquals(survols + 1, f.survols)
         // Retour : la vue d'avant le vol, par le même mouvement.
         assertTrue(e.retour()); runCurrent()
         assertEquals(avant to AnimationCarte(1_000, vol = true), f.rendue)
-        // La fiche fermée : l'épingle grossie reprend sa taille.
-        assertTrue(f.journal.contains("relache"))
+        // Et tout ce qui était caché revient.
+        assertNull(f.departsSport!!.choisi); assertFalse(e.sport.ficheOuverte.value)
     }
 
     @Test fun `toucher un depart ouvre sa fiche et lance le survol`() = runTest {
         val (e, f) = enSport(igor = IgorSeances(listOf(maSeance), work.igor.commun.explorer.CoursesFaites(emptyList(), false)))
         val avant = f.survols
         e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("osm-r12", work.igor.commun.explorer.FamilleSport.COURSE, "Les Crêtes", 14.2, false, PointGeo(45.1, 5.8)))
-        advanceTimeBy(1_001); runCurrent()
-        assertEquals("osm-r12", e.sport.choisi.value?.id)
+        advanceTimeBy(1_101); runCurrent()
+        assertEquals("osm-r12", e.sport.choix.value?.id)
         assertEquals("Les Crêtes", e.sport.fiche.value?.nom)
         assertEquals(avant + 1, f.survols)
-        // Une de mes séances : la fiche de la séance, pas celle d'une course.
+        // Une de mes séances : sa feuille à elle, son tracé or ; la première course n'est plus choisie.
         e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("seance-s-9", work.igor.commun.explorer.FamilleSport.RANDO, "", 0.0, false, PointGeo(45.2, 5.9)))
         runCurrent()
-        assertEquals("s-9", e.sport.seanceDemandee.value)
-        // Un « seance-… » qui ne vient pas de mes séances (une tuile) : rien n'est demandé au cœur.
-        e.sport.seanceDemandee.value = null
+        assertEquals("seance-s-9", e.sport.choix.value?.id); assertTrue(e.sport.ficheOuverte.value)
+        assertEquals("#FFC83D", f.departsSport!!.choisi!!.trace!!.couleur)
+        assertNull("elle ne s'ouvre en grand que par son bouton", e.sport.seanceDemandee.value)
+        // Un « seance-… » qui ne vient pas de mes séances (une tuile) : rien.
         e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("seance-../x", work.igor.commun.explorer.FamilleSport.RANDO, "", 0.0, false, PointGeo(45.2, 5.9)))
         runCurrent()
-        assertNull(e.sport.seanceDemandee.value)
+        assertEquals("seance-s-9", e.sport.choix.value?.id)
+        // « Ouvrir la séance » : la fiche de l'application, sans que la carte reprenne la vue d'avant.
+        val rendue = f.rendue
+        e.sport.ouvreSeance("s-9"); runCurrent()
+        assertEquals("s-9", e.sport.seanceDemandee.value); assertNull(e.sport.choix.value)
+        assertEquals(rendue, f.rendue)
+    }
+
+    @Test fun `la carte vide ferme ce qui est choisi, et n'ouvre jamais la fiche d'Explorer`() = runTest {
+        val (e, f) = enSport()
+        backgroundScope.launch { work.igor.explorer.ecrans.etat.LiaisonTrajets(e, null, f).suis() }; runCurrent()
+        e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("osm-r12", work.igor.commun.explorer.FamilleSport.COURSE, "Les Crêtes", 14.2, false, PointGeo(45.1, 5.8)))
+        advanceTimeBy(1_101); runCurrent()
+        // Le départ retouché : sa feuille, rien d'autre.
+        e.sport.ficheOuverte.value = false
+        e.touche(work.igor.explorer.ecrans.etat.Touche.DepartSport("osm-r12", work.igor.commun.explorer.FamilleSport.COURSE, "Les Crêtes", 14.2, false, PointGeo(45.1, 5.8))); runCurrent()
+        assertTrue(e.sport.ficheOuverte.value)
+        e.touche(work.igor.explorer.ecrans.etat.Touche.Carte(PointGeo(45.3, 6.0))); runCurrent()
+        assertNull(e.sport.choix.value); assertNull(e.panneaux.ouvert.value)
+        // Avec une séance ouverte dans l'application, la carte ne choisit rien.
+        e.sport.epure.value = true
+        e.touche(work.igor.explorer.ecrans.etat.Touche.Carte(PointGeo(45.3, 6.0))); runCurrent()
+        assertNull(e.sport.choix.value)
+    }
+
+    @Test fun `une piste touchee est choisie, les autres palissent, tout revient`() = runTest {
+        val e = ExplorerEtat(ReglagesCarte(mode = ModeCarte.SPORT)); val f = CarteFactice()
+        backgroundScope.launch { MoteurIgorSport(e, null, null, f).suis() }
+        backgroundScope.launch { work.igor.explorer.ecrans.etat.LiaisonTrajets(e, null, f).suis() }
+        e.carte.cameraBougee(CameraCarte(PointGeo(45.1, 6.0), 14.0, 0.0, 0.0), parLeDoigt = false); runCurrent()
+        fun piste(id: String, lon: Double, n: work.igor.commun.explorer.Piste.Niveau) =
+            work.igor.commun.explorer.Piste(id, id, work.igor.commun.explorer.Piste.Sorte.ALPIN, n, "", listOf(listOf(PointGeo(45.11, lon), PointGeo(45.10, lon))))
+        e.sentiers.pistes.value = listOf(piste("w1", 6.0, work.igor.commun.explorer.Piste.Niveau.ROUGE), piste("w2", 6.02, work.igor.commun.explorer.Piste.Niveau.BLEU)); runCurrent()
+        val avant = f.lignes[Couche.PISTES]!!
+        assertEquals(2, avant.size)
+        e.touche(work.igor.explorer.ecrans.etat.Touche.Carte(PointGeo(45.105, 6.0))); advanceTimeBy(1_101); runCurrent()
+        assertEquals("piste:w1", e.sport.choix.value?.id); assertTrue(e.sport.ficheOuverte.value)
+        assertNull("rien d'Explorer", e.panneaux.ouvert.value)
+        // Sa couleur à elle, dessinée à part ; l'autre à 25 %.
+        assertEquals("#D7372F", f.departsSport!!.choisi!!.trace!!.couleur)
+        assertTrue(f.lignes[Couche.PISTES]!!.single().couleur.endsWith(",0.25)"))
+        assertTrue(e.retour()); runCurrent()
+        assertEquals(avant, f.lignes[Couche.PISTES])
+    }
+
+    @Test fun `une sortie montree sur la carte est un depart choisi`() {
+        val so = work.igor.commun.sorties.Sortie("osm-r12", "Les Crêtes", "", 14.2, true, true, PointGeo(45.1, 5.8), 4.2, 125, 1120, "osm")
+        val fiche = work.igor.commun.sorties.FicheSortie(so, listOf(PointGeo(45.1, 5.8), PointGeo(45.2, 5.8)), emptyList(), 1120, null, null, emptyList(), true, emptyList())
+        val c = work.igor.explorer.ecrans.etat.choixDeSortie(fiche, work.igor.commun.sorties.SportSortie.TRAIL)
+        assertEquals(SportCourse.TRAIL, c.d.sport); assertEquals(125, c.d.tempsMin); assertTrue(c.precis)
+        assertFalse("le vélo de route n'est pas un VTT", work.igor.explorer.ecrans.etat.choixDeSortie(fiche, work.igor.commun.sorties.SportSortie.VELO).precis)
     }
 
     @Test fun `pas encore de tuiles - avis Les departs arrivent cette nuit`() = runTest {

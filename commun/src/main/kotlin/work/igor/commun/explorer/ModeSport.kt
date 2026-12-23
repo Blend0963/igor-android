@@ -38,6 +38,9 @@ object ModeSport {
     fun calquesMontres(r: ReglagesCarte): Set<Calque> =
         if (r.mode == ModeCarte.SPORT) r.calques - CACHES + CALQUES else r.calques - SPORT_SEULS
 
+    /** Les courbes de niveau : en Ville, avec le relief ; en Sport, éteintes sauf si le réglage les remet (croquis 178). */
+    fun courbes(r: ReglagesCarte): Boolean = if (r.mode == ModeCarte.SPORT) r.courbesSport else Calque.RELIEF in r.calques
+
     /** Les lignes du panneau Calques. */
     fun calquesOfferts(mode: ModeCarte): List<Calque> =
         if (mode == ModeCarte.SPORT) Calque.entries else Calque.entries - SPORT_SEULS

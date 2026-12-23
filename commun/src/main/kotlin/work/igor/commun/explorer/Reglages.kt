@@ -37,13 +37,15 @@ data class ReglagesCarte(
     val genreLeLong: String = "carburant",
     /** Croquis 157 : le carburant choisi dans « Sur le trajet » (null : aucun filtre), gardé. */
     val carburantLeLong: String? = null,
+    /** Les courbes de niveau en mode Sport (croquis 178) : éteintes par défaut, l'ombrage suffit ; gardé. */
+    val courbesSport: Boolean = false,
 ) {
     fun enTexte(): String = listOf(
         "v=3",
         "calques=" + Calque.entries.filter { it in calques && it != Calque.RELIEF }.joinToString(",") { it.cle },
         "vue=" + if (vue3d) "3d" else "2d",
     ).plus(listOfNotNull("carrefour=non".takeIf { !zoomCarrefour }, "satellite=oui".takeIf { satellite }, "mode=sport".takeIf { mode == ModeCarte.SPORT },
-        "lelong=$genreLeLong".takeIf { genreLeLong != "carburant" }, carburantLeLong?.let { "carburant=$it" })).joinToString(";")
+        "lelong=$genreLeLong".takeIf { genreLeLong != "carburant" }, carburantLeLong?.let { "carburant=$it" }, "courbes=oui".takeIf { courbesSport })).joinToString(";")
 
     fun avec(calque: Calque, allume: Boolean): ReglagesCarte = copy(calques = if (allume) calques + calque else calques - calque)
 
@@ -66,6 +68,7 @@ data class ReglagesCarte(
                 mode = ModeCarte.de(parts["mode"]),
                 genreLeLong = parts["lelong"]?.takeIf { g -> GenreLeLong.de(g) != null } ?: d.genreLeLong,
                 carburantLeLong = parts["carburant"]?.takeIf(Carburants::valide),
+                courbesSport = parts["courbes"] == "oui",
             )
         }
     }

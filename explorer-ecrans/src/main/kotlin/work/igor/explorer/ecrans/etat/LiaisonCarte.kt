@@ -60,7 +60,10 @@ class LiaisonCarte(
         launch { ec.reglages.map { ModeSport.calquesMontres(it) }.distinctUntilChanged().collect { carte.calques(it) } }
         // Les sentiers de Waymarked Trails (calque Sentiers) ; les courbes de niveau avec le relief (« relief 3D, ombrage, courbes »).
         launch {
-            ec.reglages.map { ModeSport.calquesMontres(it) }.map { c -> VueRandonnee(SentiersWaymarked.visible(Calque.SENTIERS in c, false), Calque.RELIEF in c) }
+            // En Sport (croquis 178, planche C) : éteintes ; le réglage les remet, discrètes.
+            ec.reglages.map { r ->
+                VueRandonnee(SentiersWaymarked.visible(Calque.SENTIERS in ModeSport.calquesMontres(r), false), ModeSport.courbes(r), discretes = r.mode == ModeCarte.SPORT && r.courbesSport)
+            }
                 .distinctUntilChanged().collect { carte.randonnee(it) }
         }
         // Le bouton 3D / 2D : chaque appui va à la carte (sans appui, elle se penche seule selon le zoom).

@@ -20,9 +20,9 @@ data class AnimationCarte(val dureeMs: Long, val vol: Boolean)
 object TransitionsSport {
     /** Animations réduites (réglage d'Android) : un glissement court au lieu du vol. */
     const val REDUITE_MS = 200L
-    /** Le rebond de l'épingle touchée : ×1,3 tout de suite, puis posée à ×1,15 après 150 ms. */
-    const val ECHELLE_SOMMET = 1.3
-    const val ECHELLE_CHOISIE = 1.15
+    /** Le rebond de l'épingle choisie, déjà grande (40 dp au lieu de 30, croquis 178) : ×1,15 tout de suite, posée après 150 ms. */
+    const val ECHELLE_SOMMET = 1.15
+    const val ECHELLE_CHOISIE = 1.0
     const val POSE_REBOND_MS = 150L
     /** Le zoom où la caméra se pose sur un départ touché de loin (les tracés se montrent dès le zoom 12). */
     const val ZOOM_DEPART = 13.0
@@ -43,7 +43,7 @@ object TransitionsSport {
     /**
      * Le rebond de l'épingle touchée, en étapes (l'instant en ms après le doigt, l'échelle) : « icon-size » est une
      * propriété de mise en page, la changer à chaque image refaisait toutes les tuiles d'épingles (saccades) ; deux poses
-     * suffisent. Animations réduites : posée grossie, sans rebond.
+     * suffisent. Animations réduites : posée, sans rebond.
      */
     fun etapesRebond(reduites: Boolean): List<Pair<Long, Double>> =
         if (reduites) listOf(0L to ECHELLE_CHOISIE) else listOf(0L to ECHELLE_SOMMET, POSE_REBOND_MS to ECHELLE_CHOISIE)

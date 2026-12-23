@@ -20,26 +20,28 @@ import work.igor.explorer.ecrans.ui.ActionsExplorer
 import work.igor.explorer.ecrans.ui.Barlow
 
 /**
- * Les boutons de la carte d'Igor Sport (croquis 175, planche G) : Nord, 3D / 2D et « me situer », dans le panneau nuit
- * et son filet bleu clair, espacés de 10. Les gestes et les noms lus sont ceux des boutons d'Explorer (BoutonsDeCarte).
+ * Les boutons de la carte d'Igor Sport (croquis 178, planches A et B) : « me situer », puis 3D / 2D, dans le panneau nuit
+ * et son filet bleu clair, espacés de 10. « Nord » ne se montre que lorsqu'il sert : la carte tournée, ou tenue au nord.
+ * Les gestes et les noms lus sont ceux des boutons d'Explorer (BoutonsDeCarte).
  */
 @Composable
 fun BoutonsDeCarteSport(etat: ExplorerEtat, positionPermise: Boolean, actions: ActionsExplorer, modifier: Modifier = Modifier) {
     val en3d by etat.carte.en3d.collectAsState()
     val orientation by etat.carte.orientation.collectAsState()
-    val suivi by etat.carte.suivi.collectAsState()
+    val camera by etat.carte.camera.collectAsState()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val nord = orientation == Orientation.NORD
-        BoutonFlottant(if (nord) "Carte dans le sens de la route" else "Carte orientée au nord", onClick = etat.carte::basculeOrientation) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { PictoSport("compass-outline", TenueSport.texte, 20.dp); Spacer(Modifier.height(1.dp)); Mot("Nord") }
+        BoutonFlottant("Suivre ma position", onClick = { if (positionPermise) etat.carte.suivre() else actions.demandePosition() }) {
+            PictoSport("crosshairs-gps", TenueSport.texte, 20.dp)
         }
         BoutonFlottant(if (en3d) "Passer en 2D" else "Passer en 3D", onClick = etat.carte::basculeVue3d) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Chiffre(if (en3d) "3D" else "2D", 14.sp, TenueSport.texte, poids = FontWeight.Medium); Spacer(Modifier.height(1.dp)); Mot("vue")
-            }
+            Chiffre(if (en3d) "3D" else "2D", 14.sp, TenueSport.texte, poids = FontWeight.Medium)
         }
-        BoutonFlottant("Suivre ma position", onClick = { if (positionPermise) etat.carte.suivre() else actions.demandePosition() }) {
-            PictoSport("crosshairs-gps", if (suivi && positionPermise) TenueSport.texte else TenueSport.pale, 20.dp)
+        val nord = orientation == Orientation.NORD
+        val cap = camera?.cap ?: 0.0
+        if (nord || minOf(((cap % 360) + 360) % 360, 360 - ((cap % 360) + 360) % 360) > 1.0) {
+            BoutonFlottant(if (nord) "Carte dans le sens de la route" else "Carte orientée au nord", onClick = etat.carte::basculeOrientation) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { PictoSport("compass-outline", TenueSport.texte, 20.dp); Spacer(Modifier.height(1.dp)); Mot("Nord") }
+            }
         }
     }
 }

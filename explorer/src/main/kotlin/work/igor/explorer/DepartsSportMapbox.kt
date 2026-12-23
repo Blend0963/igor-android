@@ -11,6 +11,7 @@ import com.mapbox.maps.extension.style.sources.getSourceAs
 import work.igor.commun.explorer.FamilleSport
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.StyleDepartsSport
+import work.igor.commun.explorer.TracesSport
 import work.igor.commun.explorer.TransitionsSport
 import work.igor.explorer.ecrans.carte.EcouteurCarte
 import work.igor.explorer.ecrans.carte.VueDepartsSport
@@ -20,32 +21,62 @@ import work.igor.explorer.ecrans.ui.EpinglesSport
  * La carte Igor Sport « façon jeu » sur Mapbox (croquis 156), à côté de [CarteMapbox] pour ne pas le grossir : les
  * sources et les calques écrits par `commun` (StyleDepartsSport), posés tels quels ; les images des épingles
  * (EpinglesSport), celles des groupes dessinées quand le moteur les demande (StyleImageMissing) ; le toucher d'un départ
- * ou d'un groupe. Les pointillés des tracés sont fixes (pas d'animation : la batterie). Écrit d'après les sources du
- * SDK, construit par la CI seulement (sans jeton Mapbox ici) ; pas essayé sur l'appareil.
+ * ou d'un groupe. Les calques sont posés UNE fois par style, puis changés en place (croquis 178 : retirés et reposés à
+ * chaque filtre, les départs venaient et partaient). Les pointillés des tracés sont fixes (pas d'animation : la
+ * batterie). Écrit d'après les sources du SDK, construit par la CI seulement (sans jeton Mapbox ici) ; pas essayé sur
+ * l'appareil.
  */
 internal class DepartsSportMapbox(private val densite: Float) {
     /** Ce qui est montré ; null : rien (hors du Sport). */
     var vue: VueDepartsSport? = null
         private set
     private val images = mutableSetOf<String>()
+    /** Les calques posés sur ce style, tels quels (de quoi n'en changer que la différence) ; null : pas encore posés. */
+    private var poses: List<String>? = null
+    /** Les données posées dans chaque source à nous (mes départs, mes tracés, le choix) : la même n'est pas redonnée. */
+    private val donnees = mutableMapOf<String, String>()
+    private var choisie: String? = null
 
-    /** Un nouveau style : ses images sont à refaire. */
-    fun nouveauStyle() { images.clear(); rebond.removeCallbacksAndMessages(null); grossie = null }
+    /** Un nouveau style : ses images, ses sources et ses calques sont à refaire. */
+    fun nouveauStyle() { images.clear(); poses = null; donnees.clear(); choisie = null; rebond.removeCallbacksAndMessages(null) }
 
-    /** Pose (ou retire, [v] null) les départs sur [s] ; [base] : l'adresse de la porte de la carte (« …/site/app/geo/ »). */
-    fun applique(s: Style, v: VueDepartsSport?, base: String?) {
+    /** Pose, met à jour en place, ou retire ([v] null) les départs sur [s] ; [base] : l'adresse de la porte de la carte (« …/site/app/geo/ »). */
+    fun applique(s: Style, v: VueDepartsSport?, base: String?, reduites: Boolean) {
         vue = v
-        // Les calques reposés ont leur taille d'origine : plus d'épingle grossie.
-        rebond.removeCallbacksAndMessages(null); grossie = null
-        retireCalques(s)
-        if (v == null || base == null) { retireSources(s); return }
-        epingles(s)
-        for ((id, json) in StyleDepartsSport.sources(base)) {
-            if (!s.styleSourceExists(id)) Value.fromJson(json).value?.let { runCatching { s.addStyleSource(id, it) } }
+        if (v == null || base == null) {
+            rebond.removeCallbacksAndMessages(null)
+            retireCalques(s); retireSources(s)
+            poses = null; donnees.clear(); choisie = null
+            return
         }
-        runCatching { s.getSourceAs<GeoJsonSource>(StyleDepartsSport.SOURCE_MOI)?.featureCollection(FeatureCollection.fromJson(v.mesDeparts)) }
-        runCatching { s.getSourceAs<GeoJsonSource>(StyleDepartsSport.SOURCE_MOI_TRACES)?.featureCollection(FeatureCollection.fromJson(v.mesTraces)) }
-        for (c in StyleDepartsSport.calques(v.filtre, v.faites)) Value.fromJson(c).value?.let { runCatching { s.addStyleLayer(it, null) } }
+        val voulus = StyleDepartsSport.calques(v.filtre, v.faites, v.choisi?.id)
+        val avant = poses
+        if (avant == null) {
+            StyleDepartsSport.IMAGES_PRETES.forEach { imageManquante(s, it) }
+            for ((id, json) in StyleDepartsSport.sources(base)) {
+                if (!s.styleSourceExists(id)) Value.fromJson(json).value?.let { runCatching { s.addStyleSource(id, it) } }
+            }
+        }
+        // Les données d'abord : un départ choisi a son tracé avant que les autres se cachent.
+        donne(s, StyleDepartsSport.SOURCE_MOI, v.mesDeparts)
+        donne(s, StyleDepartsSport.SOURCE_MOI_TRACES, v.mesTraces)
+        donne(s, StyleDepartsSport.SOURCE_CHOISI, TracesSport.geojson(v.choisi))
+        if (avant == null) {
+            for (c in voulus) Value.fromJson(c).value?.let { runCatching { s.addStyleLayer(it, null) } }
+        } else for (c in StyleDepartsSport.changements(avant, voulus)) {
+            if (!s.styleLayerExists(c.calque)) continue
+            Value.fromJson(c.valeur).value?.let { runCatching { s.setStyleLayerProperty(c.calque, c.propriete, it) } }
+        }
+        poses = voulus
+        if (v.choisi?.id != choisie) {
+            choisie = v.choisi?.id
+            if (choisie != null) rebondit(s, reduites) else rebond.removeCallbacksAndMessages(null)
+        }
+    }
+
+    private fun donne(s: Style, source: String, json: String) {
+        if (donnees[source] == json) return
+        runCatching { s.getSourceAs<GeoJsonSource>(source)?.featureCollection(FeatureCollection.fromJson(json)) }.onSuccess { donnees[source] = json }
     }
 
     private fun retireCalques(s: Style) {
@@ -53,7 +84,7 @@ internal class DepartsSportMapbox(private val densite: Float) {
     }
 
     private fun retireSources(s: Style) {
-        for (id in listOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_MOI_TRACES)) {
+        for (id in listOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_MOI_TRACES, StyleDepartsSport.SOURCE_CHOISI)) {
             if (s.styleSourceExists(id)) runCatching { s.removeStyleSource(id) }
         }
     }
@@ -67,14 +98,6 @@ internal class DepartsSportMapbox(private val densite: Float) {
         return true
     }
 
-    /** Les épingles des départs (cinq familles : choisie, faite ou neutre) ; celles des groupes viennent à la demande. */
-    private fun epingles(s: Style) {
-        for (f in FamilleSport.entries) {
-            for (fait in listOf(false, true)) imageManquante(s, StyleDepartsSport.nomEpingle(f.cle, fait))
-            imageManquante(s, StyleDepartsSport.nomEpingleNeutre(f.cle))
-        }
-    }
-
     /** Les calques que le doigt peut toucher (départs et groupes, des tuiles et de mes séances). */
     val touchables: List<String> get() = if (vue == null) emptyList() else StyleDepartsSport.TOUCHABLES
 
@@ -82,53 +105,45 @@ internal class DepartsSportMapbox(private val densite: Float) {
      * Ce que le doigt a touché parmi [r] : un départ (`Touche.DepartSport` par [e]) ou un groupe (`Touche.GroupeSport`,
      * au [zoom] de la carte) ; false si rien de la carte Sport.
      */
-    fun touche(r: List<QueriedRenderedFeature>, zoom: Double, e: EcouteurCarte, s: Style?, reduites: Boolean): Boolean {
+    fun touche(r: List<QueriedRenderedFeature>, zoom: Double, e: EcouteurCarte): Boolean {
         for (q in r) {
-            if (q.queriedFeature.source != StyleDepartsSport.SOURCE && q.queriedFeature.source != StyleDepartsSport.SOURCE_MOI) continue
+            if (q.queriedFeature.source !in SOURCES_TOUCHEES) continue
             val f = q.queriedFeature.feature
             val pt = f.geometry() as? Point ?: continue
             val ou = PointGeo(pt.latitude(), pt.longitude())
             if (f.hasProperty("point_count")) { e.groupeSportTouche(ou, zoom); return true }
             val id = texte(f, "id") ?: continue
             val famille = FamilleSport.deCle(texte(f, "d")) ?: continue
-            s?.let { rebondit(it, id, reduites) }
             e.departSportTouche(id, famille, texte(f, "nom").orEmpty(), nombre(f, "km") ?: 0.0, (nombre(f, "boucle") ?: 0.0) > 0, ou)
             return true
         }
-        // Rien de la carte Sport sous le doigt : l'épingle grossie reprend sa taille.
-        s?.let(::relache)
         return false
     }
 
     /*
-     * ----- Le rebond de l'épingle touchée (croquis 164, planche D) : ×1,3 puis ×1,15 à 150 ms (TransitionsSport). -----
-     * « icon-size » est une propriété de mise en page : deux poses en tout, pas une par image (saccades).
+     * ----- Le rebond de l'épingle choisie (croquis 164, planche D) : au-dessus de sa taille, puis posée à 150 ms. -----
+     * « icon-size » est une propriété de mise en page : deux poses en tout, sur le calque d'une seule épingle.
      */
 
     private val rebond = android.os.Handler(android.os.Looper.getMainLooper())
-    private var grossie: String? = null
 
-    /** L'épingle [id] rebondit, puis reste un peu plus grande ; animations réduites : posée grossie, sans rebond. */
-    private fun rebondit(s: Style, id: String, reduites: Boolean) {
+    private fun rebondit(s: Style, reduites: Boolean) {
         rebond.removeCallbacksAndMessages(null)
-        grossie = id
         for ((t, echelle) in TransitionsSport.etapesRebond(reduites)) {
-            if (t <= 0) taille(s, id, echelle) else rebond.postDelayed({ if (grossie == id) taille(s, id, echelle) }, t)
+            if (t <= 0) taille(s, echelle) else rebond.postDelayed({ taille(s, echelle) }, t)
         }
     }
 
-    /** L'épingle grossie reprend sa taille (le doigt ailleurs, ou la fiche du départ fermée). */
-    fun relache(s: Style) {
-        if (grossie == null) return
-        rebond.removeCallbacksAndMessages(null); grossie = null
-        taille(s, null, 1.0)
-    }
-
-    private fun taille(s: Style, id: String?, echelle: Double) {
-        val v = Value.fromJson(StyleDepartsSport.tailleEpingle(id, echelle)).value ?: return
-        for (c in StyleDepartsSport.CALQUES_EPINGLES) if (s.styleLayerExists(c)) runCatching { s.setStyleLayerProperty(c, "icon-size", v) }
+    private fun taille(s: Style, echelle: Double) {
+        val v = Value.fromJson(echelle.toString()).value ?: return
+        val c = StyleDepartsSport.CALQUE_CHOISI
+        runCatching { if (s.styleLayerExists(c)) s.setStyleLayerProperty(c, "icon-size", v) }
     }
 
     private fun texte(f: Feature, nom: String): String? = runCatching { f.getStringProperty(nom) }.getOrNull()
     private fun nombre(f: Feature, nom: String): Double? = runCatching { f.getNumberProperty(nom)?.toDouble() }.getOrNull()
+
+    private companion object {
+        val SOURCES_TOUCHEES = setOf(StyleDepartsSport.SOURCE, StyleDepartsSport.SOURCE_MOI, StyleDepartsSport.SOURCE_CHOISI)
+    }
 }

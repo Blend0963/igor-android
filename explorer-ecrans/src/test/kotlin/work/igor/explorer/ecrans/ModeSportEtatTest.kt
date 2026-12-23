@@ -32,7 +32,12 @@ class ModeSportEtatTest {
         assertEquals(true, c.sport)
         assertTrue(Calque.SENTIERS in c.calques && Calque.PISTES in c.calques && Calque.RELIEF in c.calques)
         assertFalse(Calque.TRAFIC in c.calques)
-        assertEquals(true, c.randonnee?.courbes)
+        // Les courbes de niveau : éteintes en Sport (croquis 178), remises discrètes par le réglage, gardé.
+        assertEquals(false, c.randonnee?.courbes)
+        e.carte.courbesSport(true); runCurrent()
+        assertEquals(true, c.randonnee?.courbes); assertEquals(true, c.randonnee?.discretes); assertTrue(gardes.last().courbesSport)
+        e.carte.courbesSport(false); runCurrent()
+        assertEquals(false, c.randonnee?.courbes)
 
         // Le même mode deux fois : rien de plus pour la carte.
         val avant = c.journal.count { it.startsWith("sport") }

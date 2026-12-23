@@ -17,7 +17,7 @@ import work.igor.commun.explorer.FamilleSport.VELO
 class DepartsSportTest {
     @Test fun `les couleurs du croquis 156`() {
         assertEquals("#2F8BFF", VELO.couleur)
-        assertEquals("#FF5A1F", COURSE.couleur)
+        assertEquals("#FF6B2C", COURSE.couleur)
         assertEquals(COURSE, FamilleSport.de(SportCourse.TRAIL))
         assertEquals(RANDO, FamilleSport.de(SportCourse.RANDONNEE))
         assertEquals(VELO, FamilleSport.de(SportCourse.VTT))
@@ -93,7 +93,7 @@ class DepartsSportTest {
 
     @Test fun `un filtre garde les traces, les fleches et les noms de sa seule famille`() {
         val c = calquesLus(VELO)
-        for (id in listOf("sport-traces-halo", "sport-traces-lisere", "sport-traces-faites", "sport-traces", "sport-fleches", "sport-noms", "sport-moi-traces", "sport-moi-departs")) {
+        for (id in listOf("sport-traces-halo", "sport-traces-lisere", "sport-traces-faites", "sport-traces", "sport-traces-tirets", "sport-fleches", "sport-noms", "sport-moi-traces", "sport-moi-departs")) {
             assertTrue(id, "\"velo\"" in c.getValue(id)["filter"].toString())
         }
         // Mes séances suivent le filtre comme avant : leurs groupes aussi.
@@ -112,17 +112,52 @@ class DepartsSportTest {
         )
     }
 
-    @Test fun `un filtre garde tous les groupes, neutres quand ils n'ont aucun depart de la famille`() {
+    @Test fun `sous un filtre, un groupe compte ce qui est montre, et disparait a zero`() {
+        // Croquis 178, planche A : « le nombre d'un groupe compte seulement ce qui est montré ; à zéro il disparaît, nombre compris ».
         val c = calquesLus(VELO)
-        val groupes = c.getValue("sport-groupes")
-        assertEquals(calquesLus().getValue("sport-groupes")["filter"], groupes["filter"])
-        val image = groupes.layout("icon-image").toString()
-        assertTrue(image, image.startsWith("""["case",[">",["coalesce",["get","n_velo"],0],0],["concat","sport-groupe-0-","""))
-        assertTrue(image, image.endsWith(""","sport-groupe-n"]"""))
-        // Sans filtre, rien ne change.
-        assertTrue(calquesLus().getValue("sport-groupes").layout("icon-image").toString().startsWith("""["concat","sport-groupe-0-","""))
-        assertEquals("sport-groupe-n", StyleDepartsSport.NOM_GROUPE_NEUTRE)
+        for ((id, or) in listOf("sport-groupes" to 0, "sport-moi-groupes" to 1)) {
+            val g = c.getValue(id)
+            assertEquals("""["all",["has","point_count"],[">",["coalesce",["get","n_velo"],0],0]]""", g["filter"].toString())
+            assertEquals(StyleDepartsSport.nomGroupe("anneau-c0r0v8s0k0", or == 1), g.layout("icon-image")!!.jsonPrimitive.content)
+            val nombre = g.layout("text-field").toString()
+            assertTrue(nombre, "n_velo" in nombre && "point_count" !in nombre)
+            // Le fond de secours suit le même filtre : jamais de tête sans son groupe.
+            assertEquals(g["filter"], c.getValue("$id-fond")["filter"])
+        }
+        // Sans filtre : tous les groupes, leur anneau partagé et leur total.
+        val libre = calquesLus().getValue("sport-groupes")
+        assertEquals("""["has","point_count"]""", libre["filter"].toString())
+        assertTrue(libre.layout("icon-image").toString().startsWith("""["concat","sport-groupe-0-","""))
+        assertTrue("point_count" in libre.layout("text-field").toString())
+    }
+
+    @Test fun `une image de secours sous chaque groupe, prete d'avance`() {
+        val c = calquesLus()
+        for (id in listOf("sport-groupes", "sport-moi-groupes")) {
+            val fond = c.getValue("$id-fond")
+            assertEquals(StyleDepartsSport.NOM_GROUPE_NEUTRE, fond.layout("icon-image")!!.jsonPrimitive.content)
+            assertFalse("le fond n'a pas de nombre", "text-field" in fond["layout"]!!.jsonObject)
+            assertTrue(StyleDepartsSport.IDS.indexOf("$id-fond") == StyleDepartsSport.IDS.indexOf(id) - 1)
+        }
+        // Tout ce qu'un filtre peut demander est préchargé : aucun anneau d'une seule couleur n'attend le moteur.
+        val pretes = StyleDepartsSport.IMAGES_PRETES
+        assertTrue(StyleDepartsSport.NOM_GROUPE_NEUTRE in pretes)
+        for (f in FamilleSport.entries) {
+            assertTrue(calquesLus(f).getValue("sport-groupes").layout("icon-image")!!.jsonPrimitive.content in pretes)
+            assertTrue(StyleDepartsSport.nomEpingleChoisie(f.cle, true) in pretes)
+        }
         assertEquals(null, StyleDepartsSport.groupeDe(StyleDepartsSport.NOM_GROUPE_NEUTRE))
+    }
+
+    @Test fun `une course faite garde sa couleur et gagne un lisere or`() {
+        val c = calquesLus(null, setOf("osm-r1"))
+        assertFalse("osm-r1" in c.getValue("sport-traces")["filter"].toString())
+        assertTrue("osm-r1" in c.getValue("sport-traces-faites")["filter"].toString())
+        // L'or est dessous.
+        assertTrue(StyleDepartsSport.IDS.indexOf("sport-traces-faites") < StyleDepartsSport.IDS.indexOf("sport-traces-lisere"))
+        // La randonnée en tirets, le reste plein.
+        assertTrue("line-dasharray" !in c.getValue("sport-traces").toString())
+        assertTrue("\"rando\"" in c.getValue("sport-traces-tirets")["filter"].toString() && "line-dasharray" in c.getValue("sport-traces-tirets").toString())
     }
 
     private fun calquesLus(filtre: FamilleSport? = null, faites: Set<String> = emptySet()) =
@@ -135,7 +170,8 @@ class DepartsSportTest {
 
     @Test fun `plus de pastille ronde ni d'etoile, des epingles ancrees en bas`() {
         val c = calquesLus()
-        assertTrue(c.values.none { it["type"]!!.jsonPrimitive.content == "circle" })
+        // Un seul rond : le point blanc au départ du tracé choisi (croquis 178, planche B).
+        assertEquals(listOf("sport-choisi-point"), c.filterValues { it["type"]!!.jsonPrimitive.content == "circle" }.keys.toList())
         assertTrue(c.values.none { "★" in it.toString() })
         for (id in listOf("sport-groupes", "sport-departs", "sport-moi-groupes", "sport-moi-departs")) {
             val l = c.getValue(id)
@@ -204,7 +240,7 @@ class DepartsSportTest {
         assertTrue(v.toString().contains("https://igor.exemple/site/app/geo/sport/tuiles/{z}/{x}/{y}.pbf"))
         val moi = Json.parseToJsonElement(s.getValue(StyleDepartsSport.SOURCE_MOI)).jsonObject
         assertEquals("true", moi["cluster"]!!.jsonPrimitive.content)
-        assertEquals(3, s.size)
+        assertEquals(4, s.size)
     }
 
     @Test fun `la signature admet les tuiles sport et rien d'autre`() {

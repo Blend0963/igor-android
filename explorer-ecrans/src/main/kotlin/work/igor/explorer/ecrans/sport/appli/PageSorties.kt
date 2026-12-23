@@ -185,7 +185,7 @@ class MoteurSorties(
 
 /** La page Sorties, ouverte depuis l'accueil d'Igor Sport ; [onFerme] revient à l'accueil. */
 @Composable
-fun PageSorties(appli: EtatAppliSport, ctx: ContexteExplorer, ici: () -> PointGeo?, onFerme: () -> Unit) {
+fun PageSorties(appli: EtatAppliSport, ctx: ContexteExplorer, ici: () -> PointGeo?, surLaCarte: (FicheSortie, SportSortie) -> Unit = { _, _ -> }, onFerme: () -> Unit) {
     val etat = appli.sortiesEtat
     val apercu = LocalInspectionMode.current
     val android = LocalContext.current
@@ -201,7 +201,7 @@ fun PageSorties(appli: EtatAppliSport, ctx: ContexteExplorer, ici: () -> PointGe
     val fiche by etat.fiche.collectAsState()
     BackHandler { if (etat.fiche.value != null) moteur.fermeFiche() else onFerme() }
     val f = fiche
-    if (f != null) FicheSortieVue(etat, moteur, ctx, f) else ListeSortiesVue(etat, moteur)
+    if (f != null) FicheSortieVue(etat, moteur, ctx, f, surLaCarte) else ListeSortiesVue(etat, moteur)
 }
 
 @Composable
@@ -305,7 +305,7 @@ private fun LigneSortie(s: Sortie, onClick: () -> Unit) {
 }
 
 @Composable
-fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplorer, f: FicheSortie) {
+fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplorer, f: FicheSortie, surLaCarte: (FicheSortie, SportSortie) -> Unit = { _, _ -> }) {
     val etapes by etat.etapes.collectAsState()
     val jours by etat.jours.collectAsState()
     val sport by etat.sport.collectAsState()
@@ -355,7 +355,7 @@ fun FicheSortieVue(etat: EtatSorties, moteur: MoteurSorties, ctx: ContexteExplor
             if (f.gpx && f.points.size >= 2 && ctx.actions.montrePossible()) BoutonTenue("Montre", Modifier.weight(1f), principal = true, hauteur = 48.dp, picto = "watch") {
                 ctx.actions.envoieMontre(TraceGpx(s.nom, listOf(f.points), emptyList(), s.distanceKm, (f.monteeM ?: 0).toDouble()))
             }
-            BoutonTenue("Explorer", Modifier.weight(1f), hauteur = 48.dp) { ctx.actions.yAller(s.depart, s.nom) }
+            BoutonTenue("Voir sur la carte", Modifier.weight(1.3f), hauteur = 48.dp) { surLaCarte(f, sport) }
         }
         PrendreUnSet(ctx, col.padding(top = 4.dp))
         if (f.credits.isNotEmpty()) TexteCourant(f.credits.joinToString(" · "), TeintesAppli.sourd, 12.sp, col.padding(top = 12.dp))

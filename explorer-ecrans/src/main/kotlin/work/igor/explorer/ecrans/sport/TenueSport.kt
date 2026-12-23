@@ -389,18 +389,26 @@ fun Modifier.creuxSport(rayon: Dp, bord: Color? = null): Modifier =
     creux(rayon, Matiere.Sport).then(if (bord == null) Modifier else Modifier.border(1.dp, bord, RoundedCornerShape(rayon)))
 
 /**
- * Un panneau posé sur la carte du monde (« h-fl ») : la nuit à 92 %, sombre et lisible même sur une carte de jour, son
- * filet, un reflet d'un pixel en haut, une ombre dessous. Derrière le voile, le flou de la carte (refletCarte, rogné à
- * la forme) quand la carte en donne un : le peu qui se devine à travers est flou, jamais net.
+ * Ce qui est posé sur la carte (croquis 178) : un verre bleu nuit, plus clair en haut, la carte floue derrière, son ombre
+ * courte dessous ; aucun trait clair en haut. [bord] : un filet pour un état (la recherche ouverte, un bouton allumé).
  */
-fun Modifier.flottant(rayon: Dp, bord: Color = TenueSport.filet): Modifier {
+fun Modifier.flottant(rayon: Dp, bord: Color? = null): Modifier {
     val forme = RoundedCornerShape(rayon)
-    return drawBehind { ombreBoite(Color.Black, 0f, 14.dp.toPx(), 28.dp.toPx(), -14.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
-        .clip(forme).refletCarte().background(TenueSport.flottant).border(1.dp, bord, forme)
-        .drawWithContent {
-            drawContent()
-            refletHaut(Color(0x0FFFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2), 1.dp.toPx())
-        }
+    return drawBehind { ombreBoite(Color.Black.copy(alpha = 0.7f), 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2)) }
+        .clip(forme).refletCarte().drawBehind { verreFlottant() }
+        .then(if (bord == null) Modifier else Modifier.border(1.dp, bord, forme))
+}
+
+/**
+ * « rgba(150,178,255,.13 → .03) » à 160° sur « rgba(13,20,36,.66) » ; le fond est tenu à 88 % : l'écriture reste lisible
+ * sur un tracé vif, et sur la carte sans flou (l'autoradio).
+ */
+private fun DrawScope.verreFlottant() {
+    drawRect(Color(0xE00D1424))
+    val a = Math.toRadians(160.0); val dx = kotlin.math.sin(a).toFloat(); val dy = -kotlin.math.cos(a).toFloat()
+    val demi = (kotlin.math.abs(size.width * dx) + kotlin.math.abs(size.height * dy)) / 2
+    val c = Offset(size.width / 2, size.height / 2)
+    drawRect(Brush.linearGradient(listOf(Color(0x2196B2FF), Color(0x0896B2FF)), Offset(c.x - dx * demi, c.y - dy * demi), Offset(c.x + dx * demi, c.y + dy * demi)))
 }
 
 /** Un titre, un onglet ou un bouton d'Igor Sport : Barlow condensé italique, en capitales. */
@@ -651,7 +659,7 @@ fun GlissiereSport(valeur: Float, onChange: (Float) -> Unit, modifier: Modifier 
 /** Un bouton flottant de la carte d'une séance (50 × 50, coins de 17) ; [actif] : le filet orange de l'état. */
 @Composable
 fun BoutonFlottant(nom: String, modifier: Modifier = Modifier, actif: Boolean = false, onClick: () -> Unit, contenu: @Composable () -> Unit) =
-    Box(modifier.size(50.dp).flottant(17.dp, if (actif) TenueSport.orange.copy(alpha = 0.5f) else TenueSport.filet)
+    Box(modifier.size(50.dp).flottant(17.dp, if (actif) TenueSport.orange.copy(alpha = 0.5f) else null)
         .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom }, contentAlignment = Alignment.Center) { contenu() }
 
 /** Une ligne qui mène ailleurs (planche H) : un filet au-dessus, le texte, un petit chevron ; [hauteur] au dessin, 48 dp au doigt (la zone déborde). */

@@ -1,7 +1,9 @@
 package work.igor.commun.explorer
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -15,7 +17,7 @@ import kotlin.math.floor
  * style en JSON, que le moteur de carte lit tels quels ([CarteMapbox] dans :explorer), et l'anneau des groupes.
  */
 enum class FamilleSport(val cle: String, val nom: String, val couleur: String, val picto: String) {
-    COURSE("course", "Course · Trail", "#FF5A1F", "course-pied"),
+    COURSE("course", "Course · Trail", "#FF6B2C", "course-pied"),
     RANDO("rando", "Randonnée", "#2FE07A", "hiking"),
     VELO("velo", "Vélo · VTT", "#2F8BFF", "bike"),
     SKI("ski", "Ski", "#A45CFF", "ski"),
@@ -112,28 +114,35 @@ object StyleDepartsSport {
     const val SOURCE = "igor-sport"
     const val SOURCE_MOI = "igor-sport-moi"
     const val SOURCE_MOI_TRACES = "igor-sport-moi-traces"
+    /** Ce qui est choisi : son tracé et son épingle ([TracesSport.geojson]). */
+    const val SOURCE_CHOISI = "igor-sport-choisi"
     const val COUCHE_DEPARTS = "departs"
     const val COUCHE_TRACES = "traces"
     private const val FOND = "#07080A"
     private const val BLANC = "#FFFFFF"
 
-    /** Tous les calques, dans l'ordre de [calques] (pour les retirer d'un coup). */
+    /** L'épingle choisie, au-dessus de tout : la seule dont la taille change (le rebond au toucher). */
+    const val CALQUE_CHOISI = "sport-choisi"
+
+    /** Tous les calques, dans l'ordre de [calques] (pour les retirer d'un coup en quittant le Sport). */
     val IDS = listOf(
-        "sport-traces-halo", "sport-traces-lisere", "sport-traces-faites", "sport-traces", "sport-fleches",
-        "sport-groupes", "sport-departs", "sport-noms",
-        "sport-moi-traces", "sport-moi-groupes", "sport-moi-departs",
+        "sport-traces-halo", "sport-traces-faites", "sport-traces-lisere", "sport-traces", "sport-traces-tirets", "sport-fleches",
+        "sport-moi-lueur", "sport-moi-lisere", "sport-moi-traces",
+        "sport-choisi-lueur", "sport-choisi-or", "sport-choisi-lisere", "sport-choisi-trace", "sport-choisi-tirets", "sport-choisi-points", "sport-choisi-point",
+        "sport-groupes-fond", "sport-groupes", "sport-departs", "sport-noms",
+        "sport-moi-groupes-fond", "sport-moi-groupes", "sport-moi-departs", CALQUE_CHOISI,
     )
 
     /** Les calques que le doigt peut toucher : la zone est toute l'image de l'épingle (tête, tige et point). */
-    val TOUCHABLES = listOf("sport-groupes", "sport-departs", "sport-moi-groupes", "sport-moi-departs")
+    val TOUCHABLES = listOf("sport-groupes", "sport-departs", "sport-moi-groupes", "sport-moi-departs", CALQUE_CHOISI)
 
     // La géométrie des épingles (croquis 164, planche A), en dp, partagée entre les calques et le dessin des images.
     /** La marge sous le point posé au sol (l'ombre) : l'image ancrée en bas est redescendue d'autant. */
     const val MARGE_SOL_DP = 5.0
     /** La hauteur du centre de la tête au-dessus du sol : d'un départ, d'un groupe. */
     const val TETE_DEPART_DP = 40.0
-    const val TETE_GROUPE_DP = 50.0
-    private const val TAILLE_NOMBRE = 16.0
+    const val TETE_GROUPE_DP = 35.0
+    private const val TAILLE_NOMBRE = 14.0
 
     private const val PREFIXE_EPINGLE = "sport-epingle-"
     private const val PREFIXE_GROUPE = "sport-groupe-"
@@ -150,7 +159,13 @@ object StyleDepartsSport {
     /** La famille d'une image d'épingle neutre ; null pour un autre nom. */
     fun epingleNeutreDe(nom: String): FamilleSport? = FamilleSport.entries.firstOrNull { nomEpingleNeutre(it.cle) == nom }
 
-    /** L'image d'un groupe NEUTRE : avec une discipline choisie, un groupe qui n'a aucun départ de cette famille (anneau gris). */
+    /** L'épingle choisie, grande (40 dp, croquis 178, planche B) : « sport-epingle-course-1-g ». */
+    fun nomEpingleChoisie(cle: String, fait: Boolean): String = nomEpingle(cle, fait) + "-g"
+
+    /** La famille et l'état d'une image d'épingle choisie ; null pour un autre nom. */
+    fun epingleChoisieDe(nom: String): Pair<FamilleSport, Boolean>? = if (nom.endsWith("-g")) epingleDe(nom.removeSuffix("-g")) else null
+
+    /** L'image de secours d'un groupe (anneau gris) : dessous, le temps que le moteur demande et reçoive l'anneau partagé. */
     const val NOM_GROUPE_NEUTRE = "sport-groupe-n"
 
     /** L'image de l'épingle d'un groupe, d'après la clé de son anneau ([AnneauSport.cle]) ; [fait] : le liseré doré. */
@@ -169,15 +184,10 @@ object StyleDepartsSport {
         return null
     }
 
-    /** Les calques des épingles de départ, dont la taille suit le rebond de l'épingle touchée (planche D). */
-    val CALQUES_EPINGLES = listOf("sport-departs", "sport-moi-departs")
-
-    /**
-     * L'« icon-size » des épingles de départ : l'épingle [id] à l'[echelle] donnée, les autres à 1 ; sans [id], toutes à 1.
-     * (« icon-size » est une propriété de mise en page : un état d'objet n'y entre pas, d'où une expression sur l'id.)
-     */
-    fun tailleEpingle(id: String?, echelle: Double): String =
-        if (id == null) JsonPrimitive(1.0).toString() else a("case", a("==", get("id"), id), echelle, 1.0).toString()
+    /** Les images dessinées dès le chargement du style : les épingles, le secours des groupes, et les anneaux d'un seul sport (ceux d'un filtre). */
+    val IMAGES_PRETES: List<String> = FamilleSport.entries.flatMap { f ->
+        listOf(false, true).flatMap { listOf(nomEpingle(f.cle, it), nomEpingleChoisie(f.cle, it), nomGroupe(AnneauSport.cle(mapOf(f to 1)), it)) } + nomEpingleNeutre(f.cle)
+    } + NOM_GROUPE_NEUTRE
 
     fun sources(base: String): List<Pair<String, String>> {
         val vide = buildJsonObject { put("type", "FeatureCollection"); put("features", JsonArray(emptyList())) }
@@ -193,6 +203,7 @@ object StyleDepartsSport {
                 put("clusterProperties", buildJsonObject { FamilleSport.entries.forEach { f -> put("n_${f.cle}", a("+", get("n_${f.cle}"))) } })
             }.toString(),
             SOURCE_MOI_TRACES to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
+            SOURCE_CHOISI to buildJsonObject { put("type", "geojson"); put("data", vide) }.toString(),
         )
     }
 
@@ -211,8 +222,8 @@ object StyleDepartsSport {
         if (couche != null) put("source-layer", couche)
         if (minzoom != null) put("minzoom", minzoom)
         if (filtre != null) put("filter", filtre)
-        if (layout.isNotEmpty()) put("layout", kotlinx.serialization.json.JsonObject(layout))
-        if (paint.isNotEmpty()) put("paint", kotlinx.serialization.json.JsonObject(paint))
+        if (layout.isNotEmpty()) put("layout", JsonObject(layout))
+        if (paint.isNotEmpty()) put("paint", JsonObject(paint))
     }.toString()
 
     private fun p(v: Any): JsonElement = when (v) {
@@ -229,61 +240,118 @@ object StyleDepartsSport {
         m("icon-image" to image, "icon-anchor" to "bottom", "icon-offset" to a(0, MARGE_SOL_DP), "icon-allow-overlap" to true,
             "symbol-z-order" to "viewport-y", *plus)
 
-    /** L'épingle d'un groupe : son anneau par famille et, dans la tête, le nombre de départs. */
-    private fun epingleGroupe(fait: Boolean, neutreSans: FamilleSport? = null): Map<String, JsonElement> = epingle(
-        a("concat", nomGroupe("", fait), AnneauSport.expression()).let { anneau ->
-            if (neutreSans == null) anneau else a("case", a(">", n(neutreSans), 0), anneau, NOM_GROUPE_NEUTRE)
-        },
-        "text-field" to a("to-string", a("coalesce", get("point_count_abbreviated"), get("point_count"))),
+    /**
+     * L'épingle d'un groupe : son anneau par famille et, dans la tête, le nombre de ce qui est montré. Une discipline
+     * choisie : l'anneau de sa seule couleur et le nombre de ses départs (croquis 178, planche A).
+     */
+    private fun epingleGroupe(fait: Boolean, filtre: FamilleSport?): Map<String, JsonElement> = epingle(
+        if (filtre == null) a("concat", nomGroupe("", fait), AnneauSport.expression()) else nomGroupe(AnneauSport.cle(mapOf(filtre to 1)), fait),
+        "text-field" to if (filtre == null) a("to-string", a("coalesce", get("point_count_abbreviated"), get("point_count"))) else nombre(filtre),
         "text-size" to TAILLE_NOMBRE, "text-anchor" to "center", "text-offset" to a(0, -TETE_GROUPE_DP / TAILLE_NOMBRE),
         "text-allow-overlap" to true,
     )
 
+    /** Le nombre de départs de [f] dans un groupe ; dès mille, abrégé comme le fait le moteur (« 1.2k »). */
+    private fun nombre(f: FamilleSport) = a("case", a("<", n(f), 1000), a("to-string", n(f)), a("concat", a("to-string", a("/", a("round", a("/", n(f), 100)), 10)), "k"))
+
+    /** Un trait aux bouts ronds, montré ou non. */
+    private fun rond(vu: String) = m("line-cap" to "round", "line-join" to "round", "visibility" to vu)
+
     /**
-     * Les calques, dans l'ordre : halo, liseré, tracés faits (pleins, or), tracés à faire (tirets de la couleur),
-     * flèches de sens (pas sur une boucle), groupes (épingle, anneau et nombre), départs (épingle de la famille, or s'ils
-     * sont faits), noms (zoom 14) ; puis mes séances (toujours faites).
+     * Les calques, dans l'ordre : les tracés (halo, liseré or de ceux qui sont faits, liseré, trait à la couleur du sport,
+     * en tirets pour la randonnée), les flèches de sens, mes séances (or, lueur), LE tracé choisi, les groupes (le secours
+     * dessous, l'anneau et le nombre), les départs, les noms (zoom 14), mes groupes et mes départs, l'épingle choisie.
      *
-     * [filtre] : une discipline choisie (croquis 175, planche G). Ses départs restent orange ; ceux des AUTRES familles
-     * restent visibles, en épingle neutre (on peut les toucher), et un groupe qui n'en a aucun de la famille choisie reste
-     * là, en anneau neutre. Les tracés, les flèches et les noms ne sont montrés que pour la famille choisie ; mes séances
-     * (départs, groupes, tracés) suivent le filtre comme avant.
+     * Les noms, l'ordre et les propriétés ne changent jamais, quoi qu'on montre : seules les valeurs changent
+     * ([changements]), et la carte les pose en place, sans rien retirer (croquis 178 : « les départs viennent et vont »).
+     *
+     * [filtre] : une discipline choisie. Ses départs gardent leur couleur, ceux des autres sont neutres ; un groupe ne
+     * compte plus qu'elle, et disparaît, nombre compris, quand il n'en a pas. [choisi] : un départ (ou une piste, une
+     * séance) est choisi ; les autres tracés, les flèches et les noms sont cachés, les autres épingles neutres et pâles.
      */
-    fun calques(filtre: FamilleSport?, faites: Set<String>): List<String> {
+    fun calques(filtre: FamilleSport?, faites: Set<String>, choisi: String? = null): List<String> {
         val f = famille(filtre)
         val tz = FamilleSport.ZOOM_TRACES
-        val traces = tous(plus = f)
-        val mesGroupes = if (filtre == null) groupe else a("all", groupe, a(">", n(filtre), 0))
-        // Fait : dorée ; de la discipline choisie (ou sans discipline choisie) : orange ; d'une autre : neutre.
-        val etat = if (filtre == null) a("case", faite(faites), "-1", "-0")
+        val groupes = if (filtre == null) groupe else a("all", groupe, a(">", n(filtre), 0))
+        val vu = if (choisi == null) "visible" else "none"
+        val rando = a("==", get("d"), FamilleSport.RANDO.cle)
+        // Fait : cerné d'or ; de la discipline choisie (ou sans discipline choisie) : à sa couleur ; d'une autre : neutre.
+        val etat = if (choisi != null) JsonPrimitive("-n") else if (filtre == null) a("case", faite(faites), "-1", "-0")
         else a("case", faite(faites), "-1", a("==", get("d"), filtre.cle), "-0", "-n")
         val emissif = "line-emissive-strength" to 1
-        val blanc = m("text-color" to BLANC, "icon-emissive-strength" to 1, "text-emissive-strength" to 1)
+        // Une épingle derrière une crête reste entière (le relief en 3D ne la cache pas).
+        val devant = arrayOf<Pair<String, Any>>("icon-emissive-strength" to 1, "icon-occlusion-opacity" to 1)
+        // L'épingle choisie est dessinée à part, en grand : la sienne s'efface dessous.
+        val pale: Any = if (choisi == null) 1 else a("case", a("==", get("id"), choisi), 0, TracesSport.AUTRES_EPINGLES)
+        val paleGroupe = if (choisi == null) 1.0 else TracesSport.AUTRES_EPINGLES
+        val teteGroupe = m("text-color" to BLANC, "text-emissive-strength" to 1, "text-occlusion-opacity" to 1, "icon-opacity" to paleGroupe, "text-opacity" to paleGroupe, *devant)
+        // Sous un groupe pâli, le secours s'efface : deux images à demi transparentes feraient une tache.
+        val secours = m("icon-opacity" to if (choisi == null) 1 else 0, *devant)
+        fun motif(x: MotifTrace) = a("==", get("motif"), x.cle)
+        val ligne = a("==", a("geometry-type"), "LineString")
+        val toujours = rond("visible")
         return listOf(
-            calque("sport-traces-halo", "line", SOURCE, COUCHE_TRACES, tz, traces,
-                m("line-cap" to "round", "line-join" to "round"), m("line-color" to FOND, "line-opacity" to 0.35, "line-width" to 9, "line-blur" to 3)),
-            calque("sport-traces-lisere", "line", SOURCE, COUCHE_TRACES, tz, traces,
-                m("line-cap" to "round", "line-join" to "round"), m("line-color" to FOND, "line-opacity" to 0.8, "line-width" to 5.5)),
-            calque("sport-traces-faites", "line", SOURCE, COUCHE_TRACES, tz, tous(faite(faites), plus = f),
-                m("line-cap" to "round", "line-join" to "round"), m("line-color" to FamilleSport.OR, "line-width" to 3.2, emissif)),
-            calque("sport-traces", "line", SOURCE, COUCHE_TRACES, tz, tous(a("!", faite(faites)), plus = f),
-                m("line-join" to "round"), m("line-color" to couleur(), "line-width" to 3, "line-dasharray" to a(2, 1.6), emissif)),
+            calque("sport-traces-halo", "line", SOURCE, COUCHE_TRACES, tz, tous(plus = f), rond(vu), m("line-color" to FOND, "line-opacity" to 0.35, "line-width" to 9, "line-blur" to 3)),
+            // Une course faite garde sa couleur : l'or est un liseré, dessous.
+            calque("sport-traces-faites", "line", SOURCE, COUCHE_TRACES, tz, tous(faite(faites), plus = f), rond(vu), m("line-color" to FamilleSport.OR, "line-width" to 7, emissif)),
+            calque("sport-traces-lisere", "line", SOURCE, COUCHE_TRACES, tz, tous(plus = f), rond(vu), m("line-color" to TracesSport.LISERE, "line-width" to 5)),
+            calque("sport-traces", "line", SOURCE, COUCHE_TRACES, tz, tous(a("!", rando), plus = f), rond(vu), m("line-color" to couleur(), "line-width" to 3, emissif)),
+            calque("sport-traces-tirets", "line", SOURCE, COUCHE_TRACES, tz, tous(rando, plus = f),
+                m("line-join" to "round", "visibility" to vu), m("line-color" to couleur(), "line-width" to 3, "line-dasharray" to TIRETS, emissif)),
             calque("sport-fleches", "symbol", SOURCE, COUCHE_TRACES, tz, tous(a("==", get("boucle"), 0), plus = f),
                 m("symbol-placement" to "line", "symbol-spacing" to 120, "text-field" to "›", "text-size" to 18,
-                    "text-keep-upright" to false, "text-allow-overlap" to true, "text-ignore-placement" to true),
+                    "text-keep-upright" to false, "text-allow-overlap" to true, "text-ignore-placement" to true, "visibility" to vu),
                 m("text-color" to couleur(), "text-halo-color" to FOND, "text-halo-width" to 1, "text-emissive-strength" to 1)),
-            calque("sport-groupes", "symbol", SOURCE, COUCHE_DEPARTS, null, groupe, epingleGroupe(false, filtre), blanc),
-            calque("sport-departs", "symbol", SOURCE, COUCHE_DEPARTS, null, tous(seul),
-                epingle(a("concat", PREFIXE_EPINGLE, get("d"), etat)),
-                m("icon-emissive-strength" to 1)),
+            calque("sport-moi-lueur", "line", SOURCE_MOI_TRACES, null, tz, tous(plus = f), rond(vu), m("line-color" to FamilleSport.OR, "line-width" to 9, "line-opacity" to 0.28, "line-blur" to 5, emissif)),
+            calque("sport-moi-lisere", "line", SOURCE_MOI_TRACES, null, tz, tous(plus = f), rond(vu), m("line-color" to TracesSport.LISERE, "line-width" to 4.4)),
+            calque("sport-moi-traces", "line", SOURCE_MOI_TRACES, null, tz, tous(plus = f), rond(vu), m("line-color" to FamilleSport.OR, "line-width" to 2.4, "line-opacity" to 0.9, emissif)),
+            // Le tracé choisi, seul (planche B) : la fonction « trace » du croquis, trait par trait.
+            calque("sport-choisi-lueur", "line", SOURCE_CHOISI, null, null, a("all", ligne, a("==", get("lueur"), 1)), toujours,
+                m("line-color" to get("couleur"), "line-width" to a("+", get("largeur"), 12), "line-opacity" to 0.28, "line-blur" to 8, emissif)),
+            calque("sport-choisi-or", "line", SOURCE_CHOISI, null, null, a("all", ligne, a("==", get("fait"), 1)), toujours,
+                m("line-color" to FamilleSport.OR, "line-width" to a("+", get("largeur"), 5.5), emissif)),
+            calque("sport-choisi-lisere", "line", SOURCE_CHOISI, null, null, ligne, toujours,
+                m("line-color" to get("lisere"), "line-width" to a("+", get("largeur"), get("lisereDp")), emissif)),
+            calque("sport-choisi-trace", "line", SOURCE_CHOISI, null, null, a("all", ligne, motif(MotifTrace.PLEIN)), toujours, m("line-color" to get("couleur"), "line-width" to get("largeur"), emissif)),
+            calque("sport-choisi-tirets", "line", SOURCE_CHOISI, null, null, a("all", ligne, motif(MotifTrace.TIRETS)), m("line-join" to "round"),
+                m("line-color" to get("couleur"), "line-width" to get("largeur"), "line-dasharray" to TIRETS, emissif)),
+            calque("sport-choisi-points", "line", SOURCE_CHOISI, null, null, a("all", ligne, motif(MotifTrace.POINTS)), toujours,
+                m("line-color" to get("couleur"), "line-width" to get("largeur"), "line-dasharray" to a(0.2, 1.4), emissif)),
+            calque("sport-choisi-point", "circle", SOURCE_CHOISI, null, null, a("==", a("geometry-type"), "Point"), paint = m("circle-radius" to 5, "circle-color" to BLANC, "circle-emissive-strength" to 1)),
+            calque("sport-groupes-fond", "symbol", SOURCE, COUCHE_DEPARTS, null, groupes, epingle(NOM_GROUPE_NEUTRE), secours),
+            calque("sport-groupes", "symbol", SOURCE, COUCHE_DEPARTS, null, groupes, epingleGroupe(false, filtre), teteGroupe),
+            calque("sport-departs", "symbol", SOURCE, COUCHE_DEPARTS, null, tous(seul), epingle(a("concat", PREFIXE_EPINGLE, get("d"), etat)), m("icon-opacity" to pale, *devant)),
             calque("sport-noms", "symbol", SOURCE, COUCHE_DEPARTS, FamilleSport.ZOOM_NOMS, tous(seul, plus = f),
-                m("text-field" to get("nom"), "text-size" to 11.5, "text-anchor" to "top", "text-offset" to a(0, 0.7), "text-optional" to true),
+                m("text-field" to get("nom"), "text-size" to 11.5, "text-anchor" to "top", "text-offset" to a(0, 0.7), "text-optional" to true, "visibility" to vu),
                 m("text-color" to PaletteExplorer.TEXTE, "text-halo-color" to PaletteExplorer.FOND, "text-halo-width" to 1.2, "text-emissive-strength" to 1)),
-            calque("sport-moi-traces", "line", SOURCE_MOI_TRACES, null, tz, tous(plus = f),
-                m("line-cap" to "round", "line-join" to "round"), m("line-color" to FamilleSport.OR, "line-width" to 2.4, "line-opacity" to 0.9, emissif)),
-            calque("sport-moi-groupes", "symbol", SOURCE_MOI, null, null, mesGroupes, epingleGroupe(true), blanc),
+            calque("sport-moi-groupes-fond", "symbol", SOURCE_MOI, null, null, groupes, epingle(NOM_GROUPE_NEUTRE), secours),
+            calque("sport-moi-groupes", "symbol", SOURCE_MOI, null, null, groupes, epingleGroupe(true, filtre), teteGroupe),
             calque("sport-moi-departs", "symbol", SOURCE_MOI, null, null, tous(seul, plus = f),
-                epingle(a("concat", PREFIXE_EPINGLE, get("d"), "-1")), m("icon-emissive-strength" to 1)),
+                epingle(a("concat", PREFIXE_EPINGLE, get("d"), if (choisi == null) "-1" else "-n")), m("icon-opacity" to pale, *devant)),
+            calque(CALQUE_CHOISI, "symbol", SOURCE_CHOISI, null, null, a("==", a("geometry-type"), "Point"), epingle(get("image")), m(*devant)),
         )
     }
+
+    /** Les tirets de la planche C (« 9 6 » pour un trait de 6), en largeurs de trait. */
+    private val TIRETS = a(1.5, 1)
+
+    /**
+     * Ce qui change d'un état des calques à l'autre ([calques]), propriété par propriété : de quoi mettre la carte à jour
+     * EN PLACE. Les calques gardent leurs noms et leurs propriétés, donc rien n'est jamais à ajouter ni à retirer.
+     */
+    fun changements(avant: List<String>, apres: List<String>): List<ChangementCalque> {
+        fun lu(l: List<String>) = l.associate { c -> (Json.parseToJsonElement(c) as JsonObject).let { (it.getValue("id") as JsonPrimitive).content to it } }
+        fun plat(o: JsonObject?): Map<String, JsonElement> = buildMap {
+            o?.get("filter")?.let { put("filter", it) }
+            for (k in listOf("layout", "paint")) (o?.get(k) as? JsonObject)?.let(::putAll)
+        }
+        val a = lu(avant)
+        return lu(apres).flatMap { (id, o) ->
+            val p = plat(a[id])
+            plat(o).filter { (k, v) -> p[k] != v }.map { (k, v) -> ChangementCalque(id, k, v.toString()) }
+        }
+    }
 }
+
+/** Une propriété d'un calque de la carte Sport à poser en place : [valeur] en JSON (« filter » compris). */
+data class ChangementCalque(val calque: String, val propriete: String, val valeur: String)

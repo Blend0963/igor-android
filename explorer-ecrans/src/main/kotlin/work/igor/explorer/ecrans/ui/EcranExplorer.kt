@@ -121,7 +121,7 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         if (modeCarte == work.igor.commun.explorer.ModeCarte.SPORT) {
             // Les marges de la planche G (16) et les boutons de la carte dans la matière d'Igor Sport ; Explorer garde les siens.
             val hautSport = Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = maxOf(margeCoins, 16.dp), end = maxOf(margeCoins, 16.dp), top = 12.dp)
-            EcranIgorSport(etat, ctx, hautSport, largeurMax, largeurPanneau, hauteurPanneau, large && maxHeight < 800.dp) { work.igor.explorer.ecrans.sport.BoutonsDeCarteSport(etat, positionPermise, ctx.actions, it) }
+            EcranIgorSport(etat, ctx, hautSport, largeurMax, largeurPanneau, hauteurPanneau, large && maxHeight < 800.dp, largeurCarte = maxWidth) { work.igor.explorer.ecrans.sport.BoutonsDeCarteSport(etat, positionPermise, ctx.actions, it) }
             return@BoxWithConstraints
         }
         Column(haut.fillMaxWidth()) {
