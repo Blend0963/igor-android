@@ -34,6 +34,17 @@ class AskVoletShots {
             )
         } }
 
+    /**
+     * Croquis 183 : le volet translucide, tel que l'appareil le dessine quand Android floute derrière lui. Paparazzi ne sait
+     * pas flouter entre deux fenêtres : ce qui se voit ici à travers est NET, le vrai flou ne se voit que sur un appareil.
+     */
+    @Test fun verreTranslucideSansSonFlou() = paparazzi.snapshot {
+        CompositionLocalProvider(LocalInspectionMode provides true) { Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.BottomCenter) {
+            AskVolet(AskState.Listening("Baisse la lumière du salon"), VoiceLevel(0.6f, 4), seuil = Micro.seuil(autoradio = false), reduit = false, clavier = true,
+                onTyped = {}, onSend = {}, onListen = {}, onKeyboard = {}, onTouch = {}, onDragDown = {}, palier = work.igor.commun.theme.PalierVerre.Flou, verreFige = 1f)
+        } }
+    }
+
     /** L'écoute, voix forte : la pupille dilatée au-delà du cercle pointillé du seuil. */
     @Test fun ecouteVoix() = paparazzi.snapshot { Ecran(AskState.Listening(""), VoiceLevel(0.8f, 4)) }
     /** L'écoute, en silence : la pupille au plus petit, le cercle du seuil autour. */

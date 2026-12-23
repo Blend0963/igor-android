@@ -111,6 +111,18 @@ private val base = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
 /** Le diamètre de l'œil du volet (celui que la fin ferme et descend). */
 internal val OEIL = 58.dp
 
+/** L'arrondi du haut du volet, celui aussi du flou de sa fenêtre ([VerreFenetre]). */
+internal val ARRONDI_VOLET = 30.dp
+
+/** La teinte du volet quand le flou est posé à [part]. */
+internal fun teinteVolet(part: Float): Color = Color(work.igor.commun.theme.VerreAssistant.TEINTE).copy(alpha = work.igor.commun.theme.VerreAssistant.opacite(part))
+
+// L'écriture posée à même le verre : lisible même sur une page blanche.
+private val PALE_VOLET = Color(work.igor.commun.theme.TextesVolet.PALE)
+private val SOURD_VOLET = Color(work.igor.commun.theme.TextesVolet.SOURD)
+private val AMBRE_VOLET = Color(work.igor.commun.theme.TextesVolet.AMBRE)
+private val CYAN_VOLET = Color(work.igor.commun.theme.TextesVolet.CYAN)
+
 /**
  * [voice]: the microphone's level, for the pupil of the slit while Igor listens (croquis 74, 2.1). [pop]: the
  * eye appears growing, with a small bounce, as the panel opens (croquis 53, A).
@@ -141,6 +153,8 @@ fun AskPanel(
     pieces: work.igor.telephone.coeur.pieces.ActionsPieces = work.igor.telephone.coeur.pieces.ActionsPieces(),
     /** « Annuler » pendant l'écoute (croquis 172) : le volet se retire ; sans cette action, le bouton n'est pas montré. */
     onAnnuler: (() -> Unit)? = null,
+    /** Le verre fumé (croquis 183) : 1 quand ce qui est derrière le volet est flouté, 0 quand il ne l'est pas (presque plein). */
+    verre: () -> Float = { 0f },
 ) {
     // In a capture (no clock), everything is drawn as it ends.
     val still = LocalInspectionMode.current
@@ -152,9 +166,15 @@ fun AskPanel(
         }
     }
     Column(
-        // Croquis 172, planche A : la feuille (coins de 30, dégradé sombre, un trait clair en haut), sa poignée.
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(work.igor.telephone.coeur.fondFeuille)
-            .drawBehind { drawRect(Color.White.copy(alpha = 0.12f), size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }
+        // Croquis 183 : une seule teinte de verre fumé, quel que soit ce qu'il y a derrière ; un liseré clair qui suit l'arrondi du haut.
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = ARRONDI_VOLET, topEnd = ARRONDI_VOLET)).drawBehind {
+            drawRect(teinteVolet(verre()))
+            val r = ARRONDI_VOLET.toPx()
+            drawRoundRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.Transparent), endY = r * 1.2f),
+                size = androidx.compose.ui.geometry.Size(size.width, size.height + 2 * r), cornerRadius = CornerRadius(r), style = Stroke(2.dp.toPx()),
+            )
+        }
             .margeBas().imePadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
     ) {
         Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.18f)))
@@ -193,7 +213,7 @@ fun AskPanel(
                 fin -> {}
                 state is AskState.Listening -> Column {
                     Text("Je vous écoute", style = base.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium))
-                    Text("Touchez l'œil quand vous avez fini.", style = base.copy(fontSize = 13.5.sp, color = IgorColors.pale))
+                    Text("Touchez l'œil quand vous avez fini.", style = base.copy(fontSize = 13.5.sp, color = PALE_VOLET))
                 }
                 state is AskState.Musique -> Egaliseur(if (state.cherche) 0f else voice.level, voice.tick, 120.dp, 34.dp)
             }
@@ -211,7 +231,7 @@ fun AskPanel(
             is AskState.Listening -> {
                 OndeEtMots(voice.level, state.partial, reduit)
                 // Le mode essai de « Musique entendue » : ce que le petit modèle entend, sans rien lancer.
-                state.essai?.let { Text("essai · $it", style = base.copy(color = IgorColors.cyan, fontSize = 13.sp), modifier = Modifier.padding(bottom = 8.dp)) }
+                state.essai?.let { Text("essai · $it", style = base.copy(color = CYAN_VOLET, fontSize = 13.sp), modifier = Modifier.padding(bottom = 8.dp)) }
                 if (clavier || onAnnuler != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (clavier) work.igor.telephone.coeur.Bouton("Clavier", onKeyboard, Modifier.weight(1f).semantics { contentDescription = "Écrire au clavier" }, picto = "apps")
                     if (onAnnuler != null) work.igor.telephone.coeur.Bouton("Annuler", onAnnuler, Modifier.weight(1f))
@@ -243,7 +263,7 @@ fun AskPanel(
             }
             is AskState.Thinking -> {
                 Text(state.question, style = base.copy(fontSize = 18.sp))
-                Text("Je réfléchis…", style = base.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.padding(top = 6.dp))
+                Text("Je réfléchis…", style = base.copy(color = PALE_VOLET, fontSize = 14.sp), modifier = Modifier.padding(top = 6.dp))
             }
             is AskState.Answered -> {
                 Text(state.question, style = base.copy(fontSize = 18.sp))
@@ -252,9 +272,9 @@ fun AskPanel(
                 val shown = remember(state) { Animatable(if (still) 1f else 0f) }
                 LaunchedEffect(state) { shown.animateTo(1f, tween(260)) }
                 Column(Modifier.graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 6.dp.toPx() }) {
-                    Text(LireAVoixHaute.affiche(state.answer), style = base.copy(color = IgorColors.pale, fontSize = 16.sp, lineHeight = 22.sp))
-                    if (state.degrade) Text(MODE_DEGRADE, style = base.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
-                    else work.igor.commun.Talk.libelleModele(state.modele)?.let { Text(it, style = base.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp)) }
+                    Text(LireAVoixHaute.affiche(state.answer), style = base.copy(color = PALE_VOLET, fontSize = 16.sp, lineHeight = 22.sp))
+                    if (state.degrade) Text(MODE_DEGRADE, style = base.copy(color = SOURD_VOLET, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+                    else work.igor.commun.Talk.libelleModele(state.modele)?.let { Text(it, style = base.copy(color = SOURD_VOLET, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp)) }
                     if (state.done.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -270,7 +290,7 @@ fun AskPanel(
             }
             is AskState.Failed -> {
                 state.question?.let { Text(it, style = base.copy(fontSize = 18.sp)); Spacer(Modifier.height(8.dp)) }
-                Text(LireAVoixHaute.affiche(state.reason), style = base.copy(color = IgorColors.ambre, fontSize = 16.sp))
+                Text(LireAVoixHaute.affiche(state.reason), style = base.copy(color = AMBRE_VOLET, fontSize = 16.sp))
             }
         }
         Spacer(Modifier.height(8.dp))

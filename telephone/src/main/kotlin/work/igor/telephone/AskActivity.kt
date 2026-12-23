@@ -81,6 +81,9 @@ class AskActivity : ComponentActivity() {
     private var closing: Job? = null
     /** La fin du volet se joue ([ferme]). */
     private var fin by mutableStateOf(false)
+    /** Le verre fumé du volet : flouté si l'appareil le permet, presque plein sinon (croquis 183). */
+    private var palier by mutableStateOf(work.igor.commun.theme.PalierVerre.Plein)
+    private var verre: VerreFenetre? = null
     /** Qui parle : Igor ne dit sa réponse que si la question a été dite au micro ([ParoleReponse]). */
     private val parole = ParoleReponse()
     private val voix by lazy { VoixReponse(applicationContext, lifecycleScope) }
@@ -111,6 +114,8 @@ class AskActivity : ComponentActivity() {
         window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        val densite = resources.displayMetrics.density
+        verre = VerreFenetre(window, ARRONDI_VOLET.value * densite).also { v -> palier = v.ouvre { palier = it } }
         val reduit = mouvementsReduits(this)
         poseIgor {
             val voice by Recorder.level.collectAsState()
@@ -126,6 +131,8 @@ class AskActivity : ComponentActivity() {
                 onDragDown = ::ferme,
                 fin = fin,
                 onFini = ::finish,
+                palier = palier,
+                onFlou = { dp -> verre?.floute(Math.round(dp * densite)) },
                 // Un appui seulement : le morceau s'ouvre dans Deezer (le volet se retire en passant derrière).
                 onDeezer = { n -> closing?.cancel(); OuvrirDeezer.ouvre(applicationContext, n) },
                 // Les pièces d'Igor sous la réponse : un toucher garde le volet ouvert ; ✦ et réponses partent comme une question tapée.
@@ -379,6 +386,11 @@ class AskActivity : ComponentActivity() {
         const val EXTRA_SHARED = "igor.partage"
     }
 
+    override fun onDestroy() {
+        verre?.ferme()
+        super.onDestroy()
+    }
+
     override fun finish() {
         super.finish()
         @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
@@ -422,11 +434,28 @@ internal fun AskVolet(
     finFige: Long? = null,
     onDeezer: (String) -> Unit = {},
     pieces: work.igor.telephone.coeur.pieces.ActionsPieces = work.igor.telephone.coeur.pieces.ActionsPieces(),
+    /** Ce que l'appareil sait flouter derrière la fenêtre ; [onFlou] : le rayon voulu (dp), à chaque changement. */
+    palier: work.igor.commun.theme.PalierVerre = work.igor.commun.theme.PalierVerre.Plein,
+    onFlou: (Float) -> Unit = {},
+    /** Le verre à cet instant, pour les captures (0 : plein, 1 : translucide). */
+    verreFige: Float? = null,
 ) {
     val still = LocalInspectionMode.current
     // « Le ressort » (croquis 53, A): the panel rises, goes a little past its place, and settles.
     val lift = remember { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(Unit) { if (lift.value < 1f) lift.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f)) }
+    var posee by remember { mutableStateOf(still) }
+    LaunchedEffect(Unit) { if (lift.value < 1f) lift.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 380f)); posee = true }
+    // Croquis 183 : Android floute toute la fenêtre. Pendant qu'il monte, le volet reste donc presque plein, sans flou ; une
+    // fois posé, la fenêtre se resserre sur lui ([SPRING_ROOM] rendu), puis le verre s'éclaircit pendant que le flou vient.
+    val flou = palier == work.igor.commun.theme.PalierVerre.Flou
+    val verre = remember { Animatable(verreFige ?: 0f) }
+    val serre = posee && flou && !still
+    LaunchedEffect(serre) {
+        if (still) return@LaunchedEffect
+        if (!serre) { verre.snapTo(0f); return@LaunchedEffect }
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+        verre.animateTo(1f, androidx.compose.animation.core.tween(if (reduit) 0 else work.igor.commun.theme.VerreAssistant.POSE_MS))
+    }
     // Le centre de l'œil et le coin de ce dessin, dans la fenêtre : la fin part de l'œil, dans ce dessin.
     var oeil by remember { mutableStateOf<Offset?>(null) }
     var origine by remember { mutableStateOf(Offset.Zero) }
@@ -439,10 +468,13 @@ internal fun AskVolet(
         reduit -> 1f - (t.toFloat() / SpecPaupiere.REDUIT_DUREE).coerceIn(0f, 1f)
         else -> 1f - SpecPaupiere.descente(t)
     }
+    val presence by androidx.compose.runtime.rememberUpdatedState(opacite)
+    val dis by androidx.compose.runtime.rememberUpdatedState(onFlou)
+    LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { work.igor.commun.theme.VerreAssistant.rayon(verre.value, presence) }.collect { dis(it) } }
     Box(Modifier.onGloballyPositioned { origine = it.positionInRoot() }) {
         Column(Modifier.graphicsLayer { alpha = opacite }) {
             // Room above, for the panel to go past its place (the window is only as tall as its content).
-            Spacer(Modifier.height(SPRING_ROOM))
+            if (!serre) Spacer(Modifier.height(SPRING_ROOM))
             Box(
                 Modifier
                     .graphicsLayer {
@@ -451,14 +483,14 @@ internal fun AskVolet(
                         translationY = if (v <= 1f) (1f - v) * size.height else (-(v - 1f) * size.height / 3f).coerceAtLeast(-SPRING_ROOM.toPx())
                     }
                     // While past its place, its own colour fills the bottom: nothing of the window shows under it.
-                    .drawBehind { drawRect(androidx.compose.ui.graphics.Color(0xFF17181A), Offset(0f, size.height - 30.dp.toPx()), Size(size.width, 30.dp.toPx() + SPRING_ROOM.toPx())) }
+                    .drawBehind { if (lift.value > 1f) drawRect(teinteVolet(0f), Offset(0f, size.height), Size(size.width, SPRING_ROOM.toPx())) }
                     .clickable(interactionSource = null, indication = null, onClick = onTouch)
                     .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag > 18) onDragDown() } },
             ) {
                 AskPanel(
                     state, onTyped = onTyped, onSend = onSend, onListen = onListen,
                     voice = voice, pop = true, onKeyboard = onKeyboard, clavier = clavier,
-                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer, pieces = pieces, onAnnuler = onDragDown,
+                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer, pieces = pieces, onAnnuler = onDragDown, verre = { verre.value },
                 )
             }
         }

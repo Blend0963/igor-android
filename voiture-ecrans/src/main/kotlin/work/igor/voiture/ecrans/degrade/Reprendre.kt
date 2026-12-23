@@ -36,7 +36,6 @@ import work.igor.commun.reprise.EncartReprise
  */
 @Composable
 fun EncartRepriseTrajet(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val forme = RoundedCornerShape(20.dp)
     val fond = modifier.verreFlottant(20.dp, Couleurs.cyan)
     if (e.question) {
         Column(fond.padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -45,7 +44,7 @@ fun EncartRepriseTrajet(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier
                 Texte(e.titre, 21, Couleurs.texte, FontWeight.Medium, lignes = 2)
             }
             Texte(e.detail, 16, Couleurs.pale, lignes = 1, modifier = Modifier.padding(top = 4.dp))
-            if (e.pied.isNotEmpty()) Texte(e.pied, 13, Couleurs.sourd, lignes = 1, modifier = Modifier.padding(top = 2.dp))
+            if (e.pied.isNotEmpty()) Texte(e.pied, 13, Couleurs.pale, lignes = 1, modifier = Modifier.padding(top = 2.dp))
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (b in e.boutons) {
                     Bouton(

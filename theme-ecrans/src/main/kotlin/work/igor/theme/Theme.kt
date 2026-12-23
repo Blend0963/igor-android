@@ -369,13 +369,6 @@ fun Modifier.verreEntreDeux(rayon: Dp, couleur: Color, part: Float, matiere: Mat
 }
 
 /**
- * Le VERRE FLOTTANT : la pièce de tout ce qui se pose PAR-DESSUS un contenu (bandeau, encart de question, bulle, avis).
- * Sans vrai flou derrière (l'autoradio est sous Android 10 ou 11), un verre translucide laisse lire ce qu'il recouvre :
- * celui-ci est fumé et dense, il masque nettement le dessous, et garde le voile, le halo, le liseré et l'ombre de la matière.
- */
-fun Modifier.verreFlottant(rayon: Dp = 20.dp, couleur: Color, matiere: Matiere = Matiere.Igor): Modifier = verre(rayon, allume = couleur, matiere = matiere, dense = true)
-
-/**
  * Un CREUX (croquis 175) : la gorge d'une jauge, d'un interrupteur, d'un sélecteur ou d'un champ. Le fond est un peu plus
  * sombre que la matière, avec une ombre intérieure en haut à gauche et un filet de lumière en bas à droite
  * (`--gorge` : 4 4 9 sombre, −3 −3 7 clair).

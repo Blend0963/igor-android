@@ -1,6 +1,5 @@
 package work.igor.voiture.ecrans
 
-import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -22,17 +21,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import work.igor.voiture.ecrans.parler.PalierVitre
+import work.igor.commun.theme.PalierVerre
 import work.igor.voiture.ecrans.parler.SpecEcouteAutoradio
 import work.igor.voiture.ecrans.parler.ValeursVitre
 
 /**
- * La vitre de « Parler à Igor » (croquis 170, V1 et VC) : ce qui passe derrière est flouté (Android 12 et plus) ou
- * voilé, désaturé et reculé (Android 10 et 11). [progres] et [lanceurs] vont de 0 à 1, lus au dessin seulement (rien
+ * La vitre de « Parler à Igor » (croquis 170, V1 et VC) : ce qui passe derrière est flouté, ou
+ * voilé, désaturé et reculé si l'appareil ne sait pas flouter. [progres] et [lanceurs] vont de 0 à 1, lus au dessin seulement (rien
  * n'est recomposé à chaque image). Les cartes qui restent nettes (la vitesse, la manœuvre en guidage) ne prennent pas
  * [sousVitre] ; tout le reste la prend.
  */
-class Vitre(val palier: PalierVitre, val valeurs: ValeursVitre, val progres: () -> Float, val lanceurs: () -> Float)
+class Vitre(val palier: PalierVerre, val valeurs: ValeursVitre, val progres: () -> Float, val lanceurs: () -> Float)
 
 /** La vitre en cours, posée par l'hôte pendant « Parler à Igor » ; null : rien derrière une vitre. */
 val LocalVitre = staticCompositionLocalOf<Vitre?> { null }
@@ -103,7 +102,7 @@ fun Modifier.sousVitre(v: Vitre?): Modifier {
         val p = v.progres().coerceIn(0f, 1f)
         val r = 1f - (1f - k.recul) * p
         scaleX = r; scaleY = r
-        renderEffect = if (v.palier == PalierVitre.Flou && Build.VERSION.SDK_INT >= 31 && p > 0.01f && k.flouDp > 0f) {
+        renderEffect = if (v.palier == PalierVerre.Flou && p > 0.01f && k.flouDp > 0f) {
             val px = k.flouDp * p * density
             BlurEffect(px, px, TileMode.Decal)
         } else null
@@ -130,7 +129,7 @@ fun Modifier.dissous(): Modifier {
         val p = v.lanceurs().coerceIn(0f, 1f)
         alpha = 1f - p
         translationY = SpecEcouteAutoradio.LANCEURS_DESCENTE_DP * density * p
-        renderEffect = if (v.palier == PalierVitre.Flou && Build.VERSION.SDK_INT >= 31 && p > 0.01f) {
+        renderEffect = if (v.palier == PalierVerre.Flou && p > 0.01f) {
             val px = SpecEcouteAutoradio.LANCEURS_FLOU_DP * p * density
             BlurEffect(px, px, TileMode.Clamp)
         } else null
