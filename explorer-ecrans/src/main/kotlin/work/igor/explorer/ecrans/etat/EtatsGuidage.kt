@@ -4,6 +4,10 @@ package work.igor.explorer.ecrans.etat
 // la voix, les stations-service. Sans Android ni réseau : les écrans y lisent ; les ordres (calculer, partir, arrêter…)
 // partent par [ordres] vers le moteur (Navigation.kt), qui tourne tant que l'écran d'Explorer est là.
 
+import work.igor.commun.explorer.guidage.BoutTrajet
+import work.igor.commun.explorer.guidage.BoutsTrajet
+import work.igor.commun.explorer.guidage.DepartTrajet
+import work.igor.commun.explorer.guidage.PlaceAuDepart
 import work.igor.commun.explorer.guidage.OrdreEtapes
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +43,8 @@ sealed interface OrdreGuidage {
     data object Arreter : OrdreGuidage
     /** Un itinéraire touché : le compte à rebours du départ repart pour lui. */
     data object Choisi : OrdreGuidage
+    /** « Voir le trajet » (croquis 180) : la carte le cadre, rien ne démarre. */
+    data object Regarder : OrdreGuidage
     /** « Attendre » : le compte à rebours s'arrête, la feuille reste ; « Partir » reste à toucher. */
     data object Attendre : OrdreGuidage
     /** « Annuler » (ou Retour) pendant le choix : les itinéraires et la destination s'effacent de la carte. */
@@ -67,6 +73,15 @@ data class ChoixVu(
 /** Les itinéraires vers une destination (croquis 59, image 6). */
 class EtatItineraires {
     val destination = MutableStateFlow<Destination?>(null)
+    /** Le départ choisi (croquis 180) ; null : « Votre position », suivie. Il ne vaut que pour ce trajet. */
+    val depart = MutableStateFlow<Destination?>(null)
+    /** Le bout du trajet que l'on choisit (Panneau.BOUT), et si l'on attend un appui long sur la carte. */
+    val bout = MutableStateFlow(BoutTrajet.DEPART)
+    val boutSurCarte = MutableStateFlow(false)
+    /** « Voir le trajet » : la feuille se réduit au choix retenu, la carte le montre en entier. */
+    val regarde = MutableStateFlow(false)
+    /** Où l'on est par rapport au départ, maintenant. */
+    fun place(): PlaceAuDepart = DepartTrajet.place(depart.value?.position, runCatching(ici).getOrNull())
     /** Le mode du calcul en cours : [prefere], ou celui qu'impose qui demande (« À pied » vers la voiture garée). */
     val mode = MutableStateFlow(ModeTrajet.VOITURE)
     /**
@@ -118,6 +133,7 @@ class EtatItineraires {
     fun allerVers(point: PointGeo, nom: String, mode: ModeTrajet? = null, departAuto: Boolean = true) {
         sansDepartAuto = !departAuto
         mode?.let { this.mode.value = it }
+        depart.value = null; regarde.value = false
         destination.value = Destination(point, nom.take(80), emptyList(), emptyList())
         ordreManuel.value = false
         choix.value = emptyList(); choisi.value = 0; erreur.value = null; detail.value = null
@@ -131,11 +147,41 @@ class EtatItineraires {
     internal fun reprends(d: Destination) {
         sansDepartAuto = false
         mode.value = ModeTrajet.VOITURE
+        depart.value = null; regarde.value = false
         destination.value = d
         ordreManuel.value = true
         choix.value = emptyList(); choisi.value = 0; erreur.value = null; detail.value = null
         _ordres.tryEmit(OrdreGuidage.Calcule)
     }
+
+    /** Un autre départ (null : « Votre position ») : tout se recalcule de là. */
+    fun changeDepart(point: PointGeo?, nom: String) {
+        val d = destination.value ?: return
+        rejoue(BoutsTrajet(point?.let { Destination(it, nom.take(80), emptyList(), emptyList()) }, d))
+    }
+
+    /** Une autre arrivée, le même départ et les mêmes étapes. */
+    fun changeArrivee(point: PointGeo, nom: String) {
+        val d = destination.value ?: return
+        rejoue(BoutsTrajet(depart.value, d.copy(position = point, nom = nom.take(80))))
+    }
+
+    /** Le trajet dans l'autre sens ; faux si la position n'est pas connue (il n'y aurait pas d'arrivée). */
+    fun inverse(): Boolean {
+        val d = destination.value ?: return false
+        rejoue(DepartTrajet.inverse(BoutsTrajet(depart.value, d), runCatching(ici).getOrNull()) ?: return false)
+        return true
+    }
+
+    private fun rejoue(b: BoutsTrajet) {
+        depart.value = b.depart; destination.value = b.arrivee
+        regarde.value = false
+        choix.value = emptyList(); choisi.value = 0; erreur.value = null; detail.value = null
+        _ordres.tryEmit(OrdreGuidage.Calcule)
+    }
+
+    /** « Voir le trajet » : la carte le montre, sans GPS. */
+    fun regarder() { if (choix.value.isNotEmpty()) { regarde.value = true; _ordres.tryEmit(OrdreGuidage.Regarder) } }
 
     /** La position (le moteur la branche sur la carte) : l'ordre automatique des étapes part d'elle. */
     @Volatile var ici: () -> PointGeo? = { null }
@@ -183,7 +229,7 @@ class EtatItineraires {
         return true
     }
 
-    private fun auto(d: Destination, etapes: List<Destination>) = OrdreEtapes.auMoinsDeChemin(runCatching(ici).getOrNull(), etapes, d.position) { it.position }
+    private fun auto(d: Destination, etapes: List<Destination>) = OrdreEtapes.auMoinsDeChemin(depart.value?.position ?: runCatching(ici).getOrNull(), etapes, d.position) { it.position }
 
     private fun poseEtapes(d: Destination, etapes: List<Destination>) {
         destination.value = d.copy(etapes = etapes)
@@ -233,6 +279,7 @@ class EtatItineraires {
     /** « Annuler » : plus de destination ni d'itinéraires (l'état tout de suite, la carte par le moteur). */
     fun annuler() {
         destination.value = null
+        depart.value = null; regarde.value = false
         // Un mode imposé ne valait que pour ce trajet.
         mode.value = prefere.value; detail.value = null
         choix.value = emptyList(); choisi.value = 0

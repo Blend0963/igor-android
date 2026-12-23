@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -100,6 +104,7 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         val large = maxWidth > 600.dp
         val largeurMax = if (large) 480.dp else maxWidth
         val largeurPanneau = if (large) 560.dp else maxWidth
+        val hauteurEcran = maxHeight
         val hauteurPanneau = maxHeight * 0.8f
         val hauteurRepliee = maxHeight * work.igor.commun.explorer.RechercheSurCarte.PART_REPLIEE.toFloat()
         val aCote = work.igor.commun.explorer.RechercheSurCarte.feuilleACote(maxWidth.value.toInt())
@@ -130,7 +135,7 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
             return@BoxWithConstraints
         }
         Column(haut.fillMaxWidth()) {
-            if (ouvert == Panneau.ITINERAIRES) EnTeteItineraires(etat, Modifier.widthIn(max = largeurMax))
+            if (ouvert == Panneau.ITINERAIRES || ouvert == Panneau.BOUT) EnTeteItineraires(etat, Modifier.widthIn(max = largeurMax))
             // Sur un écran large, la feuille de la recherche monte jusque sur cette barre : deux champs l'un sur l'autre.
             // La barre garde alors sa place (les boutons de carte ne bougent pas) mais ne se voit plus et ne se lit plus.
             else BarreRecherche("Où allez-vous ?", onMaison = ctx.actions::maison, onChercher = { etat.panneaux.ouvre(Panneau.RECHERCHE) },
@@ -139,12 +144,16 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
             BandeauCourse(etat, ctx.carte, Modifier.padding(top = 10.dp).widthIn(max = largeurMax))
             BoutonsDeCarte(etat, positionPermise, ctx.actions, Modifier.align(Alignment.End).padding(top = 14.dp))
         }
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().then(if (ouvert == Panneau.BOUT) Modifier.imePadding() else Modifier)) {
             val p = ouvert
             // La recherche repliée sur ses résultats (Entrée sur un genre de lieu) laisse voir la carte et ses épingles ;
             val repliee by etat.recherche.repliee.collectAsState()
             // sur un écran assez large pour cela (l'autoradio) la feuille est à gauche et ne les cache pas.
-            val hauteurFeuille = if (p == Panneau.RECHERCHE && repliee && !aCote) hauteurRepliee else hauteurPanneau
+            // Sous les deux lignes du trajet (croquis 180) : la feuille ne monte pas dessus, on y écrit et on les touche.
+            // Le clavier ouvert pour choisir un bout : la feuille se tient au-dessus.
+            val clavier = if (p == Panneau.BOUT) WindowInsets.ime.asPaddingValues().calculateBottomPadding() else 0.dp
+            val placeTrajet = hauteurEcran - PLACE_EN_TETE_TRAJET - 76.dp - WindowInsets.statusBars.asPaddingValues().calculateTopPadding() - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val hauteurFeuille = if (p == Panneau.ITINERAIRES || p == Panneau.BOUT) minOf(hauteurPanneau, placeTrajet - clavier).coerceAtLeast(96.dp) else if (p == Panneau.RECHERCHE && repliee && !aCote) hauteurRepliee else hauteurPanneau
             // La hauteur réelle de la feuille va au moteur : un lieu montré au-dessus d'une fiche longue s'y replace.
             val densite = androidx.compose.ui.platform.LocalDensity.current.density
             androidx.compose.runtime.DisposableEffect(p != null) { onDispose { etat.panneaux.hauteurFeuille.value = null } }

@@ -15,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import work.igor.explorer.ecrans.etat.choisisBout
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.explorer.Geo
@@ -151,6 +152,71 @@ class NavigationTest {
         // Le corps de la demande : de, vers, en voiture.
         val corps = b.geo.appels.first { a -> a.first == "route" }.second
         assertEquals("car", corps["mode"]!!.jsonPrimitive.content)
+    }
+
+    private fun point(i: Double) = PointGeo(GeoFacticeGuidage.LAT0 + i * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON)
+    private fun de(b: Banc) = b.geo.appels.last { it.first == "route" }.second.getValue("from").toString()
+
+    @Test fun `un trajet part d'ailleurs, il se regarde, aucun guidage ni compte a rebours, jusqu'a ce qu'on y soit`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        val i = b.etat.itineraires
+        assertNotNull(i.departDans.value)
+        i.changeDepart(point(-20.0), "Gare centrale"); runCurrent()
+        assertTrue(de(b), de(b).contains("${point(-20.0).lat}"))
+        assertTrue(i.choix.value.isNotEmpty())
+        assertNull(i.departDans.value)
+        assertEquals("Gare centrale", b.carte.points[Couche.DESTINATION]!!.first { it.id == "depart" }.titre)
+        // Ni le doigt, ni l'autoradio, ni le temps qui passe ne lancent le GPS.
+        i.partir(); runCurrent(); i.choisis(1); advanceTimeBy(30_000); runCurrent()
+        assertFalse(b.etat.guidage.actif.value); assertNull(i.departDans.value)
+        i.regarder(); runCurrent(); assertFalse(b.etat.guidage.actif.value)
+        // À moins de 300 m du départ : « Partir » marche, et le guidage repart de la position.
+        va(b, -18.0)
+        assertFalse(b.etat.guidage.actif.value)
+        i.partir(); runCurrent()
+        assertTrue(b.etat.guidage.actif.value); assertNull(i.depart.value)
+    }
+
+    @Test fun `sans GPS, un trajet depuis ailleurs se calcule quand meme`() = runTest {
+        val b = banc()
+        val i = b.etat.itineraires
+        i.allerVers(point(30.0), "Pontoise"); runCurrent()
+        assertEquals(0, b.geo.nombre("route"))
+        i.changeDepart(point(0.0), "Gare centrale"); runCurrent()
+        assertTrue(i.choix.value.isNotEmpty())
+        i.partir(); runCurrent(); assertFalse(b.etat.guidage.actif.value)
+    }
+
+    @Test fun `inverser fige la position, le meme endroit ne se calcule pas, annuler remet votre position`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        val i = b.etat.itineraires
+        assertTrue(i.inverse()); runCurrent()
+        assertEquals("Pontoise", i.depart.value!!.nom); assertEquals(point(0.0), i.destination.value!!.position)
+        val appels = b.geo.nombre("route")
+        i.changeDepart(null, ""); runCurrent()
+        assertEquals(work.igor.commun.explorer.guidage.DepartTrajet.MEME_ENDROIT, i.erreur.value); assertTrue(i.choix.value.isEmpty())
+        assertEquals(appels, b.geo.nombre("route"))
+        i.changeDepart(point(20.0), "Gare"); runCurrent()
+        b.etat.retour(); runCurrent()
+        assertNull(i.depart.value); assertNull(i.destination.value)
+    }
+
+    @Test fun `l'appui long pose le depart, sinon il ajoute une etape`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.choisisBout(work.igor.commun.explorer.guidage.BoutTrajet.DEPART); runCurrent()
+        b.etat.touche(work.igor.explorer.ecrans.etat.Touche.Long(point(-10.0))); runCurrent()
+        assertEquals(point(-10.0), b.etat.itineraires.depart.value!!.position)
+        assertTrue(b.etat.itineraires.destination.value!!.etapes.isEmpty())
+        assertEquals(Panneau.ITINERAIRES, b.etat.panneaux.ouvert.value)
+        b.etat.touche(work.igor.explorer.ecrans.etat.Touche.Long(point(10.0))); runCurrent()
+        assertEquals(1, b.etat.itineraires.destination.value!!.etapes.size)
+        assertNotNull(b.etat.itineraires.depart.value)
+        // Retour pendant le choix : rien n'est perdu.
+        b.etat.choisisBout(work.igor.commun.explorer.guidage.BoutTrajet.ARRIVEE); b.etat.retour(); runCurrent()
+        assertEquals("Pontoise", b.etat.itineraires.destination.value!!.nom)
     }
 
     @Test fun `with a waypoint the chosen route is violet up to it then turquoise, and the flags take the same colours`() = runTest {

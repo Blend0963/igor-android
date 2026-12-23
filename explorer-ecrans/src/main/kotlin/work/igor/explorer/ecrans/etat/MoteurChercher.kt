@@ -533,7 +533,7 @@ class MoteurChercher(
             is Touche.Poi -> {
                 // Un lieu de Mapbox (son nom, son genre) : sa fiche, complétée par igor-geo (place/more) et Igor.
                 val ouvert = etat.panneaux.ouvert.value
-                if (ouvert != null && ouvert !in MES_PANNEAUX) return
+                if (ouvert != null && ouvert !in MES_PANNEAUX && !etat.boutAttendu()) return
                 lieuxTouchables[t.lieu.id] = t.lieu
                 etat.choisisLieu(t.lieu)
             }

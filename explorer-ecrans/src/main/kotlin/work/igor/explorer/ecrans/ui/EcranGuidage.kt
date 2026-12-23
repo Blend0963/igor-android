@@ -518,26 +518,6 @@ internal fun pictoRepere(sorte: String): Pair<String, Color> = when (sorte) {
     else -> "map-marker" to Teintes.pale
 }
 
-/** L'en-tête des itinéraires (croquis 59, image 6) : « De votre position → Pontoise, place du Grand Martroy ». */
-@Composable
-fun EnTeteItineraires(etat: ExplorerEtat, modifier: Modifier = Modifier) {
-    val d by etat.itineraires.destination.collectAsState()
-    // Croquis 172, « e-ou it » : une pilule de verre fumé de 60 dp, la croix, « De votre position » puis la destination.
-    Row(modifier.fillMaxWidth().height(60.dp).verreCarte(RoundedCornerShape(24.dp)).padding(start = 6.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { etat.retour() }.semantics { contentDescription = "Retour" },
-            contentAlignment = Alignment.Center) { Picto("close", Couleurs.texte, 22.dp) }
-        Column(Modifier.weight(1f)) {
-            Texte("De votre position", Couleurs.pale, 12.5.sp, lignes = 1, hauteurLigne = 15.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Picto("arrow-right", Couleurs.pale, 14.dp)
-                Spacer(Modifier.width(6.dp))
-                Texte(d?.nom ?: "", Couleurs.texte, 16.5.sp, poids = FontWeight.Medium, lignes = 1, hauteurLigne = 20.6.sp)
-            }
-        }
-    }
-}
-
 /** La pastille « Partir à l'heure » (gps-leave-on-time.js) : le rendez-vous, quand partir, Y aller. */
 @Composable
 fun PastilleDepart(d: ProchainDepart, maintenant: Long, onYAller: () -> Unit, onFerme: () -> Unit, modifier: Modifier = Modifier) {

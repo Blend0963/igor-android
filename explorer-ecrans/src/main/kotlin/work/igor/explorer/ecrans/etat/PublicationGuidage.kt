@@ -573,8 +573,10 @@ class PublicationGuidage(
         val it_ = etat.itineraires
         val choix = it_.choix.value
         val d = it_.destination.value
-        if (guide || etat.guidage.actif.value || choix.isEmpty() || d == null || it_.mode.value != ModeTrajet.VOITURE) { offre = null; signatureOffre = null; return }
-        val signature = "${d.position}|${d.etapes.map { it.position }}|" + choix.joinToString(";") { "${it.option.libelle}~${it.option.route.distanceM.roundToInt()}~${it.option.route.dureeS.roundToInt()}" }
+        if (guide || etat.guidage.actif.value || choix.isEmpty() || d == null || it_.mode.value != ModeTrajet.VOITURE ||
+            // Un trajet depuis ailleurs, où l'on n'est pas (croquis 180) : l'autoradio n'a rien à lancer.
+            !work.igor.commun.explorer.guidage.DepartTrajet.peutPartir(it_.place())) { offre = null; signatureOffre = null; return }
+        val signature = "${it_.depart.value?.position}|${d.position}|${d.etapes.map { it.position }}|" + choix.joinToString(";") { "${it.option.libelle}~${it.option.route.distanceM.roundToInt()}~${it.option.route.dureeS.roundToInt()}" }
         val date = if (signature == signatureOffre) offre?.a ?: t else max(t, (offre?.a ?: 0) + 1)
         signatureOffre = signature
         offre = ConversionGuidage.offre(date, choix)
@@ -613,7 +615,7 @@ class PublicationGuidage(
             }
             GesteTrajet.Arreter -> {
                 if (!etat.guidage.actif.value) {
-                    it_.destination.value = null
+                    it_.destination.value = null; it_.depart.value = null
                     if (etat.panneaux.ouvert.value == Panneau.ITINERAIRES) etat.panneaux.fermeTout()
                 }
                 it_.arreter()
