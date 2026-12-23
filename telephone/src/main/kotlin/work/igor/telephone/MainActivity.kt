@@ -888,9 +888,6 @@ class MainActivity : FragmentActivity() {
                 ) } }
             }
             }
-            // L'ouverture de l'application (croquis 74, 3.4) : l'œil cligne, descend dans la barre « Demander à Igor », puis
-            // une onde éveille l'accueil. Le téléphone seulement (ni tablette ni autoradio), une seule fois par lancement.
-            if (autoradio == null && !tablet && screen == Screen.Board && board != null) OuvertureAppUneFois(actif = true)
             // Igor n'est plus l'assistant d'Android alors qu'il l'a été : le message, par-dessus (AssistantRappel.kt).
             AssistantRappelMessage(me?.role ?: Store(applicationContext).role, Modifier.align(Alignment.TopCenter))
             // The long press: the options, over the board.

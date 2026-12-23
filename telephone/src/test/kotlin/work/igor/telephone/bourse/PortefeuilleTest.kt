@@ -25,17 +25,18 @@ class PortefeuilleTest {
     @Test fun `le portefeuille en tete avec montants et valeurs manquantes`() {
         val p = PagesBourse.de(valeurs, pf, masque = false)
         assertEquals(3, p.size)
-        assertEquals("Portefeuille · sans 1 valeur", p[0].nom)
+        assertEquals("Portefeuille", p[0].nom)
+        assertTrue(p[0].sous!!, p[0].sous!!.startsWith("+") && p[0].sous!!.endsWith("€ depuis l'achat · sans 1 valeur"))
         assertTrue(p[0].prix, p[0].prix.contains("5") && p[0].prix.endsWith("€"))
-        assertTrue(p[0].variation, p[0].variation.startsWith("+") && p[0].variation.contains("21,41 %"))
-        assertEquals("Air Liquide · +21,41 % depuis l'achat", p[1].nom)
+        assertEquals("+21,41 %", p[0].variation)
+        assertEquals("Air Liquide", p[1].nom); assertEquals("+21,41 % depuis l'achat", p[1].sous); assertNull(p[2].sous)
         assertEquals("S&P 500", p[2].nom)
     }
 
     @Test fun `montants masques il ne reste que des pourcentages`() {
         val p = PagesBourse.de(valeurs, pf, masque = true)
-        assertEquals("+21,41 %", p[0].prix)
-        assertFalse(p.any { it.nom.contains("€") || it.prix.contains("5 812") || it.variation.contains("€") || it.description.contains("€") })
+        assertEquals("+21,41 %", p[0].variation); assertEquals("", p[0].prix)
+        assertFalse(p.any { it.nom.contains("€") || it.sous.orEmpty().contains("€") || it.prix.contains("5 812") || it.variation.contains("€") || it.description.contains("€") })
     }
 
     @Test fun `sans portefeuille ni ligne la bande reste celle des valeurs`() {

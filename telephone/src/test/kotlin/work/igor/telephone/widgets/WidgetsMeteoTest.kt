@@ -17,12 +17,13 @@ class WidgetsMeteoTest {
     private fun moment(id: String, niveau: NiveauMoment, sujet: String, phrase: String = "Phrase $id.") =
         Moment(id, niveau, sujet, phrase, null, "Source", 1, listOf(ActionMoment("La météo", OuvreMoment.Meteo)))
 
-    @Test fun `l oeil prend la couleur du niveau, vert la nuit quand rien ne se passe`() {
-        assertEquals(TonOeil.ORANGE, TonVivant.oeil(NiveauMoment.SECURITE, 14))
-        assertEquals(TonOeil.ORANGE, TonVivant.oeil(NiveauMoment.ALERTE, 14))
+    @Test fun `l oeil prend la couleur du niveau, violet le soir et vert la nuit quand rien ne se passe`() {
+        assertEquals(TonOeil.ROUGE, TonVivant.oeil(NiveauMoment.SECURITE, 14))
+        assertEquals(TonOeil.ROUGE, TonVivant.oeil(NiveauMoment.ALERTE, 14))
         assertEquals(TonOeil.AMBRE, TonVivant.oeil(NiveauMoment.SAVOIR, 14))
         assertEquals(TonOeil.CYAN, TonVivant.oeil(NiveauMoment.LOISIRS, 14))
         assertEquals(TonOeil.ROUGE, TonVivant.oeil(NiveauMoment.JOURNEE, 14))
+        assertEquals(TonOeil.VIOLET, TonVivant.oeil(NiveauMoment.JOURNEE, 21))
         assertEquals(TonOeil.VERT, TonVivant.oeil(NiveauMoment.JOURNEE, 23))
         assertEquals(TonOeil.VERT, TonVivant.oeil(NiveauMoment.JOURNEE, 5))
         assertEquals(TonOeil.ROUGE, TonVivant.oeil(null, 14))

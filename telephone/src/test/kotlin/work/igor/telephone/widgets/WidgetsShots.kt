@@ -38,13 +38,12 @@ import java.time.ZonedDateTime
 
 /*
  * Les deux widgets du téléphone (conception « widget vivant v2 ») dessinés par le vrai Glance (RemoteViews appliquées),
- * sur un fond d'écran d'accueil sombre : le vivant B aux trois moments du croquis 99 B, l'agenda (grande forme mois) aux
- * trois moments du croquis 100, puis les autres formes. Données inventées ; Barlow seulement dans ce qui est dessiné.
+ * sur un fond d'écran d'accueil sombre, aux tailles et aux moments des croquis 186 et 187. Données inventées.
  */
 @OptIn(ExperimentalGlanceRemoteViewsApi::class)
 class WidgetsShots {
     // 1240 px de large (451 dp) : le widget large de 400 dp et ses marges y tiennent (à 1080, son bord droit était coupé).
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 1720, screenWidth = 1240)), appCompatEnabled = false)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5.copy(screenHeight = 1720, screenWidth = 1800)), appCompatEnabled = false)
 
     private val zone = ZoneId.of("Europe/Paris")
     private fun a(j: Int, h: Int, m: Int = 0) = ZonedDateTime.of(2026, 12, j, h, m, 0, 0, zone).toInstant().toEpochMilli()
@@ -52,6 +51,8 @@ class WidgetsShots {
     private fun dessine(l: Float, h: Float, contenu: @Composable () -> Unit) {
         val ctx = paparazzi.context
         val d = ctx.resources.displayMetrics.density
+        // Sur un téléphone, Android accorde la densité des images à celle de l'écran ; ici, un autre essai a pu la changer.
+        android.graphics.Bitmap::class.java.getDeclaredMethod("setDefaultDensity", Int::class.javaPrimitiveType).apply { isAccessible = true }.invoke(null, ctx.resources.displayMetrics.densityDpi)
         val rv = runBlocking { GlanceRemoteViews().compose(ctx, DpSize(l.dp, h.dp)) { contenu() }.remoteViews }
         val fond = FrameLayout(ctx).apply { setBackgroundColor(Color.rgb(10, 10, 10)); setPadding((16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt()) }
         val v = rv.apply(ctx, fond)
@@ -64,26 +65,28 @@ class WidgetsShots {
 
     // — Le widget vivant B (4 × 4) —
 
-    private val L = 340f
-    private val H = 390f
+    private val L = 346f
+    private val H = 428f
 
     private fun moment(niveau: NiveauMoment, phrase: String, mot: String?) = Moment("m", niveau, "journee", phrase, mot, "", 0, emptyList())
     private fun case(id: String, type: TypeCase, ton: TonCase, titre: String, texte: String, apparu: Long = 1, large: Boolean = false,
                      ouvre: OuvreMoment? = null, jauge: JaugeCase? = null, avancement: Double? = null) =
         CaseMoment(id, type, ton, titre, texte, large, apparu, ouvre, jauge, avancement)
 
-    private fun vivant(maintenant: Long, l: MomentListe, tel: TelephoneLocal, agendaPose: Boolean = false, horsLigne: Boolean = false, h: Float = H,
-                       bourse: List<work.igor.commun.bourse.LigneBourse> = emptyList(), page: Int = 0,
+    private fun vivant(maintenant: Long, l: MomentListe, tel: TelephoneLocal, agendaPose: Boolean = false, horsLigne: Boolean = false, h: Float = H, l0: Float = L,
+                       bourse: List<work.igor.commun.bourse.LigneBourse> = emptyList(),
                        portefeuille: work.igor.commun.bourse.Portefeuille? = null, masque: Boolean = false,
                        transports: work.igor.commun.explorer.BandeFavoris.Bande? = null) =
-        dessine(L, h) {
-            ContenuVivantWidget(EtatVivantWidget.Pret(l, maintenant - 31 * 60_000, horsLigne), false, DpSize(L.dp, h.dp), maintenant, zone, "jeton",
-                tel, agendaPose, Dessin(paparazzi.context), PagesBourse.de(bourse, portefeuille, masque), page, transports)
+        dessine(l0, h) {
+            ContenuVivantWidget(EtatVivantWidget.Pret(l, maintenant - 31 * 60_000, horsLigne), false, DpSize(l0.dp, h.dp), maintenant, zone, "jeton",
+                tel, agendaPose, PagesBourse.de(bourse, portefeuille, masque), transports)
         }
 
     private val valeurs = listOf(
         work.igor.commun.bourse.LigneBourse("S&P 500", "^GSPC", 6012.4, "pts", 0.42, true, listOf(5990.0, 5995.0, 6001.0, 5998.0, 6004.0, 6010.0, 6008.0, 6012.4)),
         work.igor.commun.bourse.LigneBourse("Air Liquide", "AI.PA", 171.32, "€", -0.85, true, listOf(173.0, 172.6, 172.1, 171.9, 171.5, 171.32)),
+        work.igor.commun.bourse.LigneBourse("Amundi PEA Emerging", "PAEEM.PA", 33.28, "€", 0.08, true, listOf(33.1, 33.2, 33.12, 33.25, 33.2, 33.3, 33.22, 33.28)),
+        work.igor.commun.bourse.LigneBourse("CAC 40", "^FCHI", 8104.0, "pts", 0.21, true, listOf(8080.0, 8092.0, 8085.0, 8099.0, 8104.0)),
     )
 
     // — Croquis 161 : les transports favoris, près de l'arrêt ; en vert les heures du direct —
@@ -111,7 +114,7 @@ class WidgetsShots {
     @Test fun vivantTransportsUnAutre() { val (t, l) = matin(); vivant(t, l, TelephoneLocal(92, false, false), transports = bandeTransports(t, true)) }
 
     /** 16 décembre : la bande Bourse sous la météo, deux cases ; la place libre se partage, rien n'est étiré. */
-    @Test fun vivantBourse() { val (t, l) = matin(); vivant(t, l.copy(cases = l.cases.take(2)), TelephoneLocal(92, false, false), bourse = valeurs, page = 1) }
+    @Test fun vivantBourse() { val (t, l) = matin(); vivant(t, l.copy(cases = l.cases.take(2)), TelephoneLocal(92, false, false), bourse = valeurs) }
 
     private val portefeuille = work.igor.commun.bourse.Portefeuille(
         listOf(work.igor.commun.bourse.LigneCalculee("Air Liquide", 42.5, 112.64, 4787.2, 7281.1, 2493.9, 52.1, -0.85, "EUR"),
@@ -167,6 +170,44 @@ class WidgetsShots {
             case("volets", TypeCase.MAISON, TonCase.ALERTE, "Ouverts", "Volets du salon", apparu = t - 60_000),
             case("console", TypeCase.MEDIA, TonCase.LOISIRS, "2 h 10", "Console · Astral Drift"),
         ), 2), TelephoneLocal(64, true, true))
+    }
+
+    // — Croquis 186, planche A : une composition par taille ; croquis 187 : la place selon le moment —
+
+    private fun calme(): Pair<Long, MomentListe> {
+        val t = a(10, 15, 38)
+        val meteo = MeteoMoment(10.0, "Couvert", LieuMeteoMoment.ICI, (0 until 12).map { i -> val h = (15 + i) % 24
+            HeureMoment(h, listOf(10.0, 11.0, 11.0, 11.0, 10.0, 10.0, 10.0, 9.0, 9.0, 9.0, 9.0, 9.0)[i], 0.0, code = when { i < 4 -> 3; i < 8 -> 2; else -> 0 }, jour = i < 3) }, 12.0, null)
+        return t to MomentListe(t, listOf(moment(NiveauMoment.JOURNEE, "Il fait 10 °C avec un ciel couvert ; pas de pluie probable dans les 12 prochaines heures.", null)), meteo, listOf(
+            case("rdv", TypeCase.RDV, TonCase.CALME, "10:30", "Prochain rendez-vous", ouvre = OuvreMoment.Agenda),
+            case("piles", TypeCase.PILES, TonCase.SAVOIR, "15 %", "Pile capteur cave")), 2)
+    }
+    private val tel = TelephoneLocal(92, false, false)
+
+    @Test fun igor42() { val (t, l) = calme(); vivant(t, l, tel, h = 176f, bourse = valeurs) }
+    @Test fun igor43() { val (t, l) = calme(); vivant(t, l.copy(cases = emptyList()), tel, h = 276f, bourse = valeurs) }
+    @Test fun igor43Pluie() {
+        val t = a(10, 7, 42)
+        val mm = mapOf(11 to 1.2, 12 to 2.0, 13 to 3.4, 14 to 2.8, 15 to 2.1)
+        val m = MeteoMoment(8.0, "Pluie", LieuMeteoMoment.ICI, (7..18).map { h -> HeureMoment(h, if (h == 13) 10.0 else if (h in 9..15) 9.0 else 8.0, mm[h] ?: 0.0, code = if (h in mm) 63 else 3, jour = h in 8..17) }, 70.0,
+            VigilanceMoment(CouleurVigilance.JAUNE, "Vigilance jaune · vent"))
+        vivant(t, MomentListe(t, listOf(moment(NiveauMoment.SAVOIR, "8 °C. Pluie de 11 h à 16 h et vent fort : prenez le parapluie, pas le vélo.", "Pluie de 11 h à 16 h")), m, emptyList(), 2), tel, h = 276f)
+    }
+    @Test fun igor44() { val (t, l) = calme(); vivant(t, l.copy(cases = emptyList()), tel, bourse = valeurs) }
+    @Test fun igor45() { val (t, l) = calme(); vivant(t, l, tel, h = 540f, bourse = valeurs) }
+    @Test fun igorLarge() { val (t, l) = calme(); vivant(t, l, tel, h = 286f, l0 = 570f, bourse = valeurs) }
+    @Test fun igorMatinTransports() { val (t, l) = matin(); vivant(t, l.copy(liste = listOf(moment(NiveauMoment.JOURNEE, "Bonjour. Pluie vers 13 h : prenez le parapluie.", "Pluie vers 13 h")), cases = emptyList()), tel, bourse = valeurs, transports = bandeTransports(t, false)) }
+    @Test fun igorUrgence() {
+        val t = a(10, 15, 38); val (_, l) = calme()
+        val fuite = Moment("eau", NiveauMoment.SECURITE, "maison", "Fuite d'eau détectée à la cave", null, "Capteur de la cave", t - 60_000, listOf(work.igor.commun.meteo.ActionMoment("Demander à Igor", OuvreMoment.Demander)))
+        vivant(t, l.copy(liste = listOf(fuite), meteo = l.meteo!!.copy(vent = 70.0, vigilance = VigilanceMoment(CouleurVigilance.JAUNE, "Vent violent"))), tel, bourse = valeurs, transports = bandeTransports(t, false))
+    }
+    @Test fun igorSoir() {
+        val t = a(10, 21, 10); val (_, l) = calme()
+        val m = MeteoMoment(7.0, "Ciel clair", LieuMeteoMoment.MAISON, (0 until 12).map { i -> HeureMoment((21 + i) % 24, 7.0 - i * 0.2, 0.0, code = if (i < 6) 0 else 2, jour = i > 10) }, 8.0, null)
+        vivant(t, l.copy(liste = listOf(moment(NiveauMoment.JOURNEE, "Demain, premier rendez-vous à 09:00. La maison est fermée.", "09:00")), meteo = m, cases = listOf(
+            case("rdv", TypeCase.RDV, TonCase.CALME, "09:00", "Demain · Point d'équipe"), case("maison", TypeCase.MAISON, TonCase.CALME, "Maison", "Tout fermé"),
+            case("bat", TypeCase.BATTERIE, TonCase.SAVOIR, "18 %", "Téléphone à brancher"))), tel, bourse = valeurs)
     }
 
     /** Hors ligne : la dernière lecture, « dernier relevé » ; l'agenda posé retire la case du rendez-vous. */
@@ -225,24 +266,21 @@ class WidgetsShots {
 
     private fun agendaShot(maintenant: Long, l: Float, h: Float, masque: Boolean = false, nouveaux: Map<String, Long> = emptyMap()) {
         val occ = if (masque) work.igor.telephone.WidgetAgendaChoix.masque(mois) else mois
-        dessine(l, h) { ContenuAgendaWidget(EtatWidgetAgenda.Pret(agenda, occ, emptySet(), masque, nouveaux), DpSize(l.dp, h.dp), maintenant, null, Dessin(paparazzi.context)) }
+        dessine(l, h) { ContenuAgendaWidget(EtatWidgetAgenda.Pret(agenda, occ, emptySet(), masque, nouveaux), DpSize(l.dp, h.dp), maintenant, null) }
     }
 
-    @Test fun agendaMoisMatin() = agendaShot(a(10, 7, 42), 340f, 520f)
-    @Test fun agendaMoisApresMidi() = agendaShot(a(15, 14, 20), 340f, 520f, nouveaux = mapOf("garage" to a(15, 14, 18)))
-    @Test fun agendaMoisWeekEnd() = agendaShot(a(12, 10, 5), 340f, 520f)
-
-    /** 4 × 3 : la forme « jours à venir » (WidgetAgendaChoix.forme), la plus proche de la planche B1. */
-    @Test fun agendaQuatreSurTroisMatin() = agendaShot(a(10, 7, 42), 340f, 300f)
-    @Test fun agendaQuatreSurTroisVerrou() = agendaShot(a(10, 7, 42), 340f, 300f, masque = true)
-    @Test fun agendaQuatreSurTroisWeekEnd() = agendaShot(a(12, 10, 5), 340f, 300f)
-    /** La forme « jour » (moins de 280 dp de large, deux à trois cellules de haut). */
-    @Test fun agendaJour() = agendaShot(a(10, 7, 42), 260f, 210f)
-    @Test fun agendaSemaine() = agendaShot(a(15, 14, 20), 340f, 170f)
-    @Test fun agendaJoursAVenir() = agendaShot(a(15, 14, 20), 250f, 380f, nouveaux = mapOf("garage" to a(15, 14, 18)))
-    @Test fun agendaPetit() = agendaShot(a(15, 14, 20), 170f, 110f)
-    /** Croquis 176, § 4 : assez large, le délai du prochain rendez-vous passe en grand à droite ; le petit agenda, assez haut, montre le jour et son chiffre. */
-    @Test fun agendaLargeCroquis() = agendaShot(a(10, 7, 42), 400f, 220f)
-    @Test fun agendaPetitCroquis() = agendaShot(a(10, 7, 42), 140f, 170f)
+    // Croquis 186, planche B.
+    @Test fun agenda22() = agendaShot(a(10, 7, 42), 166f, 166f)
+    @Test fun agenda42() = agendaShot(a(10, 7, 42), 346f, 176f)
+    @Test fun agenda43() = agendaShot(a(10, 7, 42), 346f, 276f)
+    @Test fun agenda44() = agendaShot(a(10, 7, 42), 346f, 428f)
+    @Test fun agenda45() = agendaShot(a(10, 7, 42), 346f, 540f)
+    @Test fun agenda43EnCours() = agendaShot(a(15, 14, 20), 346f, 276f)
+    @Test fun agenda44EnCours() = agendaShot(a(15, 14, 20), 346f, 428f, nouveaux = mapOf("garage" to a(15, 14, 18)))
+    @Test fun agenda45EnCours() = agendaShot(a(15, 14, 20), 346f, 540f, nouveaux = mapOf("garage" to a(15, 14, 18)))
+    @Test fun agenda44JourLibre() = agendaShot(a(12, 10, 5), 346f, 428f)
+    @Test fun agenda43Verrou() = agendaShot(a(10, 7, 42), 346f, 276f, masque = true)
+    @Test fun agendaBas() = agendaShot(a(15, 14, 20), 346f, 84f)
+    @Test fun agendaEtroit() = agendaShot(a(10, 7, 42), 166f, 340f)
+    @Test fun agendaLarge() = agendaShot(a(10, 7, 42), 570f, 286f)
 }
-
