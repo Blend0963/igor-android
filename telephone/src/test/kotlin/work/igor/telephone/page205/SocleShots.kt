@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import app.cash.paparazzi.Paparazzi
 import org.junit.Rule
 import org.junit.Test
 import work.igor.commun.Freshness
+import work.igor.commun.ecran.OngletsTelephone
+import work.igor.commun.ecran.RolePage
 import work.igor.telephone.ExtraPage
 import work.igor.telephone.Maquette
 import work.igor.telephone.ONGLET_AGENDA
@@ -22,7 +25,8 @@ import work.igor.theme.SocleIgor
 internal object EcranEssai {
     val sorties = SortiesTelephone(explorer = {}, sport = {}, meteo = {}, reveil = {}, rappels = {}, fils = {}, memoire = {}, couts = {}, reglages = {})
     @Composable fun Vue(page: String, env: CardEnv = Maquette.env, avis: String? = null) = SocleIgor {
-        val l = rememberLueurSocle()
+        // La lueur déjà posée : une capture ne montre que la première image, avant que le fondu ait commencé.
+        val l = remember { LueurSocle(LueurMaison.lis(env.states.values, true).de(OngletsTelephone.roles(Maquette.board)[page] ?: RolePage.AUTRE)) }
         Box(Modifier.fillMaxSize().fondSocle(l)) {
             CompositionLocalProvider(LocalLueurSocle provides l, LocalFondPose provides true) {
                 EcranTelephone(Maquette.board, null, page, {}, {}, env, Freshness.Live, avis,

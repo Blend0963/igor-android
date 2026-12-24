@@ -402,6 +402,7 @@ class MainActivity : FragmentActivity() {
                         getSharedPreferences(DonneesAgendaWidget.PREFS, MODE_PRIVATE).edit().clear().apply()
                         // Les autres widgets (vivant, météo, maison) et la position gardée pour la météo aussi.
                         WidgetData.oublie(applicationContext)
+                        work.igor.telephone.maquette.PlanMaquette.oublie(applicationContext)
                         // Sans la maison : le coffre des clés (le jeton de la carte) et la copie de l'agenda.
                         // Le mode dégradé : sa clé et la file de ses échanges (avant le coffre, qui s'efface ensuite tout entier).
                         work.igor.telephone.horsligne.ModeDegrade.oublie(applicationContext)

@@ -127,6 +127,7 @@ fun EcranTelephone(
 ) = CompositionLocalProvider(LocalIcons provides (autre ?: board)?.icons.orEmpty()) {
     val pages = pagesDuTelephone(board, courante, env, appli, lueurs, aPart)
     fun cle(r: RolePage) = pages.firstOrNull { it.first == r }?.second?.cle
+    val chemins = Chemins(sorties, pages.filter { it.first != RolePage.AUTRE }.associate { it.first to it.second.cle }, onAccueil, board)
     val barre = BarreSocle(cle(RolePage.ACCUEIL), cle(RolePage.MAISON), cle(RolePage.SON), onDemander)
     val tout = remember(pages, sorties) { casesDeTout(pages.filter { it.second !in aPart }, sorties, onAccueil) }
     // Une sous-vue du tableau (le schéma du réseau…), ou un autre tableau : seule, avec son retour.
@@ -139,10 +140,10 @@ fun EcranTelephone(
         else -> null
     }
     val laquelle = when { seule != null -> seule.cle; courante == PAGE_TOUT || pages.any { it.second.cle == courante } -> courante; else -> pages.firstOrNull()?.second?.cle ?: PAGE_TOUT }
-    Socle(
+    CompositionLocalProvider(LocalChemins provides chemins) { Socle(
         pages.map { it.second } + listOfNotNull(seule), laquelle, { p -> if (autre != null) onAccueil(p) else onPage(p) }, barre, tout = tout, avis = avis ?: freshnessText(fraicheur),
         barreVisible = barreVisible, retourActif = retourActif, dessus = dessus,
-    )
+    ) }
 }
 
 private const val AUTRE_TABLEAU = "igor:tableau"
