@@ -340,7 +340,8 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
         if (deHaut) {
             val z = if (v.zoom > 10) CameraBloc.ZOOMS[0] else CameraBloc.ZOOMS[1]
             noms = ReperesBloc.deHaut(lus, v) { camera.montre(v, it, .9) }.map { NomPose(it.nom, it.position, descend = z) }
-            couleur = DE_HAUT; proches = emptyList()
+            // La liste reste celle du quartier que l'on quitte (croquis 200, déplié) ; aucune : rien.
+            couleur = DE_HAUT
         } else {
             val c = choisi
             noms = ReperesBloc.lieux(toutLieux, famille, c, v) { camera.montre(v, it, if (it == c?.position) 1.0 else .94) }.map { NomPose(it.nom, it.position, it) }

@@ -295,6 +295,8 @@ private fun Recherche(etat: ExplorerEtat, maintenant: LocalDateTime = HeureCherc
             } }
         }
     }
+    // Des résultats sous le doigt : eux seuls, comme au croquis ; la croix du champ ramène le reste.
+    if (!favoris && g == null && texte.isNotBlank() && resultats.isNotEmpty()) return
     SectionMesLieux(etat, ici, mode)
     Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(6.dp)) {
         for (m in ModeDeplacement.entries) PuceEtat(m.nom, if (m == mode) TonPuce.CHOISIE else TonPuce.NEUTRE, Modifier.semantics { selected = m == mode }, m.picto, onClick = { etat.choisisMode(m) })

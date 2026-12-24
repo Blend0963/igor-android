@@ -415,7 +415,7 @@ private fun Volet(etat: ExplorerEtat, ctx: ContexteExplorer, pilote: PiloteBloc,
             if (choisi != null) FicheBloc(etat, choisi, mini, haute = false)
             if (choisi == null && pilote.deHaut && !pl.d) Texte("Touchez un nom pour y descendre, ou pincez la carte.", DOUX, 15.5.sp, Modifier.padding(horizontal = 2.dp, vertical = 4.dp), hauteurLigne = 21.7.sp)
             else {
-                if (pl.d || choisi != null) Etiquette("LES PLUS PROCHES", Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 7.dp))
+                if ((pl.d || choisi != null) && pilote.proches.isNotEmpty()) Etiquette("LES PLUS PROCHES", Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 7.dp))
                 Proches(etat, pilote, pilote.proches.take(if (pl.d) (if (choisi != null) 6 else 8) else if (choisi != null) 2 else 3))
             }
             // Tout ce que la fiche d'Explorer dit et fait de plus, en faisant défiler.

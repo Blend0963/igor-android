@@ -117,7 +117,9 @@ class PiloteBlocTest {
         val noms = listOf(NomCarte("Le Marais", PointGeo(48.859, 2.36), "settlement_subdivision", "neighbourhood", 5, "FR"), NomCarte("Paris", ici, "settlement", "city", 1, "FR"))
         val b = banc(FauxMoteurBloc(tousLieux = listOf(musee), tousNoms = noms)); passe(200); assertFalse(b.p.deHaut)
         b.p.echelle(1); passe(3_500)
-        assertTrue(b.p.deHaut); assertEquals("Paris", b.p.ou!!.nom); assertEquals(1, b.p.ou!!.echelle); assertEquals(listOf("Le Marais"), b.p.noms.map { it.nom }); assertTrue(b.p.proches.isEmpty())
+        assertTrue(b.p.deHaut); assertEquals("Paris", b.p.ou!!.nom); assertEquals(1, b.p.ou!!.echelle); assertEquals(listOf("Le Marais"), b.p.noms.map { it.nom })
+        // La liste du volet déplié reste celle du quartier que l'on vient de quitter.
+        assertTrue(b.p.proches.isNotEmpty())
     }
 
     @Test fun `animations reduites, tout est en place tout de suite`() = runTest {
