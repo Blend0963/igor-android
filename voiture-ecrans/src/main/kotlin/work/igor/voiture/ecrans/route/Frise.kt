@@ -175,7 +175,7 @@ private fun Piste(vue: VueFrise, choisi: String?, trait: Color, moi: Brush, onPo
             fun px(part: Double) = place(part).toPx()
             val debut = px(Frise.ICI)
             val bout = px(Frise.BOUT)
-            // La route : violette tant qu'une étape reste, sarcelle sinon, comme la flèche de la colonne ; les ralentis et
+            // La route : violette tant qu'une étape reste, turquoise sinon, comme la flèche de la colonne ; les ralentis et
             // les bouchons se peignent par-dessus, aux bouts ronds.
             drawRoundRect(trait, Offset(debut, y - e / 2), Size(bout - debut, e), CornerRadius(e / 2))
             for (t in vue.troncons) {

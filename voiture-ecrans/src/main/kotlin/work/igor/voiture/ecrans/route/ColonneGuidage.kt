@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.min
+import work.igor.commun.explorer.guidage.CouleursTrajet
 import work.igor.commun.explorer.Etape
 import work.igor.commun.explorer.guidage.DistanceVive
 import work.igor.commun.guidage.BarreVoies
@@ -65,7 +66,6 @@ import work.igor.fleches.ManoeuvreEnFondu
 import work.igor.fleches.PAS_AUTORADIO_MS
 import work.igor.fleches.peinsDessin
 import work.igor.frise.*
-import work.igor.theme.Teintes
 import work.igor.theme.melange
 import work.igor.voiture.ecrans.AuTrait
 import work.igor.voiture.ecrans.Barlow
@@ -103,9 +103,11 @@ import work.igor.voiture.guidage.VueVirage
 /** Les couleurs du trajet sur l'autoradio (croquis 116, les mêmes qu'Explorer : CouleursTrajet). */
 object CouleursRoute {
     /** Vers la prochaine étape : le violet du guidage (croquis 172). */
-    val etape = Teintes.violet
-    /** Vers l'arrivée (ou le seul trajet) : la sarcelle du thème. */
-    val arrivee = Teintes.sarcelle
+    val etape = teinteTrajet(CouleursTrajet.ETAPE)
+    /** Vers l'arrivée (ou le seul trajet) : le turquoise pâle du tracé. */
+    val arrivee = teinteTrajet(CouleursTrajet.ARRIVEE)
+
+    private fun teinteTrajet(hex: String) = Color(0xFF000000 or hex.removePrefix("#").toLong(16))
 }
 
 /** Les deux bouts de la tuile de la flèche et de « vous » (croquis 201) : assez foncés pour que le dessin blanc s'y lise (3 pour 1 au moins). */
