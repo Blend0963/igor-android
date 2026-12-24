@@ -411,7 +411,7 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
         val milieu: Milieu = when (veut) {
             Sorte.Itineraires -> Milieu.Itineraires(itineraires(offre!!, e, t))
             Sorte.Jonction -> Milieu.Jonction(jx!!, JonctionModele.vue(jx.jonction, jx.m, e.trame?.virage))
-            Sorte.Radar -> Milieu.Radar(radar(radar!!, approx, v, e.trame?.route?.limite))
+            Sorte.Radar -> Milieu.Radar(radar(radar!!, approx, v))
             Sorte.Moteur -> Milieu.Moteur(moteur(m ?: MesuresMoteur(null), t))
             Sorte.Arret -> Milieu.DernierTrajet
             Sorte.Trajet -> Milieu.TrajetEnCours
@@ -437,8 +437,9 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
         return VueItineraires("itinéraires" + (nom?.let { " vers $it" } ?: ""), options, "sans choix, le premier est pris dans $reste s", reste, o.a)
     }
 
-    private fun radar(rad: RadarTrame, approx: Boolean, v: Double?, limiteRoute: Int?): VueRadar {
-        val lim = rad.limite ?: limiteRoute
+    private fun radar(rad: RadarTrame, approx: Boolean, v: Double?): VueRadar {
+        // La limite au radar ; inconnue, jamais celle de la route où l'on roule : elle peut changer d'ici là.
+        val lim = rad.limite
         val exces = if (v != null && lim != null) v - lim else null
         val niveau = if (rad.sansVitesse || exces == null || exces <= 0) NiveauRadar.Ambre else NiveauRadar.Rouge
         val portee = if ((v ?: 0.0) > 90) 1000.0 else 500.0

@@ -23,6 +23,7 @@ import work.igor.commun.explorer.guidage.Geodesie
 import work.igor.commun.explorer.guidage.MeteoTrajet
 import work.igor.commun.explorer.guidage.ModeTrajet
 import work.igor.commun.explorer.guidage.Parcours
+import work.igor.commun.explorer.guidage.LimitesRadars
 import work.igor.commun.explorer.guidage.Radar
 import work.igor.commun.explorer.guidage.Restant
 import work.igor.commun.explorer.guidage.SorteAnnonce
@@ -82,6 +83,8 @@ class GuidageVu(
     val meteo: MeteoTrajet?,
     /** La fenêtre de jonction ouverte (FenetreJonction, calculée par le moteur) : la même que le zoom de la carte. */
     val jonction: JonctionOuverte? = null,
+    /** La vitesse à tenir devant chaque radar. */
+    val limitesRadars: LimitesRadars = LimitesRadars(),
 )
 
 /** La jonction qui vient et le virage d'après : ce que [ConversionGuidage.modele] tire de l'itinéraire. */
@@ -192,7 +195,7 @@ object ConversionGuidage {
         val r = g.radars.firstOrNull { it.id == tenu } ?: return null
         val d = (g.parcours.aLongDe(r.position, 25.0) ?: return null) - g.a
         if (d <= 0 || d > 1000) return null
-        return RadarTrame(metres(d), nom(r.quoi, "Radar"), g.limite?.takeIf { !r.sansVitesse && it in 5..150 }, r.sansVitesse) to r.id
+        return RadarTrame(metres(d), nom(r.quoi, "Radar"), g.limitesRadars.de(g.parcours, r, g.a + d), r.sansVitesse) to r.id
     }
 
     private fun etape(p: Parcours, v: Virage): Etape? {
@@ -277,7 +280,7 @@ object ConversionGuidage {
         g.radars.forEach { r ->
             if (Geodesie.distance(g.point, r.position) > pres) return@forEach
             val d = (p.aLongDe(r.position, 25.0) ?: return@forEach) - ici
-            if (d > 0 && d <= reste) out += PointDevant(SortePoint.Radar, d.roundToInt(), nom(r.quoi, "radar"))
+            if (d > 0 && d <= reste) out += PointDevant(SortePoint.Radar, d.roundToInt(), nom(g.limitesRadars.nom(p, r, ici + d), "radar"))
         }
         g.stations.mapNotNull { s ->
             if (!s.gazole.isFinite() || s.gazole <= 0 || s.gazole > 10 || Geodesie.distance(g.point, s.position) > pres) return@mapNotNull null

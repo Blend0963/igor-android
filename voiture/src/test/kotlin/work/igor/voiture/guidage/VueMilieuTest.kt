@@ -94,7 +94,8 @@ class VueMilieuTest {
         val conforme = radar(RadarTrame(420, "Radar fixe", 110))
         assertEquals("92 km/h · vitesse conforme", conforme.message); assertEquals(NiveauRadar.Ambre, conforme.niveau)
         // Sans limite du radar : celle de la route ; sans aucune : « ? » et la vitesse seule.
-        assertEquals(90, radar(RadarTrame(420, "Radar tronçon"), 90).limite)
+        // La limite au radar est inconnue : celle de la route où l'on roule n'est pas la sienne.
+        assertNull(radar(RadarTrame(420, "Radar tronçon"), 90).limite)
         radar(RadarTrame(420, "Radar tronçon")).let { assertNull(it.limite); assertEquals("92 km/h", it.message); assertEquals(NiveauRadar.Ambre, it.niveau) }
         radar(RadarTrame(100, "Radar feu rouge", sansVitesse = true)).let { assertEquals(PanneauRadar.Feu, it.panneau); assertEquals("arrêtez-vous au rouge", it.message); assertNull(it.limite) }
         radar(RadarTrame(100, "Passage à niveau", sansVitesse = true)).let { assertEquals(PanneauRadar.PassageANiveau, it.panneau); assertEquals("ne vous engagez pas si ça sonne", it.message) }

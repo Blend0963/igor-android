@@ -93,6 +93,48 @@ object MeteoDuTrajet {
     }
 }
 
+/**
+ * La vitesse à tenir devant chaque radar : la liste officielle ne la dit pas. C'est la limite de la route **au radar**,
+ * jamais celle de la route où l'on roule (à 130, un radar plus loin peut être à 110) : celle de l'itinéraire ; à défaut
+ * celle de car_limit, demandée une fois au point du radar, dans le sens de la route. Inconnue, rien n'est montré.
+ */
+class LimitesRadars {
+    /** Par position : les numéros des radars du trajet recommencent à chaque recalcul. */
+    @Volatile private var connues: Map<PointGeo, Int?> = emptyMap()
+    private val essais = mutableMapOf<PointGeo, Int>()
+    private var demandeA = Long.MIN_VALUE / 2
+
+    /** La limite au radar [r], à [ra] mètres du départ ; null : sans vitesse, ou inconnue. */
+    fun de(p: Parcours, r: Radar, ra: Double): Int? = if (r.sansVitesse) null else (p.limiteA(ra) ?: connues[r.position])?.takeIf { it in 5..150 }
+
+    /** « Radar fixe · 110 » : son nom sur la frise, avec sa limite si elle est connue. */
+    fun nom(p: Parcours, r: Radar, ra: Double): String = r.quoi.ifBlank { "Radar" } + (de(p, r, ra)?.let { " · $it" } ?: "")
+
+    /** Le prochain radar dont il faut demander la limite, et le cap de la route à cet endroit ; null : rien à demander. */
+    fun aDemander(p: Parcours, a: Double, radars: List<Radar>, maintenant: Long): Pair<PointGeo, Double>? {
+        if (maintenant - demandeA < INTERVALLE_MS) return null
+        demandeA = maintenant
+        val (r, cap) = radars.mapNotNull { r ->
+            if (r.sansVitesse || r.position in connues || (essais[r.position] ?: 0) >= ESSAIS) return@mapNotNull null
+            val s = Geodesie.surLigne(r.position, p.trace)?.takeIf { it.distance <= Radars.LARGEUR_M } ?: return@mapNotNull null
+            val ra = p.aLong(s)
+            if (ra <= a || ra - a > AVANCE_M || p.limiteA(ra) != null) null else Triple(ra, r, s.cap)
+        }.minByOrNull { it.first }?.let { it.second to it.third } ?: return null
+        essais[r.position] = (essais[r.position] ?: 0) + 1
+        return r.position to cap
+    }
+
+    /** La réponse de car_limit au radar [ou] (null : la route n'y a pas de limite connue). Un échec ne se note pas : il sera redemandé. */
+    fun recois(kmh: Int?, ou: PointGeo) { connues = connues + (ou to kmh) }
+
+    companion object {
+        /** Demandée assez tôt pour que l'annonce, à 1 km, la dise. */
+        const val AVANCE_M = 3_000.0
+        const val INTERVALLE_MS = 5_000L
+        const val ESSAIS = 3
+    }
+}
+
 /** L'alerte radar montrée : « Radar · 80 », sa distance, la barre (0 → 1 en approchant), et sa phrase. */
 data class AlerteRadar(val radar: Radar, val distance: Double, val limite: Int?, val titre: String, val voix: String, val barre: Double, val respecte: Boolean)
 
@@ -104,7 +146,7 @@ object Radars {
 
     fun portee(kmh: Double) = if (kmh > 90) 1000.0 else 500.0
 
-    fun devant(p: Parcours, a: Double, radars: List<Radar>, vitesse: Double, limite: Int?): AlerteRadar? {
+    fun devant(p: Parcours, a: Double, radars: List<Radar>, vitesse: Double, limites: LimitesRadars = LimitesRadars()): AlerteRadar? {
         if (vitesse < LENT) return null
         val kmh = vitesse * 3.6
         var meilleur: Pair<Radar, Double>? = null
@@ -117,7 +159,7 @@ object Radars {
         val (r, d) = meilleur ?: return null
         val portee = portee(kmh)
         if (d > portee) return null
-        val l = if (r.sansVitesse) null else limite
+        val l = limites.de(p, r, a + d)
         return AlerteRadar(r, d, l, r.quoi + (l?.let { " · $it" } ?: ""),
             r.quoi + " à " + Manoeuvres.dite(max(50.0, d)) + (l?.let { ", limité à $it" } ?: ""), 1 - d / portee,
             r.sansVitesse || (l != null && kmh <= l + 2))

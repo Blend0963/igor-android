@@ -52,7 +52,9 @@ object LectureGuidage {
             e.arr("cameras").mapIndexedNotNull { i, c ->
                 val o = c as? JsonObject ?: return@mapIndexedNotNull null
                 val p = point(o.n("lat"), o.n("lon")) ?: return@mapIndexedNotNull null
-                Radar("t$i", p, o.s("what") ?: "Radar", false)
+                // Le trajet ne dit pas la sorte, mais ses mots oui : un feu rouge n'a pas de vitesse à tenir.
+                val quoi = o.s("what") ?: "Radar"
+                Radar("t$i", p, quoi, Regex("feu|passage", RegexOption.IGNORE_CASE).containsMatchIn(quoi))
             },
             e.arr("fuel").mapNotNull { f ->
                 val o = f as? JsonObject ?: return@mapNotNull null
@@ -81,6 +83,9 @@ object LectureGuidage {
         val sorte = o.s("kind").orEmpty()
         Radar(o.s("id") ?: "r$i", p, o.s("what") ?: "Radar", sorte == "feux" || sorte == "niveaux")
     }
+
+    /** car_limit a répondu (la limite peut y être inconnue) ; faux : pas de clé, TomTom occupé. */
+    fun limiteRepondue(e: JsonObject): Boolean = e.bool("ok")
 
     /** car_limit : la limite de TomTom (km/h), ou null (sans clé, inconnue, hors bornes). */
     fun limite(e: JsonObject): Int? = e.n("limit")?.toInt()?.takeIf { it in 5..200 }

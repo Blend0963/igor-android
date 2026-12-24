@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Itineraire
+import work.igor.commun.explorer.LimiteTroncon
 import work.igor.commun.explorer.Lecture
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.guidage.AlerteRadar
@@ -159,14 +160,16 @@ class ConversionGuidageTest {
     }
 
     @Test fun `the camera in reach, kept until it is passed`() {
-        val r = itineraire(etapes = droite)
+        // On roule à 130 ; au radar (2 km), la route est à 110.
+        val r = itineraire(etapes = droite).copy(limites = listOf(LimiteTroncon(0, 19, 130), LimiteTroncon(19, 25, 110)))
         val radar = Radar("r1", pt(20.0), "Radar fixe", false)
         val alerte = AlerteRadar(radar, 420.0, 80, "Radar fixe · 80", "", 0.2, true)
         val (t, id) = ConversionGuidage.radar(vu(r, 1580.0, alerte = alerte, radars = listOf(radar)), null)!!
         assertEquals(420, t.m); assertEquals("Radar fixe", t.quoi); assertEquals(80, t.limite); assertFalse(t.sansVitesse); assertEquals("r1", id)
         // La voiture ralentit (plus d'alerte côté téléphone) : le radar annoncé reste, jusqu'à son passage.
-        val tenu = ConversionGuidage.radar(vu(r, 1700.0, limite = 80, radars = listOf(radar)), "r1")!!.first
-        assertEquals(300, tenu.m); assertEquals(80, tenu.limite)
+        val tenu = ConversionGuidage.radar(vu(r, 1700.0, limite = 130, radars = listOf(radar)), "r1")!!.first
+        assertEquals(300, tenu.m); assertEquals(110, tenu.limite)
+        assertEquals("Radar fixe · 110", ConversionGuidage.devant(vu(r, 1000.0, limite = 130, radars = listOf(radar))).single { it.t == SortePoint.Radar }.nom)
         assertNull(ConversionGuidage.radar(vu(r, 2010.0, radars = listOf(radar)), "r1"))
         assertNull(ConversionGuidage.radar(vu(r, 1700.0, radars = listOf(radar)), null))
     }
