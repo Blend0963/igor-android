@@ -97,7 +97,10 @@ internal fun Paparazzi.bloc(prefixe: String, nom: String, etat: ExplorerEtat = E
     val fond = CROQUIS?.let { File(it, "$prefixe-$nom-fond.png") }?.takeIf { it.exists() }?.let { lisImage(it) }
     val mini = CROQUIS?.let { File(it, "$prefixe-$nom.png") }?.takeIf { it.exists() && nom.endsWith("lieu") }?.let { f ->
         val (x, y) = if (deplie) 409 to (if (nom == "ville-lieu") 588 else 152) else (if (nom == "ville-lieu") 12 else 16) to (if (nom == "ville-lieu") 645 else 541)
-        lisImage(f).let { b -> Bitmap.createBitmap(b, x, y, 172, 168) }
+        // « glissez pour tourner » est écrit par l'application : celui de l'image du croquis est effacé.
+        lisImage(f).let { b -> Bitmap.createBitmap(b, x, y, 172, 168).copy(Bitmap.Config.ARGB_8888, true) }.also { m ->
+            for (j in 150 until m.height) for (i in 0 until m.width) m.setPixel(i, j, m.getPixel(2, j))
+        }
     }
     val moteur = FauxMoteurBloc(VueBloc(ICI, 14.85, -32.0, 52.0, w.toDouble(), h.toDouble()), AUTOUR, NOMS) { c: Context ->
         mini?.let { m -> object : MiniBloc {
