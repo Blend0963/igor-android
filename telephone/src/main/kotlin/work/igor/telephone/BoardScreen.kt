@@ -189,6 +189,14 @@ private fun NotLiveDot() {
     }
 }
 
+/** Une vue de la maison seule, telle quelle (le socle du croquis 205 l'accueille entre ses onglets et sa barre). */
+@Composable
+internal fun VueDuTableau(view: work.igor.commun.View, env: CardEnv, accueil: Boolean, maintenant: LocalDateTime? = null) {
+    var lu by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(maintenant) { while (maintenant == null) { delay(60_000L - System.currentTimeMillis() % 60_000L); lu = LocalDateTime.now() } }
+    ViewPage(view, env, accueil, maintenant ?: lu)
+}
+
 /** One view: its columns side by side when the screen allows (the Fold open), one under the other otherwise. */
 @Composable
 private fun ViewPage(view: work.igor.commun.View, env: CardEnv, home: Boolean, now: LocalDateTime, fill: Boolean = false, tablette: Boolean = false) {

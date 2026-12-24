@@ -91,6 +91,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.statusBars
 import work.igor.commun.horsligne.SuiviMaison
+import work.igor.telephone.page205.fondSocle
 
 private enum class Screen { Board, Talk, Settings, NewCode, Boards, Devices, Reglages, Maj, Coeur, Reveil, ReglagesCoeur, ModelesIa, Montre, Meteo, Reconnues, Bourse, Trajets, Apis }
 
@@ -503,6 +504,9 @@ class MainActivity : FragmentActivity() {
         work.igor.theme.LueursDuFond(remember(states, freshness) {
             work.igor.commun.theme.LueursFond.maison(states.values, enDirect = freshness == work.igor.commun.Freshness.Live || freshness == work.igor.commun.Freshness.Reading)
         })
+        // Le téléphone (croquis 205) : un fond et une lueur, peints une fois derrière tout l'écran.
+        val lueurSocle = work.igor.telephone.page205.rememberLueurSocle()
+        val lueurs = remember(states, freshness) { work.igor.telephone.page205.LueurMaison.lis(states.values, enDirect = freshness == work.igor.commun.Freshness.Live || freshness == work.igor.commun.Freshness.Reading) }
         val others by House.others.collectAsState()
         // The way through the boards: the landing board first, then those opened from it (croquis 53 §3).
         var trail by remember { mutableStateOf<Trail?>(null) }
@@ -726,7 +730,35 @@ class MainActivity : FragmentActivity() {
             if (l != null) trail = Trail.of(Place(l.board, page)) else pageAttente = page
             demandesCoeur.montree(o)
         }
-        Column(Modifier.fillMaxSize().fondIgor().then(exitCorner)) {
+        // Le téléphone a ses pages (croquis 205) ; la tablette, le mur et l'autoradio gardent leur tableau et leur fond.
+        val telephone = !wall && autoradio == null && !fills
+        val sorties = remember(me, explorerPresent, igorSport) {
+            val proprietaire = me?.admin == true
+            fun coeur(o: OngletCoeur): () -> Unit = { coeurDepart = o; screen = Screen.Coeur }
+            work.igor.telephone.page205.SortiesTelephone(
+                explorer = if (explorerPresent) ({ Explorer.ouvre(this@MainActivity) }) else null,
+                sport = if (igorSport) ({ IgorSport.ouvre(this@MainActivity); Unit }) else null,
+                meteo = { meteoLieu = null; screen = Screen.Meteo },
+                reveil = { screen = Screen.Reveil },
+                rappels = if (proprietaire) coeur(OngletCoeur.RAPPELS) else null,
+                fils = { demandesCoeur.ouvrirFils(); coeurDepart = OngletCoeur.FILS; screen = Screen.Coeur },
+                memoire = if (proprietaire) coeur(OngletCoeur.MEMOIRE) else null,
+                couts = if (proprietaire) coeur(OngletCoeur.COUTS) else null,
+                reglages = { screen = Screen.Settings },
+            )
+        }
+        val ecranTelephone: @Composable (work.igor.commun.Board?) -> Unit = { b ->
+            // Tant que le tableau n'est pas lu, sa page attend parmi celles de l'application.
+            val attente = if (b != null) emptyList() else listOf(ExtraPage(ONGLET_MAISON, "Maison") { Waiting(problem) { House.reload(this@MainActivity) } })
+            val ailleurs = here != null && landing != null && here.board != landing?.board
+            work.igor.telephone.page205.EcranTelephone(
+                board = b, autre = if (ailleurs) shownBoard else null, courante = if (b == null) pageAttente else here?.view ?: b.tabs.firstOrNull()?.path ?: "",
+                onPage = { p -> if (b == null) pageAttente = p else trail = way?.at(p) }, retour = { trail = way?.back() }, env = env, fraicheur = if (b == null) work.igor.commun.Freshness.Live else freshness, avis = notice,
+                appli = attente + pagesAppli, sorties = sorties, lueurs = lueurs, onDemander = { screen = Screen.Talk }, retourActif = screen == Screen.Board && sheet == null,
+                onAccueil = { p -> landing?.let { trail = Trail.of(Place(it.board, p)) } ?: run { pageAttente = p } },
+            )
+        }
+        Column(Modifier.fillMaxSize().then(if (telephone) Modifier.fondSocle(lueurSocle) else Modifier.fondIgor()).then(exitCorner)) {
         if (texteBandeau != null) work.igor.telephone.horsligne.BandeauMaison(texteBandeau) { House.masqueBandeau() }
         Box(Modifier.weight(1f).fillMaxWidth().then(if (texteBandeau != null) Modifier.consumeWindowInsets(margesHaut()) else Modifier)) {
             val b = board
@@ -740,12 +772,13 @@ class MainActivity : FragmentActivity() {
             PageQuiGlisse(screen, profondeur(screen), actif = enMouvement, Modifier.fillMaxSize().then(if (aCoteTot) Modifier.floueSousFeuille { flou.value } else Modifier).graphicsLayer {
                 val r = work.igor.commun.theme.Mouvement.echelleSousFeuille(recul.value)
                 if (r != 1f) { scaleX = r; scaleY = r; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.3f) }
-            }) { androidx.compose.runtime.CompositionLocalProvider(work.igor.theme.LocalFondPose provides true) {
+            }) { androidx.compose.runtime.CompositionLocalProvider(work.igor.theme.LocalFondPose provides true, work.igor.telephone.page205.LocalLueurSocle provides lueurSocle) {
             when {
                 // Avant le tableau : les écrans de la voiture lisent la mémoire de l'application, ils marchent sans le site.
                 autoradio != null && screen == Screen.Board -> work.igor.telephone.voiture.DemarrageAutoradioEcran(autoradio)
                 // La tablette et le mur : l'attente d'avant (rien d'autre à y montrer).
                 b == null && screen == Screen.Board && wall -> Waiting(problem) { House.reload(this@MainActivity) }
+                b == null && screen == Screen.Board && telephone -> ecranTelephone(null)
                 b == null && screen == Screen.Board -> BoardView(
                     // Aucun état montré ici : rien à dire de leur fraîcheur (la page Maison dit ce qui se passe).
                     SANS_TABLEAU, pageAttente, { pageAttente = it }, env, work.igor.commun.Freshness.Live, notice,
@@ -885,6 +918,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Trajets -> key(trajetsPlein, trajetsFin) { work.igor.telephone.voiture.TrajetsPage(trajetsPlein, onRetour = { screen = Screen.Settings }, finA = trajetsFin) }
                 screen == Screen.Apis -> work.igor.telephone.coeur.ApisPage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
+                telephone && b != null -> ecranTelephone(b)
                 else -> (shownBoard ?: b)?.let { vu -> key(here?.board) { BoardView(
                     vu, here?.view ?: vu.tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,
                     onBack = if (way?.canGoBack == true) ({ trail = way.back() }) else null,

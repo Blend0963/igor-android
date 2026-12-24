@@ -87,8 +87,8 @@ private val TOGGLED = setOf("light", "switch", "input_boolean", "fan")
 private const val MAX_CHOICES = 40
 
 /** A number only if it is one: « NaN » and « Infinity » are no numbers (rounding them would crash). */
-private fun EntityState.num(k: String): Double? = (attributes[k] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
-private fun EntityState.text(k: String): String? = (attributes[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+internal fun EntityState.num(k: String): Double? = (attributes[k] as? JsonPrimitive)?.doubleOrNull?.takeIf { it.isFinite() }
+internal fun EntityState.text(k: String): String? = (attributes[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 private fun EntityState.bool(k: String): Boolean? = (attributes[k] as? JsonPrimitive)?.booleanOrNull
 private fun EntityState.strings(k: String): List<String> = (attributes[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
 private fun EntityState.numbers(k: String): List<Double>? = (attributes[k] as? JsonArray)?.map { (it as? JsonPrimitive)?.doubleOrNull?.takeIf { d -> d.isFinite() } ?: return null }
