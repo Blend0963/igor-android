@@ -42,7 +42,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
     // --- ce que l'écran lit ---
     /** De 0 (volet sorti) à 1 (rangé), en marche. */
     var part by mutableDoubleStateOf(0.0); private set
-    var forme by mutableStateOf(FormeBloc(0.0, 0.0, 1.0)); private set
+    var forme by mutableStateOf(FormeBloc(0.0, 0.0)); private set
     var voile by mutableDoubleStateOf(0.0); private set
     /** Le volet est rangé (ou s'y rend). */
     var ville by mutableStateOf(false); private set
@@ -144,7 +144,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
         }
         if (abs(part - camera.part) > 1e-5) part = camera.part
         if (abs(voile - camera.voile) > 1e-4) voile = camera.voile
-        forme = camera.formeBloc(if (scene == SceneBloc.GUIDAGE) v.pente else CameraBloc.PENTE_GUIDAGE)
+        forme = camera.formeBloc()
         if (scene == SceneBloc.EXPLORER && nomsVisibles && abs(v.zoom - zoomNoms) > 0.9) { nomsVisibles = false; eclaires = emptyList() }
         eclaire()
         return encore || attend != null

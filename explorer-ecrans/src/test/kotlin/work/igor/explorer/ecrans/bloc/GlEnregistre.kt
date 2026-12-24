@@ -17,7 +17,7 @@ class GlEnregistre(private val refuse: Boolean = false, private val vers: java.i
     override fun programme(sommets: String, couleurs: String): Int { if (refuse) error("shader refusé"); note("programme", sommets, couleurs); return 1 }
     val uniformes = ArrayList<String>()
     override fun uniforme(programme: Int, nom: String): Int { uniformes += nom; note("uniforme", nom); return uniformes.size - 1 }
-    override fun attribut(programme: Int, nom: String) = listOf("p", "n", "t").indexOf(nom)
+    override fun attribut(programme: Int, nom: String) = listOf("p", "n").indexOf(nom)
     override fun utilise(programme: Int) = note("utilise")
     override fun sommets(octets: ByteBuffer, pas: Int, attributs: List<Gl.Attribut>): Gl.Sommets { val o = ByteArray(octets.remaining()); octets.duplicate().get(o); n++
         note("sommets", n, Base64.getEncoder().encodeToString(o), pas, attributs.joinToString(",", "[", "]") { "[${it.place},${it.nombre},${it.type},${it.norme},${it.ou}]" }.let { Brut(it) }); return Gl.Sommets(n, n) }
@@ -30,10 +30,8 @@ class GlEnregistre(private val refuse: Boolean = false, private val vers: java.i
     override fun matrice(u: Int, m: FloatArray) = note("matrice", u, m)
     override fun active(quoi: Int, oui: Boolean) = note("active", quoi, oui)
     override fun melange(source: Int, dest: Int) = note("melange", source, dest)
-    override fun profondeur(ecrit: Boolean, fonction: Int) = note("profondeur", ecrit, fonction)
     override fun ecritCouleur(oui: Boolean) = note("ecritCouleur", oui)
     override fun faces(avant: Int, cachees: Int) = note("faces", avant, cachees)
-    override fun videProfondeur() = note("videProfondeur")
     override fun dessine(s: Gl.Sommets, nombre: Int) = note("dessine", s.tableau, nombre)
     override fun rends() = note("rends")
 }

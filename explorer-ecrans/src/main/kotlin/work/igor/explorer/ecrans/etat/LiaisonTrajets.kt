@@ -75,6 +75,7 @@ class LiaisonTrajets(
 
     suspend fun suis() = coroutineScope {
         launch { etat.carte.mode.collect { carte.sport(it == ModeCarte.SPORT) } }
+        launch { etat.deporte.collect { carte.deporte(it) } }
         launch { transports() }
         launch { sentiers() }
         launch { dessineSentiers() }

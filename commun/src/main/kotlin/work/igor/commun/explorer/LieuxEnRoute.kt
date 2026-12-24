@@ -32,6 +32,12 @@ object LieuxEnRoute {
     /** En route : un trajet en voiture guidé, la caméra qui suit la voiture. */
     fun actif(trajetVoiture: Boolean, suivi: Boolean): Boolean = trajetVoiture && suivi
 
+    /**
+     * Les familles que le fond de carte éteint quand le téléphone sert d'écran à l'autoradio (demande du 24 décembre
+     * 2026) : toutes sauf la voiture, quoi que l'on ait coché dans Explorer. Ni arrêts, ni points de vue, ni sommets.
+     */
+    val ETEINTES_DEPORTE: Set<Famille> = Famille.entries.toSet() - Famille.VOITURE
+
     /** Le zoom sous lequel les lieux d'Igor se taisent : aucun en route, celui de la couche sinon. */
     fun zoomMin(enRoute: Boolean): Double? = if (enRoute) null else CoucheLieux.ZOOM_MIN
 

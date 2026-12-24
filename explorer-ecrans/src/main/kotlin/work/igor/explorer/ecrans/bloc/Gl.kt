@@ -21,11 +21,8 @@ interface Gl {
     fun matrice(u: Int, m: FloatArray)
     fun active(quoi: Int, oui: Boolean)
     fun melange(source: Int, dest: Int)
-    fun profondeur(ecrit: Boolean, fonction: Int)
     fun ecritCouleur(oui: Boolean)
     fun faces(avant: Int, cachees: Int)
-    /** La profondeur remise au plus loin, sur toute sa plage. */
-    fun videProfondeur()
     fun dessine(s: Sommets, nombre: Int)
     /** Rien ne reste attaché après nous. */
     fun rends()
@@ -34,10 +31,10 @@ interface Gl {
     data class Sommets(val tableau: Int, val tampon: Int)
 
     companion object {
-        const val COURT = GLES30.GL_SHORT; const val OCTET = GLES30.GL_BYTE; const val REEL = GLES30.GL_FLOAT
+        const val REEL = GLES30.GL_FLOAT
         const val MELANGE = GLES30.GL_BLEND; const val PROFONDEUR = GLES30.GL_DEPTH_TEST; const val FACES = GLES30.GL_CULL_FACE; const val POCHOIR = GLES30.GL_STENCIL_TEST; const val CISEAUX = GLES30.GL_SCISSOR_TEST
         const val UN = GLES30.GL_ONE; const val ZERO = GLES30.GL_ZERO; const val RESTE = GLES30.GL_ONE_MINUS_SRC_ALPHA
-        const val PLUS_PRES = GLES30.GL_LEQUAL; const val TOUJOURS = GLES30.GL_ALWAYS; const val DIRECT = GLES30.GL_CCW; const val DERRIERE = GLES30.GL_BACK
+        const val DIRECT = GLES30.GL_CCW; const val DERRIERE = GLES30.GL_BACK
         fun octets(n: Int): ByteBuffer = ByteBuffer.allocateDirect(n).order(ByteOrder.nativeOrder())
     }
 }
@@ -78,10 +75,8 @@ object GlAndroid : Gl {
     override fun matrice(u: Int, m: FloatArray) = GLES30.glUniformMatrix4fv(u, 1, false, m, 0)
     override fun active(quoi: Int, oui: Boolean) = if (oui) GLES30.glEnable(quoi) else GLES30.glDisable(quoi)
     override fun melange(source: Int, dest: Int) { GLES30.glBlendEquation(GLES30.GL_FUNC_ADD); GLES30.glBlendFunc(source, dest) }
-    override fun profondeur(ecrit: Boolean, fonction: Int) { GLES30.glDepthMask(ecrit); GLES30.glDepthFunc(fonction) }
     override fun ecritCouleur(oui: Boolean) = GLES30.glColorMask(oui, oui, oui, oui)
     override fun faces(avant: Int, cachees: Int) { GLES30.glFrontFace(avant); GLES30.glCullFace(cachees) }
-    override fun videProfondeur() { GLES30.glDepthRangef(0f, 1f); GLES30.glDepthMask(true); GLES30.glClearDepthf(1f); GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT) }
     override fun dessine(s: Gl.Sommets, nombre: Int) { GLES30.glBindVertexArray(s.tableau); GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, nombre) }
     override fun rends() { GLES30.glBindVertexArray(0); GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0) }
 }

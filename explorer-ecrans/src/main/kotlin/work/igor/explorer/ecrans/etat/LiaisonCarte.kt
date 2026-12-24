@@ -63,7 +63,9 @@ class LiaisonCarte(
         // Les sentiers de Waymarked Trails (calque Sentiers) ; les courbes de niveau avec le relief (« relief 3D, ombrage, courbes »).
         launch {
             // En Sport (croquis 178, planche C) : éteintes ; le réglage les remet, discrètes.
-            ec.reglages.map { r ->
+            combine(ec.reglages, etat.deporte) { r, d ->
+                // L'écran de l'autoradio : ni sentiers ni courbes de niveau.
+                if (d) VueRandonnee(sentiers = false, courbes = false) else
                 VueRandonnee(SentiersWaymarked.visible(Calque.SENTIERS in ModeSport.calquesMontres(r), false), ModeSport.courbes(r), discretes = r.mode == ModeCarte.SPORT && r.courbesSport)
             }
                 .distinctUntilChanged().collect { carte.randonnee(it) }
@@ -76,7 +78,11 @@ class LiaisonCarte(
             // En route (le trajet en voiture suivi par la caméra) : les lieux de la voiture à tout zoom (LieuxEnRoute).
             // En Sport, aucun lieu de la ville (demande du 19 décembre) : toutes les familles éteintes.
             val vus = combine(etat.chercher.couche.eteintes, enVoiture, etat.transports.couverts, ec.suivi) { e, v, i, s -> FondVu(e, v, i, LieuxEnRoute.actif(v, s)) }
-            combine(vus, ec.mode) { f, m -> if (m == ModeCarte.SPORT) FondVu(Famille.entries.toSet(), false, emptySet(), false) else f }
+            // Sur l'écran de l'autoradio : les lieux de la voiture seuls, avec ou sans guidage, même la carte déplacée au doigt.
+            combine(vus, ec.mode, etat.deporte) { f, m, d ->
+                if (m == ModeCarte.SPORT) FondVu(Famille.entries.toSet(), false, emptySet(), false)
+                else if (d) FondVu(LieuxEnRoute.ETEINTES_DEPORTE, true, emptySet(), true) else f
+            }
                 .distinctUntilChanged().collect { f -> carte.lieuxDuFond(f.eteintes, f.enVoiture, f.couverts, f.enRoute) }
         }
         // Au nord, la carte ne tourne pas, même à deux doigts ; le bouton « Nord » la libère.

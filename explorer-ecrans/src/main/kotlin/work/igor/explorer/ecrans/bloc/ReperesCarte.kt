@@ -37,9 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import work.igor.commun.explorer.Distance
@@ -72,8 +69,7 @@ internal fun Bille(pilote: PiloteBloc) = Canvas(Modifier.fillMaxSize()) {
     val v = pilote.vue.value ?: return@Canvas
     val a = ((3.6 - v.zoom) / 1.6).coerceIn(0.0, 1.0).toFloat()
     if (a <= 0f) return@Canvas
-    val d = 1.5 * v.hauteur; val g = 512 * 2.0.pow(v.zoom) / (2 * PI) / cos(Math.toRadians(v.centre.lat))
-    val r = (g * d / sqrt((d + g) * (d + g) - g * g)).dp.toPx()
+    val r = v.rayonTerre.dp.toPx()
     val m = v.milieu; val c = Offset(m.x.dp.toPx(), m.y.dp.toPx())
     // « circle at 34% 26% » du croquis : jusqu'au coin le plus loin de la boîte de la Terre.
     val foyer = Offset(c.x - 0.32f * r, c.y - 0.48f * r)

@@ -340,7 +340,7 @@ internal fun Section(titre: String, droite: String? = null, content: @Composable
 
 @Composable
 private fun Graphique(v: LigneBourse, s: SerieBourse?, erreur: String?, periode: String, bougies: Boolean, onBougies: (Boolean) -> Unit) {
-    Section(v.nom, if (v.ouvert) "marché ouvert" else "marché fermé") {
+    Section(v.nom, v.etat) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("${prix(v.cours)} ${v.devise}", style = txt.copy(fontSize = 26.sp, fontWeight = FontWeight.Medium))
             Spacer(Modifier.width(10.dp))
