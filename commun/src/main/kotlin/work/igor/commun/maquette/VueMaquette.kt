@@ -22,6 +22,8 @@ data class PointEcran(val x: Float, val y: Float)
  * dit s'il en faut un autre : sans mouvement, rien n'est redessiné. Les temps sont en millisecondes, donnés par l'appelant.
  */
 class VueMaquette(private val g: Geometrie, repos: Angle, private val baisse: Float = 0f) {
+    /** Faux : la maquette reste comme on l'a mise (« Placer »). */
+    var revient = true
     var repos = repos; private set
     private var va = repos.a; private var vi = repos.i; private var vz = repos.z
     private var ba = repos.a; private var bi = repos.i; private var bz = repos.z
@@ -71,7 +73,7 @@ class VueMaquette(private val g: Geometrie, repos: Angle, private val baisse: Fl
         if (t - dernierGeste > 80) { vit = 0f; vitI = 0f }
         if (doigts == 0) {
             if (bouge < 10) { if (t - dernierAppui < 320) droit(1f); dernierAppui = t }
-            retourA = t + RETOUR_MS
+            retourA = if (revient) t + RETOUR_MS else null
         }
     }
 
@@ -109,6 +111,19 @@ class VueMaquette(private val g: Geometrie, repos: Angle, private val baisse: Fl
     fun ecran(m: FloatArray, x: Float, y: Float, z: Float): PointEcran {
         val a = x - g.cx; val b = y - g.cy; val w = m[3] * a + m[7] * b + m[11] * z + m[15]
         return PointEcran((m[0] * a + m[4] * b + m[8] * z + m[12]) / w * .5f + .5f, .5f - (m[1] * a + m[5] * b + m[9] * z + m[13]) / w * .5f)
+    }
+
+    /** Le point du plan, à la hauteur [z], qu'on voit en ([px], [py]) (de 0 à 1 dans le cadre) avec la matrice [m] ; null : rien de ce côté. */
+    fun sol(m: FloatArray, px: Float, py: Float, z: Float): Pair<Float, Float>? {
+        val u = px * 2 - 1; val v = 1 - py * 2
+        // (m · (a, b, z, 1)).x = u · w et .y = v · w : deux équations, deux inconnues.
+        val a0 = m[0] - u * m[3]; val b0 = m[4] - u * m[7]; val c0 = u * (m[11] * z + m[15]) - m[8] * z - m[12]
+        val a1 = m[1] - v * m[3]; val b1 = m[5] - v * m[7]; val c1 = v * (m[11] * z + m[15]) - m[9] * z - m[13]
+        val d = a0 * b1 - a1 * b0; if (abs(d) < 1e-9f) return null
+        val a = (c0 * b1 - c1 * b0) / d; val b = (a0 * c1 - a1 * c0) / d
+        // Derrière l'œil (le doigt au-dessus de l'horizon) : ce n'est pas le plan.
+        if (!a.isFinite() || !b.isFinite() || m[3] * a + m[7] * b + m[11] * z + m[15] <= 0f) return null
+        return a + g.cx to b + g.cy
     }
 
     companion object {

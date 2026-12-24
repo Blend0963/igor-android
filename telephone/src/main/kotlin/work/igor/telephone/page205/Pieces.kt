@@ -184,12 +184,12 @@ enum class TonPilule { ORDINAIRE, FORT, CHOISI }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Pilule(texte: String, modifier: Modifier = Modifier, ton: TonPilule = TonPilule.ORDINAIRE, trait: Trait205? = null, actif: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
-    val rayon = 36.u
+fun Pilule(texte: String, modifier: Modifier = Modifier, ton: TonPilule = TonPilule.ORDINAIRE, trait: Trait205? = null, actif: Boolean = true, hauteur: Number = 72, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    val rayon = (hauteur.toFloat() / 2).u
     val vue = LocalView.current
     val encre = if (ton == TonPilule.FORT) Color(0xFF1A1408) else Tons.clair
     Row(
-        modifier.height(72.u).then(when (ton) {
+        modifier.height(hauteur.u).then(when (ton) {
             TonPilule.ORDINAIRE -> Modifier.verre(rayon)
             TonPilule.FORT -> Modifier.plein(rayon, Brush.verticalGradient(listOf(Color(0xFFF0BD63), Color(0xFFCF9434))))
             TonPilule.CHOISI -> Modifier.choisi(rayon, Tons.bleu)
@@ -210,11 +210,11 @@ internal fun Modifier.choisi(rayon: Dp, couleur: Color): Modifier {
 
 /** Un choix parmi peu, dans une gorge ; le choisi s'éclaire. */
 @Composable
-fun Segments(choix: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) {
-    Row(modifier.fillMaxWidth().creux(36.u).padding(7.u).pastilleGlissante(choisi, choix.size, Color.White.copy(alpha = .1f), 29.u)) {
+fun Segments(choix: List<String>, choisi: Int, modifier: Modifier = Modifier, hauteur: Number = 58, onChoix: (Int) -> Unit) {
+    Row(modifier.fillMaxWidth().creux(36.u).padding(7.u).then(if (choisi in choix.indices) Modifier.pastilleGlissante(choisi, choix.size, Color.White.copy(alpha = .1f), 29.u) else Modifier)) {
         choix.forEachIndexed { i, t ->
             Box(
-                Modifier.weight(1f).height(58.u).clip(RoundedCornerShape(29.u)).semantics { selected = i == choisi }.clickable(role = Role.Tab) { onChoix(i) },
+                Modifier.weight(1f).height(hauteur.u).clip(RoundedCornerShape(29.u)).semantics { selected = i == choisi }.clickable(role = Role.Tab) { onChoix(i) },
                 contentAlignment = Alignment.Center,
             ) { Text(t, style = mots(23, if (i == choisi) Tons.clair else Tons.pale, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }

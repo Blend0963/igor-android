@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,17 +58,27 @@ import work.igor.commun.maquette.VueMaquette
  */
 
 /** Une maquette et sa lumière, calculées une fois et gardées tant que le plan ne change pas. (Long : hors du fil de l'écran.) */
-class MaquettePrete(plan: PlanMaison, portee: Float = 250f) {
-    val geometrie = Geometrie(plan)
-    val lumiere = Lumiere(geometrie, portee)
-    internal val jour = lumiere.jour()
-    internal val contact = lumiere.contact()
+class MaquettePrete private constructor(geometrie: Geometrie, val lumiere: Lumiere, internal val jour: ByteArray, contact: ByteArray) {
+    private constructor(l: Lumiere) : this(l.g, l, l.jour(), l.contact())
+    constructor(plan: PlanMaison, portee: Float = 250f) : this(Lumiere(Geometrie(plan), portee))
+
+    /** Ses boîtes et l'ombre à leur pied ; « Placer » les change ([bouge], [ombres]), le dessin s'en aperçoit tout seul. */
+    @Volatile var geometrie = geometrie; private set
+    @Volatile internal var contact = contact; private set
+    /** Les murs ne bougent jamais ici : la lumière déjà calculée reste vraie. */
+    fun bouge(plan: PlanMaison) { geometrie = Geometrie(plan) }
+    /** Long : hors du fil de l'écran. */
+    fun ombres(plan: PlanMaison) { contact = lumiere.contact(plan.meubles) }
+    /** La même, à part : ce qu'on y déplace ne se voit pas sur l'autre. */
+    fun copie() = MaquettePrete(geometrie, lumiere, jour, contact).also { it.cuites.putAll(cuites); it.places.putAll(places) }
+
     /** La lumière de chaque lampe déjà calculée ; refaite quand la lampe a bougé sur le plan. */
     val cuites = mutableStateMapOf<String, ByteArray>()
     private val places = HashMap<String, Pair<Float, Float>>()
 
     internal fun manquantes(l: List<LampeMaquette>): List<LampeMaquette> = l.filter { places[it.id] != it.x to it.y || it.id !in cuites }.sortedByDescending { it.allumee }
-    internal fun range(l: LampeMaquette, lumiere: ByteArray) { places[l.id] = l.x to l.y; cuites[l.id] = lumiere }
+    /** [vite] : une lumière d'attente, à refaire. */
+    internal fun range(l: LampeMaquette, lumiere: ByteArray, vite: Boolean = false) { if (vite) places.remove(l.id) else places[l.id] = l.x to l.y; cuites[l.id] = lumiere }
 }
 
 /** Dans une capture (sans carte graphique) : qui dessine la maquette à la place d'OpenGL. */
@@ -75,27 +87,30 @@ val LocalDessinMaquette = staticCompositionLocalOf<((MaquettePrete, ImageMaquett
 /** Où tombe un point du plan sur l'image montrée (relu à chaque image), en points de l'écran. */
 class Projection(private val vue: VueMaquette, private val image: State<ImageMaquette?>, private val largeur: Int, private val hauteur: Int) {
     fun ecran(x: Float, y: Float, z: Float): Offset? = image.value?.let { val p = vue.ecran(it.m, x, y, z); Offset(p.x * largeur, p.y * hauteur) }
+    /** Le point du plan, à la hauteur [z], qu'on voit en [o]. */
+    fun sol(o: Offset, z: Float): Pair<Float, Float>? = image.value?.let { vue.sol(it.m, o.x / largeur, o.y / hauteur, z) }
 }
 
 /**
  * La maquette [prete], regardée de [repos], éclairée par [lampes], le [jour] et le [volet]. [visible] : sa page est celle qu'on
- * regarde. [vif], [vif2] : les deux couleurs des filets. [dessus] : ce qui est posé dessus.
+ * regarde. [vif], [vif2] : les deux couleurs des filets. [dessus] : ce qui est posé dessus. « Placer » : [depart], d'où le regard
+ * arrive ; [revient], s'il revient tout seul ; [tenue], la lampe qui suit le doigt ; [change], ce qui a bougé et se redessine.
  */
 @Composable
 fun MaquetteVue(
     prete: MaquettePrete, repos: Angle, lampes: List<LampeMaquette>, jour: Float, volet: Float, visible: Boolean, modifier: Modifier = Modifier,
-    vif: FloatArray = RenduLogiciel.VIF, vif2: FloatArray = RenduLogiciel.VIF2, dessus: @Composable BoxScope.(Projection) -> Unit = {},
+    vif: FloatArray = RenduLogiciel.VIF, vif2: FloatArray = RenduLogiciel.VIF2, depart: Angle = repos, revient: Boolean = true, tenue: String? = null, change: Any? = null, dessus: @Composable BoxScope.(Projection) -> Unit = {},
 ) = BoxWithConstraints(modifier) {
     val l = constraints.maxWidth; val h = constraints.maxHeight
     if (l <= 0 || h <= 0) return@BoxWithConstraints
     val dessin = LocalDessinMaquette.current
-    val vue = remember(prete) { VueMaquette(prete.geometrie, repos) }
+    val vue = remember(prete) { VueMaquette(prete.geometrie, depart).also { it.revient = revient } }
     val image = remember(prete) { mutableStateOf<ImageMaquette?>(null) }
     val projection = remember(prete, l, h) { Projection(vue, image, l, h) }
 
     if (dessin != null) {
         // Une capture : la lumière calculée sur place, tout à sa place, dessinée une fois.
-        val bitmap = remember(prete, l, h, lampes, jour, volet, repos) {
+        val bitmap = remember(prete, l, h, lampes, jour, volet, repos, change) {
             prete.manquantes(lampes).forEach { prete.range(it, prete.lumiere.lampe(it.x, it.y)) }
             vue.va(repos); vue.lampes(lampes, true); vue.pose(jour, volet)
             val im = ImageMaquette.de(prete.geometrie, vue, lampes, l.toFloat(), h.toFloat())
@@ -110,14 +125,19 @@ fun MaquetteVue(
     val demande = remember(prete) { Channel<Unit>(Channel.CONFLATED) }
     var toile by remember(prete) { mutableStateOf<MaquetteGl.Toile?>(null) }
     // La lumière des lampes : les allumées d'abord, une par une, sans jamais arrêter l'écran.
-    LaunchedEffect(prete, lampes.map { Triple(it.id, it.x, it.y) }) {
-        for (a in prete.manquantes(lampes)) prete.range(a, withContext(Dispatchers.Default) { prete.lumiere.lampe(a.x, a.y) { !isActive } })
+    LaunchedEffect(prete, tenue, lampes.filter { it.id != tenue }.map { Triple(it.id, it.x, it.y) }) {
+        for (a in prete.manquantes(lampes)) if (a.id != tenue) { prete.range(a, withContext(Dispatchers.Default) { prete.lumiere.lampe(a.x, a.y) { !isActive } }); demande.trySend(Unit) }
+    }
+    // Celle qu'on tient : sa lumière la suit, vite faite, la dernière place d'abord.
+    val tenueVue by rememberUpdatedState(lampes.firstOrNull { it.id == tenue })
+    LaunchedEffect(prete, tenue) {
+        if (tenue != null) snapshotFlow { tenueVue }.conflate().collect { a -> if (a != null) { prete.range(a, withContext(Dispatchers.Default) { prete.lumiere.lampe(a.x, a.y, vite = true) }, vite = true); demande.trySend(Unit) } }
     }
     // Une lampe n'éclaire qu'une fois sa lumière calculée : elle monte alors en fondu.
     val pretes = lampes.map { if (it.id in prete.cuites) it else it.copy(allumee = false) }
     val lampesVues by rememberUpdatedState(pretes)
     val couleurs by rememberUpdatedState(vif to vif2)
-    LaunchedEffect(vue, pretes, jour, volet) { vue.lampes(pretes); vue.jourVoulu = jour; vue.voletVoulu = volet; demande.trySend(Unit) }
+    LaunchedEffect(vue, pretes, jour, volet, change) { vue.lampes(pretes); vue.jourVoulu = jour; vue.voletVoulu = volet; demande.trySend(Unit) }
     LaunchedEffect(vue, repos) { if (vue.repos != repos) { vue.va(repos); demande.trySend(Unit) } }
     LaunchedEffect(vue, toile, l, h, visible) {
         val t = toile ?: return@LaunchedEffect

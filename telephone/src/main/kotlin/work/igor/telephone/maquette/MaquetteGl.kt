@@ -130,7 +130,9 @@ internal object MaquetteGl {
     /** Ce qu'une maquette garde sur la carte graphique : ses sommets, ses lumières, ses programmes. */
     private class Pieces(private val prete: MaquettePrete) {
         val pages = HashSet<Toile>()
-        private val g = prete.geometrie
+        private val g = prete.geometrie   // les murs et le tour du plan ; les boîtes envoyées : [boites]
+        private var boites: Geometrie? = null
+        private var ombres: ByteArray? = null
         private val tampon = IntArray(1); private val images = IntArray(2)   // les lumières, puis les ombres et le jour
         private class Programme(val id: Int) { private val places = HashMap<String, Int>(); fun u(n: String) = places.getOrPut(n) { GLES20.glGetUniformLocation(id, n) } }
         private val programmes = HashMap<Int, Programme>()
@@ -147,12 +149,25 @@ internal object MaquetteGl {
             // Neuf vecteurs par paquet, une douzaine pour le reste : au-delà, les lampes en trop n'éclairent pas la maquette.
             GLES20.glGetIntegerv(GLES20.GL_MAX_FRAGMENT_UNIFORM_VECTORS, v, 0); paquetsMax = ((v[0] - 12) / 9).coerceIn(1, 12)
             GLES20.glGenBuffers(1, tampon, 0); GLES20.glGenTextures(2, images, 0)
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, tampon[0])
-            val b = ByteBuffer.allocateDirect(g.sommets.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(g.sommets).apply { position(0) }
-            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, g.sommets.size * 4, b, GLES20.GL_STATIC_DRAW)
-            val n = Lumiere.LX * Lumiere.LY; val o = ByteBuffer.allocateDirect(n * 4)
-            for (i in 0 until n) { o.put(prete.contact[i]); o.put(prete.jour[i]); o.put(0); o.put(0) }
-            image2(GLES20.GL_TEXTURE1, images[1], Lumiere.LX, Lumiere.LY, o.apply { position(0) })
+            envoie()
+        }
+
+        /** Les boîtes et l'ombre à leur pied ; renvoyées quand « Placer » a bougé un meuble. */
+        private fun envoie() {
+            val s = prete.geometrie
+            if (s !== boites) {
+                boites = s
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, tampon[0])
+                val b = ByteBuffer.allocateDirect(s.sommets.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(s.sommets).apply { position(0) }
+                GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, s.sommets.size * 4, b, GLES20.GL_STATIC_DRAW)
+            }
+            val contact = prete.contact
+            if (contact !== ombres) {
+                ombres = contact
+                val n = Lumiere.LX * Lumiere.LY; val o = ByteBuffer.allocateDirect(n * 4)
+                for (i in 0 until n) { o.put(contact[i]); o.put(prete.jour[i]); o.put(0); o.put(0) }
+                image2(GLES20.GL_TEXTURE1, images[1], Lumiere.LX, Lumiere.LY, o.apply { position(0) })
+            }
         }
 
         private fun image2(unite: Int, t: Int, l: Int, h: Int, d: ByteBuffer?) {
@@ -202,6 +217,7 @@ internal object MaquetteGl {
         }
 
         fun dessine(im: ImageMaquette, cuites: Map<String, ByteArray>, l: Int, h: Int, vif: FloatArray, vif2: FloatArray) {
+            envoie()
             val ids = lumieres(cuites)
             // Seuls les paquets des lampes qui éclairent sont lus.
             val vues = im.lampes.mapNotNull { a -> ids.indexOf(a.id).takeIf { it >= 0 }?.let { it to a } }
@@ -224,7 +240,7 @@ internal object MaquetteGl {
             GLES20.glUniform1f(p.u("hm"), 1f); GLES20.glUniform1f(p.u("vol"), 1 - im.volet); GLES20.glUniform3f(p.u("cj"), im.jr, im.jv, im.jb)
             GLES20.glUniform3fv(p.u("c[0]"), np * 4, c, 0); GLES20.glUniform3fv(p.u("s[0]"), np * 4, s, 0); GLES20.glUniform1fv(p.u("k[0]"), np, k, 0)
             GLES20.glUniform2f(p.u("LG"), colonnes.toFloat(), rangees.toFloat())
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, g.nombre)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, boites?.nombre ?: 0)
         }
 
         fun rend() { GLES20.glDeleteBuffers(1, tampon, 0); GLES20.glDeleteTextures(2, images, 0); programmes.values.forEach { GLES20.glDeleteProgram(it.id) }; programmes.clear() }

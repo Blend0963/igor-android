@@ -87,6 +87,13 @@ object AppareilsMaquette {
         Pastille(id, p, g, allume(s), couleur(s), s.name, etat(s))
     }
 
+    /** « Placer » : tout ce qui est posé, même muet, sous le nom que le site lui donne ([noms]) ou le sien. */
+    fun aPlacer(places: Map<String, Place3>, etats: Map<String, EntityState>, noms: Map<String, String>): List<Pastille> = places.map { (id, p) ->
+        if (id == PlanMaison.VOIX) return@map Pastille(id, p, SignePastille.IGOR, true, Triple(229, 50, 59), noms[id] ?: "Voix d'Igor", "sa voix")
+        val s = etats[id] ?: EntityState(id, "unavailable", kotlinx.serialization.json.JsonObject(emptyMap()))
+        Pastille(id, p, signe(s), allume(s), couleur(s), noms[id] ?: s.name, etat(s))
+    }
+
     /** Les lampes posées, avec leur force : leur intensité, ou 80 % quand elles ne la disent pas. */
     fun lampes(plan: PlanMaison, etats: Map<String, EntityState>): List<LampeMaquette> = plan.places.entries.mapNotNull { (id, p) ->
         val s = etats[id]?.takeIf { it.domain == "light" } ?: return@mapNotNull null

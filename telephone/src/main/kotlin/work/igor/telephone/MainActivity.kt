@@ -703,6 +703,7 @@ class MainActivity : FragmentActivity() {
             onGo = { g -> if (!tablet) go(g) },
             data = remember { work.igor.commun.SiteCardSource { House.client(this@MainActivity) } },
             onLink = { if (!tablet && it.startsWith("https://")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } },
+            onDire = ::say,
             // La carte météo du tableau ouvre l'écran Météo (la maison) : le téléphone seulement.
             onMeteo = if (wall) null else ({ meteoLieu = null; screen = Screen.Meteo }),
             // Explorer (la carte), s'il est dans l'application : un bouton rond en haut de l'accueil (croquis 182), plus dans la barre du bas.
