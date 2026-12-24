@@ -17,6 +17,7 @@ import work.igor.explorer.ecrans.sport.appli.CotesCadre
 import work.igor.explorer.ecrans.sport.appli.DessinSeance
 import work.igor.explorer.ecrans.sport.appli.EtatAppliSport
 import work.igor.explorer.ecrans.sport.appli.MoteurAppliSport
+import work.igor.explorer.ecrans.sport.appli.PageSport
 import work.igor.explorer.ecrans.sport.appli.PaysSport
 import work.igor.explorer.ecrans.sport.appli.PlaceVolet
 import work.igor.explorer.ecrans.sport.appli.ecartees
@@ -42,6 +43,18 @@ class CadreSportTest {
         val c = CotesCadre(1024f, 600f, 0f, 0f)
         assertTrue(c.deplie)
         for (v in listOf(20f, 330f, 760f, 890f)) assertTrue(c.volet(v) in c.haut + 60f..600f - c.nav - 40f)
+    }
+
+    @Test fun `le volet epouse son contenu, a chaque place, et garde la place prevue s'il est long`() {
+        val page = PageSport("p", 440f, null, haut = {}, corps = {})
+        val plein = CotesCadre(412f, 893f, 0f, 0f)
+        for (p in PlaceVolet.entries) for (n in 40..900 step 20) {
+            val y = CotesCadre(412f, 893f, 0f, 0f) { n.toFloat() }.place(p, page); val prevue = plein.place(p, page)
+            assertTrue(y >= prevue)
+            // Entre la poignée et les onglets : jamais plus que le contenu.
+            assertTrue("$p $n", 893f - plein.nav - y - CotesCadre.POIGNEE <= n + .01f)
+            if (n >= 893f - plein.nav - prevue - CotesCadre.POIGNEE) assertEquals(prevue, y, .01f)
+        }
     }
 
     private fun depart(id: String, s: SportCourse, lat: Double) = DepartCourse(id, id, s, 10.0, 300.0, false, true, PointGeo(lat, 5.8), null, null, null, "osm")

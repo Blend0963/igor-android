@@ -164,6 +164,15 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
     fun telephone(f: FormeTelephone) { if (camera.forme != f) { camera.forme = f; recadre(); reveille() } }
     fun basItineraire(dp: Double) { if (abs(camera.basItineraire - dp) > 1) { camera.basItineraire = dp; cadreVoulu?.let { cadre(it) } } }
 
+    private var recadrageDu = false
+    /** Le volet s'est ajusté à ce qu'il porte ([dp], barre comprise) : le bloc se recentre dans la place, une fois la carte tranquille. */
+    fun basVolet(dp: Double) {
+        val avant = camera.basVolet; camera.basVolet = dp
+        if (abs(camera.basVolet - avant) < 4) { camera.basVolet = avant; return }
+        if (scene != SceneBloc.EXPLORER || ville || camera.forme != FormeTelephone.PLIE) return
+        if (vol != null || attend != null || doigts || camera.tirage != null) recadrageDu = true else recadre()
+    }
+
     fun scene(s: SceneBloc) {
         if (s == scene) return
         val avant = scene
@@ -366,6 +375,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
         repos = portee?.launch {
             delay(60)
             if (vol != null || doigts || scene == SceneBloc.GUIDAGE) return@launch
+            if (recadrageDu) { recadrageDu = false; if (scene == SceneBloc.EXPLORER && !ville) recadre() }
             deLaCarte = moteur.lieux(); reunis()
             nomme(moteur.noms())
             // Un monument plus haut que la place libre : la ville recule juste assez, une fois la carte posée.

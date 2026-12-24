@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -77,6 +78,9 @@ import work.igor.explorer.ecrans.sport.montagne.SuisLaScene
 import work.igor.explorer.ecrans.sport.ombreBoite
 import work.igor.theme.animationsReduites
 import work.igor.theme.defileSansCouper
+import work.igor.theme.HauteurVolet
+import work.igor.theme.epouse
+import work.igor.theme.rememberHauteurVolet
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -108,7 +112,7 @@ class PageSport(
 )
 
 /** Les cotes du cadre (dp), d'après la place de l'écran : la planche fait 412 × 893, et 850 × 882 dépliée. */
-class CotesCadre(val largeur: Float, val hauteur: Float, insetHaut: Float, insetBas: Float) {
+class CotesCadre(val largeur: Float, val hauteur: Float, insetHaut: Float, insetBas: Float, private val contenu: () -> Float? = { null }) {
     val deplie = largeur > 600f
     val nav = 70f + insetBas
     val haut = maxOf(26f, insetHaut + 8f)
@@ -116,13 +120,18 @@ class CotesCadre(val largeur: Float, val hauteur: Float, insetHaut: Float, inset
     val pousse = haut - 26f
     val gauche = largeur / 2
     fun volet(planche: Float): Float = (planche / 893f * hauteur).coerceIn(haut + 60f, hauteur - nav - 40f)
-    fun place(p: PlaceVolet, page: PageSport): Float = when {
+    /** Le haut du volet, poignée comprise, quand il épouse un contenu plus court que la place prévue. */
+    fun epouse(y: Float, contenu: Float?): Float = if (contenu == null) y else maxOf(y, hauteur - nav - POIGNEE - contenu)
+    fun place(p: PlaceVolet, page: PageSport): Float = if (page.sansMontagne) prevue(p, page) else epouse(prevue(p, page), contenu())
+    /** La même, s'il avait de quoi la remplir. */
+    fun prevue(p: PlaceVolet, page: PageSport): Float = when {
         page.sansMontagne -> haut + 58f
         p == PlaceVolet.RABATTU -> volet(page.rabattu)
         p == PlaceVolet.MONTE -> (haut + page.tete + 10f).coerceAtMost(volet(page.volet))
         else -> volet(page.volet)
     }
     companion object {
+        const val POIGNEE = 26f
         /** Où se pose le volet lâché en [y] à la [vitesse] (dp/s, positive vers le bas), entre ses trois [places] du haut vers le bas. */
         fun auLacher(y: Float, vitesse: Float, places: List<Pair<PlaceVolet, Float>>): PlaceVolet = when {
             vitesse > 400f -> places.firstOrNull { it.second > y + .5f } ?: places.last()
@@ -151,10 +160,19 @@ fun CadreSport(
     val insetHaut = with(densite) { WindowInsets.statusBars.getTop(densite).toDp() }; val insetBas = with(densite) { WindowInsets.navigationBars.getBottom(densite).toDp() }
     val reduit = animationsReduites()
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF182033))) {
-        val c = remember(maxWidth, maxHeight, insetHaut, insetBas) { CotesCadre(maxWidth.value, maxHeight.value, insetHaut.value, insetBas.value) }
+        val corps = rememberHauteurVolet(DUREE_VOLET, fige = work.igor.explorer.ecrans.sport.montagne.LocalMontagneFigee.current != null)
+        val c = remember(maxWidth, maxHeight, insetHaut, insetBas, densite) {
+            CotesCadre(maxWidth.value, maxHeight.value, insetHaut.value, insetBas.value) { corps.contenu.takeIf { it != HauteurVolet.ENTIER }?.let { it / densite.density } }
+        }
         val rabattu = place == PlaceVolet.RABATTU && !page.sansMontagne
         val laCarte = page.surCarte && (rabattu || montagne.impossible)
-        SuisLaScene(montagne, if (page.sansMontagne) null else page.scene, CadreScene(c.deplie, c.hauteur, c.volet(page.volet), page.tete + c.haut + 10f, plein = rabattu, plat = plat, niveaux = niveaux))
+        // Un volet court, une fois tranquille, rend sa place à la montagne ; le volet d'une page ne dit rien de la suivante.
+        var tranquille by remember { mutableStateOf<Pair<String, Float>?>(null) }
+        if (!c.deplie && !page.sansMontagne) LaunchedEffect(page.cle, corps.contenu, c) {
+            delay(600); tranquille = if (corps.contenu < 0 || corps.contenu == HauteurVolet.ENTIER) null else page.cle to corps.contenu / densite.density
+        }
+        val pose = c.epouse(c.volet(page.volet), tranquille?.takeIf { it.first == page.cle && !c.deplie }?.second)
+        SuisLaScene(montagne, if (page.sansMontagne) null else page.scene, CadreScene(c.deplie, c.hauteur, pose, page.tete + c.haut + 10f, plein = rabattu, plat = plat, niveaux = niveaux))
 
         Box(Modifier.fillMaxSize()) { carte() }
         val nuit by work.igor.theme.partGlissante(if (laCarte) 0f else 1f, 420)
@@ -188,7 +206,7 @@ fun CadreSport(
         val rail by work.igor.theme.partGlissante(if (rabattu && page.rail != null) 1f else 0f, 260)
         if (rail > 0.01f) Box(Modifier.padding(start = 14.dp, top = (270f / 893f * c.hauteur).dp).graphicsLayer { alpha = rail; translationX = (rail - 1f) * 40.dp.toPx() }) { page.rail?.invoke() }
 
-        androidx.compose.runtime.CompositionLocalProvider(LocalDeplie provides c.deplie) { Volet(page, c, place, onPlace, reduit) }
+        androidx.compose.runtime.CompositionLocalProvider(LocalDeplie provides c.deplie) { Volet(page, c, corps, place, onPlace, reduit) }
 
         if (c.deplie && !page.sansMontagne) BoutonMontagne(if (rabattu) "Réduire" else "Voir en grand", if (rabattu) "x" else "etend",
             modifier = Modifier.offset(x = if (rabattu) 20.dp else (c.gauche - 60f).dp, y = (c.hauteur - c.nav - 68f).dp)) { onPlace(if (rabattu) PlaceVolet.POSE else PlaceVolet.RABATTU) }
@@ -202,16 +220,16 @@ fun CadreSport(
 }
 
 @Composable
-private fun BoxScope.Volet(page: PageSport, c: CotesCadre, place: PlaceVolet, onPlace: (PlaceVolet) -> Unit, reduit: Boolean) {
+private fun BoxScope.Volet(page: PageSport, c: CotesCadre, corps: HauteurVolet, place: PlaceVolet, onPlace: (PlaceVolet) -> Unit, reduit: Boolean) {
     val d = LocalDensity.current.density
     val fondVolet = Brush.verticalGradient(0f to Color(0xFF172238), 1.3f to Color(0xFF0C1322))
     if (c.deplie && !page.sansMontagne) {
         // Déplié : la moitié droite, qui s'en va d'un bloc quand la montagne prend tout.
         val part by work.igor.theme.partGlissante(if (place == PlaceVolet.RABATTU) 1f else 0f, DUREE_VOLET)
         page.aLaPlaceDuVolet?.takeIf { place == PlaceVolet.RABATTU }?.let { Box(Modifier.align(Alignment.BottomCenter).padding(bottom = (c.nav + 12f).dp).widthIn(max = 520.dp)) { it() } }
-        Box(Modifier.offset(x = (c.gauche + (c.largeur - c.gauche) * part).dp).width((c.largeur - c.gauche).dp).fillMaxHeight().padding(bottom = c.nav.dp)
+        Box(Modifier.offset(x = (c.gauche + (c.largeur - c.gauche) * part).dp).width((c.largeur - c.gauche).dp).padding(bottom = c.nav.dp)
             .drawBehind { ombreBoite(Color(0xAA080C16), -14.dp.toPx(), 0f, 34.dp.toPx(), 0f, 30.dp.toPx()) }.clip(RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp)).background(fondVolet)) {
-            Corps(page, Modifier.fillMaxSize().padding(top = maxOf(30f, c.haut - 4f).dp), reduit)
+            Corps(page, Modifier.padding(top = maxOf(30f, c.haut - 4f).dp).epouse(corps), reduit)
         }
         page.sur?.takeIf { place != PlaceVolet.RABATTU }?.let { s -> Row(Modifier.offset(20.dp, (c.hauteur - c.nav - 92f).dp).width((c.gauche - 93f).dp).height(68.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically, s) }
         return
@@ -220,13 +238,17 @@ private fun BoxScope.Volet(page: PageSport, c: CotesCadre, place: PlaceVolet, on
     val y = remember { Animatable(cible) }
     var tire by remember { mutableStateOf(false) }
     LaunchedEffect(cible, tire) { if (!tire) { if (reduit) y.snapTo(cible) else y.animateTo(cible, tween(DUREE_VOLET, easing = DOUCEUR)) } }
+    // Le volet que l'on voit : jamais plus haut que son contenu, même le temps d'un mouvement.
+    fun vu() = if (page.sansMontagne || corps.affiche < 0) y.value else maxOf(y.value, c.hauteur - c.nav - CotesCadre.POIGNEE - corps.affiche / d)
     page.sur?.let { s ->
-        Row(Modifier.offset { IntOffset(0, ((y.value - 78f) * d).roundToInt()) }.graphicsLayer { alpha = (1f - abs(y.value - c.volet(page.volet)) / 60f).coerceIn(0f, 1f) }
+        Row(Modifier.offset { IntOffset(0, ((vu() - 78f) * d).roundToInt()) }.graphicsLayer { alpha = (1f - abs(vu() - c.place(PlaceVolet.POSE, page)) / 60f).coerceIn(0f, 1f) }
             .padding(horizontal = 20.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.Bottom, s)
     }
     page.aLaPlaceDuVolet?.let { Box(Modifier.align(Alignment.BottomCenter).padding(bottom = c.nav.dp)) { it() }; return }
     val portee = rememberCoroutineScope()
-    val places = listOf(PlaceVolet.MONTE, PlaceVolet.POSE, PlaceVolet.RABATTU).map { it to c.place(it, page) }.distinctBy { it.second }
+    val places = listOf(PlaceVolet.MONTE, PlaceVolet.POSE, PlaceVolet.RABATTU).map { it to c.place(it, page) }
+        // Un contenu qui tient déjà : posé ou monté, c'est la même place.
+        .let { l -> if (l[0].second >= l[1].second - .5f) l.drop(1) else l }.distinctBy { it.second }
     val choisit by rememberUpdatedState(onPlace); val lesPlaces by rememberUpdatedState(places)
     fun bouge(dy: Float) { tire = true; portee.launch { y.snapTo((y.value + dy / d).coerceIn(lesPlaces.first().second, lesPlaces.last().second)) } }
     fun lache(vitesse: Float) { choisit(CotesCadre.auLacher(y.value, vitesse / d, lesPlaces)); tire = false }
@@ -252,15 +274,17 @@ private fun BoxScope.Volet(page: PageSport, c: CotesCadre, place: PlaceVolet, on
         .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(fondVolet)
     Column(Modifier.fillMaxWidth().layout { m, k ->
         val haut = (y.value * d).roundToInt()
-        val p = m.measure(k.copy(minHeight = 0, maxHeight = (c.hauteur * d).roundToInt() - (c.nav * d).roundToInt() - haut))
-        layout(p.width, p.height) { p.place(0, haut) }
-    }.fillMaxHeight().then(fond).nestedScroll(lien)) {
+        val bas = (c.hauteur * d).roundToInt() - (c.nav * d).roundToInt()
+        val p = m.measure(k.copy(minHeight = 0, maxHeight = bas - haut))
+        layout(p.width, p.height) { p.place(0, bas - p.height) }
+    }.then(if (page.sansMontagne) Modifier.fillMaxHeight() else Modifier).then(fond).nestedScroll(lien)) {
         if (!page.sansMontagne) Box(Modifier.fillMaxWidth().height(26.dp).draggable(rememberDraggableState { bouge(it) }, Orientation.Vertical, onDragStarted = { tire = true }, onDragStopped = { lache(it) })
             .clickable(interactionSource = null, indication = null, role = Role.Button) { choisit(if (place == PlaceVolet.RABATTU) PlaceVolet.POSE else PlaceVolet.RABATTU) }
             .semantics { contentDescription = if (place == PlaceVolet.RABATTU) "Relever le volet" else "Plein écran" }, contentAlignment = Alignment.Center) {
             Box(Modifier.size(42.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF4A566F)))
         }
-        Corps(page, Modifier.weight(1f).padding(top = if (page.sansMontagne) 8.dp else 0.dp), reduit)
+        if (page.sansMontagne) Corps(page, Modifier.weight(1f).padding(top = 8.dp), reduit)
+        else Corps(page, Modifier.weight(1f, fill = false).epouse(corps, ((c.hauteur - c.nav - c.prevue(PlaceVolet.MONTE, page) - CotesCadre.POIGNEE) * d).roundToInt()), reduit)
     }
 }
 
@@ -277,12 +301,14 @@ private fun gardees(page: PageSport): Map<String, PageSport> {
 private fun Corps(page: PageSport, modifier: Modifier, reduit: Boolean) {
     val decalage = with(LocalDensity.current) { 10.dp.roundToPx() }
     val gardees = gardees(page)
+    // Sans transition de taille : le volet la mène (epouse), sur la mesure du moment.
     AnimatedContent(page.cle, modifier, transitionSpec = {
-        (fadeIn(tween(if (reduit) 0 else 160)) + slideInVertically(tween(if (reduit) 0 else 160)) { decalage }) togetherWith fadeOut(tween(if (reduit) 0 else 100))
+        (fadeIn(tween(if (reduit) 0 else 160)) + slideInVertically(tween(if (reduit) 0 else 160)) { decalage }) togetherWith fadeOut(tween(if (reduit) 0 else 100)) using null
     }, label = "volet") { cle ->
         val p = gardees[cle] ?: return@AnimatedContent
-        if (p.liste) Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), content = p.corps)
-        else Column(Modifier.fillMaxSize().defileSansCouper(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 26.dp), Arrangement.spacedBy(14.dp), content = p.corps)
+        val place = if (p.sansMontagne) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+        if (p.liste) Column(place.padding(horizontal = 20.dp), content = p.corps)
+        else Column(place.defileSansCouper(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 26.dp), Arrangement.spacedBy(14.dp), content = p.corps)
     }
 }
 

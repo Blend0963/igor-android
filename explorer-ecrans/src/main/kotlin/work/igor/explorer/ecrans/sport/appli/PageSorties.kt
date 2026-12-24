@@ -294,7 +294,7 @@ private fun ListeSortiesVue(k: OutilsSport, moteur: MoteurSorties, gardees: List
     val grandes by etat.grandes.collectAsState(); val fond by etat.fond.collectAsState()
     // Une liste paresseuse : seules les cartes à l'écran sont dessinées. Quarante cartes et leurs ombres d'un coup
     // chargeaient tant la puce graphique que des carrés de l'image s'abîmaient au défilement (retour du 23 décembre).
-    ListeSansCouper(Modifier.fillMaxSize(), etat.defile, Arrangement.spacedBy(14.dp)) {
+    ListeSansCouper(Modifier.fillMaxWidth(), etat.defile, Arrangement.spacedBy(14.dp)) {
       item(key = "tete") { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
         ChampLieu(texte, "Ville, pays, massif, parc…", Modifier.fillMaxWidth(), { etat.texte.value = it }, { ecritIci = it }, { foyer.clearFocus(); portee.launch { moteur.cherche() } }) {
             Pilule(MoteurSorties.AUTOUR, choisie = lieu?.nom == MoteurSorties.AUTOUR, petite = true, onClick = { foyer.clearFocus(); portee.launch { moteur.autourDeMoi() } })

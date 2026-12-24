@@ -63,6 +63,23 @@ class PiloteBlocTest {
         b.p.range(false); passe(1_500); assertEquals(14.85, b.m.v.zoom, 1e-3); assertEquals(0.0, b.p.part, 1e-6)
     }
 
+    @Test fun `un volet plus court rend sa place au bloc, en douceur, sans toucher au zoom`() = runTest {
+        val b = banc(); passe(3_000); val z = b.m.v.zoom; val c = b.m.v.centre
+        b.p.basVolet(230.0); var avant = b.m.v.marges.bas; var saut = 0.0
+        repeat(60) { passe(16); saut = maxOf(saut, abs(b.m.v.marges.bas - avant)); avant = b.m.v.marges.bas }
+        assertEquals(230.0, b.m.v.marges.bas, 1e-6); assertTrue("$saut", saut < 15); assertEquals(z, b.m.v.zoom, 1e-6); assertEquals(c.lat, b.m.v.centre.lat, 1e-9)
+        passe(2_000); val n = b.images; b.p.basVolet(232.0); passe(2_000); assertEquals(n, b.images); assertEquals(230.0, b.m.v.marges.bas, 1e-6)
+        // Un volet minuscule ne fait pas plonger le bloc ; un volet immense ne le pousse pas plus haut qu'au croquis.
+        b.p.basVolet(60.0); passe(2_000); assertEquals(CameraBloc.BAS_VOLET_MIN, b.m.v.marges.bas, 1e-6)
+        b.p.basVolet(700.0); passe(2_000); assertEquals(402.0, b.m.v.marges.bas, 1e-6)
+    }
+
+    @Test fun `le doigt sur la carte, le bloc attend qu'il la rende pour se recentrer`() = runTest {
+        val b = banc(); passe(3_000)
+        b.p.doigt(DoigtBloc.GLISSE); b.p.basVolet(230.0); passe(1_000); assertEquals(402.0, b.m.v.marges.bas, 1e-6)
+        b.p.doigt(DoigtBloc.LACHE); passe(200); b.p.repos(); passe(2_000); assertEquals(230.0, b.m.v.marges.bas, 1e-6)
+    }
+
     @Test fun `le volet monte et redescend sans toucher au bloc`() = runTest {
         val b = banc(); passe(3000)
         b.p.leve(-10.0); assertEquals(-10.0, b.p.leve!!, 1e-9)
