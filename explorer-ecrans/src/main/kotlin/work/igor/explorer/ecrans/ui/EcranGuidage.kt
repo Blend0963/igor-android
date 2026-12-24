@@ -403,7 +403,7 @@ fun BandeauVirage(
 
 /** Un numéro de route (« f-pl ») : rouge pour l'autoroute (A), jaune pour la départementale (D), vert pour l'européenne (E). */
 @Composable
-private fun Ecusson(n: String) {
+internal fun Ecusson(n: String) {
     val (fond, texte) = when (n.trim().firstOrNull()?.uppercaseChar()) {
         'A' -> Color(0xFFD9202A) to Color.White
         'E' -> Color(0xFF2F9E5B) to Color.White

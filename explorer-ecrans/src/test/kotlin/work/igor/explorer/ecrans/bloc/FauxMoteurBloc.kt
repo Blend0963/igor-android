@@ -21,6 +21,7 @@ class FauxMoteurBloc(
     var enRoute: MargesVue? = null
     var ecoute: EcouteurBloc? = null
     val v get() = vue.value!!
+    override val mene get() = ecoute != null
     override fun lis() = vue.value
     override fun aspect(a: AspectBloc) { aspects += a }
     override fun pose(centre: PointGeo?, zoom: Double?, cap: Double?, pente: Double?, marges: MargesVue?) {

@@ -104,6 +104,10 @@ private fun DrawScope.ombres(rayon: Dp, force: Float, vararg o: Ombre) {
 internal fun Modifier.verreBloc(rayon: Dp = 26.dp, voile: Color = VERRE): Modifier = this
     .drawBehind { ombres(rayon, 1f, OMBRE_VERRE) }.clip(RoundedCornerShape(rayon)).refletCarte().background(voile)
 
+/** La barre du bas : le même verre, plus sombre, sans ombre ni filet au-dessus. */
+@Composable
+internal fun Modifier.verreBarre(forme: androidx.compose.ui.graphics.Shape): Modifier = this.clip(forme).refletCarte().background(BARRE)
+
 /** Une pièce posée : le dégradé en biais et ses deux ombres. Elle s'enfonce sous le doigt. */
 @Composable
 internal fun Modifier.poseBloc(rayon: Dp = 18.dp, de: Color = Color(0xFF343434), a: Color = Color(0xFF292929)): Modifier {
@@ -265,5 +269,8 @@ private val PICTOS = mapOf(
     "croix" to "M6 6l12 12M18 6L6 18",
     "journal" to "M5 6h14M5 10h14M5 14h9M5 18h12",
     "recents" to "M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4.5v4h4M12 8v4.3l2.8 1.7",
+    "radar" to "M6 6H15A2 2 0 0 1 17 8V11A2 2 0 0 1 15 13H6A2 2 0 0 1 4 11V8A2 2 0 0 1 6 6ZM6.6 9.5A1.4 1.4 0 1 0 9.4 9.5A1.4 1.4 0 1 0 6.6 9.5ZM17 8.5l3-1v4l-3-1M10 13v6M7 19h6",
+    "alertes" to "M4 9.5h3l4.5-4v13l-4.5-4H4zM15 9a4 4 0 0 1 0 6",
+    "muet" to "M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6",
     "retour" to "M15 5l-7 7 7 7",
 )

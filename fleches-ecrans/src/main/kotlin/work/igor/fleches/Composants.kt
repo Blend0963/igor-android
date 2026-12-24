@@ -110,8 +110,8 @@ fun BarreDeVoies(
     tuiles: Boolean = false,
 ) {
     if (voies.isEmpty()) return
-    val b = remember(voies, place, caseMax, tuiles) {
-        CodeVoies.barre(voies, place.value.toDouble(), caseMax.value.toDouble()).let { if (tuiles) it.copy(hauteur = it.case * 0.95) else it }
+    val b = remember(voies, place, caseMax, tuiles, teintes) {
+        CodeVoies.barre(voies, place.value.toDouble(), caseMax.value.toDouble()).let { if (tuiles) it.copy(hauteur = if (teintes.prise != null) it.case - 5 else it.case * 0.95) else it }
     }
     val mesure = rememberTextMeasurer()
     val dit = "${voies.size} voies" + voies.mapIndexedNotNull { i, v -> if (v.conseillee) i + 1 else null }.takeIf { it.isNotEmpty() }?.let { " · voies conseillées ${it.joinToString(", ")}" }.orEmpty()

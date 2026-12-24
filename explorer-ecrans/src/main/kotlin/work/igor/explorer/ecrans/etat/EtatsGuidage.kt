@@ -101,6 +101,9 @@ class EtatItineraires {
     /** Le départ automatique : les secondes qui restent (« Départ dans 8 s »), null quand rien ne compte ; écrit par le moteur. */
     val departDans = MutableStateFlow<Int?>(null)
 
+    /** Le dernier guidage parti, gardé après l'arrivée ou un arrêt (« Reprendre le dernier guidage ») ; null : aucun. */
+    val dernier = MutableStateFlow<Pair<Destination, ModeTrajet>?>(null)
+
     internal val _ordres = MutableSharedFlow<OrdreGuidage>(extraBufferCapacity = 16)
     val ordres: SharedFlow<OrdreGuidage> = _ordres
 
@@ -144,15 +147,18 @@ class EtatItineraires {
      * L'itinéraire gardé revient (croquis 154) : la destination et ses étapes telles qu'elles étaient, en voiture,
      * recalculées d'ici avec le compte à rebours habituel ; l'ordre des étapes reste celui d'avant.
      */
-    internal fun reprends(d: Destination) {
+    internal fun reprends(d: Destination, m: ModeTrajet = ModeTrajet.VOITURE) {
         sansDepartAuto = false
-        mode.value = ModeTrajet.VOITURE
+        mode.value = m
         depart.value = null; regarde.value = false
         destination.value = d
         ordreManuel.value = true
         choix.value = emptyList(); choisi.value = 0; erreur.value = null; detail.value = null
         _ordres.tryEmit(OrdreGuidage.Calcule)
     }
+
+    /** « Reprendre le dernier guidage » : le même but, dans le même mode, recalculé d'ici. */
+    fun reprendsDernier() { dernier.value?.let { (d, m) -> reprends(d, m) } }
 
     /** Un autre départ (null : « Votre position ») : tout se recalcule de là. */
     fun changeDepart(point: PointGeo?, nom: String) {
@@ -299,11 +305,16 @@ class EtatItineraires {
 /** La vignette d'un appui long sur l'écran déporté : où, une étape (sinon un itinéraire), et la raison d'un refus. */
 data class AppuiDeporte(val point: PointGeo, val etape: Boolean, val refus: String? = null)
 
+/** L'arrivée (croquis 200) : où, et ce que l'on a parcouru (m). */
+data class ArriveeVue(val nom: String, val position: PointGeo, val metres: Double)
+
 /** Le guidage (croquis 59, image 2) : ce que le bandeau, les panneaux de vitesse et la barre du bas montrent. */
 class EtatGuidage {
     val actif = MutableStateFlow(false)
     val bandeau = MutableStateFlow<Bandeau?>(null)
     /** La distance exacte de la manœuvre du bandeau et la vitesse, à chaque position : le bandeau décompte au mètre (croquis 176). */
+    /** La rue où l'on roule (croquis 200) ; vide : inconnue, rien ne s'affiche. */
+    val rue = MutableStateFlow("")
     val distance = MutableStateFlow<work.igor.commun.explorer.guidage.DistanceVive?>(null)
     val restant = MutableStateFlow<Restant?>(null)
     val vitesseKmh = MutableStateFlow<Int?>(null)
@@ -325,6 +336,8 @@ class EtatGuidage {
     /** Le guidage en voiture mis en pause : le téléphone a quitté la voiture (croquis 144, n° 3) ; il reprendra au retour. */
     val horsVoiture = MutableStateFlow(false)
     val nomDestination = MutableStateFlow("")
+    /** Arrivé à destination : montré jusqu'à « Terminer » ; null sinon. */
+    val arrivee = MutableStateFlow<ArriveeVue?>(null)
     /** Croquis 157 : la route suivie en voiture (« Sur le trajet » cherche le long d'elle) ; null hors guidage en voiture. */
     val trace = MutableStateFlow<List<work.igor.commun.explorer.PointGeo>?>(null)
     /** Retour pendant le guidage : « Arrêter le guidage ? » est demandé (ExplorerEtat.retour). */

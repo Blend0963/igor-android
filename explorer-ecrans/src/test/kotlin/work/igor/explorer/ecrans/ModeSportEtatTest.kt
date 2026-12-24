@@ -58,4 +58,16 @@ class ModeSportEtatTest {
         assertEquals(true, c.sport)
         assertTrue(Calque.PISTES in c.calques)
     }
+
+    /** Croquis 200 : la nuit seule pour Explorer sur le téléphone ; la carte Sport et les cartes sans bloc gardent le soleil. */
+    @Test fun `avec le bloc, Explorer reste a la nuit en plein jour, pas la carte Sport`() = runTest {
+        fun ouvre(avecBloc: Boolean, mode: ModeCarte) = ExplorerEtat(ReglagesCarte(mode = mode)).also { e ->
+            val c = CarteFactice(); if (avecBloc) c.bloc = work.igor.explorer.ecrans.bloc.FauxMoteurBloc()
+            backgroundScope.launch { LiaisonCarte(e, c, horloge = { 0L }, heureLocale = { 13 }).suis() }
+            runCurrent()
+        }.carte.lumiere.value
+        assertEquals(work.igor.commun.explorer.Eclairage.NUIT, ouvre(true, ModeCarte.VILLE))
+        assertEquals(work.igor.commun.explorer.Eclairage.JOUR, ouvre(true, ModeCarte.SPORT))
+        assertEquals(work.igor.commun.explorer.Eclairage.JOUR, ouvre(false, ModeCarte.VILLE))
+    }
 }

@@ -1,0 +1,517 @@
+package work.igor.explorer.ecrans.bloc
+
+import android.animation.ValueAnimator
+import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.bloc.CameraBloc
+import work.igor.commun.explorer.bloc.FamilleBloc
+import work.igor.commun.explorer.bloc.FormeTelephone
+import work.igor.commun.explorer.bloc.ReperesBloc
+import work.igor.commun.explorer.bloc.SceneBloc
+import work.igor.commun.explorer.Formats
+import work.igor.explorer.ecrans.etat.ExplorerEtat
+import work.igor.explorer.ecrans.etat.Panneau
+import work.igor.explorer.ecrans.etat.SorteFiche
+import work.igor.explorer.ecrans.etat.allerVers
+import work.igor.explorer.ecrans.etat.choisisLieu
+import work.igor.explorer.ecrans.panneaux.ContenuPanneau
+import work.igor.explorer.ecrans.ui.BandeauCourse
+import work.igor.explorer.ecrans.ui.ContexteExplorer
+import work.igor.explorer.ecrans.ui.LocalTeinte
+import work.igor.explorer.ecrans.ui.PastilleDepart
+import work.igor.explorer.ecrans.ui.Texte
+
+/*
+ * Explorer sur le téléphone (croquis 200) : le bloc de ville sous son volet, ou la ville en plein écran quand le volet est
+ * rangé. L'écran suit [PiloteBloc] ; tout ce que les panneaux d'Explorer savent faire reste dans le volet.
+ */
+
+/** Où l'écran se pose : les mesures du croquis, moins ce que le système prend en haut et en bas. */
+internal data class PlaceBloc(val forme: FormeTelephone, val w: Dp, val h: Dp, val haut: Dp, val bas: Dp) {
+    val d get() = forme == FormeTelephone.DEPLIE
+}
+
+/** Le pilote des captures (rien ne tourne) ; null : l'écran crée le sien. */
+internal val LocalPiloteBloc = staticCompositionLocalOf<PiloteBloc?> { null }
+
+/** « .apparait » et le passage d'un volet à l'autre : la courbe du croquis. */
+internal val COURBE_BLOC = CubicBezierEasing(.2f, .8f, .3f, 1f)
+
+private enum class Cote { BAS, HAUT, DROITE, GAUCHE, COTE, VILLE }
+
+/** Ce morceau s'en va avec le volet, ou vient quand il est rangé : tout suit le doigt, sans fondu. */
+private fun Modifier.glisse(pilote: PiloteBloc, cote: Cote) = graphicsLayer {
+    val p = pilote.part.toFloat(); val a = min(1f, p / .85f)
+    when (cote) {
+        Cote.BAS -> translationY = 420.dp.toPx() * a
+        Cote.HAUT -> translationY = -(120.dp.toPx() + 60.dp.toPx()) * a
+        Cote.DROITE -> translationX = 80.dp.toPx() * a
+        Cote.GAUCHE -> translationX = -90.dp.toPx() * a
+        Cote.COTE -> translationX = 400.dp.toPx() * a
+        Cote.VILLE -> translationY = 360.dp.toPx() * (1 - CameraBloc.doux(((p - .55f) / .45f).coerceIn(0f, 1f).toDouble()).toFloat())
+    }
+    alpha = if (cote == Cote.VILLE) (if (p <= .55f) 0f else 1f) else if (p > .995f) 0f else 1f
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+}
+
+/**
+ * La poignée : au doigt, le volet suit ; lâchée, il finit seul. Un toucher simple fait [toucher]. [ouvert] : un panneau occupe
+ * le volet, tirer vers le bas le ferme (comme les feuilles d'Explorer) sans bouger le bloc.
+ */
+private fun Modifier.poignee(pilote: PiloteBloc, couchee: Boolean, nom: String, ouvert: Boolean, fermer: () -> Unit, toucher: () -> Unit) = composed {
+    val o by rememberUpdatedState(ouvert); val f by rememberUpdatedState(fermer); val t by rememberUpdatedState(toucher)
+    pointerInput(pilote, couchee) {
+        val etendue = (if (couchee) 380.dp else 370.dp).toPx()
+        awaitEachGesture {
+            val d = awaitFirstDown()
+            val vite = VelocityTracker(); vite.addPosition(d.uptimeMillis, d.position)
+            val depart = pilote.part; var chemin = 0f; var tenu = false
+            while (true) {
+                val e = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break
+                val dx = e.positionChange().let { if (couchee) it.y else it.x }
+                chemin += dx; vite.addPosition(e.uptimeMillis, e.position)
+                if (abs(chemin) / etendue >= .02f) tenu = true
+                if (tenu) { e.consume(); if (!o) pilote.tire(depart + chemin / etendue) }
+                if (!e.pressed) break
+            }
+            val v = vite.calculateVelocity().let { if (couchee) it.y else it.x }
+            if (!tenu) t() else if (o) { if (chemin > 60.dp.toPx() || v > 900) f() } else pilote.lache((v / etendue / 1000).toDouble())
+        }
+    }.semantics { contentDescription = nom; this[androidx.compose.ui.semantics.SemanticsProperties.Role] = Role.Button; this.onClickSimple { t() } }
+}
+private fun androidx.compose.ui.semantics.SemanticsPropertyReceiver.onClickSimple(f: () -> Unit) { this[androidx.compose.ui.semantics.SemanticsActions.OnClick] = androidx.compose.ui.semantics.AccessibilityAction(null) { f(); true } }
+
+/** Une couche qui arrive : 14 dp plus bas, puis à sa place, en 300 ms ([cle] change : elle revient). */
+@Composable
+internal fun Modifier.apparait(cle: Any?): Modifier {
+    val a = remember { Animatable(1f) }
+    var vu by remember { mutableStateOf(cle) }
+    LaunchedEffect(cle) { if (vu != cle) { vu = cle; a.snapTo(0f); a.animateTo(1f, tween(300, easing = COURBE_BLOC)) } }
+    return graphicsLayer { alpha = a.value; translationY = (1 - a.value) * 14.dp.toPx(); compositingStrategy = CompositingStrategy.ModulateAlpha }
+}
+
+/** Ce qui défile s'efface en douceur au bord où il continue : rien n'est tranché derrière la barre du bas. */
+internal fun Modifier.efface(haut: () -> Boolean, bas: () -> Boolean) = graphicsLayer {
+    compositingStrategy = if (haut() || bas()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithContent {
+    drawContent()
+    val e = 14.dp.toPx()
+    if (haut()) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, e), size = Size(size.width, e), blendMode = BlendMode.DstIn)
+    if (bas()) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - e, size.height), Offset(0f, size.height - e), Size(size.width, e), blendMode = BlendMode.DstIn)
+}
+
+/** Le même effacement, à gauche et à droite d'un rang de pilules (12 dp de marge de chaque côté). */
+internal fun Modifier.effaceCotes(gauche: () -> Boolean, droite: () -> Boolean) = graphicsLayer {
+    compositingStrategy = if (gauche() || droite()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithContent {
+    drawContent()
+    val e = 24.dp.toPx(); val w = size.width
+    if (gauche()) drawRect(Brush.horizontalGradient(0f to Color.Transparent, .4f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = e), size = Size(e, size.height), blendMode = BlendMode.DstIn)
+    if (droite()) drawRect(Brush.horizontalGradient(0f to Color.Black, .6f to Color.Transparent, 1f to Color.Transparent, startX = w - e, endX = w), Offset(w - e, 0f), Size(e, size.height), blendMode = BlendMode.DstIn)
+}
+
+/** « 3D » du croquis est en Barlow demi-gras, comme nulle part ailleurs dans Explorer. */
+private val FORTE = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(work.igor.explorer.ecrans.R.font.barlow_semibold, FontWeight.SemiBold))
+
+/** Les grands textes légers du croquis (Barlow 300), chiffres de même largeur. */
+@Composable
+internal fun Leger(t: String, taille: TextUnit, modifier: Modifier = Modifier, couleur: Color = CLAIR, lignes: Int = 1, hauteur: TextUnit = TextUnit.Unspecified, poids: FontWeight = FontWeight.Light, police: androidx.compose.ui.text.font.FontFamily = work.igor.explorer.ecrans.ui.Barlow) =
+    androidx.compose.material3.Text(t, modifier, style = androidx.compose.ui.text.TextStyle(fontFamily = police, color = couleur, fontSize = taille, fontWeight = poids,
+        fontFeatureSettings = "tnum", lineHeight = hauteur,
+        // La hauteur de ligne du croquis, même plus petite que celle de la police.
+        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)), maxLines = lignes, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+
+/** L'écran par-dessus la carte. [place] : la forme et la place libre. */
+@Composable
+internal fun BoxScope.EcranBloc(etat: ExplorerEtat, ctx: ContexteExplorer, moteur: MoteurBloc, place: PlaceBloc, positionPermise: Boolean) {
+    val pose = LocalPiloteBloc.current
+    val pilote = pose ?: remember(moteur) { PiloteBloc(moteur) { ValueAnimator.areAnimatorsEnabled() } }
+    val ouvert by etat.panneaux.ouvert.collectAsState()
+    val lieu by etat.lieu.lieu.collectAsState()
+    val guidage by etat.guidage.actif.collectAsState()
+    val arrivee by etat.guidage.arrivee.collectAsState()
+    val position by etat.carte.position.collectAsState()
+    val suivi by etat.carte.suivi.collectAsState()
+    val it = etat.itineraires
+    val destination by it.destination.collectAsState()
+    val depart by it.depart.collectAsState()
+    val fini = arrivee.takeIf { !guidage }
+    val scene = remember(ouvert, guidage) {
+        if (guidage) SceneBloc.GUIDAGE else if (etat.panneaux.contient(Panneau.ITINERAIRES) || ouvert == Panneau.BOUT) SceneBloc.ITINERAIRE else SceneBloc.EXPLORER
+    }
+    val choisi = lieu.takeIf { remember(ouvert) { etat.panneaux.contient(Panneau.LIEU) } && fini == null }
+    if (pose == null) {
+        LaunchedEffect(pilote) {
+            pilote.surDepart = etat.carte::arreteSuivi
+            pilote.surRange = { oui -> if (oui && etat.panneaux.ouvert.value.let { p -> p != null && p != Panneau.LIEU }) etat.fermePanneaux() }
+            pilote.vis { withFrameMillis { t -> t } }
+        }
+        LaunchedEffect(pilote, place) { pilote.telephone(place.forme); pilote.encarts(place.haut.value.toDouble(), place.bas.value.toDouble()) }
+        LaunchedEffect(pilote, position) { pilote.position(position?.point); if (guidage) pilote.eclaireRoute(position?.point, null) }
+        LaunchedEffect(pilote, scene, fini) { pilote.arrive(fini?.let { a -> NomPose(a.nom, a.position, but = true) }); pilote.scene(scene) }
+        LaunchedEffect(pilote, suivi) { if (suivi) pilote.suis() else pilote.lacheSuivi() }
+        LaunchedEffect(pilote, choisi, scene) { pilote.choisit(choisi) }
+        LaunchedEffect(pilote, ouvert) {
+            val panneau = ouvert != null && ouvert != Panneau.LIEU
+            pilote.volet = panneau
+            if (panneau && scene == SceneBloc.EXPLORER && pilote.ville) pilote.range(false)
+        }
+        val ici = position?.point
+        LaunchedEffect(pilote, destination, depart, ici == null) {
+            val d = destination
+            pilote.bouts(if (d == null) emptyList() else buildList {
+                (depart?.let { x -> NomPose(x.nom, x.position) } ?: ici?.let { p -> NomPose("Départ", p) })?.let(::add)
+                d.etapes.forEach { e -> add(NomPose(e.nom, e.position)) }
+                add(NomPose(d.nom, d.position, but = true))
+            })
+        }
+    }
+    // Retour, la ville en plein écran et rien d'ouvert : le bloc revient avant qu'Explorer se ferme.
+    BackHandler(enabled = pilote.ville && ouvert == null && scene == SceneBloc.EXPLORER && fini == null) { pilote.range(false) }
+
+    VoileDuHaut(pilote); Bille(pilote)
+    PositionSurCarte(pilote, position?.point.takeIf { positionPermise })
+    NomsSurCarte(pilote) { n -> val l = n.lieu; if (l != null) etat.choisisLieu(l) else pilote.touche(n) }
+
+    CompositionLocalProvider(LocalTeinte provides TEINTE_BLOC) {
+        when {
+            scene == SceneBloc.GUIDAGE -> GuidageBloc(etat, ctx, pilote, place, positionPermise)
+            fini != null -> ArriveeBloc(etat, fini, place)
+            scene == SceneBloc.ITINERAIRE -> ItineraireBloc(etat, ctx, pilote, place, positionPermise)
+            else -> Exploration(etat, ctx, moteur, pilote, place, positionPermise, ouvert, choisi)
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.Exploration(etat: ExplorerEtat, ctx: ContexteExplorer, moteur: MoteurBloc, pilote: PiloteBloc, pl: PlaceBloc, permise: Boolean, ouvert: Panneau?, choisi: Lieu?) {
+    val mini = rememberMini(moteur, choisi)
+    val panneau = ouvert.takeIf { it != Panneau.LIEU }
+    val recherche = panneau == Panneau.RECHERCHE
+    val depart by etat.guidage.depart.collectAsState()
+    val fermer = etat::fermePanneaux
+    // Le plan de la ville au volet rangé n'existe qu'à partir de la moitié du chemin.
+    val ville by remember(pilote) { derivedStateOf { pilote.part > .5 } }
+    val versMoi = { if (ouvert == Panneau.LIEU) etat.panneaux.fermeTout(); if (permise) { etat.carte.suivre(); pilote.suis() } else ctx.actions.demandePosition() }
+    val h = pl.h
+    if (!pl.d) {
+        if (ville) RangeeVille(etat, ctx, pilote, pl, versMoi, choisi, mini)
+        if (panneau == null) {
+            BoutonsBloc(pilote, permise, pl.w - 62.dp, pl.haut + 104.dp, Cote.DROITE, versMoi)
+            Column(Modifier.offset(12.dp, pl.haut + 104.dp).width(pl.w - 86.dp).glisse(pilote, Cote.HAUT)) { Annonces(etat, ctx, depart) }
+        }
+        BarreCherche(etat, ctx, recherche, Modifier.offset(12.dp, pl.haut + 38.dp).width(pl.w - 24.dp).glisse(pilote, Cote.HAUT))
+        val but = if (recherche) pl.haut + 104.dp else if (panneau != null) pl.haut + 300.dp else minOf(520.dp, h - 394.dp).coerceAtLeast(pl.haut + 300.dp)
+        val top by animateDpAsState(but, tween(300, easing = COURBE_BLOC), label = "volet")
+        val fond = h - 78.dp
+        Box(Modifier.fillMaxSize().glisse(pilote, Cote.BAS)) {
+            Column(Modifier.offset(8.dp, top).size(pl.w - 16.dp, (fond - top).coerceAtLeast(0.dp)).verreBloc(28.dp).padding(top = 4.dp)) {
+                Box(Modifier.fillMaxWidth().height(20.dp).poignee(pilote, true, if (panneau != null) "Fermer" else "Voir la ville en grand", panneau != null, fermer) { if (panneau != null) fermer() else pilote.range(true) },
+                    contentAlignment = Alignment.TopCenter) { TraitPoignee(Modifier.padding(top = 8.dp)) }
+                Volet(etat, ctx, pilote, pl, panneau, choisi, mini.takeIf { !ville }, bas = 12.dp)
+            }
+            BarreOnglets(etat, ouvert, Modifier.offset(0.dp, fond).size(pl.w, 78.dp + pl.bas), RectangleShape)
+        }
+    } else {
+        if (ville) RangeeVille(etat, ctx, pilote, pl, versMoi, choisi, mini)
+        BoutonsBloc(pilote, permise, 18.dp, pl.haut + 30.dp, Cote.GAUCHE, versMoi)
+        Column(Modifier.offset(78.dp, pl.haut + 30.dp).width(pl.w - 395.dp - 96.dp).glisse(pilote, Cote.HAUT)) { Annonces(etat, ctx, depart) }
+        Box(Modifier.offset(18.dp, h - 132.dp).width(pl.w - 428.dp).glisse(pilote, Cote.BAS)) { Echelles(etat, pilote) }
+        val x = pl.w - 382.dp
+        Box(Modifier.fillMaxSize().glisse(pilote, Cote.COTE)) {
+            BarreCherche(etat, ctx, recherche, Modifier.offset(x, pl.haut + 24.dp).width(366.dp))
+            Box(Modifier.offset(x, pl.haut + 92.dp).size(366.dp, h - pl.haut - 184.dp).verreBloc(28.dp)) {
+                Column(Modifier.fillMaxSize()) { Volet(etat, ctx, pilote, pl, panneau, choisi, mini.takeIf { !ville }, bas = 14.dp) }
+                Box(Modifier.size(16.dp, h - pl.haut - 184.dp).poignee(pilote, false, if (panneau != null) "Fermer" else "Voir la ville en grand", panneau != null, fermer) { if (panneau != null) fermer() else pilote.range(true) },
+                    contentAlignment = Alignment.CenterStart) { TraitPoignee(Modifier.padding(start = 6.dp), debout = true) }
+            }
+            BarreOnglets(etat, ouvert, Modifier.offset(pl.w - 390.dp, h - 78.dp).size(382.dp, 78.dp + pl.bas), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+        }
+    }
+}
+
+/** « Partir à l'heure » et le partenaire de course : sous la recherche, seulement quand ils ont quelque chose à dire. */
+@Composable
+private fun Annonces(etat: ExplorerEtat, ctx: ContexteExplorer, depart: work.igor.commun.explorer.guidage.ProchainDepart?) {
+    depart?.let { d -> PastilleDepart(d, System.currentTimeMillis(), etat.itineraires::yAller, etat.guidage::fermeDepart, Modifier.fillMaxWidth()) }
+    BandeauCourse(etat, ctx.carte, Modifier.padding(top = if (depart != null) 10.dp else 0.dp).fillMaxWidth())
+}
+
+/** Nord, 3D ou 2D, et la position, en colonne. */
+@Composable
+private fun BoutonsBloc(pilote: PiloteBloc, permise: Boolean, x: Dp, y: Dp, cote: Cote, versMoi: () -> Unit) =
+    TroisBoutons(Modifier.offset(x, y).glisse(pilote, cote), { pilote.vue.value?.cap ?: 0.0 }, pilote.deuxD, pilote::nord, pilote::bascule2D, permise, versMoi)
+
+@Composable
+internal fun TroisBoutons(modifier: Modifier, cap: () -> Double, deuxD: Boolean, nord: () -> Unit, vue: () -> Unit, permise: Boolean, versMoi: () -> Unit, nomNord: String = "Carte orientée au nord") =
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        RondVerre(nomNord, nord) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                AiguilleNord(cap)
+                Texte("Nord", CLAIR, 11.sp, poids = FontWeight.Medium, hauteurLigne = 11.5.sp, lignes = 1)
+            }
+        }
+        RondVerre(if (deuxD) "Passer en 3D" else "Passer en 2D", vue) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Leger(if (deuxD) "2D" else "3D", 15.sp, hauteur = 15.75.sp, poids = FontWeight.SemiBold, police = FORTE)
+                Texte("vue", CLAIR, 11.sp, poids = FontWeight.Medium, hauteurLigne = 11.5.sp, lignes = 1)
+            }
+        }
+        RondVerre("Suivre ma position", versMoi) { Trait("cible", if (permise) CLAIR else DOUX, 20.dp) }
+    }
+
+/** L'aiguille : la pointe rouge montre le nord, même quand la carte tourne. */
+@Composable
+private fun AiguilleNord(cap: () -> Double) = Canvas(Modifier.size(20.dp)) {
+    val u = size.width / 24
+    fun triangle(y0: Float, y1: Float) = Path().apply { moveTo(12 * u, y0 * u); lineTo(16 * u, y1 * u); lineTo(8 * u, y1 * u); close() }
+    rotate(-cap().toFloat()) { drawPath(triangle(4f, 13f), ROUGE); drawPath(triangle(21f, 13f), CASSE) }
+}
+
+/** La ville en plein écran : la position, où l'on est (la poignée ramène le volet), l'œil ; et la fiche du lieu touché. */
+@Composable
+private fun BoxScope.RangeeVille(etat: ExplorerEtat, ctx: ContexteExplorer, pilote: PiloteBloc, pl: PlaceBloc, versMoi: () -> Unit, choisi: Lieu?, mini: MiniBloc?) {
+    if (choisi != null) Box(Modifier.align(Alignment.BottomStart).offset(if (pl.d) pl.w - 382.dp else 12.dp, -(if (pl.d) 16.dp else 84.dp) - pl.bas).width(if (pl.d) 366.dp else pl.w - 24.dp).glisse(pilote, Cote.VILLE)) {
+        Box(Modifier.matchParentSize().verreBloc())
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) { FicheBloc(etat, choisi, mini, haute = true) }
+    }
+    Row(Modifier.align(Alignment.BottomStart).offset(if (pl.d) 0.dp else 14.dp, -16.dp - pl.bas).width(if (pl.d) pl.w - 395.dp else pl.w - 28.dp).glisse(pilote, Cote.VILLE),
+        Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        RondVerre("Suivre ma position", versMoi, taille = 52.dp, rayon = 26.dp) { Trait("cible", CLAIR, 20.dp) }
+        Box(Modifier.height(52.dp).widthIn(150.dp, 236.dp).verreBloc(26.dp).poignee(pilote, true, "Revenir au bloc", false, {}) { pilote.range(false) }, contentAlignment = Alignment.TopCenter) {
+            TraitPoignee(Modifier.padding(top = 8.dp), longueur = 34.dp)
+            Leger(pilote.ou?.nom.orEmpty(), 19.sp, Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp), hauteur = 23.sp)
+        }
+        RondVerre("Parler à Igor", ctx.actions::parlerAIgor, taille = 52.dp, rayon = 26.dp) { OeilBloc() }
+    }
+}
+
+/** La barre des onglets : d'un bord à l'autre (plié) ou en bas de la colonne ; elle descend sous la barre du système. */
+@Composable
+private fun BarreOnglets(etat: ExplorerEtat, ouvert: Panneau?, modifier: Modifier, forme: androidx.compose.ui.graphics.Shape) =
+    Row(modifier.verreBarre(forme)) {
+        for ((p, picto) in ONGLETS) {
+            val la = p == ouvert; val k = if (la) Color.White else Color(0xFFC9C3B8)
+            Column(Modifier.weight(1f).height(78.dp).clickable(role = Role.Tab) { etat.onglet(p) }.semantics { selected = la }.padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Trait(picto, k, 21.dp)
+                Texte(p.nom, k, 12.5.sp, Modifier.padding(top = 5.dp), FontWeight.Medium, lignes = 1, hauteurLigne = 15.sp)
+                Box(Modifier.padding(top = 1.dp).size(22.dp, 3.dp).then(if (la) Modifier.background(ROUGE, RoundedCornerShape(2.dp)) else Modifier))
+            }
+        }
+    }
+
+private val ONGLETS = listOf(Panneau.STATIONS to "pompe", Panneau.LIEUX to "epingle", Panneau.CALQUES to "couches", Panneau.TRAJETS to "trajets", Panneau.VOIX to "son")
+
+/** « Où allez-vous ? » : la maison (les tableaux), la recherche, l'œil ; ouverte, la barre devient la saisie. */
+@Composable
+private fun BarreCherche(etat: ExplorerEtat, ctx: ContexteExplorer, saisie: Boolean, modifier: Modifier) {
+    if (saisie) { SaisieRecherche(etat, modifier); return }
+    Row(modifier.height(56.dp).verreBloc(28.dp).clickable(role = Role.Button, onClickLabel = "Chercher") { etat.panneaux.ouvre(Panneau.RECHERCHE) }.padding(end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(51.dp, 56.dp).clickable(role = Role.Button, onClick = ctx.actions::maison).semantics { contentDescription = "Maison" }, contentAlignment = Alignment.CenterStart) { Trait("maison", CASSE, 21.dp, Modifier.padding(start = 18.dp)) }
+        Texte("Où allez-vous ?", CASSE, 16.5.sp, Modifier.weight(1f), lignes = 1)
+        Box(Modifier.size(42.dp).clickable(role = Role.Button, onClick = ctx.actions::parlerAIgor).semantics { contentDescription = "Parler à Igor" }) { OeilBloc() }
+    }
+}
+
+/** Ce que porte le volet : un panneau, la fiche d'un lieu, ou où l'on regarde et ce qu'il y a autour. */
+@Composable
+private fun Volet(etat: ExplorerEtat, ctx: ContexteExplorer, pilote: PiloteBloc, pl: PlaceBloc, panneau: Panneau?, choisi: Lieu?, mini: MiniBloc?, bas: Dp) {
+    // Le clavier ouvert : la fin de la liste reste atteignable au-dessus de lui.
+    val clavier = (WindowInsets.ime.asPaddingValues().calculateBottomPadding() - 78.dp - pl.bas).coerceAtLeast(0.dp)
+    key(panneau, choisi?.id) {
+        val defile = rememberScrollState()
+        Column(Modifier.fillMaxSize().apparait(panneau to choisi?.id).efface({ defile.canScrollBackward }, { defile.canScrollForward }).verticalScroll(defile)
+            .padding(start = 16.dp, end = 16.dp, top = if (pl.d) 16.dp else 0.dp, bottom = bas + clavier)) {
+            if (panneau != null) {
+                if (!contenuDuBloc(panneau)) ContenuPanneau(panneau, etat, ctx)
+                else ContenuBloc(panneau, etat, ctx, pilote)
+                return@Column
+            }
+            if (!pl.d && choisi == null) Echelles(etat, pilote)
+            if (pl.d || choisi == null) Puces(etat, pilote)
+            if (choisi != null) FicheBloc(etat, choisi, mini, haute = false)
+            if (choisi == null && pilote.deHaut && !pl.d) Texte("Touchez un nom pour y descendre, ou pincez la carte.", DOUX, 15.5.sp, Modifier.padding(horizontal = 2.dp, vertical = 4.dp), hauteurLigne = 21.7.sp)
+            else {
+                if (pl.d || choisi != null) Etiquette("LES PLUS PROCHES", Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 7.dp))
+                Proches(etat, pilote, pilote.proches.take(if (pl.d) (if (choisi != null) 6 else 8) else if (choisi != null) 2 else 3))
+            }
+            // Tout ce que la fiche d'Explorer dit et fait de plus, en faisant défiler.
+            if (choisi != null) SuiteFiche(etat, ctx)
+        }
+    }
+}
+
+/** « Quartier », son nom, et les quatre hauteurs. */
+@Composable
+private fun Echelles(etat: ExplorerEtat, pilote: PiloteBloc) = Column {
+    val ou = pilote.ou
+    Etiquette(ou?.titre.orEmpty())
+    Leger(ou?.nom.orEmpty(), 28.sp, hauteur = 33.6.sp)
+    Segments(listOf("Quartier", "Ville", "Pays", "La Terre"), ou?.echelle ?: 0, Modifier.padding(top = 8.dp, bottom = 6.dp)) { i ->
+        if (etat.panneaux.ouvert.value == Panneau.LIEU) etat.panneaux.fermeTout()
+        pilote.echelle(i)
+    }
+}
+
+/** Les six familles, d'un bord à l'autre du volet. */
+@Composable
+internal fun Puces(etat: ExplorerEtat, pilote: PiloteBloc) = RangDefilant(5.dp, 9.dp) {
+    for (f in FamilleBloc.entries) Pilule(f.nom, pictoDe(f), if (f == pilote.famille) f.couleur else null, Modifier.semantics { selected = f == pilote.famille }) {
+        if (etat.panneaux.ouvert.value == Panneau.LIEU) etat.panneaux.fermeTout()
+        pilote.famille(f)
+    }
+}
+
+/** Les lieux de la famille les plus proches de ce que l'on regarde ; leur distance est celle qui vous en sépare. */
+@Composable
+internal fun Proches(etat: ExplorerEtat, pilote: PiloteBloc, l: List<Lieu>) {
+    if (l.isEmpty()) return
+    val ici = etat.carte.position.collectAsState().value?.point
+    Lignes {
+        l.forEachIndexed { i, x ->
+            Ligne(i == 0, onClick = { etat.choisisLieu(x) }) {
+                val f = FamilleBloc.de(x) ?: pilote.famille
+                Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Trait(pictoDe(f), f.couleur, 21.dp, lettre = 15.sp) }
+                Texte(x.nom, CLAIR, 16.sp, Modifier.weight(1f), lignes = 1)
+                ici?.let { p -> Texte(Formats.distance(work.igor.commun.explorer.Distance.metres(p, x.position)), DOUX, 14.5.sp, lignes = 1) }
+            }
+        }
+    }
+}
+
+/** Le petit bloc de la fiche : une seule petite carte, créée au premier lieu touché, gardée tant que l'écran est là. */
+@Composable
+private fun rememberMini(moteur: MoteurBloc, choisi: Lieu?): MiniBloc? {
+    val contexte = LocalContext.current
+    // Les captures n'ont qu'une image : leur petit bloc est là dès la première.
+    val fige = LocalPiloteBloc.current != null
+    var mini by remember(moteur) { mutableStateOf(if (fige && choisi != null) moteur.mini(contexte) else null) }
+    var essaye by remember(moteur) { mutableStateOf(false) }
+    LaunchedEffect(moteur, choisi?.id) {
+        val l = choisi ?: return@LaunchedEffect
+        if (!essaye && mini == null) { essaye = true; mini = runCatching { moteur.mini(contexte) }.getOrNull() }
+        val f = FamilleBloc.de(l)
+        mini?.montre(l.position, f?.rouge ?: 37, f?.vert ?: 169, f?.bleu ?: 220)
+    }
+    DisposableEffect(moteur) { onDispose { mini?.ferme(); mini = null } }
+    return mini
+}
+
+/** La fiche d'un lieu : son petit bloc que l'on tourne au doigt, son genre, son nom, sa distance, « Y aller ». */
+@Composable
+private fun FicheBloc(etat: ExplorerEtat, l: Lieu, mini: MiniBloc?, haute: Boolean) {
+    val sorte by etat.lieu.sorte.collectAsState()
+    val fiche by etat.lieu.fiche.collectAsState()
+    val aLaMaison by etat.chercher.aLaMaison.collectAsState()
+    val ici = etat.carte.position.collectAsState().value?.point
+    val vue = remember(l, fiche, ici) { work.igor.commun.explorer.Fiches.vue(l, fiche, ici, java.time.LocalDateTime.now()) }
+    val genre = when (sorte) { SorteFiche.MAISON -> "Maison"; SorteFiche.CE_POINT -> "Ce point"; SorteFiche.INCIDENT -> "Sur la route"; SorteFiche.LIEU -> vue.genre.nom }
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp).apparait(l.id), Arrangement.spacedBy(6.dp)) {
+        if (mini != null) {
+            var vu by remember(l.id) { mutableStateOf(false) }
+            val mot by animateFloatAsState(if (vu) 0f else 1f, tween(300), label = "mot")
+            Box(Modifier.offset(x = (-8).dp).size(172.dp, 168.dp)) {
+                key(mini) { AndroidView({ (mini.vue.parent as? ViewGroup)?.removeView(mini.vue); mini.vue }, Modifier.offset(y = if (haute) (-24).dp else 0.dp).size(172.dp, 168.dp)) }
+                Box(Modifier.matchParentSize().pointerInput(mini) {
+                    val d = density
+                    detectHorizontalDragGestures(onDragStart = { vu = true }) { c, dx -> c.consume(); mini.tourne(-dx / d * .8) }
+                }.semantics { contentDescription = "Le quartier de ${l.nom}, en petit" })
+                Texte("glissez pour tourner", DOUX, 11.5.sp, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = mot }, lignes = 1)
+            }
+        }
+        Column(Modifier.weight(1f).heightIn(min = 168.dp).padding(top = 4.dp), Arrangement.SpaceBetween) {
+            Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Etiquette(genre.uppercase(java.util.Locale.FRENCH), Modifier.weight(1f))
+                Box(Modifier.size(36.dp).poseBloc(18.dp).clickable(role = Role.Button, onClick = etat::fermePanneaux).semantics { contentDescription = "Fermer" }, contentAlignment = Alignment.Center) { Trait("croix", CLAIR, 20.dp) }
+            }
+            Leger(vue.nom, 24.sp, Modifier.padding(top = 2.dp), lignes = 2, hauteur = 26.9.sp)
+            if (vue.distance != null && !(sorte == SorteFiche.MAISON && aLaMaison)) Texte("à ${vue.distance}, à vol d'oiseau", DOUX, 14.sp, Modifier.padding(top = 5.dp), lignes = 1)
+            }
+            if (sorte != SorteFiche.INCIDENT && !(sorte == SorteFiche.MAISON && aLaMaison)) BoutonOr("Y aller", "partir", Modifier.fillMaxWidth().padding(top = 10.dp)) { etat.allerVers(l) }
+        }
+    }
+}

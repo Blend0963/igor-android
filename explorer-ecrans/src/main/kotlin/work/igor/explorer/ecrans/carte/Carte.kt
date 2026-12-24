@@ -30,6 +30,9 @@ interface Carte {
      */
     fun lumiere(eclairage: Eclairage)
 
+    /** Le bloc de ville du croquis 200, si cette carte sait le dessiner ; null : la carte plein écran seule. */
+    val bloc: work.igor.explorer.ecrans.bloc.MoteurBloc? get() = null
+
     /**
      * « Igor noir » (réglage de l'autoradio, seulement sur l'écran déporté) : l'ancien thème tout noir d'Igor
      * (PaletteExplorer.configNoire) à la place de la lumière de Mapbox ; faux, la lumière selon le soleil revient.

@@ -24,8 +24,8 @@ import work.igor.commun.explorer.bloc.ReperesBloc
 import work.igor.commun.explorer.bloc.SceneBloc
 import work.igor.commun.explorer.bloc.VolBloc
 
-/** Un nom posé sur la carte : un lieu ([lieu]), ou un quartier, une ville où descendre ([descend] : le zoom). */
-data class NomPose(val nom: String, val position: PointGeo, val lieu: Lieu? = null, val descend: Double? = null)
+/** Un nom posé sur la carte : un lieu ([lieu]), ou un quartier, une ville où descendre ([descend] : le zoom) ; [but] : la destination, cerclée. */
+data class NomPose(val nom: String, val position: PointGeo, val lieu: Lieu? = null, val descend: Double? = null, val but: Boolean = false)
 
 /**
  * Le bloc de ville en marche (croquis 200) : il avance [CameraBloc] image par image tant que quelque chose bouge, vole où
@@ -40,6 +40,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
     /** De 0 (volet sorti) à 1 (rangé), en marche. */
     var part by mutableDoubleStateOf(0.0); private set
     var forme by mutableStateOf(FormeBloc(0.0, 0.0, 1.0)); private set
+    var voile by mutableDoubleStateOf(0.0); private set
     /** Le volet est rangé (ou s'y rend). */
     var ville by mutableStateOf(false); private set
     var deuxD by mutableStateOf(false); private set
@@ -64,9 +65,12 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
     /** Des lieux en plus de ceux de la carte (igor-geo), quand il en manque. */
     var complement: (suspend (FamilleBloc, PointGeo) -> List<Lieu>)? = null
 
+    private var arrivee: NomPose? = null
     private var position: PointGeo? = null
     private var suivi = false
     private var cadreVoulu: List<PointGeo>? = null
+    /** Où la carte vole, et à quel zoom : une fiche qui s'ouvre sur ce même point garde ce zoom (celui d'une ville, d'une rue). */
+    private var visee: Pair<PointGeo, Double>? = null
     private var bouts: List<NomPose> = emptyList()
 
     private class Vol(val v: VolBloc) { var debut = -1L }
@@ -113,7 +117,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
             val r = camera.corrige(p.zoom, p.cap, t)
             moteur.pose(p.centre, r.zoom ?: p.zoom, r.cap ?: p.cap, r.pente, p.marges)
             encore = true
-            if (!animer() || t - enVol.debut >= enVol.v.dureeMs) vol = null
+            if (!animer() || t - enVol.debut >= enVol.v.dureeMs) { vol = null; visee = null }
         } else if (enRoute) {
             encore = camera.pas(v.zoom, t, false).encore
         } else if (doigts || t - autreA < 120) {
@@ -128,6 +132,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
             encore = p.encore
         }
         if (abs(part - camera.part) > 1e-5) part = camera.part
+        if (abs(voile - camera.voile) > 1e-4) voile = camera.voile
         forme = camera.formeBloc(if (scene == SceneBloc.GUIDAGE) v.pente else CameraBloc.PENTE_GUIDAGE)
         if (scene == SceneBloc.EXPLORER && nomsVisibles && abs(v.zoom - zoomNoms) > 0.9) { nomsVisibles = false; eclaires = emptyList() }
         eclaire()
@@ -150,17 +155,35 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
         if (s == scene) return
         val avant = scene
         scene = s; camera.scene = s; vol = null; attend = null
+        // Le guidage part en 3D, comme toujours ; son bouton 2D est celui de la carte (l'inclinaison du suivi).
+        if (s == SceneBloc.GUIDAGE) { deuxD = false; camera.mode2D(false) }
         eclaires = emptyList(); noms = emptyList(); nomsVisibles = true
         moteur.margesEnRoute(if (s == SceneBloc.GUIDAGE) margesGuidage() else null)
         if (s == SceneBloc.EXPLORER) {
             cadreVoulu = null; bouts = emptyList()
             // Retour au bloc : la carte se redresse autour du lieu choisi, ou de vous.
-            (choisi?.position ?: position ?: moteur.lis()?.centre)?.let { vole(it, CameraBloc.ZOOMS[0] + rab, if (deuxD) 0.0 else CameraBloc.CAP, 1800) }
+            val f = arrivee
+            if (f != null) vole(f.position, CameraBloc.ZOOMS[0] + 0.3, if (deuxD) 0.0 else CameraBloc.CAP, 2200)
+            else (choisi?.position ?: position ?: moteur.lis()?.centre)?.let { vole(it, CameraBloc.ZOOMS[0] + rab, if (deuxD) 0.0 else CameraBloc.CAP, 1800) }
         } else if (avant == SceneBloc.EXPLORER && s == SceneBloc.ITINERAIRE) cadreVoulu?.let { cadre(it) }
         reveille()
     }
 
-    private fun margesGuidage() = if (camera.forme == FormeTelephone.DEPLIE) MargesVue(300.0, 0.0, 0.0, CameraBloc.COLONNE) else MargesVue(330.0, 40.0, 0.0, 0.0)
+    /** Arrivé : le bloc se referme autour de la destination, seule nommée ; null : la carte libre. */
+    fun arrive(n: NomPose?) {
+        if (n == arrivee) return
+        arrivee = n
+        if (scene == SceneBloc.EXPLORER) { if (n != null) vole(n.position, CameraBloc.ZOOMS[0] + 0.3, if (deuxD) 0.0 else CameraBloc.CAP, 2200) else nomme(); reveille() }
+    }
+
+    /** Ce que le système prend en haut et en bas de plus que sur le croquis (dp). */
+    fun encarts(haut: Double, bas: Double) {
+        if (haut == camera.encartHaut && bas == camera.encartBas) return
+        camera.encartHaut = haut; camera.encartBas = bas; recadre(); reveille()
+    }
+
+    private fun margesGuidage() = (if (camera.forme == FormeTelephone.DEPLIE) MargesVue(300.0, 0.0, 0.0, CameraBloc.COLONNE) else MargesVue(330.0, 40.0, 0.0, 0.0))
+        .let { it.copy(haut = it.haut + camera.encartHaut, bas = it.bas + camera.encartBas) }
     private val rab get() = if (ville) CameraBloc.PLUS_PRES else 0.0
 
     /** Le volet se range ([oui]) ou se sort ; le bloc s'ouvre et se referme avec lui. */
@@ -186,7 +209,8 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
         if (l != null) {
             FamilleBloc.de(l)?.let { famille = it }
             surDepart()
-            vole(l.position, maxOf(CameraBloc.ZOOM_LIEU + rab, moteur.lis()?.zoom ?: 0.0), null, 1300)
+            val deja = visee?.takeIf { Distance.metres(it.first, l.position) < 60 }?.second
+            vole(l.position, deja ?: maxOf(CameraBloc.ZOOM_LIEU + rab, moteur.lis()?.zoom ?: 0.0), null, 1300)
         } else if (avant != null) { nomme(); recadre() }
     }
 
@@ -218,6 +242,10 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
     /** En route : la flèche et la prochaine manœuvre éclairent un peu la rue. */
     fun eclaireRoute(ici: PointGeo?, prochaine: PointGeo?) { if (enRoute) { couleur = Triple(10, 48, 64); eclaires = listOfNotNull(ici, prochaine); eclaire() } }
 
+    /** Ce nom se montre-t-il maintenant ? Son point est sur le bloc et dans la place libre. */
+    fun montre(n: NomPose): Boolean = moteur.vue.value?.let { v -> nomsVisibles && camera.montre(v, n.position, if (n.lieu != null && n.lieu == choisi) 1.0 else .97) } == true
+    fun surLeCarre(p: PointGeo): Boolean = moteur.vue.value?.let { camera.surLeCarre(it, p) } == true
+
     fun bascule2D() = vue3d(deuxD)
 
     fun recadre(ms: Long = 500) {
@@ -231,6 +259,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
 
     private fun vole(centre: PointGeo, zoom: Double, cap: Double?, ms: Long, saute: Boolean = true) {
         val v = moteur.lis() ?: return
+        visee = centre to zoom
         val dirige = cap ?: if (deuxD || zoom < 6) 0.0 else v.cap.takeIf { abs(it) > 0.01 } ?: CameraBloc.CAP
         fun part() { moteur.lis()?.let { vol = Vol(VolBloc(it, centre, zoom, dirige, but(), ms, saute)) } }
         if (camera.part(zoom, v.zoom)) {
@@ -305,6 +334,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
         nomsCarte = lus; zoomNoms = v.zoom; nomsVisibles = true
         if (scene == SceneBloc.ITINERAIRE) { noms = bouts; couleur = CYAN; eclaires = bouts.map { it.position }; eclaire(); return }
         if (scene != SceneBloc.EXPLORER) return
+        arrivee?.let { noms = listOf(it); couleur = CYAN; eclaires = listOf(it.position); eclaire(); return }
         ou = ReperesBloc.ou(v.zoom, v.centre, lus)
         deHaut = v.zoom < ReperesBloc.ZOOM_LIEUX
         if (deHaut) {

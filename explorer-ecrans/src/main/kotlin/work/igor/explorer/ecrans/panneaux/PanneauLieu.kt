@@ -87,7 +87,7 @@ import java.time.LocalDateTime
  * Pendant la recherche, ou si rien ne vient (rien trouvé, igor-geo injoignable ou plus ancien), l'ancien lien reste.
  */
 @Composable
-fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDateTime = HeureChercher.current ?: LocalDateTime.now()) {
+fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDateTime = HeureChercher.current ?: LocalDateTime.now(), enTete: Boolean = true) {
     val lieu by etat.lieu.lieu.collectAsState()
     val fiche by etat.lieu.fiche.collectAsState()
     val sorte by etat.lieu.sorte.collectAsState()
@@ -127,7 +127,7 @@ fun PanneauLieu(etat: ExplorerEtat, ctx: ContexteExplorer, maintenant: LocalDate
         onGarder = { etat.basculeGarde(l) },
         onPlace = { etat.basculeGarde(l, it) },
         onPartager = { Sorties.partage(c, ctx.actions, v.nom, v.partage) },
-        onLien = { Sorties.ouvre(c, ctx.actions, it) },
+        onLien = { Sorties.ouvre(c, ctx.actions, it) }, enTete = enTete,
     )
 }
 
@@ -141,6 +141,8 @@ fun VueLieu(
     mode: ModeTrajet? = null, estimation: String? = null, onMode: (ModeTrajet) -> Unit = {},
     onAller: () -> Unit = {}, onEtape: (() -> Unit)? = null, onAppeler: () -> Unit = {}, onSite: () -> Unit = {}, onGarder: () -> Unit = {},
     onPlace: (PlaceNommee) -> Unit = {}, onPartager: () -> Unit = {}, onLien: (String) -> Unit = {},
+    /** Faux : la fiche du croquis 200 a déjà le nom, la distance et « Y aller » ; il reste le détail (adresse, puces, actions). */
+    enTete: Boolean = true,
 ) {
     val genre = when (sorte) {
         SorteFiche.MAISON -> Genre(v.genre.famille, "home", "Votre maison")
@@ -156,19 +158,20 @@ fun VueLieu(
     }
     // L'en-tête (croquis 172, « e-tete ») : la pastille du genre, le nom et le genre, la distance et le temps à pied.
     // La couleur ne reste qu'à un incident de la route (une alerte) ; un lieu est neutre.
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val sous = when (sorte) {
+        SorteFiche.CE_POINT -> pres
+        SorteFiche.MAISON -> "Votre maison"
+        SorteFiche.INCIDENT -> incident?.let { Alertes.texte(it) }
+        SorteFiche.LIEU -> v.sousTitre.ifBlank { null }
+    }
+    if (!enTete) sous?.let { Texte(it, Couleurs.pale, 14.sp, Modifier.padding(start = 4.dp), lignes = 2, hauteurLigne = 19.sp) }
+    else Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(50.dp).verre(16.dp, matiere = Couleurs.matiere), contentAlignment = Alignment.Center) {
             Picto(genre.picto, if (sorte == SorteFiche.INCIDENT) k else Couleurs.texte, 24.dp)
         }
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Texte(v.nom, Couleurs.texte, 23.sp, Modifier.offset(y = (-1).dp), lignes = 2, espacement = (-0.23).sp, hauteurLigne = 26.5.sp)
-            val sous = when (sorte) {
-                SorteFiche.CE_POINT -> pres
-                SorteFiche.MAISON -> "Votre maison"
-                SorteFiche.INCIDENT -> incident?.let { Alertes.texte(it) }
-                SorteFiche.LIEU -> v.sousTitre.ifBlank { null }
-            }
             // Mesuré contre le croquis 175 (E5) : le genre 3 dp plus haut que sa ligne naturelle, la distance 2 dp.
             if (sous != null) Texte(sous, Couleurs.pale, 13.sp, Modifier.offset(y = (-3).dp), lignes = 2, hauteurLigne = 17.5.sp)
         }
@@ -221,8 +224,7 @@ fun VueLieu(
         Section("Comment y allez-vous ?")
         ModesDeTrajet(mode, onMode = onMode)
         Spacer(Modifier.height(8.dp))
-        BoutonYAller(yAller(mode), estimation, onAller)
-        Spacer(Modifier.height(8.dp))
+        if (enTete) { BoutonYAller(yAller(mode), estimation, onAller); Spacer(Modifier.height(8.dp)) }
     } else Spacer(Modifier.height(14.dp))
     // Les actions en tuiles ; la principale prend la couleur.
     val actions = buildList<Triple<String, String, () -> Unit>> {

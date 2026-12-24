@@ -22,6 +22,8 @@ enum class DoigtBloc { GLISSE, PINCE, LACHE }
  */
 interface MoteurBloc {
     val etat: State<EtatMaquette>
+    /** Le bloc mène la caméra (un écran l'écoute) : hors guidage, les cadrages demandés lui sont confiés. */
+    val mene: Boolean get() = false
     /** La vue de la dernière image dessinée : les noms et la position se posent dessus sans glisser. */
     val vue: State<VueBloc?>
     /** La vue de maintenant. */

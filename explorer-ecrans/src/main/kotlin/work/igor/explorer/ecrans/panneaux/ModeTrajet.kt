@@ -78,7 +78,9 @@ fun BarreTrajet(etat: ExplorerEtat, ctx: ContexteExplorer, modifier: Modifier = 
     val e = etat.trajetEnCours
     val pos by etat.carte.position.collectAsState()
     val distance by e.distanceM.collectAsState()
-    val debut by e.debut.collectAsState()
+    val auSocle by e.debut.collectAsState()
+    val manuel by e.manuel.collectAsState()
+    val debut = auSocle ?: manuel
     // La durée avance d'elle-même (une fois toutes les 15 s suffit pour des minutes).
     var maintenant by remember { mutableLongStateOf(e.maintenant()) }
     LaunchedEffect(debut) { while (true) { maintenant = e.maintenant(); delay(15_000) } }
@@ -99,7 +101,7 @@ fun BarreTrajet(etat: ExplorerEtat, ctx: ContexteExplorer, modifier: Modifier = 
             Action("Explorer", "magnify", Couleurs.texte, Modifier.weight(1f)) { etat.passeEnMode(ModeExplorer.EXPLORATION) }
             Action("Terminer", "stop", Couleurs.rouge, Modifier.weight(1f)) {
                 // Le téléphone ferme le trajet (il part vers Igor) ; Explorer revient à l'exploration.
-                SocleTrajets.termine?.invoke()
+                if (manuel == null) SocleTrajets.termine?.invoke() else e.termine()
                 etat.passeEnMode(ModeExplorer.EXPLORATION)
             }
         }
