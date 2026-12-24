@@ -8,7 +8,9 @@ import com.mapbox.android.gestures.MoveGestureDetector
 import com.mapbox.android.gestures.RotateGestureDetector
 import com.mapbox.android.gestures.StandardScaleGestureDetector
 import com.mapbox.geojson.Feature
+import com.mapbox.geojson.MultiPolygon
 import com.mapbox.geojson.Point
+import com.mapbox.geojson.Polygon
 import com.mapbox.maps.CameraOptions
 import com.mapbox.maps.CustomLayerHost
 import com.mapbox.maps.CustomLayerRenderParameters
@@ -38,6 +40,7 @@ import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.PoisMapbox
 import work.igor.commun.explorer.bloc.CameraBloc
 import work.igor.commun.explorer.bloc.FormeBloc
+import work.igor.commun.explorer.bloc.HautBloc
 import work.igor.commun.explorer.bloc.MargesVue
 import work.igor.commun.explorer.bloc.Mercator
 import work.igor.commun.explorer.bloc.NomCarte
@@ -67,8 +70,10 @@ internal class CoucheBloc(
     private val coteFerme: Double, private val epaisseur: Double, private val transparent: Boolean, private val refuse: () -> Unit,
 ) : CustomLayerHost {
     @Volatile var aspect = AspectBloc(FormeBloc(0.0, 0.0))
-    private var dessin: DessinBloc? = null
-    private var casse = false
+    @Volatile private var dessin: DessinBloc? = null
+    /** La coupe attend encore de connaître la profondeur de la ville (DessinBloc.incertain). */
+    val incertaine: Boolean get() = !casse && dessin?.incertain == true
+    @Volatile private var casse = false
 
     private inline fun essaie(quoi: () -> Unit) {
         if (casse) return
@@ -142,9 +147,14 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     private fun lache() { tenus = (tenus - 1).coerceAtLeast(0); if (tenus == 0 && confie) ecouteur?.doigt(DoigtBloc.LACHE) }
 
     // --- ce que CarteMapbox raconte ---
-    fun cameraBougee() { if (confie && !enPose) ecouteur?.cameraBougee() }
+    fun cameraBougee() { relances = 0; if (confie && !enPose) ecouteur?.cameraBougee() }
     fun imageDessinee() { eclaircis(); if (mene) lis()?.let { if (it != vueDessinee.value) vueDessinee.value = it } }
-    fun repos() { if (confie) { ecouteur?.repos(); hote.carreChange() } }
+    /** Carte immobile, la coupe pas encore sûre : quelques images de plus, puis on s'en tient là jusqu'au prochain mouvement. */
+    private var relances = 0
+    fun repos() {
+        if (couche?.incertaine == true && !aspect.forme.sansBord && relances < 6) { relances++; carteVue.postDelayed(repeins, 60L) }
+        if (confie) { ecouteur?.repos(); hote.carreChange() }
+    }
     fun nord() { ecouteur?.nord() }
     fun vue3d(oui: Boolean) { ecouteur?.vue3d(oui) }
     /** Un toucher sur la carte ; vrai : un nom du bloc était dessous. */
@@ -178,7 +188,7 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
         c.aspect = aspect
         try {
             // Les noms de la carte (quartiers, villes) gardés chargés, sans rien dessiner, comme les lieux.
-            for (v in listOf(VEILLE_NOMS, VEILLE_LIEUX)) com.mapbox.bindgen.Value.fromJson(v).value?.let { s.addStyleLayer(it, null) }
+            for (v in listOf(VEILLE_NOMS, VEILLE_LIEUX, VEILLE_HAUTS)) com.mapbox.bindgen.Value.fromJson(v).value?.let { s.addStyleLayer(it, null) }
             val l = CustomLayer(COUCHE, c)
             if (sous != null && s.styleLayerExists(sous)) s.addLayerBelow(l, sous) else s.addLayer(l)
             couche = c
@@ -245,14 +255,16 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     }
 
     // --- les lieux et les noms des tuiles chargées ---
-    private suspend fun <T> cherche(source: String, lit: (Feature, PointGeo) -> T?): List<T> = suspendCancellableCoroutine { suite ->
+    private suspend fun <T> cherche(source: String, lit: (Feature, PointGeo) -> T?): List<T> =
+        cherche(source, Expression.literal(true)) { f -> (f.geometry() as? Point)?.let { lit(f, PointGeo(it.latitude(), it.longitude())) } }
+
+    private suspend fun <T> cherche(source: String, filtre: com.mapbox.bindgen.Value, lit: (Feature) -> T?): List<T> = suspendCancellableCoroutine { suite ->
         fun rends(l: List<T>) { if (suite.isActive) suite.resume(l) }
         runCatching {
-            carte.querySourceFeatures(Epingles.SOURCE_MAPBOX, SourceQueryOptions(listOf(source), Expression.literal(true))) { r ->
+            carte.querySourceFeatures(Epingles.SOURCE_MAPBOX, SourceQueryOptions(listOf(source), filtre)) { r ->
                 rends(runCatching {
                     r.value.orEmpty().mapNotNull { q ->
-                        val f = q.queriedFeature.feature
-                        (f.geometry() as? Point)?.let { lit(f, PointGeo(it.latitude(), it.longitude())) }
+                        lit(q.queriedFeature.feature)
                     }
                 }.getOrDefault(emptyList()))
             }
@@ -275,11 +287,20 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
         }
     }
 
+    override suspend fun hauts(): List<HautBloc> = cherche("building", com.mapbox.bindgen.Value.fromJson(HAUTS).value ?: Expression.literal(false)) { f ->
+        val bord = when (val g = f.geometry()) { is Polygon -> g.coordinates().firstOrNull(); is MultiPolygon -> g.coordinates().firstOrNull()?.firstOrNull(); else -> null }?.takeIf { it.isNotEmpty() } ?: return@cherche null
+        val metres = runCatching { f.getNumberProperty("height")?.toDouble() }.getOrNull() ?: return@cherche null
+        HautBloc(PointGeo(bord.sumOf { it.latitude() } / bord.size, bord.sumOf { it.longitude() } / bord.size), metres)
+    }
+
     override fun mini(contexte: Context): MiniBloc? = runCatching { MiniMapbox(contexte) }.getOrNull()
 
     companion object {
         const val COUCHE = "bloc-decoupe"
         private const val VEILLE_NOMS = """{"id":"bloc-veille-noms","type":"circle","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"place_label","paint":{"circle-radius":1,"circle-opacity":0}}"""
+        /** Les tours et les monuments : les seuls qui peuvent dépasser de la place libre. */
+        private const val HAUTS = """[">=",["number",["get","height"],0],60]"""
+        private const val VEILLE_HAUTS = """{"id":"bloc-veille-hauts","type":"fill","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"building","minzoom":13,"filter":$HAUTS,"paint":{"fill-opacity":0}}"""
         private const val VEILLE_LIEUX = """{"id":"bloc-veille-lieux","type":"circle","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"poi_label","minzoom":13,"paint":{"circle-radius":1,"circle-opacity":0}}"""
     }
 }

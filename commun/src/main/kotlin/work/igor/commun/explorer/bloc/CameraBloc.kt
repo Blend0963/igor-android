@@ -1,6 +1,8 @@
 package work.igor.commun.explorer.bloc
 
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
 import work.igor.commun.explorer.PointGeo
@@ -30,13 +32,13 @@ enum class SceneBloc { EXPLORER, ITINERAIRE, GUIDAGE }
 
 /**
  * La forme du bloc pour une image : [ouvert] 0 le bloc, 1 la carte à plat ou la rue ; [plein] 0 le bloc, 1 la ville plein
- * écran.
+ * écran ; [taille] sous 1 : le bloc entier est un peu plus petit, pour qu'un monument très haut tienne sous la recherche.
  */
-data class FormeBloc(val ouvert: Double, val plein: Double) {
+data class FormeBloc(val ouvert: Double, val plein: Double, val taille: Double = 1.0) {
     /** De combien le carré est ouvert, tous motifs confondus. */
     val part: Double get() = max(ouvert, plein)
     /** Le côté du carré (dp) : il grandit jusqu'à sortir de l'écran, sans fondu. */
-    fun cote(largeur: Double, hauteur: Double): Double = COTE + (2.4 * max(largeur, hauteur) - COTE) * part * part
+    fun cote(largeur: Double, hauteur: Double): Double = COTE * taille + (2.4 * max(largeur, hauteur) - COTE * taille) * part * part
     val sansBord: Boolean get() = part > 0.995
 
     companion object {
@@ -45,6 +47,9 @@ data class FormeBloc(val ouvert: Double, val plein: Double) {
         const val EPAISSEUR = 60.0
     }
 }
+
+/** Ce qui dépasse des toits : son pied, et sa hauteur (m). */
+data class HautBloc(val position: PointGeo, val metres: Double)
 
 /** Ce que la caméra doit prendre à cette image (null : ne pas y toucher). */
 data class Redresse(val pente: Double, val zoom: Double? = null, val cap: Double? = null)
@@ -89,6 +94,10 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
     private var recule = 0.0
     private var zoomAvant = Double.NaN
     private var quand = 0L
+    /** La taille du bloc (croquis 209), celle qu'il lui faut ici, et celle de l'image d'avant : le zoom la suit. */
+    private var taille = 1.0
+    var tailleVoulue = 1.0; private set
+    private var tailleAvant = 1.0
     private var bougeA = 0L
     private var cap = CAP
 
@@ -106,12 +115,14 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
 
     val pente: Double get() = PENTE * (1 - doux(plat)) + ((if (deuxD) 0.0 else PENTE_GUIDAGE) - PENTE * (1 - doux(plat))) * doux(guide)
 
-    fun formeBloc(): FormeBloc = FormeBloc(max(doux(plat), doux(guide)), doux(p))
+    fun formeBloc(): FormeBloc = FormeBloc(max(doux(plat), doux(guide)), doux(p), taille)
+
+    private val butTaille get() = if (scene != SceneBloc.EXPLORER || ville || tirage != null) 1.0 else tailleVoulue
 
     /** La brume du haut de l'écran, qui cache le bord des bâtiments quand la vue est penchée et ouverte. */
     val voile: Double get() = max(doux(guide), 0.75 * doux(p) * (1 - doux(plat)))
 
-    private fun reste(z: Double): Boolean = buts(z).let { abs(it.plat - plat) > 0.002 || abs(it.guide - guide) > 0.002 || abs(it.p - p) > 0.002 }
+    private fun reste(z: Double): Boolean = buts(z).let { abs(it.plat - plat) > 0.002 || abs(it.guide - guide) > 0.002 || abs(it.p - p) > 0.002 } || taille != butTaille
 
     private fun avance(z: Double, t: Long) {
         val dt = (t - quand).coerceIn(0, 50).toDouble(); quand = t
@@ -122,11 +133,27 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
         plat = vers(plat, b.plat, 850.0)
         guide = vers(guide, b.guide, 1300.0)
         p = if (tirage != null) b.p else vers(p, b.p, 750.0)
+        val n = butTaille
+        taille = if (!animer() || abs(n - taille) < 0.001) n else taille + (n - taille) * (1 - exp(-dt / 280))
+    }
+
+    /**
+     * La taille du bloc qui garde entier, sous la recherche, tout ce qui dépasse du carré vu par [v] ; 1 presque partout. [nue] :
+     * [v] est la vue d'un bloc de taille 1 (un vol qui commence). La ville posée dessus reste la même : le zoom suit la taille.
+     */
+    fun mesure(v: VueBloc, hauts: List<HautBloc>, nue: Boolean = false): Double {
+        val z = v.zoom - if (nue) 0.0 else log2(taille)
+        val demi = FormeBloc.COTE / 2 * Mercator.point(z) / Mercator.metre(v.centre.lat)
+        val dessus = if (z < ZOOM_HAUTS || v.pente < 1) emptyList() else hauts.filter { h -> v.ecart(h.position).let { (e, n) -> abs(e) < demi && abs(n) < demi } }
+        val limite = marges(0.0).haut + if (forme == FormeTelephone.PLIE) SOUS_RECHERCHE else 0.0
+        fun tient(s: Double) = v.copy(zoom = z + log2(s)).let { w -> dessus.all { h -> w.ecran(h.position, h.metres).let { it != null && it.y >= limite } } }
+        tailleVoulue = if (tient(1.0)) 1.0 else { var a = TAILLE_MIN; var b = 1.0; repeat(12) { val m = (a + b) / 2; if (tient(m)) a = m else b = m }; a }
+        return tailleVoulue
     }
 
     /** La caméra a bougé (un doigt, un vol) : ce qu'il faut corriger à cette image. */
     fun corrige(zoom: Double, capVu: Double, t: Long): Redresse {
-        avance(zoom, t)
+        avance(zoom, t); tailleAvant = taille
         if (zoom >= ZOOM_PLAT) cap = capVu
         return Redresse(pente,
             zoom = if (formeBloc().ouvert < 0.999 && zoom < ZOOM_SEUIL) ZOOM_SEUIL else null,
@@ -138,7 +165,8 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
     fun pas(zoom: Double, t: Long, libre: Boolean): PasBloc {
         avance(zoom, t)
         val d = p - pAvant; pAvant = p
-        val plus = if (libre && scene == SceneBloc.EXPLORER && zoom > 7) d * PLUS_PRES else 0.0
+        val s = log2(taille / tailleAvant); tailleAvant = taille
+        val plus = if (libre && scene == SceneBloc.EXPLORER && zoom > 7) d * PLUS_PRES + s else 0.0
         if (plus != 0.0) zoomAvant = zoom + plus
         return PasBloc(pente, plus, marges(), reste(zoom) || recule != 0.0)
     }
@@ -163,7 +191,7 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
     }
 
     /** Sans animation : tout à sa place (un pli, une reprise). */
-    fun pose(zoom: Double) { zoomAvant = zoom; recule = 0.0; val b = buts(zoom); plat = b.plat; guide = b.guide; p = b.p; pAvant = p }
+    fun pose(zoom: Double) { zoomAvant = zoom; recule = 0.0; val b = buts(zoom); plat = b.plat; guide = b.guide; p = b.p; pAvant = p; taille = butTaille; tailleAvant = taille }
 
     /** La place de l'interface autour de la carte, entre le volet sorti et rangé. */
     fun marges(part: Double = doux(p)): MargesVue = margesNues(part).let { it.copy(haut = it.haut + encartHaut, bas = it.bas + encartBas) }
@@ -215,6 +243,11 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
         val ZOOMS = listOf(14.85, 11.4, 5.0, 0.75)
         const val ZOOM_LIEU = 15.3
         const val OUVRE_MS = 850L
+        /** Ce que la recherche prend sous la marge du haut (dp), et un peu d'air ; le bloc ne descend jamais sous cette taille. */
+        const val SOUS_RECHERCHE = 24.0
+        const val TAILLE_MIN = 0.5
+        /** En dessous de ce zoom, les tuiles n'ont pas de bâtiment. */
+        const val ZOOM_HAUTS = 13.0
 
         fun doux(t: Double): Double = t * t * (3 - 2 * t)
         /** Un cap entre -180 et 180. */

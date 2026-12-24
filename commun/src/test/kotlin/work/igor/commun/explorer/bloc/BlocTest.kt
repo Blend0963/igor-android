@@ -139,13 +139,13 @@ class BlocTest {
     }
 
     @Test fun `les gris de la maquette passent la table de teintes sans changer`() {
-        val gris = listOf(StyleBloc.FOND, StyleBloc.EAU, StyleBloc.PARC, StyleBloc.RUE, StyleBloc.AUTOROUTE, StyleBloc.BATIMENT, StyleBloc.FRONTIERE, StyleBloc.sol(0.0), StyleBloc.sol(8.0), StyleBloc.sol(15.0))
+        val gris = listOf(StyleBloc.FOND, StyleBloc.EAU, StyleBloc.PARC, StyleBloc.RUE, StyleBloc.AUTOROUTE, StyleBloc.BATIMENT, StyleBloc.TOIT, StyleBloc.FRONTIERE, StyleBloc.sol(0.0), StyleBloc.sol(8.0), StyleBloc.sol(15.0))
         for (c in gris) { val v = c.drop(1).toInt(16); val (r, g, b) = teinte(v); assertTrue("$c -> $r $g $b", abs(r - (v shr 16)) <= 3 && abs(g - (v shr 8 and 255)) <= 3 && abs(b - (v and 255)) <= 3) }
     }
 
     @Test fun `un monument clair, un toit bleu, un arbre deviennent des gris de la maquette`() {
-        for (c in listOf(0xf4ead8, 0x4f7fc0, 0xffffff, 0xd08050)) { val (r, g, b) = teinte(c); assertTrue("$r $g $b", maxOf(r, g, b) <= 168 && maxOf(r, g, b) - minOf(r, g, b) <= 26) }
-        val (r, g, b) = teinte(0x74a558); assertTrue("$r $g $b", g > r && g > b && g < 110)
+        for (c in listOf(0xf4ead8, 0x4f7fc0, 0xffffff, 0xd08050)) { val (r, g, b) = teinte(c); assertTrue("$r $g $b", maxOf(r, g, b) in 90..128 && maxOf(r, g, b) - minOf(r, g, b) <= 26) }
+        val (r, g, b) = teinte(0x74a558); assertTrue("$r $g $b", g > r && g > b && g < 80)
     }
 
     @Test fun `la lumiere rend au sol la couleur demandee`() {
@@ -157,6 +157,30 @@ class BlocTest {
         assertEquals("#4b4843", StyleBloc.sol(0.8)); assertEquals("#2c2b2a", StyleBloc.sol(16.0)); assertEquals(StyleBloc.sol(14.85), StyleBloc.sol(15.3))
         var avant = StyleBloc.sol(0.0).drop(1).toInt(16)
         for (i in 0..200) { val v = StyleBloc.sol(i / 10.0).drop(1).toInt(16); for (d in listOf(0, 8, 16)) assertTrue(abs((v shr d and 255) - (avant shr d and 255)) <= 4); avant = v }
+    }
+
+    // --- un monument plus haut que la place (croquis 209) ---
+    private val tour = HautBloc(PointGeo(48.8582, 2.3465), 330.0)
+    private fun vueDe(c: CameraBloc, z: Double) = VueBloc(PointGeo(48.8568, 2.3480), z, CameraBloc.CAP, CameraBloc.PENTE, 411.0, 914.0, c.marges())
+
+    @Test fun `un monument trop haut fait reculer le bloc juste assez, avec la meme ville dessus`() {
+        val c = CameraBloc { true }; c.encartHaut = 30.0; c.pose(14.85); var v = vueDe(c, 14.85)
+        val limite = 84.0 + 30 + 24
+        assertTrue("sans recul il est coupé", v.ecran(tour.position, tour.metres)!!.y < limite)
+        c.mesure(v, listOf(tour)); var t = 0L; var saut = 0.0
+        repeat(200) { t += 16; val p = c.pas(v.zoom, t, true); saut = maxOf(saut, abs(p.plusZoom)); v = v.copy(zoom = v.zoom + p.plusZoom) }
+        val s = c.formeBloc().taille; assertTrue("$s", s in .5..0.95); assertTrue("$saut", saut < .06)
+        assertEquals(14.85 + kotlin.math.log2(s), v.zoom, 1e-3); assertEquals(285 * s, c.formeBloc().cote(411.0, 914.0), 1e-6)
+        val y = v.ecran(tour.position, tour.metres)!!.y; assertTrue("$y", y >= limite - .5 && y < limite + 6); assertFalse(c.pas(v.zoom, t + 16, true).encore)
+        c.mesure(v, listOf(tour)); repeat(20) { t += 16; assertEquals(0.0, c.pas(v.zoom, t, true).plusZoom, 1e-3) }
+        c.ville = true; repeat(200) { t += 16; v = v.copy(zoom = v.zoom + c.pas(v.zoom, t, true).plusZoom) }
+        assertEquals(14.85 + CameraBloc.PLUS_PRES, v.zoom, 5e-3); assertEquals(1.0, c.formeBloc().taille, 1e-6)
+    }
+
+    @Test fun `un quartier ordinaire, une tour hors du bloc ou la vue de haut ne changent rien`() {
+        val c = CameraBloc { true }; c.pose(14.85); val v = vueDe(c, 14.85)
+        for (l in listOf(emptyList(), listOf(HautBloc(v.centre, 70.0)), listOf(HautBloc(PointGeo(48.88, 2.348), 330.0)))) assertEquals(1.0, c.mesure(v, l), 0.0)
+        assertEquals(1.0, c.mesure(v.copy(pente = 0.0), listOf(tour)), 0.0); assertEquals(1.0, c.mesure(v.copy(zoom = 11.0), listOf(tour)), 0.0)
     }
 
     // --- les noms ---

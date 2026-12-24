@@ -21,6 +21,14 @@ interface Gl {
     fun matrice(u: Int, m: FloatArray)
     fun active(quoi: Int, oui: Boolean)
     fun melange(source: Int, dest: Int)
+    /** Comment comparer à la profondeur déjà là ([PAS_PLUS_LOIN], [PLUS_LOIN]), et si l'on y écrit. */
+    fun profondeur(compare: Int, ecrit: Boolean)
+    /** Des pixels de ce dessin passeraient-ils ? La réponse vient à une image suivante. */
+    fun question(): Int
+    fun demande(question: Int, dessine: () -> Unit)
+    /** null : la carte graphique n'a pas encore répondu. */
+    fun reponse(question: Int): Boolean?
+    fun oublieQuestion(question: Int)
     fun ecritCouleur(oui: Boolean)
     fun faces(avant: Int, cachees: Int)
     fun dessine(s: Sommets, nombre: Int)
@@ -34,6 +42,7 @@ interface Gl {
         const val REEL = GLES30.GL_FLOAT
         const val MELANGE = GLES30.GL_BLEND; const val PROFONDEUR = GLES30.GL_DEPTH_TEST; const val FACES = GLES30.GL_CULL_FACE; const val POCHOIR = GLES30.GL_STENCIL_TEST; const val CISEAUX = GLES30.GL_SCISSOR_TEST
         const val UN = GLES30.GL_ONE; const val ZERO = GLES30.GL_ZERO; const val RESTE = GLES30.GL_ONE_MINUS_SRC_ALPHA
+        const val PAS_PLUS_LOIN = GLES30.GL_LEQUAL; const val PLUS_LOIN = GLES30.GL_GREATER
         const val DIRECT = GLES30.GL_CCW; const val DERRIERE = GLES30.GL_BACK
         fun octets(n: Int): ByteBuffer = ByteBuffer.allocateDirect(n).order(ByteOrder.nativeOrder())
     }
@@ -75,6 +84,15 @@ object GlAndroid : Gl {
     override fun matrice(u: Int, m: FloatArray) = GLES30.glUniformMatrix4fv(u, 1, false, m, 0)
     override fun active(quoi: Int, oui: Boolean) = if (oui) GLES30.glEnable(quoi) else GLES30.glDisable(quoi)
     override fun melange(source: Int, dest: Int) { GLES30.glBlendEquation(GLES30.GL_FUNC_ADD); GLES30.glBlendFunc(source, dest) }
+    override fun profondeur(compare: Int, ecrit: Boolean) { GLES30.glDepthFunc(compare); GLES30.glDepthMask(ecrit) }
+    override fun question(): Int = IntArray(1).also { GLES30.glGenQueries(1, it, 0) }[0]
+    override fun demande(question: Int, dessine: () -> Unit) { GLES30.glBeginQuery(GLES30.GL_ANY_SAMPLES_PASSED, question); try { dessine() } finally { GLES30.glEndQuery(GLES30.GL_ANY_SAMPLES_PASSED) } }
+    override fun reponse(question: Int): Boolean? {
+        val r = IntArray(1); GLES30.glGetQueryObjectuiv(question, GLES30.GL_QUERY_RESULT_AVAILABLE, r, 0)
+        if (r[0] == 0) return null
+        GLES30.glGetQueryObjectuiv(question, GLES30.GL_QUERY_RESULT, r, 0); return r[0] != 0
+    }
+    override fun oublieQuestion(question: Int) = GLES30.glDeleteQueries(1, intArrayOf(question), 0)
     override fun ecritCouleur(oui: Boolean) = GLES30.glColorMask(oui, oui, oui, oui)
     override fun faces(avant: Int, cachees: Int) { GLES30.glFrontFace(avant); GLES30.glCullFace(cachees) }
     override fun dessine(s: Gl.Sommets, nombre: Int) { GLES30.glBindVertexArray(s.tableau); GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, nombre) }
