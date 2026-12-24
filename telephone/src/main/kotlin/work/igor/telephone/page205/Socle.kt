@@ -49,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -159,10 +160,17 @@ fun Socle(
 
         // Les pages de la rangée : le doigt les fait glisser ; un onglet touché les fait glisser aussi.
         val pager = rememberPagerState(initialPage = rang.coerceAtLeast(0), initialPageOffsetFraction = glissement) { enRang.size }
-        LaunchedEffect(rang, enRang.size) { if (rang >= 0 && pager.currentPage != rang) { if (kotlin.math.abs(pager.currentPage - rang) > 2) pager.scrollToPage(rang + if (pager.currentPage > rang) 1 else -1); pager.animateScrollToPage(rang) } }
+        // On y est mené (un onglet, la barre, un widget) : la page voisine, où un long trajet se pose avant de finir, n'est pas un choix.
+        val mene = remember { mutableIntStateOf(0) }
+        LaunchedEffect(rang, enRang.size) {
+            if (rang >= 0 && pager.currentPage != rang) {
+                mene.intValue++
+                try { if (kotlin.math.abs(pager.currentPage - rang) > 2) pager.scrollToPage(rang + if (pager.currentPage > rang) 1 else -1); pager.animateScrollToPage(rang) } finally { mene.intValue-- }
+            }
+        }
         val montree by rememberUpdatedState(courante); val change by rememberUpdatedState(onPage)
         LaunchedEffect(pager, enRang.map { it.cle }) {
-            snapshotFlow { pager.settledPage }.collect { p -> val c = enRang.getOrNull(p)?.cle; if (c != null && c != montree && enRang.any { it.cle == montree }) change(c) }
+            snapshotFlow { if (mene.intValue > 0 || pager.isScrollInProgress) null else pager.settledPage }.collect { p -> val c = p?.let(enRang::getOrNull)?.cle; if (c != null && c != montree && enRang.any { it.cle == montree }) change(c) }
         }
         val enHaut = remember { DessusSocle() }
         CompositionLocalProvider(LocalMargesSocle provides marges, LocalDessusSocle provides enHaut) { HoteDessus(enHaut) {
