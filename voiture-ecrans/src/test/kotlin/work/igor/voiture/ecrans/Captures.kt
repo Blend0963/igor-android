@@ -247,6 +247,13 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         capture(tel(JeuRoute.route(g.copy(reste = g.reste!!.copy(etape = g.reste!!.etape!!.copy(nom = "Boulangerie-pâtisserie de la place du Grand Marché"))))))
     }
     @Test fun routeJonction() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE, JeuRoute.JONCTION))) }
+    /** La fiche d'un point touché de la frise, au-dessus de lui (croquis 201) : une station, ses prix et son étape. */
+    @Test fun routeStation() {
+        val r = JeuRoute.route(JeuRoute.GUIDEE, JeuRoute.JONCTION); val f = r.frise!!
+        val id = f.points.first { it.sorte == work.igor.commun.guidage.frise.SorteFrise.Station }.id
+        val v = work.igor.commun.guidage.frise.Vignettes().also { it.touchePoint(id, f, Jeu.MAINTENANT) }.vue(f, JeuRoute.GUIDEE, 87.0, Jeu.MAINTENANT, java.time.ZoneOffset.UTC)!!
+        assertTrue(capture(tel(r.copy(vignette = v))).cibles.any { it == "Ajouter en étape" })
+    }
     @Test fun routeMoteurSport() { capture(tel(JeuRoute.route(avant = { JeuRoute.pousse(it) }))) }
     @Test fun routeItineraires() { capture(tel(JeuRoute.route(JeuRoute.ITINERAIRES))) }
     @Test fun routeEncartIgor() {

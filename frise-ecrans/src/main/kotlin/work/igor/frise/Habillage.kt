@@ -53,8 +53,15 @@ class HabillageFrise(
     val police: FontFamily,
     val cible: Dp,
     val indication: Indication?,
+    val peau: PeauVignette? = null,
     val barre: @Composable (part: Float, teinte: Color, modifier: Modifier) -> Unit,
 )
+
+/**
+ * La matière propre d'une vignette (l'autoradio, croquis 201) : sa [carte] (fond, ombre, marges), son [bouton] et sa
+ * [largeur]. Sans elle : la carte bordée de sa teinte, avec sa pointe.
+ */
+class PeauVignette(val largeur: Dp, val carte: (Modifier) -> Modifier, val marges: Modifier, val bouton: @Composable (nom: String, onClick: () -> Unit) -> Unit)
 
 /** Une cible tactile : un bouton pour TalkBack, au moins [HabillageFrise.cible] de côté, avec le toucher de l'écran. */
 fun Modifier.cibleFrise(h: HabillageFrise, nom: String, onClick: () -> Unit): Modifier =

@@ -39,7 +39,6 @@ import work.igor.commun.guidage.frise.Vignettes
 import work.igor.commun.guidage.frise.VueFrise
 import work.igor.fleches.DistanceTenue
 import work.igor.frise.*
-import work.igor.frise.LARGEUR_VIGNETTE
 import work.igor.frise.Vignette
 import work.igor.theme.Lettres
 import work.igor.theme.Retour
@@ -154,29 +153,27 @@ private fun BoxScope.Bas(v: Vue, r: RouteVue, frise: VueFrise, rue: Boolean) {
     FriseRoute(frise, Modifier.align(Alignment.BottomStart).fillMaxWidth(), choisi = r.vignette?.id, versEtape = r.guidage.etape != null) { v.geste(GesteAutoradio.PointFrise(it)) }
     val vignette = r.vignette ?: return
     val place = frise.place(vignette.id) ?: return
-    PoseVignette(place) { flecheX ->
+    PoseVignette(place) {
         val etape = Vignettes.etape(frise, vignette.id)
         Vignette(
-            vignette, HABILLAGE_AUTORADIO, flecheX = flecheX, onToucher = { v.geste(GesteAutoradio.ToucheVignette) },
+            vignette, HABILLAGE_AUTORADIO, onToucher = { v.geste(GesteAutoradio.ToucheVignette) },
             onAjouterEtape = etape?.let { g -> { v.geste(GesteAutoradio.Trajet(g)) } },
             onLigne = { v.geste(GesteAutoradio.PointFrise(it)) },
         )
     }
 }
 
-/** La vignette au-dessus de son point de la frise, aux cotes d'avant ; sa flèche vise le point. */
+/** La fiche au-dessus de son point de la frise (croquis 201) : 130 à gauche de la pastille, 14 au-dessus, jamais hors du milieu. */
 @Composable
-private fun BoxScope.PoseVignette(part: Double, contenu: @Composable (Float) -> Unit) {
+private fun BoxScope.PoseVignette(part: Double, contenu: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.matchParentSize()) {
-        val ici = LocalDensity.current; val ancienne = LocalDensiteAncienne.current ?: ici
-        val large = with(ici) { with(ancienne) { LARGEUR_VIGNETTE.toPx() }.toDp() }
-        val contenuFrise = maxWidth.value - 2 * PlaceFrise.MARGE
-        val pointe = (PlaceFrise.MARGE + PlaceFrise.x(contenuFrise, part)).dp
-        val gauche = (pointe - large / 2).coerceIn(0.dp, (maxWidth - large).coerceAtLeast(0.dp))
-        val fleche = ((pointe - gauche) / large).coerceIn(0.08f, 0.92f)
-        Box(Modifier.align(Alignment.BottomStart).padding(start = gauche, bottom = 74.dp)) { CotesAnciennes { contenu(fleche) } }
+        val x = PlaceFrise.MARGE + PlaceFrise.x(maxWidth.value - 2 * PlaceFrise.MARGE, part) - PlaceFrise.RAYON
+        val gauche = (x - 130).coerceIn(0.0, (maxWidth.value - LARGEUR_FICHE).toDouble().coerceAtLeast(0.0)).dp
+        Box(Modifier.align(Alignment.BottomStart).padding(start = gauche, bottom = 82.dp)) { contenu() }
     }
 }
+
+private const val LARGEUR_FICHE = 290f
 
 /** Un bouton de la barre du GPS touché. */
 private fun actionGps(v: Vue, r: RouteVue, a: ActionBouton) {
