@@ -1,0 +1,96 @@
+package work.igor.voiture.ecrans
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** Les pictogrammes de l'autoradio (croquis 201) : au trait, sur une grille de 24, bouts ronds. */
+enum class Trait(trace: String) {
+    Tel("M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"),
+    Nav("M21 3 3 10.5l7.5 3L13.5 21z"),
+    Note("M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM9 18V6l11-2v12"),
+    Radio("M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM6 8l11-5M14 12h4M14 16h4M6 14a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z"),
+    Video("M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3zM10 9l5 3-5 3z"),
+    Son("M5 20v-8M12 20V4M19 20v-5"),
+    Plus("M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"),
+    Loupe("M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0zM15.5 15.5 21 21"),
+    Maison("M4 11l8-7 8 7v9h-5v-6H9v6H4z"),
+    Pompe("M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M4 20h11M7.5 8h4M14 11h2a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V9l-3-3"),
+    Etape("M10 21s-6-5.6-6-11a6 6 0 0 1 12 0M18 13v8M14 17h8M8 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"),
+    Trajet("M8 21 10.5 3M16 21 13.500 3M12 6v2M12 12v2M12 18v2"),
+    Voix("M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"),
+    Stop("M8.5 6.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z"),
+    Radar("M5 7h9a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-9a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2zM6.2 11a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0zM16 9l5-2v8l-5-2M9 15v5"),
+    Alerte("M12 4 21 20H3zM12 10v4M12 17v.1"),
+    Drap("M6 21V4h12l-3 4 3 4H6"),
+    Peage("M4 20V9h6v11M10 12h10M3 20h18"),
+    Pluie("M7 14a4 4 0 1 1 1-7.8A5 5 0 0 1 17.500 8 3 3 0 0 1 17 14zM8 18l-1 2M12 18l-1 2M16 18l-1 2"),
+    Auto("M4 16v-3.500L6 7.500A2 2 0 0 1 8 6h8a2 2 0 0 1 2 1.500l2 5V16zM4 12.500h16M6 16v2M18 16v2"),
+    Prec("M7 5v14M18 6l-8 6 8 6z"),
+    Pause("M8.500 5v14M15.500 5v14"),
+    Suiv("M17 5v14M6 6l8 6-8 6z"),
+    Huile("M3 11h4l2-2h6l5-2-3 9H7a4 4 0 0 1-4-4zM21 12c1 1.500 1 2.500 0 3"),
+    Filtre("M4 5h16l-6 7v7l-4-2v-5z"),
+    Roue("M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM12 4v5.500M12 14.500V20M4 12h5.500M14.500 12H20"),
+    Ok("M5 12.500l4.500 4.500L19 7"),
+    Liste("M8 6h12M8 12h12M8 18h12M4 6v.1M4 12v.1M4 18v.1"),
+    Effacer("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"),
+    Relire("M20 11a8 8 0 1 0-2 6M20 5v6h-6"),
+    Clef("M14 6a4 4 0 0 1 5-1l-2.500 2.500 1.500 2 2.500-1a4 4 0 0 1-6 4L8 19a2 2 0 0 1-3-3l6.500-6.500A4 4 0 0 1 14 6z"),
+    Gps("M6 12a6 6 0 1 0 12 0a6 6 0 1 0 -12 0zM12 2v4M12 18v4M2 12h4M18 12h4"),
+    Ecran("M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM9 21h6"),
+    Info("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 11v5M12 8v.1"),
+    Droit("M12 21V4M7 9l5-5 5 5"),
+    Droite("M8 21v-8a4 4 0 0 1 4-4h7M15 4l5 5-5 5"),
+    Rond("M10 22v-5M5 11.5a5 5 0 1 0 10 0a5 5 0 1 0 -10 0zM15 9.500 20 7M16 5l4.500 1.800L18.500 11"),
+    Sortie("M9 21v-7c0-4 3-5 8-9M12 4l5.500.6L18 10"),
+    Mess("M4 5h16v11H10l-5 4v-4H4z"),
+    Gauche("M16 21v-8a4 4 0 0 0-4-4H5M9 4 4 9l5 5"),
+    AiguG("M17 21V6L7 15M7 8v7h7"),
+    BifG("M12 21v-7L6 5M5 10V4h6M12 14l6-9"),
+    /** Un pictogramme que le croquis ne montre pas, dessiné dans la même famille. */
+    Valise("M4 9a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM9 7V5.500a1.500 1.500 0 0 1 1.500-1.500h3A1.500 1.500 0 0 1 15 5.500V7M4 12.500h16"),
+    VoixMuette("M4 9.500v5h4l5 4v-13l-5 4zM17 10l4 4M21 10l-4 4"),
+    VoixBasse("M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4 4 0 0 1 0 6"),
+    Lecture("M8 5l11 7-11 7z"),
+    Monter("M6 13l6-6 6 6M6 19l6-6 6 6"),
+    Descendre("M6 5l6 6 6-6M6 11l6 6 6-6"),
+    Coupe("M4 4l16 16M7 12a7 7 0 0 1 3-1.500M4.500 8.500A11 11 0 0 1 8 6.700M12 6a11 11 0 0 1 7.500 2.500M14.500 11A7 7 0 0 1 17 12M12 18v.1"),
+    Envoi("M12 20V5M6 11l6-6 6 6"),
+    Marche("M12 4v8M7.500 6.500a7 7 0 1 0 9 0"),
+    Euro("M17 7a6 6 0 1 0 0 10M5 10.500h8M5 13.500h8"),
+    Neige("M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9"),
+    Vent("M3 9h11a2.500 2.500 0 1 0-2.500-2.500M3 13h15a2.500 2.500 0 1 1-2.500 2.500M3 17h8"),
+    Brouillard("M5 8h14M3 12h18M6 16h12"),
+    Orage("M7 13a4 4 0 1 1 1-7.800A5 5 0 0 1 17.500 7 3 3 0 0 1 17 13M13 11l-3 5h4l-3 5"),
+    Nuage("M7 17a4 4 0 1 1 1-7.800A5 5 0 0 1 17.500 11 3 3 0 0 1 17 17z"),
+    Soleil("M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"),
+    Suite("M6 12v.1M12 12v.1M18 12v.1"),
+    ;
+
+    /** Le tracé, lu une seule fois. */
+    val chemin: Path by lazy { PathParser().parsePathString(trace).toPath() }
+}
+
+/** Dessine [t] dans un carré de [taille] pixels posé en [coin] ; [epais] : le trait, sur la grille de 24. */
+fun DrawScope.dessineTrait(t: Trait, couleur: Color, coin: Offset, taille: Float, epais: Float = 1.8f) {
+    translate(coin.x, coin.y) { scale(taille / 24f, pivot = Offset.Zero) { drawPath(t.chemin, couleur, style = Stroke(epais, cap = StrokeCap.Round, join = StrokeJoin.Round)) } }
+}
+
+@Composable
+fun AuTrait(t: Trait, couleur: Color, taille: Dp = 24.dp, modifier: Modifier = Modifier, epais: Float = 1.8f) {
+    Canvas(modifier.size(taille)) { dessineTrait(t, couleur, Offset.Zero, size.minDimension, epais) }
+}

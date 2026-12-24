@@ -74,23 +74,6 @@ class LueursFondTest {
         assertNull(LueursFond.maison(listOf(e("alarm_control_panel.camille", "armed_home")), enDirect = true).haut)
     }
 
-    @Test fun `l'autoradio, une lueur derriere le guidage, de la couleur de la fleche`() {
-        fun route(guide: Boolean = true, etape: Boolean = false, degrade: Boolean = false, radar: Boolean = false) = LueursFond.route(guide, etape, degrade, radar)
-        assertEquals(Voulues.AUCUNE, route(guide = false))
-        assertEquals(Voulues.AUCUNE, route(guide = false, etape = true))
-        assertEquals(Teinte.SARCELLE, route().bas!!.teinte)
-        assertEquals(Teinte.VIOLET, route(etape = true).bas!!.teinte)
-        assertEquals(Teinte.AMBRE, route(degrade = true).bas!!.teinte)
-        assertEquals(Teinte.AMBRE, route(degrade = true, etape = true).bas!!.teinte)
-        assertNull(route().haut)
-        // Le rouge du radar s'ajoute derrière la vitesse, il ne remplace pas la lueur du trajet ; il arrive en 0,6 s.
-        val r = route(etape = true, radar = true)
-        assertEquals(Teinte.ROUGE, r.haut!!.teinte); assertEquals(Teinte.VIOLET, r.bas!!.teinte)
-        assertEquals(600, LueursFond.dureeMs(r.haut)); assertEquals(2_000, LueursFond.dureeMs(r.bas))
-        // Un radar sans trajet : le rouge seul.
-        assertEquals(Teinte.ROUGE, route(guide = false, radar = true).haut!!.teinte)
-    }
-
     // ----- la couleur réelle des lampes (demande du 23 décembre 2026) -----
     private fun composantes(c: Long) = Triple((c shr 16 and 0xFF).toInt(), (c shr 8 and 0xFF).toInt(), (c and 0xFF).toInt())
 

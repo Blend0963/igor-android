@@ -82,6 +82,13 @@ class LueursTest {
         assertEquals(PlaceLueurs.AUTORADIO, PlaceLueurs.de(true, 1024f, 600f))
     }
 
+    @Test fun `la planche de l'autoradio suit l'ecran`() {
+        assertEquals(1280f to 720f, PlancheAutoradio.taille(853.3f, 480f))
+        assertEquals(1190f to 698f, PlancheAutoradio.taille(1024f, 600f))
+        assertEquals(480f / 720f, PlancheAutoradio.echelle(853.3f, 480f), 0.001f)
+        assertEquals(600f / 698f, PlancheAutoradio.echelle(1024f, 600f), 0.001f)
+    }
+
     @Test fun `une couleur au milieu, deux de chaque cote, trois partout et moins fortes`() {
         fun v(vararg c: Long) = LueursFond.maison(true, 3, false, false, false, c.toList()).haut!!.voulue()
         v(0xFF0000FFL).let { assertEquals(0f, it.milieu!!.couleur.red, 0f); assertEquals(null, it.gauche); assertEquals(null, it.droite) }

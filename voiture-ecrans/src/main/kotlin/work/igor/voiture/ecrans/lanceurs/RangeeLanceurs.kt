@@ -1,17 +1,15 @@
 package work.igor.voiture.ecrans.lanceurs
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,24 +20,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.Text
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import work.igor.voiture.ecrans.relief
-import work.igor.voiture.ecrans.pleinRouge
 import work.igor.theme.verre
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.GenreApplication
 import work.igor.voiture.ecrans.Icone
+import work.igor.voiture.ecrans.Jauge
 import work.igor.voiture.ecrans.Oeil
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.cible
 import work.igor.voiture.ecrans.icone
+import work.igor.voiture.ecrans.pleinRouge
+import work.igor.voiture.ecrans.relief
+import work.igor.voiture.ecrans.route.Chercher
 import work.igor.voiture.ecrans.route.PictoTrace
+import work.igor.voiture.ecrans.route.Stations
 import work.igor.voiture.ecrans.route.TracesRoute
+import work.igor.voiture.ecrans.styleTexte
 
 /** Le pictogramme d'un lanceur : celui de son genre (jamais un logo), ou celui de l'écran d'Igor. */
 internal fun traceLanceur(v: LanceurVu): String = v.picto?.trace ?: when (val l = v.lanceur) {
@@ -52,25 +51,6 @@ internal fun traceLanceur(v: LanceurVu): String = v.picto?.trace ?: when (val l 
         EcranLanceur.Diagnostic -> Icone.Moteur.trace
         EcranLanceur.Carnet -> Icone.Journal.trace
         EcranLanceur.Reglages -> Icone.Reglages.trace
-    }
-}
-
-/**
- * La rangée des lanceurs en bas de l'écran Route : « Parler à Igor », les lanceurs visibles
- * ([BarreLanceurs.visibles]), « Plus ». Moins de six lanceurs : les tuiles s'élargissent. [parlerActif] : faux hors
- * ligne (« Parler à Igor » grisé, croquis 68 écran 9).
- */
-@Composable
-fun RangeeLanceurs(
-    lanceurs: List<LanceurVu>, onLanceur: (Lanceur) -> Unit, onParler: () -> Unit, onPlus: () -> Unit,
-    parlerActif: Boolean = true, modifier: Modifier = Modifier,
-) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val m = Modifier.weight(1f).fillMaxHeight()
-        // Croquis 170 : « Arrêté » ou « Annulé » y reste 1,5 s quand la zone de la voix y rentre.
-        TuileLanceur(work.igor.voiture.ecrans.LocalMotParler.current ?: "Parler à Igor", null, m, actif = parlerActif, oeil = true, onClick = onParler)
-        for (v in lanceurs.take(BarreLanceurs.PLACES)) TuileLanceur(v.nom, traceLanceur(v), m) { onLanceur(v.lanceur) }
-        TuileLanceur("Plus", Icone.Plus.trace, m, onClick = onPlus)
     }
 }
 

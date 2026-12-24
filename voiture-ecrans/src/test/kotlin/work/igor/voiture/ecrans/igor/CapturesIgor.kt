@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +36,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import work.igor.voiture.Trajet
+import work.igor.voiture.ecrans.tropPetite
 import work.igor.voiture.ecrans.CIBLE
 import work.igor.voiture.ecrans.Carte
 import work.igor.voiture.ecrans.Couleurs
@@ -88,7 +88,7 @@ abstract class CapturesIgor(config: DeviceConfig) {
     private fun Ecran(s: SortieIgor, milieu: (@Composable (Modifier) -> Unit)? = null) {
         Planche {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().height(CIBLE).fondBandeauIgor(s.bandeauRougi).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(CIBLE).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     OeilIgor(s) {}
                     Texte("Igor", 20, poids = FontWeight.Medium, modifier = Modifier.padding(start = 9.dp), lignes = 1)
                     Texte("prête", 15, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 9.dp))
@@ -140,7 +140,7 @@ abstract class CapturesIgor(config: DeviceConfig) {
                     val clic = n.config.getOrNull(SemanticsActions.OnClick) ?: continue
                     val nom = clic.label ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
                     c += nom
-                    if (n.size.width < min || n.size.height < min) p += "$nom (${n.size.width} × ${n.size.height} px)"
+                    if (n.tropPetite(min)) p += "$nom (${n.size.width} × ${n.size.height} px)"
                 }
                 cibles = c; petites = p
             }) { contenu() }

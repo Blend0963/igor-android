@@ -156,6 +156,18 @@ class VueMilieuTest {
         return t - 500
     }
 
+    @Test fun `a radar interrupts the engine view at once, a short pull never makes the screen beat`() {
+        val m = VueMilieu(); var t = tire(m, t0, 60.0)
+        assertTrue(m.vue(entree(t)).milieu is Milieu.Moteur)
+        // L'alerte n'attend pas la fin de la vue moteur.
+        assertTrue(m.vue(entree(t + 500, sansTel = RadarTrame(300, "Radar fixe"))).milieu is Milieu.Radar)
+        // Une poussée d'une seconde ou deux : la vue s'ouvre une fois, tient, et ne bat pas.
+        val n = VueMilieu(); t = tire(n, t0, 60.0); var changements = 0; var avant = n.vue(entree(t)).milieu::class
+        val fin = t + 18_000
+        while (t < fin) { t += 500; n.mesure(MesuresMoteur(96.0, regime = if ((t / 1000) % 4 < 2) 3600.0 else 1900.0, charge = if ((t / 1000) % 4 < 2) 95.0 else 15.0, turboBar = 0.4), t); val c = n.vue(entree(t)).milieu::class; if (c != avant) changements++; avant = c }
+        assertEquals(0, changements)
+    }
+
     @Test fun `a real pull opens the engine view, held twenty seconds, never while guided`() {
         val m = VueMilieu()
         var t = tire(m, t0, 60.0)

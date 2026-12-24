@@ -1,7 +1,6 @@
 package work.igor.voiture.ecrans.route
 
 import work.igor.frise.*
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -45,6 +44,7 @@ import work.igor.commun.guidage.SortePoint
 import work.igor.commun.guidage.TrameGuidage
 import work.igor.commun.guidage.VirageSuivant
 import work.igor.commun.guidage.VirageTrame
+import work.igor.voiture.ecrans.tropPetite
 import work.igor.voiture.ecrans.Carte
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Planche
@@ -54,8 +54,6 @@ import work.igor.voiture.guidage.Ambiance
 import work.igor.voiture.guidage.EtatColonne
 import work.igor.voiture.guidage.EtatGuidage
 import work.igor.commun.guidage.frise.Frise
-import work.igor.voiture.guidage.JonctionAffichee
-import work.igor.voiture.guidage.JonctionModele
 import work.igor.voiture.guidage.NiveauRadar
 import work.igor.voiture.guidage.PanneauRadar
 import work.igor.commun.guidage.frise.SorteFrise
@@ -110,8 +108,8 @@ private val ROND_POINT = JonctionTrame("rond_point", 60, cote = "d", branches = 
 /** Un carrefour compliqué (croquis 88 : la patte d'oie, deux branches à 30°), comme le téléphone l'envoie. */
 private val PATTE_OIE = JonctionTrame("patte_oie", 50, cote = "d", angle = 30, suivant = VirageSuivant("flag-checkered", "Arrivée : Bureau", 2_300))
 
-private fun guidage(t: TrameGuidage, adresse: AdresseVoiture? = null, jx: JonctionAffichee? = null): VueGuidage =
-    EtatGuidage(UTC).apply { recoit(t, T0) }.vue(Ambiance(T0, adresse = adresse, jonction = jx))
+private fun guidage(t: TrameGuidage, adresse: AdresseVoiture? = null): VueGuidage =
+    EtatGuidage(UTC).apply { recoit(t, T0) }.vue(Ambiance(T0, adresse = adresse))
 
 private val FRISE: VueFrise = Frise.vue(GUIDEE, T0, T0, 92.0, UTC)!!
 private fun id(sorte: SorteFrise, nom: String) = FRISE.points.first { it.sorte == sorte && it.source?.nom == nom }.id
@@ -158,7 +156,7 @@ abstract class CapturesGuidage(config: DeviceConfig) {
             val clic = n.config.getOrNull(SemanticsActions.OnClick) ?: continue
             val nom = clic.label ?: texte
             cibles += nom
-            if (n.size.width < min || n.size.height < min) petites += "$nom (${n.size.width} × ${n.size.height} px)"
+            if (n.tropPetite(min)) petites += "$nom (${n.size.width} × ${n.size.height} px)"
         }
         return Releve(cibles, petites, textes)
     }
@@ -193,50 +191,47 @@ abstract class CapturesGuidage(config: DeviceConfig) {
 
     @Test fun jonctionSortie() {
         val t = GUIDEE.copy(virage = VirageTrame("arrow-right-top", 600, "Sortie 17 · Saint-Imaginaire", rue = "A 99"), jonction = SORTIE, route = RouteTrame("A 99", 130))
-        val jx = JonctionAffichee(SORTIE, 600.0)
         val r = capture {
             Montage(
-                gauche = { ColonneGuidage(guidage(t, jx = jx), it) },
-                milieu = { CadreJonction(JonctionModele.vue(SORTIE, 600.0, t.virage), it) },
+                gauche = { ColonneGuidage(guidage(t), it) },
+                milieu = { CadreVirage(SORTIE, it, t.virage) },
                 frise = false,
             )
         }
-        assertTrue(r.textes.any { it.contains("après la sortie") })
-        assertTrue(r.textes.any { it.contains("Tournez à droite") })
+        // La colonne dit la manœuvre en cours (croquis 206) : la même que la route dessinée, plus celle d'après.
+        assertTrue(r.textes.any { it.contains("Saint-Imaginaire") })
     }
 
     @Test fun jonctionRondPoint() {
         val t = GUIDEE.copy(virage = VirageTrame("rotate-left", 60, "Au rond-point, 3e sortie", rue = "Rue des Écoles"), jonction = ROND_POINT, route = RouteTrame("Avenue de la Gare", 50))
-        val jx = JonctionAffichee(ROND_POINT, 60.0)
         // Croquis 88 : le rond-point vu de dessus, la voiture à 60 m sur le tracé, la sortie à prendre dans sa pastille.
         val r = capture {
             Montage(
-                gauche = { ColonneGuidage(guidage(t, AdresseVoiture(ville = "Val-Songe"), jx), it) },
-                milieu = { CadreJonction(JonctionModele.vue(ROND_POINT, 60.0, t.virage), it) },
+                gauche = { ColonneGuidage(guidage(t, AdresseVoiture(ville = "Val-Songe")), it) },
+                milieu = { CadreVirage(ROND_POINT, it, t.virage) },
                 frise = false,
             )
         }
-        assertTrue(r.textes.any { it.contains("après le rond-point") })
+        assertTrue(r.textes.any { it.contains("Au rond-point, 3e sortie") })
     }
 
     @Test fun jonctionCarrefourComplique() {
         val t = GUIDEE.copy(virage = VirageTrame("arrow-top-right", 50, "Serrez à droite", rue = "Rue des Tilleuls"), jonction = PATTE_OIE, route = RouteTrame("Rue des Tilleuls", 50))
-        val jx = JonctionAffichee(PATTE_OIE, 50.0)
         val r = capture {
             Montage(
-                gauche = { ColonneGuidage(guidage(t, jx = jx), it) },
-                milieu = { CadreJonction(JonctionModele.vue(PATTE_OIE, 50.0, t.virage), it) },
+                gauche = { ColonneGuidage(guidage(t), it) },
+                milieu = { CadreVirage(PATTE_OIE, it, t.virage) },
                 frise = false,
             )
         }
-        assertTrue(r.textes.any { it.contains("après le carrefour") })
+        assertTrue(r.textes.any { it.contains("Serrez à droite") })
     }
 
     /** Sans la jonction au milieu : la sortie et ses écussons dans la colonne, la consigne longue qui défile. */
     @Test fun colonneSortieLongue() {
         val t = GUIDEE.copy(virage = VirageTrame("arrow-top-right", 1_200, "Prenez la sortie 17 vers Saint-Imaginaire, Valombre et la zone d'activités des Peupliers",
             direction = "Saint-Imaginaire, Valombre", numeros = listOf("N 999", "D 999"), sortie = "17", voies = "s,s,sb*b,b*b"))
-        val r = capture { Montage(gauche = { ColonneGuidage(guidage(t), it) }, milieu = { CadreJonction(JonctionModele.vue(SORTIE.copy(m = 1_200), 1_200.0, t.virage), it) }) }
+        val r = capture { Montage(gauche = { ColonneGuidage(guidage(t), it) }, milieu = { CadreVirage(SORTIE.copy(m = 1_200), it, t.virage) }) }
         assertTrue(r.textes.any { it == "direction Saint-Imaginaire, Valombre" })
     }
 

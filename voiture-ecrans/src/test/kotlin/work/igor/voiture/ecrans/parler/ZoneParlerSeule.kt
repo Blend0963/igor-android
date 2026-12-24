@@ -1,10 +1,9 @@
 package work.igor.voiture.ecrans.parler
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import work.igor.theme.fondIgor
+import work.igor.voiture.ecrans.LocalDensiteAncienne
+import work.igor.voiture.ecrans.Planche
 
 /**
  * Ce que l'autoradio montre VRAIMENT quand on touche « Parler à Igor » (croquis 170, 175 C3 et C4, 176) : la zone du bas
@@ -18,6 +17,7 @@ fun ZoneParlerSeule(
     fermeture: Boolean = false, onFermeture: () -> Unit = {}, modifier: Modifier = Modifier,
     onDeezer: (String) -> Unit = {}, onPiece: (GesteRoulant) -> Unit = {}, onEnvoyer: () -> Unit = {},
     musiqueJouait: Boolean = false, onMusique: () -> Unit = {},
-) = Box(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
-    ZoneParler(etat, heure, onArreter, mouvementsReduits, fermeture, onFermeture, modifier, onDeezer, onPiece, onEnvoyer, musiqueJouait, onMusique)
+) {
+    val zone = @Composable { ZoneParler(etat, heure, onArreter, mouvementsReduits, fermeture, onFermeture, modifier, onDeezer, onPiece, onEnvoyer, musiqueJouait, onMusique) }
+    if (LocalDensiteAncienne.current != null) zone() else Planche(zone)
 }

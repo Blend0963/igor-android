@@ -44,11 +44,10 @@ internal fun PagesOnglets(
     HorizontalPager(pages, modifier.fillMaxSize().graphicsLayer { val a = fondu.value; if (a < 1f) alpha = a }, beyondViewportPageCount = 0) { i ->
         when (Onglet.entries[i]) {
             Onglet.Route -> EcranRoute(v, route)
-            // Hors de l'écran Route, toute la page passe sous la vitre de « Parler à Igor » (croquis 170).
-            Onglet.Telemetrie -> Box(Modifier.fillMaxSize().sousVitre()) { EcranTelemetrie(v) }
-            Onglet.Diagnostic -> Box(Modifier.fillMaxSize().sousVitre()) { EcranDiagnostic(v) }
-            Onglet.Carnet -> Box(Modifier.fillMaxSize().sousVitre()) { EcranCarnet(v, chercheur, trajets, lisTrajets) }
-            Onglet.Reglages -> Box(Modifier.fillMaxSize().sousVitre()) { EcranReglages(v) }
+            Onglet.Telemetrie -> EcranTelemetrie(v)
+            Onglet.Diagnostic -> EcranDiagnostic(v)
+            Onglet.Carnet -> EcranCarnet(v, chercheur, trajets, lisTrajets)
+            Onglet.Reglages -> EcranReglages(v)
         }
     }
 }

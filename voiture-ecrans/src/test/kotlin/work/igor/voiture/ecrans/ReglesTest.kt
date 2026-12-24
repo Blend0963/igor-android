@@ -80,7 +80,29 @@ class ReglesTest {
         assertEquals(4, b.total); assertEquals(4, b.bons); assertEquals(Niveau.Ok, b.niveau)
         assertEquals("Moteur sain", b.titre)
         assertEquals("aucun nouveau · 1 ignoré", b.points[1].detail)
-        assertEquals("5/5 prêts", b.points[2].detail)
+        assertEquals("5 prêts sur 5", b.points[2].detail)
+    }
+
+    @Test fun `un code montre son endroit sur la voiture`() {
+        // Les deux codes du croquis 201 : le moteur.
+        for (c in listOf("P0401", "P0299", "P1351", "P0300")) assertEquals(c, ZoneVoiture.Moteur, Regles.zoneDuCode(c))
+        for (c in listOf("P0420", "P0135", "P2002", "P2463", "p0430")) assertEquals(c, ZoneVoiture.Echappement, Regles.zoneDuCode(c))
+        for (c in listOf("P0442", "P0460")) assertEquals(c, ZoneVoiture.Reservoir, Regles.zoneDuCode(c))
+        for (c in listOf("U0100", "B1000", "C0035", "")) assertEquals(c, ZoneVoiture.Planche, Regles.zoneDuCode(c))
+    }
+
+    @Test fun `les defauts a voir jamais les ignores ni deux fois le meme`() {
+        val d = Jeu.EN_DEFAUT.copy(enAttente = Jeu.EN_DEFAUT.enAttente + CodeDefaut("P0401", "x") + CodeDefaut("P1351", "x"))
+        assertEquals(listOf("P0401" to true, "P0299" to false), Regles.nouveauxDefauts(d, setOf("P1351")).map { it.first.code to it.second })
+        assertTrue(Regles.nouveauxDefauts(null, emptySet()).isEmpty())
+    }
+
+    @Test fun `chaque echeance trouve son geste et son nom`() {
+        val g = mapOf("Vidange" to GesteCarnet.Vidange, "CT" to GesteCarnet.Controle, "Contrôle technique" to GesteCarnet.Controle, "Filtre à air" to GesteCarnet.FiltreAir,
+            "Filtre gasoil" to GesteCarnet.FiltreGasoil, "Filtre à gazole" to GesteCarnet.FiltreGasoil, "Distribution" to GesteCarnet.Distribution, "Pneus" to null, "Filtre d'habitacle" to null)
+        for ((nom, attendu) in g) assertEquals(nom, attendu, Regles.gesteEcheance(nom))
+        assertEquals("Contrôle technique", Regles.nomEcheance("CT")); assertEquals("Filtre à gazole", Regles.nomEcheance("Filtre gasoil")); assertEquals("Pneus", Regles.nomEcheance("Pneus"))
+        assertEquals("en novembre", Textes.enMois("2026-11")); assertEquals("ce mois", Textes.enMois(null))
     }
 
     @Test fun `un code non ignore est une alerte`() {
@@ -94,7 +116,7 @@ class ReglesTest {
         assertEquals(Niveau.Alerte, b.niveau); assertEquals(1, b.bons)
         assertEquals("allumé", b.points[0].detail)
         assertEquals("2 nouveaux · 1 ignoré", b.points[1].detail)
-        assertEquals("3/5 prêts", b.points[2].detail)
+        assertEquals("3 prêts sur 5", b.points[2].detail)
         assertEquals("2 points à voir", b.titre)
     }
 

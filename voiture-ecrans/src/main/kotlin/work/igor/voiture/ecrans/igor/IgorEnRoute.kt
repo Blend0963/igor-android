@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.voiture.ecrans.touche
 import work.igor.theme.verreFlottant
 import work.igor.voiture.ecrans.relief
 import androidx.compose.ui.geometry.Size
@@ -77,10 +78,6 @@ private fun pictoUrgence(u: Urgence): TraceIgor = when (u) { Urgence.Info -> Tra
 /** Le bandeau a quelque chose d'Igor à montrer à la place des onglets : une bulle, ou « Igor parle ». */
 fun SortieIgor.occupeBandeau(): Boolean = bulle != null || parle
 
-/** Le fond du bandeau : rougi pendant la voix d'une alerte (dégradé vers le fond, comme au croquis). */
-fun Modifier.fondBandeauIgor(rougi: Boolean): Modifier =
-    if (!rougi) this else background(Brush.horizontalGradient(0f to Color(0xFF3A1513), 0.55f to Color(0xFF1B1211), 1f to Couleurs.fond))
-
 /**
  * L'œil du bandeau : l'œil d'Igor, avec le point de couleur d'un message non lu ; quand Igor parle, deux anneaux
  * autour. [onTouche] : l'œil touché rend le dernier message non lu ([work.igor.voiture.igor.IgorRoute.toucheOeil]).
@@ -89,7 +86,7 @@ fun Modifier.fondBandeauIgor(rougi: Boolean): Modifier =
 fun OeilIgor(s: SortieIgor, taille: Dp = 26.dp, onTouche: (() -> Unit)? = null) {
     // La zone tactile (60, invisible) déborde de l'œil sans déplacer « Igor » à côté de lui (croquis 175 : 10 entre les deux).
     Box(contentAlignment = Alignment.Center) {
-        if (onTouche != null && s.pointNonLu != null) Box(Modifier.matchParentSize().wrapContentSize(unbounded = true).size(CIBLE).cible("Message d'Igor non lu", onClick = onTouche))
+        if (onTouche != null && s.pointNonLu != null) Box(Modifier.matchParentSize().wrapContentSize(unbounded = true).size(48.dp).touche("Message d'Igor non lu", onClick = onTouche))
         // Quand Igor parle : les deux ondes autour de l'œil, dessinées en débord (elles ne poussent pas « Igor » à côté).
         Box(Modifier.drawBehind {
             if (s.parle) {
@@ -99,7 +96,8 @@ fun OeilIgor(s: SortieIgor, taille: Dp = 26.dp, onTouche: (() -> Unit)? = null) 
                 drawCircle(Couleurs.rouge.copy(alpha = 0.5f), radius = r * 0.8f, style = Stroke(r * 0.06f))
             }
         }) {
-            Oeil(taille, anneau = taille * 0.125f, pupille = taille * (10f / 28f))
+            // Croquis 201 : un bord de 4 sur 26, la pupille de 10.
+            Oeil(taille, anneau = taille * (4f / 26f), pupille = taille * (10f / 26f))
             val p = s.pointNonLu
             if (p != null && !s.parle) Box(
                 Modifier.align(Alignment.TopEnd).padding(0.dp).size(11.dp).clip(CircleShape).background(Couleurs.fond).padding(2.dp).clip(CircleShape).background(couleurIgor(p)),
