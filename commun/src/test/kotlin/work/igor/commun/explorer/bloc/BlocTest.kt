@@ -130,6 +130,14 @@ class BlocTest {
         assertTrue("rien n'est dessiné par nous", style["layers"]!!.jsonArray.isEmpty()); assertEquals("0", style["terrain"]!!.jsonObject["exaggeration"]!!.jsonPrimitive.content)
     }
 
+    @Test fun `les noms de rues ne s'ecrivent qu'en plein ecran ou en guidage`() {
+        assertFalse(StyleBloc.nomsRues(FormeBloc(0.0, 0.0), false)); assertFalse(StyleBloc.nomsRues(FormeBloc(0.0, .9), false))
+        assertFalse("la carte à plat derrière le volet", StyleBloc.nomsRues(FormeBloc(1.0, 0.0), false))
+        assertTrue(StyleBloc.nomsRues(FormeBloc(0.0, 1.0), false)); assertTrue(StyleBloc.nomsRues(FormeBloc(1.0, 0.0), true))
+        val c = Json.parseToJsonElement(StyleBloc.NOMS_RUES).jsonObject
+        assertEquals("road", c["source-layer"]!!.jsonPrimitive.content); assertEquals("none", c["layout"]!!.jsonObject["visibility"]!!.jsonPrimitive.content)
+    }
+
     @Test fun `les gris de la maquette passent la table de teintes sans changer`() {
         val gris = listOf(StyleBloc.FOND, StyleBloc.EAU, StyleBloc.PARC, StyleBloc.RUE, StyleBloc.AUTOROUTE, StyleBloc.BATIMENT, StyleBloc.FRONTIERE, StyleBloc.sol(0.0), StyleBloc.sol(8.0), StyleBloc.sol(15.0))
         for (c in gris) { val v = c.drop(1).toInt(16); val (r, g, b) = teinte(v); assertTrue("$c -> $r $g $b", abs(r - (v shr 16)) <= 3 && abs(g - (v shr 8 and 255)) <= 3 && abs(b - (v and 255)) <= 3) }

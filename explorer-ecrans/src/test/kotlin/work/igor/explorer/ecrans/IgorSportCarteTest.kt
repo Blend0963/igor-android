@@ -79,6 +79,23 @@ class IgorSportCarteTest {
         assertEquals("pharmacie", f.points[Couche.CATEGORIES]?.single()?.id)
     }
 
+    @Test fun `on the car screen only the road layers pass, and Explorer comes back as it was`() {
+        val f = CarteFactice()
+        val c = CarteSportive(f)
+        val explorer = listOf(Couche.TRANSPORTS_ARRETS, Couche.CATEGORIES, Couche.SOUVENIRS, Couche.LIEUX_IGOR, Couche.MAISON, Couche.LIEU_CHOISI, Couche.ARRETS_TRAJET, Couche.VOITURE)
+        val route = listOf(Couche.LIEUX, Couche.STATIONS, Couche.ALERTES, Couche.RADARS, Couche.DESTINATION)
+        for (k in explorer.take(4) + route) c.points(k, listOf(p(k.name)))
+        c.lignes(Couche.TRANSPORTS_LIGNES, listOf(work.igor.explorer.ecrans.carte.LigneCarte("7", listOf(PointGeo(45.0, 5.0), PointGeo(45.1, 5.0)), "#FFFFFF", 4f)))
+        c.deporte(true)
+        for (k in explorer.drop(4)) c.points(k, listOf(p(k.name)))
+        for (k in explorer) assertTrue("${k.name} ne se montre pas", f.points[k].isNullOrEmpty())
+        assertTrue(f.lignes[Couche.TRANSPORTS_LIGNES].isNullOrEmpty())
+        for (k in route) assertEquals(k.name, f.points[k]?.single()?.id)
+        c.deporte(false)
+        for (k in explorer) assertEquals(k.name, f.points[k]?.single()?.id)
+        assertEquals("7", f.lignes[Couche.TRANSPORTS_LIGNES]?.single()?.id)
+    }
+
     @Test fun `in Sport every family of the background places is off`() = runTest {
         val e = ExplorerEtat(ReglagesCarte())
         val f = CarteFactice()

@@ -293,7 +293,14 @@ enum class Couche {
     /** Une couche de la ville : cachée en mode Sport, qui ne montre que les lieux du sport (CarteSportive) ; la voiture et la maison comprises (croquis 156). */
     val deLaVille: Boolean get() = this in VILLE
 
+    /**
+     * Une couche de la route : la seule chose que montre le téléphone quand il sert d'écran à l'autoradio (demande du
+     * 24 décembre 2026). LIEUX n'y porte alors que les lieux de la voiture (LieuxEnRoute, MoteurChercher).
+     */
+    val deLaRoute: Boolean get() = this in ROUTE
+
     private companion object {
+        val ROUTE = setOf(TRACE, ITINERAIRES_AUTRES, ITINERAIRE, LIEUX, STATIONS, ALERTES, RADARS, DESTINATION)
         val VILLE = setOf(
             TRANSPORTS_LIGNES, TRAJETS, ITINERAIRES_AUTRES, ITINERAIRE, ITINERAIRE_TRANSPORTS, SOUVENIRS, LIEUX, CATEGORIES,
             STATIONS, TRANSPORTS_ARRETS, ARRETS_TRAJET, LIEUX_IGOR, MAISON, ALERTES, RADARS, LIEU_CHOISI, DESTINATION, VOITURE,
