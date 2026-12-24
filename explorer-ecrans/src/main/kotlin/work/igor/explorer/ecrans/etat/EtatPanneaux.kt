@@ -67,6 +67,13 @@ class EtatPanneaux {
         _ouvert.value = p
     }
 
+    /** Ouvre [p] sans rien quitter, même un onglet de la barre : le retour revient à ce qui était dessous (l'itinéraire, la recherche). */
+    fun parDessus(p: Panneau) {
+        if (refuseVerrouille(p)) return
+        if (pile.lastOrNull() != p) pile.addLast(p)
+        _ouvert.value = p
+    }
+
     /** Un onglet de la barre : l'ouvre, ou le ferme s'il était déjà ouvert. */
     fun bascule(p: Panneau) = if (_ouvert.value == p) fermeTout() else ouvre(p)
 

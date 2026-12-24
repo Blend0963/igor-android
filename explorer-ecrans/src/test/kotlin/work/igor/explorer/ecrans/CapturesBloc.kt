@@ -73,7 +73,7 @@ private val AUTOUR = listOf(
     THEATRE, l("p", "Pont au Change", 48.8566, 2.34695, rang = 3), l("j", "Tour Saint-Jacques", 48.85796, 2.34900, "monument", 3),
     l("c", "Théâtre du Châtelet", 48.85779, 2.34626, "theatre"), l("d", "Palais de Justice de Paris", 48.85566, 2.34505), l("s", "Sainte-Chapelle", 48.8554, 2.3450, "monument"),
     l("h", "Hôtel de ville", 48.85643, 2.35253), l("z", "Point zéro des Routes de France", 48.8534, 2.3488, rang = 3), l("n", "Cathédrale Notre-Dame de Paris", 48.85294, 2.35005), l("sa", "La Samaritaine", 48.85921, 2.34235),
-    l("b", "Bourse de Commerce", 48.86282, 2.34284),
+    l("b", "Bourse de Commerce", 48.86282, 2.34284), l("e1", "Station des Halles", 48.8590, 2.3500, "fuel"), l("e2", "Relais du Pont", 48.8550, 2.3460, "fuel"),
 )
 private fun q(nom: String, lat: Double, lon: Double, r: Int = 1) = NomCarte(nom, PointGeo(lat, lon), "settlement_subdivision", "suburb", r, "FR")
 private fun v(nom: String, lat: Double, lon: Double, pays: String, r: Int = 1) = NomCarte(nom, PointGeo(lat, lon), "settlement", "city", r, pays)
@@ -168,9 +168,12 @@ class CapturesBlocDeplie { @get:Rule val p = Paparazzi(deviceConfig = deplieConf
 
 private fun tout(p: Paparazzi, f: String) {
     p.bloc(f, "bloc")
-    for ((n, x) in listOf("stations" to Panneau.STATIONS, "lieux" to Panneau.LIEUX, "calques" to Panneau.CALQUES, "trajets" to Panneau.TRAJETS, "voix" to Panneau.VOIX, "recherche-vide" to Panneau.RECHERCHE))
+    for ((n, x) in listOf("stations" to Panneau.STATIONS, "calques" to Panneau.CALQUES, "trajets" to Panneau.TRAJETS, "recherche-vide" to Panneau.RECHERCHE))
         p.bloc(f, n, (if (x == Panneau.STATIONS) aLaPompe() else ExplorerEtat()).also { it.panneaux.ouvre(x) })
     p.bloc(f, "recherche", ExplorerEtat().also { it.panneaux.ouvre(Panneau.RECHERCHE); it.recherche.texte.value = "louvre"; it.recherche.resultats.value = LOUVRE })
+    if (f == "plie") p.bloc(f, "monte") { b, _ -> b.monte(true) }
+    if (f == "plie") p.bloc(f, "calques-monte", ExplorerEtat().also { it.panneaux.ouvre(Panneau.CALQUES) }) { b, _ -> b.monte(true) }
+    p.bloc(f, "chips-stations", aLaPompe().also { e -> e.panneaux.fermeTout(); e.stations.lignes.value = e.stations.lignes.value.take(1).map { x -> x.copy(station = x.station.copy(position = PointGeo(48.8590, 2.3500))) } }) { b, _ -> b.famille(work.igor.commun.explorer.bloc.FamilleBloc.STATIONS) }
     p.bloc(f, "vueville") { b, _ -> b.echelle(1) }
     p.bloc(f, "pays") { b, _ -> b.echelle(2) }
     p.bloc(f, "terre") { b, _ -> b.echelle(3) }

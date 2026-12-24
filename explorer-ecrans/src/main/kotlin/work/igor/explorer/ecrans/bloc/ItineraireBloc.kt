@@ -106,7 +106,8 @@ internal fun BoxScope.ItineraireBloc(etat: ExplorerEtat, ctx: ContexteExplorer, 
             corps(Modifier.weight(1f))
         }
     } else {
-        TroisBoutons(Modifier.offset(18.dp, pl.haut + 30.dp), { pilote.vue.value?.cap ?: 0.0 }, pilote.deuxD, pilote::nord, pilote::bascule2D, permise, { if (permise) pilote.recadre() else ctx.actions.demandePosition() })
+        BoutonsCarte(Modifier.offset(18.dp, pl.haut + 30.dp), { pilote.vue.value?.cap ?: 0.0 }, pilote.deuxD, pilote::nord, pilote::bascule2D, permise, { if (permise) pilote.recadre() else ctx.actions.demandePosition() },
+            panneau == Panneau.CALQUES, { if (panneau == Panneau.CALQUES) etat.retour() else etat.panneaux.parDessus(Panneau.CALQUES) })
         val x = pl.w - 382.dp
         entete(Modifier.offset(x, pl.haut + 24.dp).width(366.dp).apparait(true))
         Column(Modifier.offset(x, pl.haut + 128.dp).size(366.dp, (pl.h - pl.haut - 146.dp - clavier).coerceAtLeast(120.dp)).verreBloc(28.dp).padding(bottom = 16.dp)) { corps(Modifier.weight(1f)) }

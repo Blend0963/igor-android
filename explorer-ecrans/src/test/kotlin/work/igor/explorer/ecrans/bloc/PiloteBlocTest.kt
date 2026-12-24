@@ -58,9 +58,22 @@ class PiloteBlocTest {
         val b = banc(); b.p.range(true); var avant = 0.0; var saut = 0.0
         repeat(80) { passe(16); saut = maxOf(saut, abs(b.p.part - avant)); avant = b.p.part }
         assertEquals(1.0, b.p.part, 1e-6); assertTrue("$saut", saut < 0.07)
-        assertEquals(15.30, b.m.v.zoom, 1e-3); assertEquals(110.0, b.m.v.marges.bas, 1e-6); assertTrue(b.p.forme.sansBord)
+        assertEquals(15.30, b.m.v.zoom, 1e-3); assertEquals(170.0, b.m.v.marges.bas, 1e-6); assertTrue(b.p.forme.sansBord)
         val n = b.images; passe(3_000); assertEquals(n, b.images)
         b.p.range(false); passe(1_500); assertEquals(14.85, b.m.v.zoom, 1e-3); assertEquals(0.0, b.p.part, 1e-6)
+    }
+
+    @Test fun `le volet monte et redescend sans toucher au bloc`() = runTest {
+        val b = banc(); passe(3000)
+        b.p.leve(-10.0); assertEquals(-10.0, b.p.leve!!, 1e-9)
+        b.p.leveFini(-10.0); assertFalse(b.p.monte); assertEquals(null, b.p.leve)
+        b.p.leve(-60.0); b.p.leveFini(-60.0); assertTrue(b.p.monte)
+        b.p.leveFini(20.0); assertTrue(b.p.monte)
+        assertFalse(b.p.ville); assertEquals(0.0, b.p.part, 1e-9)
+        b.p.leveFini(60.0); assertFalse(b.p.monte)
+        // La ville en plein écran : le volet repart d'en bas quand on le ressort.
+        b.p.monte(true); b.p.range(true); assertFalse(b.p.monte)
+        b.p.range(false); assertFalse(b.p.monte)
     }
 
     @Test fun `le doigt mene le volet et le lache`() = runTest {
@@ -172,6 +185,13 @@ class PiloteBlocTest {
     }
 
     /** La carte regarde ailleurs (une fiche ouverte) : la liste reste rangée comme les distances écrites, depuis soi. */
+    @Test fun `une station de la carte prend le prix de celle qui est au meme endroit, sinon aucun`() {
+        fun prix(lat: Double, p: Double?) = work.igor.commun.explorer.guidage.LigneStation(work.igor.commun.explorer.guidage.StationService("$lat", PointGeo(lat, 2.3), "", ""), null, null, p, null, false)
+        val lieu = Lieu("s", PointGeo(48.9, 2.3), "", "fuel", "Station", 1)
+        assertEquals(1.7, stationDe(listOf(prix(48.9006, 1.9), prix(48.9002, 1.7)), lieu)?.prix)
+        assertEquals(null, stationDe(listOf(prix(48.9010, 1.9), prix(48.9, null)), lieu))
+    }
+
     @Test fun `les plus proches sont ranges depuis soi`() = runTest {
         val a = musee.copy(id = "a", nom = "Loin", position = PointGeo(48.8590, 2.3520)); val c = musee.copy(id = "c", nom = "Près", position = PointGeo(48.8569, 2.3481))
         val b = banc(FauxMoteurBloc(tousLieux = listOf(a, c))); b.p.position(ici); b.p.va(a.position, null); passe(3_000)

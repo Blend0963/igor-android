@@ -55,7 +55,10 @@ class BlocTest {
         do { val p = c.pas(z, t, true); z += p.plusZoom; t += 16; n++ } while (p.encore && n < 200)
         assertEquals(15.30, z, 1e-6); assertTrue(n * 16 in 700..1100)
         assertTrue(c.formeBloc().sansBord)
-        assertEquals(MargesVue(80.0, 110.0, 0.0, 0.0), c.marges())
+        assertEquals(MargesVue(100.0, 170.0, 0.0, 0.0), c.marges())
+        // Croquis 211 : les boutons restent à droite, l'échelle et le nom en bas ; une fiche monte plus haut.
+        assertEquals(listOf(8.0, 64.0, 343.0, 754.0), c.zone().toList())
+        c.fiche = true; assertEquals(360.0, c.marges().bas, 1e-9); assertEquals(582.0, c.zone()[3], 1e-9)
     }
 
     @Test fun `le doigt tient le bloc entre les deux`() {

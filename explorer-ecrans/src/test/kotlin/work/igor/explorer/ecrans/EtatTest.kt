@@ -316,6 +316,17 @@ class EtatTest {
         assertNull(e.itineraires.destination.value)
     }
 
+    @Test fun `les calques ouverts par-dessus un itineraire y ramenent`() {
+        val e = ExplorerEtat()
+        e.itineraires.allerVers(PointGeo(48.9, 2.4), "Pontoise")
+        e.panneaux.ouvre(Panneau.ITINERAIRES)
+        e.panneaux.parDessus(Panneau.CALQUES)
+        assertEquals(Panneau.CALQUES, e.panneaux.ouvert.value)
+        assertTrue(e.retour())
+        assertEquals(Panneau.ITINERAIRES, e.panneaux.ouvert.value)
+        assertEquals("Pontoise", e.itineraires.destination.value?.nom)
+    }
+
     @Test fun `back during guidance asks first, a panel open is closed first`() {
         val e = ExplorerEtat()
         e.guidage.actif.value = true
