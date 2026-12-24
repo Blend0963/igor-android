@@ -15,7 +15,7 @@ import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
 
-/** Le bloc de ville du croquis 200 : la vue, la caméra, les tuiles, les triangles, le style et les noms. */
+/** Le bloc de ville du croquis 200 : la vue, la caméra, la Terre, le style et les noms. */
 class BlocTest {
     private val paris = PointGeo(48.8568, 2.3480)
     private val bloc = VueBloc(paris, 14.85, -32.0, 52.0, 411.0, 914.0, MargesVue(84.0, 402.0, 0.0, 0.0))
@@ -45,7 +45,7 @@ class BlocTest {
         val c = CameraBloc(); c.pose(14.85)
         val p = c.pas(14.85, 5000, true)
         assertFalse(p.encore); assertEquals(52.0, p.pente, 1e-9)
-        assertEquals(FormeBloc(0.0, 0.0, 1.0), c.formeBloc()); assertEquals(285.0, c.formeBloc().cote(411.0, 914.0), 1e-9)
+        assertEquals(FormeBloc(0.0, 0.0), c.formeBloc()); assertEquals(285.0, c.formeBloc().cote(411.0, 914.0), 1e-9)
         assertEquals(MargesVue(84.0, 402.0, 0.0, 0.0), p.marges)
     }
 
@@ -54,7 +54,7 @@ class BlocTest {
         var z = 14.85; var t = 0L; var n = 0
         do { val p = c.pas(z, t, true); z += p.plusZoom; t += 16; n++ } while (p.encore && n < 200)
         assertEquals(15.30, z, 1e-6); assertTrue(n * 16 in 700..1100)
-        assertTrue(c.formeBloc().sansBord); assertEquals(1.0, c.formeBloc().releve, 1e-9)
+        assertTrue(c.formeBloc().sansBord)
         assertEquals(MargesVue(80.0, 110.0, 0.0, 0.0), c.marges())
     }
 
@@ -77,13 +77,13 @@ class BlocTest {
 
     @Test fun `le mode 2D met a plat et le rend`() {
         val c = CameraBloc(); c.pose(14.85); c.mode2D(true); c.roule(14.85, 1000)
-        assertEquals(0.0, c.pente, 1e-6); assertEquals(0.0, c.formeBloc().releve, 1e-9); assertTrue(c.formeBloc().sansBord)
-        c.mode2D(false); c.roule(14.85, 1000); assertEquals(FormeBloc(0.0, 0.0, 1.0), c.formeBloc())
+        assertEquals(0.0, c.pente, 1e-6); assertTrue(c.formeBloc().sansBord)
+        c.mode2D(false); c.roule(14.85, 1000); assertEquals(FormeBloc(0.0, 0.0), c.formeBloc())
     }
 
-    @Test fun `en guidage le bloc est ouvert et les batiments restent bas, couches au carrefour`() {
+    @Test fun `en guidage le bloc est ouvert`() {
         val c = CameraBloc(); c.pose(16.0); c.scene = SceneBloc.GUIDAGE; c.roule(16.0, 1600)
-        assertTrue(c.formeBloc().sansBord); assertEquals(0.5, c.formeBloc(56.0).releve, 1e-6); assertEquals(0.0, c.formeBloc(0.0).releve, 1e-6)
+        assertTrue(c.formeBloc().sansBord)
     }
 
     @Test fun `le pincement range et sort le volet`() {
@@ -104,95 +104,51 @@ class BlocTest {
         assertEquals(2.33, m.lon, 1e-9); assertTrue(z in 11.0..14.0); assertNull(CameraBloc.cadre(emptyList(), doubleArrayOf(0.0, 0.0, 1.0, 1.0)))
     }
 
-    // --- les triangles ---
-    private fun aire(p: IntArray, t: IntArray): Double = (t.indices step 3).sumOf { i ->
-        val a = t[i]; val b = t[i + 1]; val c = t[i + 2]
-        abs((p[2 * b] - p[2 * a]).toDouble() * (p[2 * c + 1] - p[2 * a + 1]) - (p[2 * c] - p[2 * a]).toDouble() * (p[2 * b + 1] - p[2 * a + 1])) / 2 }
-
-    @Test fun `un carre, un L et une cour se decoupent sans rien perdre`() {
-        val carre = intArrayOf(0, 0, 10, 0, 10, 10, 0, 10); assertEquals(100.0, aire(carre, Triangles.decoupe(carre, IntArray(0))), 1e-9)
-        val l = intArrayOf(0, 0, 10, 0, 10, 4, 4, 4, 4, 10, 0, 10); assertEquals(64.0, aire(l, Triangles.decoupe(l, IntArray(0))), 1e-9)
-        val cour = intArrayOf(0, 0, 100, 0, 100, 100, 0, 100, 20, 20, 20, 80, 80, 80, 80, 20)
-        assertEquals(6400.0, aire(cour, Triangles.decoupe(cour, intArrayOf(4))), 1e-9)
-        val deux = intArrayOf(0, 0, 100, 0, 100, 100, 0, 100, 10, 10, 10, 40, 40, 40, 40, 10, 60, 60, 60, 90, 90, 90, 90, 60)
-        assertEquals(8200.0, aire(deux, Triangles.decoupe(deux, intArrayOf(4, 8))), 1e-9)
-    }
-
-    @Test fun `des contours au hasard se decoupent tous`() {
-        val h = java.util.Random(200)
-        repeat(300) { val n = 5 + h.nextInt(60); val p = IntArray(2 * n)
-            for (i in 0 until n) { val a = 2 * Math.PI * i / n; val r = 1000 + h.nextInt(3000); p[2 * i] = (r * Math.cos(a)).toInt(); p[2 * i + 1] = (r * Math.sin(a)).toInt() }
-            val vrai = abs(TuileBatiments.aire(p)); assertEquals(vrai, aire(p, Triangles.decoupe(p, IntArray(0))), vrai * 1e-6) }
-    }
-
-    @Test fun `un contour vide ou plat ne fait rien`() {
-        assertEquals(0, Triangles.decoupe(IntArray(0), IntArray(0)).size)
-        assertEquals(0, Triangles.decoupe(intArrayOf(0, 0, 5, 0, 10, 0), IntArray(0)).size)
-    }
-
-    // --- les tuiles ---
-    private class E { val o = java.io.ByteArrayOutputStream()
-        fun v(x: Long): E { var n = x; while (n ushr 7 != 0L) { o.write(((n and 127) or 128).toInt()); n = n ushr 7 }; o.write(n.toInt()); return this }
-        fun z(x: Int) = v(((x shl 1) xor (x shr 31)).toLong() and 0xffffffffL)
-        fun sous(n: Int, b: ByteArray): E { v((n shl 3 or 2).toLong()); v(b.size.toLong()); o.write(b); return this }
-        fun mot(n: Int, s: String) = sous(n, s.toByteArray()); fun ent(n: Int, x: Long): E { v((n shl 3).toLong()); return v(x) }
-        fun rends(): ByteArray = o.toByteArray() }
-    private fun forme(tags: List<Int>, vararg anneaux: List<Pair<Int, Int>>): ByteArray {
-        val g = E(); var x = 0; var y = 0
-        for (a in anneaux) { g.v(9); a.forEachIndexed { i, (u, w) -> if (i == 1) g.v(((a.size - 1) shl 3 or 2).toLong()); g.z(u - x); g.z(w - y); x = u; y = w }; g.v(15) }
-        val t = E(); tags.forEach { t.v(it.toLong()) }
-        return E().sous(2, t.rends()).ent(3, 3).sous(4, g.rends()).rends()
-    }
-    private fun couche(nom: String, vararg f: ByteArray): ByteArray { val c = E().ent(15, 2).mot(1, nom); f.forEach { c.sous(2, it) }
-        c.mot(3, "height").mot(3, "min_height").mot(3, "extrude").mot(3, "underground")
-        fun reel(d: Double) = java.nio.ByteBuffer.allocate(9).order(java.nio.ByteOrder.LITTLE_ENDIAN).put((3 shl 3 or 1).toByte()).putDouble(d).array()
-        c.sous(4, reel(20.0)).sous(4, E().ent(5, 4).rends()).sous(4, E().mot(1, "true").rends()).sous(4, E().mot(1, "false").rends())
-        return c.ent(5, 4096).rends() }
-    private val carre = listOf(100 to 100, 200 to 100, 200 to 200, 100 to 200); private val trou = listOf(120 to 120, 120 to 180, 180 to 180, 180 to 120)
-    private fun tuile(vararg f: ByteArray) = E().sous(3, couche("building", *f)).rends()
-
-    @Test fun `un batiment et sa cour sortent de la tuile, en metres vrais`() {
-        val b = TuileBatiments.lis(tuile(forme(listOf(0, 0, 1, 1, 2, 2), carre, trou))).single()
-        assertEquals(200, b.haut); assertEquals(40, b.bas); assertEquals(2, b.anneaux.size); assertEquals(200, b.anneaux[0][0])
-    }
-
-    @Test fun `ce qui ne se dresse pas ou n'a pas de hauteur ne s'invente pas`() {
-        assertEquals(0, TuileBatiments.lis(tuile(forme(listOf(0, 0, 2, 3), carre), forme(listOf(0, 0, 3, 2), carre), forme(listOf(2, 2), carre))).size)
-        assertEquals(0, TuileBatiments.lis(E().sous(3, couche("road", forme(listOf(0, 0), carre))).rends()).size)
-        assertEquals(0, TuileBatiments.lis(ByteArray(0)).size)
-    }
-
-    @Test fun `une tuile abimee ne fait jamais tomber l'application`() {
-        val bonne = tuile(forme(listOf(0, 0, 1, 1, 2, 2), carre, trou)); val h = java.util.Random(7)
-        repeat(3000) { val o = bonne.copyOf(1 + h.nextInt(bonne.size)); repeat(3) { o[h.nextInt(o.size)] = h.nextInt().toByte() }
-            runCatching { MaillageBatiments.fabrique(TuileBatiments.lis(o)) }.exceptionOrNull()?.let { assertTrue("$it", it is IllegalStateException || it is IndexOutOfBoundsException) } }
-    }
-
-    @Test fun `le maillage a ses murs, son toit et ses normales dehors`() {
-        val m = MaillageBatiments.fabrique(listOf(Batiment(listOf(intArrayOf(0, 0, 100, 0, 100, 100, 0, 100)), 0, 200)))
-        assertEquals((4 * 6 + 2 * 3) * 6, m.size)
-        for (i in 0 until 24) { val x = m[6 * i] - 50; val y = m[6 * i + 1] - 50; val nx = m[6 * i + 4].toInt().toByte(); val ny = (m[6 * i + 4].toInt() shr 8).toByte(); assertTrue(x * nx + y * ny > 0) }
-        for (i in 24 until 30) { assertEquals(127, m[6 * i + 5].toInt()); assertEquals(200, m[6 * i + 2].toInt()) }
-    }
-
-    @Test fun `quelques tuiles suffisent, les plus proches d'abord`() {
-        val t = TuilesUtiles.autour(paris, TuilesUtiles.rayon(FormeBloc(0.0, 0.0, 1.0), 14.85, paris.lat, 411.0, 914.0))
-        assertTrue("${t.size}", t.size in 4..9)
-        assertEquals(CleTuile((Mercator.x(paris.lon) * 32768).toInt(), (Mercator.y(paris.lat) * 32768).toInt()), t.first())
-        assertTrue(TuilesUtiles.autour(paris, 1500.0).size <= 25); assertEquals(0.0, TuilesUtiles.rayon(FormeBloc(0.0, 1.0, 1.0), 12.0, 48.0, 411.0, 914.0), 0.0)
-    }
-
-    @Test fun `une tuile passee derriere l'ecran ne se dessine pas`() {
-        assertTrue(TuilesUtiles.devant(0.0, 0.0, 300.0, 0.0, 52.0, 411.0, 914.0, 442.0))
-        assertFalse(TuilesUtiles.devant(0.0, 900.0, 300.0, 0.0, 52.0, 411.0, 914.0, 442.0)); assertTrue(TuilesUtiles.devant(0.0, -900.0, 300.0, 0.0, 52.0, 411.0, 914.0, 442.0))
+    // --- la Terre ---
+    @Test fun `la Terre a sa taille a l'ecran, ou qu'on regarde`() {
+        // Relevé sur le téléphone (24 décembre, le golfe de Guinée au centre) : 391 points de l'écran à 2,224 par dp.
+        val v = bloc.copy(centre = PointGeo(0.0, 0.0), zoom = 0.81, cap = 0.0, pente = 0.0, hauteur = 899.0)
+        assertEquals(176.0, v.rayonTerre, 7.0); assertEquals(v.rayonTerre, v.copy(centre = paris).rayonTerre, 1e-9)
     }
 
     // --- le style ---
-    @Test fun `le style est un JSON valide, sans nom ecrit et a la source des epingles`() {
-        val s = Json.parseToJsonElement(StyleBloc.JSON).jsonObject
-        assertEquals(setOf(Epingles.SOURCE_MAPBOX), s["sources"]!!.jsonObject.keys)
-        val l = s["layers"]!!.jsonArray.map { it.jsonObject }
-        assertTrue(l.none { it["type"]!!.jsonPrimitive.content == "symbol" }); assertEquals(l.size, l.map { it["id"] }.toSet().size); assertEquals(8, l.size)
+    private val style = Json.parseToJsonElement(StyleBloc.JSON).jsonObject
+    private val reglages = style["imports"]!!.jsonArray.single().jsonObject["config"]!!.jsonObject
+    private fun teinte(rgb: Int): Triple<Int, Int, Int> {
+        val im = javax.imageio.ImageIO.read(java.util.Base64.getDecoder().decode(reglages["theme-data"]!!.jsonPrimitive.content).inputStream()); val n = im.height; assertEquals(n * n, im.width)
+        val f = doubleArrayOf((rgb shr 16 and 255) / 255.0, (rgb shr 8 and 255) / 255.0, (rgb and 255) / 255.0).map { it * (n - 1) }; val o = DoubleArray(3)
+        for (c in 0..7) { val q = IntArray(3); var w = 1.0
+            for (d in 0..2) { val b = f[d].toInt().coerceAtMost(n - 2); val t = f[d] - b; val h = c shr d and 1; q[d] = b + h; w *= if (h == 1) t else 1 - t }
+            val v = im.getRGB(q[2] * n + q[0], q[1]); for (d in 0..2) o[d] += w * (v shr (16 - 8 * d) and 255) }
+        return Triple(Math.round(o[0]).toInt(), Math.round(o[1]).toInt(), Math.round(o[2]).toInt())
+    }
+
+    @Test fun `la ville est celle de Mapbox Standard, toute sa 3D allumee, sans nom ecrit`() {
+        assertEquals("mapbox://styles/mapbox/standard", style["imports"]!!.jsonArray.single().jsonObject["url"]!!.jsonPrimitive.content)
+        for (n in listOf("show3dObjects", "show3dBuildings", "show3dLandmarks", "show3dFacades", "show3dTrees")) assertEquals(n, "true", reglages[n]!!.jsonPrimitive.content)
+        for (n in listOf("showPlaceLabels", "showRoadLabels", "showPointOfInterestLabels", "showTransitLabels", "showLandmarkIcons")) assertEquals(n, "false", reglages[n]!!.jsonPrimitive.content)
+        assertTrue("rien n'est dessiné par nous", style["layers"]!!.jsonArray.isEmpty()); assertEquals("0", style["terrain"]!!.jsonObject["exaggeration"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `les gris de la maquette passent la table de teintes sans changer`() {
+        val gris = listOf(StyleBloc.FOND, StyleBloc.EAU, StyleBloc.PARC, StyleBloc.RUE, StyleBloc.AUTOROUTE, StyleBloc.BATIMENT, StyleBloc.FRONTIERE, StyleBloc.sol(0.0), StyleBloc.sol(8.0), StyleBloc.sol(15.0))
+        for (c in gris) { val v = c.drop(1).toInt(16); val (r, g, b) = teinte(v); assertTrue("$c -> $r $g $b", abs(r - (v shr 16)) <= 3 && abs(g - (v shr 8 and 255)) <= 3 && abs(b - (v and 255)) <= 3) }
+    }
+
+    @Test fun `un monument clair, un toit bleu, un arbre deviennent des gris de la maquette`() {
+        for (c in listOf(0xf4ead8, 0x4f7fc0, 0xffffff, 0xd08050)) { val (r, g, b) = teinte(c); assertTrue("$r $g $b", maxOf(r, g, b) <= 168 && maxOf(r, g, b) - minOf(r, g, b) <= 26) }
+        val (r, g, b) = teinte(0x74a558); assertTrue("$r $g $b", g > r && g > b && g < 110)
+    }
+
+    @Test fun `la lumiere rend au sol la couleur demandee`() {
+        val l = style["lights"]!!.jsonArray.map { it.jsonObject["properties"]!!.jsonObject }; fun f(i: Int) = l[i]["intensity"]!!.jsonPrimitive.content.toDouble()
+        assertEquals(1.0, f(0) + f(1) * Math.cos(Math.toRadians(l[1]["direction"]!!.jsonArray[1].jsonPrimitive.content.toDouble())), 1e-3)
+    }
+
+    @Test fun `le sol s'eclaircit en reculant, sans saut`() {
+        assertEquals("#4b4843", StyleBloc.sol(0.8)); assertEquals("#2c2b2a", StyleBloc.sol(16.0)); assertEquals(StyleBloc.sol(14.85), StyleBloc.sol(15.3))
+        var avant = StyleBloc.sol(0.0).drop(1).toInt(16)
+        for (i in 0..200) { val v = StyleBloc.sol(i / 10.0).drop(1).toInt(16); for (d in listOf(0, 8, 16)) assertTrue(abs((v shr d and 255) - (avant shr d and 255)) <= 4); avant = v }
     }
 
     // --- les noms ---

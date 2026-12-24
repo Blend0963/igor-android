@@ -30,9 +30,9 @@ enum class SceneBloc { EXPLORER, ITINERAIRE, GUIDAGE }
 
 /**
  * La forme du bloc pour une image : [ouvert] 0 le bloc, 1 la carte à plat ou la rue ; [plein] 0 le bloc, 1 la ville plein
- * écran ; [releve] la hauteur des bâtiments (0 à plat, 1 debout).
+ * écran.
  */
-data class FormeBloc(val ouvert: Double, val plein: Double, val releve: Double) {
+data class FormeBloc(val ouvert: Double, val plein: Double) {
     /** De combien le carré est ouvert, tous motifs confondus. */
     val part: Double get() = max(ouvert, plein)
     /** Le côté du carré (dp) : il grandit jusqu'à sortir de l'écran, sans fondu. */
@@ -106,12 +106,7 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
 
     val pente: Double get() = PENTE * (1 - doux(plat)) + ((if (deuxD) 0.0 else PENTE_GUIDAGE) - PENTE * (1 - doux(plat))) * doux(guide)
 
-    /** [penteVue] : la pente de la carte en guidage (un carrefour se regarde de dessus, les bâtiments se couchent avec elle). */
-    fun formeBloc(penteVue: Double = PENTE_GUIDAGE): FormeBloc {
-        val g = doux(guide)
-        val enRoute = if (deuxD) 0.0 else 0.5 * (penteVue / PENTE_GUIDAGE).coerceIn(0.0, 1.0)
-        return FormeBloc(max(doux(plat), g), doux(p), (1 - plat) + (enRoute - (1 - plat)) * g)
-    }
+    fun formeBloc(): FormeBloc = FormeBloc(max(doux(plat), doux(guide)), doux(p))
 
     /** La brume du haut de l'écran, qui cache le bord des bâtiments quand la vue est penchée et ouverte. */
     val voile: Double get() = max(doux(guide), 0.75 * doux(p) * (1 - doux(plat)))

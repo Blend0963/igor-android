@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import com.mapbox.android.gestures.MoveGestureDetector
 import com.mapbox.android.gestures.RotateGestureDetector
 import com.mapbox.android.gestures.StandardScaleGestureDetector
-import com.mapbox.common.MapboxOptions
 import com.mapbox.geojson.Feature
 import com.mapbox.geojson.Point
 import com.mapbox.maps.CameraOptions
@@ -31,18 +30,13 @@ import com.mapbox.maps.plugin.gestures.OnScaleListener
 import com.mapbox.maps.plugin.gestures.gestures
 import com.mapbox.maps.plugin.logo.logo
 import com.mapbox.maps.plugin.scalebar.scalebar
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.coroutines.resume
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.PoisMapbox
 import work.igor.commun.explorer.bloc.CameraBloc
-import work.igor.commun.explorer.bloc.CleTuile
 import work.igor.commun.explorer.bloc.FormeBloc
 import work.igor.commun.explorer.bloc.MargesVue
 import work.igor.commun.explorer.bloc.Mercator
@@ -56,7 +50,6 @@ import work.igor.explorer.ecrans.bloc.DoigtBloc
 import work.igor.explorer.ecrans.bloc.EcouteurBloc
 import work.igor.explorer.ecrans.bloc.EtatMaquette
 import work.igor.explorer.ecrans.bloc.GlAndroid
-import work.igor.explorer.ecrans.bloc.MagasinBatiments
 import work.igor.explorer.ecrans.bloc.MiniBloc
 import work.igor.explorer.ecrans.bloc.MoteurBloc
 
@@ -71,11 +64,9 @@ import work.igor.explorer.ecrans.bloc.MoteurBloc
 
 /** La couche du bloc : Mapbox l'appelle sur son fil de dessin. Rien ne sort jamais en exception vers lui. */
 internal class CoucheBloc(
-    private val magasin: MagasinBatiments, private val coteFerme: Double, private val epaisseur: Double, private val transparent: Boolean,
-    private val redessine: () -> Unit, private val refuse: () -> Unit,
+    private val coteFerme: Double, private val epaisseur: Double, private val transparent: Boolean, private val refuse: () -> Unit,
 ) : CustomLayerHost {
-    @Volatile var aspect = AspectBloc(FormeBloc(0.0, 0.0, 1.0))
-    private val guichet = magasin.guichet(redessine)
+    @Volatile var aspect = AspectBloc(FormeBloc(0.0, 0.0))
     private var dessin: DessinBloc? = null
     private var casse = false
 
@@ -84,22 +75,20 @@ internal class CoucheBloc(
         try { quoi() } catch (_: Exception) { casse = true; refuse() }
     }
 
-    override fun initialize() = essaie { dessin = DessinBloc(GlAndroid, guichet, coteFerme, epaisseur, transparent).also { it.prepare() } }
+    override fun initialize() = essaie { dessin = DessinBloc(GlAndroid, coteFerme, epaisseur, transparent).also { it.prepare() } }
 
     override fun render(parameters: CustomLayerRenderParameters) = essaie {
         val d = dessin ?: return@essaie
         val c = CameraCouche(DoubleArray(16).also { m -> parameters.projectionMatrixArray.forEachIndexed { i, v -> if (i < 16) m[i] = v } },
             parameters.latitude, parameters.longitude, parameters.zoom, parameters.bearing, parameters.pitch, parameters.width, parameters.height)
-        if (d.dessine(c, aspect)) redessine()
+        d.dessine(c, aspect)
     }
 
-    override fun contextLost() { dessin?.perdu(); dessin = null; guichet.recommence() }
-    override fun deinitialize() { runCatching { dessin?.libere() }; dessin = null; guichet.recommence() }
-    /** La couche ne servira plus : ses tuiles ne sont plus demandées. */
-    fun ferme() = guichet.ferme()
+    override fun contextLost() { dessin?.perdu(); dessin = null }
+    override fun deinitialize() { runCatching { dessin?.libere() }; dessin = null }
 }
 
-internal class BlocMapbox(private val carteVue: MapView, private val densite: Float, portee: CoroutineScope, private val hote: Hote) : MoteurBloc {
+internal class BlocMapbox(private val carteVue: MapView, private val densite: Float, private val hote: Hote) : MoteurBloc {
     /** Ce que la carte d'Explorer fait quand le bloc change. */
     interface Hote {
         /** Un écran mène le bloc, ou plus aucun ; ou la maquette est refusée : le bon style, les bons gestes. */
@@ -126,8 +115,9 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     private var tenus = 0
     private var fermee = false
     private var couche: CoucheBloc? = null
-    private var aspect = AspectBloc(FormeBloc(0.0, 0.0, 1.0))
-    private val magasin = MagasinBatiments(portee, ::telecharge, File(carteVue.context.cacheDir, "bloc-batiments"))
+    private var aspect = AspectBloc(FormeBloc(0.0, 0.0))
+    /** Le sol demandé à Mapbox : il s'éclaircit en reculant (StyleBloc.sol). */
+    private var sol: String? = null
     private val repeins = Runnable { if (!fermee) runCatching { carte.triggerRepaint() } }
 
     init {
@@ -153,7 +143,7 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
 
     // --- ce que CarteMapbox raconte ---
     fun cameraBougee() { if (confie && !enPose) ecouteur?.cameraBougee() }
-    fun imageDessinee() { if (mene) lis()?.let { if (it != vueDessinee.value) vueDessinee.value = it } }
+    fun imageDessinee() { eclaircis(); if (mene) lis()?.let { if (it != vueDessinee.value) vueDessinee.value = it } }
     fun repos() { if (confie) { ecouteur?.repos(); hote.carreChange() } }
     fun nord() { ecouteur?.nord() }
     fun vue3d(oui: Boolean) { ecouteur?.vue3d(oui) }
@@ -170,10 +160,21 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
         return kotlin.math.abs(e) < demi && kotlin.math.abs(n) < demi
     }
 
-    /** Le style de la maquette est chargé : la couche des bâtiments, sous tout ce qu'Igor pose. */
+    private fun eclaircis() {
+        val s = carte.style?.takeIf { couche != null } ?: return
+        val voulu = StyleBloc.sol(carte.cameraState.zoom)
+        if (voulu == sol) return
+        sol = voulu
+        runCatching { s.setStyleImportConfigProperty(StyleBloc.IMPORT, "colorLand", com.mapbox.bindgen.Value.valueOf(voulu)) }
+    }
+
+    /** Un autre style se charge : la couche part avec l'ancien, et le sol du nouveau n'est pas à nous. */
+    fun stylePart() { couche = null; sol = null }
+
+    /** Le style de la maquette est chargé : la couche qui découpe le bloc, sous tout ce qu'Igor pose. */
     fun pose(s: Style, sous: String?) {
-        couche?.ferme()
-        val c = CoucheBloc(magasin, FormeBloc.COTE, FormeBloc.EPAISSEUR, false, ::redessine) { carteVue.post { refuse() } }
+        sol = null
+        val c = CoucheBloc(FormeBloc.COTE, FormeBloc.EPAISSEUR, false) { carteVue.post { refuse() } }
         c.aspect = aspect
         try {
             // Les noms de la carte (quartiers, villes) gardés chargés, sans rien dessiner, comme les lieux.
@@ -190,11 +191,11 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
         if (etat.value == EtatMaquette.REFUSEE || fermee) return
         etat.value = EtatMaquette.REFUSEE
         runCatching { carte.style?.removeStyleLayer(COUCHE) }
-        couche?.ferme(); couche = null; enRoute = null
+        couche = null; enRoute = null
         hote.blocChange()
     }
 
-    fun ferme() { fermee = true; couche?.ferme(); couche = null }
+    fun ferme() { fermee = true; couche = null }
     private fun redessine() { carteVue.removeCallbacks(repeins); carteVue.post(repeins) }
 
     // --- ce que le pilote demande ---
@@ -260,32 +261,10 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
         }
     }
 
-    override fun mini(contexte: Context): MiniBloc? = runCatching { MiniMapbox(contexte, magasin) }.getOrNull()
-
-    /**
-     * Une tuile de bâtiments, lue chez Mapbox avec le jeton public que le SDK a déjà en mémoire (jamais écrit, ni dans un
-     * journal ni dans une erreur). Vide : la mer, un désert ; null : pas de réponse.
-     */
-    private suspend fun telecharge(k: CleTuile): ByteArray? {
-        val jeton = MapboxOptions.accessToken.takeIf { it.startsWith("pk.") } ?: return null
-        val c = try { URL("https://api.mapbox.com/v4/mapbox.mapbox-streets-v8/15/${k.x}/${k.y}.mvt?access_token=$jeton").openConnection() as HttpURLConnection } catch (_: Exception) { return null }
-        return try {
-            c.connectTimeout = 8_000; c.readTimeout = 12_000; c.instanceFollowRedirects = false; c.useCaches = false
-            when (c.responseCode) {
-                200 -> c.inputStream.use { i ->
-                    val o = java.io.ByteArrayOutputStream(); val b = ByteArray(16_384)
-                    while (true) { val n = i.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > OCTETS_MAX) return null }
-                    o.toByteArray()
-                }
-                204, 404 -> ByteArray(0)
-                else -> null
-            }
-        } catch (_: Exception) { null } finally { c.disconnect() }
-    }
+    override fun mini(contexte: Context): MiniBloc? = runCatching { MiniMapbox(contexte) }.getOrNull()
 
     companion object {
-        const val COUCHE = "bloc-batiments"
-        private const val OCTETS_MAX = 4 * 1024 * 1024
+        const val COUCHE = "bloc-decoupe"
         private const val VEILLE_NOMS = """{"id":"bloc-veille-noms","type":"circle","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"place_label","paint":{"circle-radius":1,"circle-opacity":0}}"""
         private const val VEILLE_LIEUX = """{"id":"bloc-veille-lieux","type":"circle","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"poi_label","minzoom":13,"paint":{"circle-radius":1,"circle-opacity":0}}"""
     }
@@ -293,15 +272,14 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
 
 /**
  * Le petit bloc d'une fiche : une seconde carte, minuscule et sans gestes, sur une TextureView (la fiche se voit autour du
- * bloc : DessinBloc y efface la carte). Elle partage les bâtiments déjà montés.
+ * bloc : DessinBloc y efface la carte). La même ville de Mapbox, dans les mêmes gris.
  */
-private class MiniMapbox(contexte: Context, magasin: MagasinBatiments) : MiniBloc {
+private class MiniMapbox(contexte: Context) : MiniBloc {
     private val densite = contexte.resources.displayMetrics.density
     private val carteVue = MapView(contexte, MapInitOptions(contexte, textureView = true, styleUri = null))
     override val vue: View get() = carteVue
     private var fermee = false
-    private val repeins = Runnable { if (!fermee) runCatching { carteVue.mapboxMap.triggerRepaint() } }
-    private val couche = CoucheBloc(magasin, 122.0, 26.0, true, { carteVue.removeCallbacks(repeins); carteVue.post(repeins) }) { carteVue.post { carteVue.visibility = View.INVISIBLE } }
+    private val couche = CoucheBloc(122.0, 26.0, true) { carteVue.post { carteVue.visibility = View.INVISIBLE } }
 
     init {
         carteVue.logo.enabled = false; carteVue.attribution.enabled = false; carteVue.scalebar.enabled = false; carteVue.compass.enabled = false
@@ -315,7 +293,7 @@ private class MiniMapbox(contexte: Context, magasin: MagasinBatiments) : MiniBlo
     }
 
     override fun montre(p: PointGeo, rouge: Int, vert: Int, bleu: Int) {
-        couche.aspect = AspectBloc(FormeBloc(0.0, 0.0, 1.0), listOf(p), rouge, vert, bleu)
+        couche.aspect = AspectBloc(FormeBloc(0.0, 0.0), listOf(p), rouge, vert, bleu)
         carteVue.mapboxMap.setCamera(CameraOptions.Builder().center(Point.fromLngLat(p.lon, p.lat)).zoom(15.1).pitch(54.0).build())
         // Il se présente en tournant (croquis 200), sauf animations coupées.
         arrivee?.cancel()
@@ -331,5 +309,5 @@ private class MiniMapbox(contexte: Context, magasin: MagasinBatiments) : MiniBlo
 
     override fun tourne(degres: Double) { arrivee?.cancel(); carteVue.mapboxMap.let { it.setCamera(CameraOptions.Builder().bearing(it.cameraState.bearing + degres).build()) } }
 
-    override fun ferme() { fermee = true; arrivee?.cancel(); couche.ferme() }
+    override fun ferme() { fermee = true; arrivee?.cancel() }
 }

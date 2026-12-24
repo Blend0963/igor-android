@@ -171,7 +171,7 @@ class CarteMapbox(
     private var ecouteur: EcouteurCarte? = null
 
     /** La maquette (BlocMapbox) ; tant qu'aucun écran ne l'écoute, cette carte est celle d'avant, en tout. */
-    private val maquette: BlocMapbox? = if (!avecBloc) null else BlocMapbox(vue, densite, scope, object : BlocMapbox.Hote {
+    private val maquette: BlocMapbox? = if (!avecBloc) null else BlocMapbox(vue, densite, object : BlocMapbox.Hote {
         override fun blocChange() = changeDeMaquette()
         override fun enRouteChange() = changeDeRoute()
         override fun carreChange() = remontrePoints()
@@ -432,6 +432,7 @@ class CarteMapbox(
     /** Une adresse de style ou un style en JSON. */
     private fun charge(styleOuAdresse: String) {
         style = null
+        maquette?.stylePart()
         carte.loadStyle(styleOuAdresse) { s ->
             style = s
             images.clear()
@@ -442,7 +443,7 @@ class CarteMapbox(
             CoucheRandonnee.applique(s, randonnee, !secours, varianteClaire())
             fond(s)
             couches(s)
-            // La ville du croquis 200, sous tout ce qu'Igor pose ; en satellite ou sur la carte d'avant, rien.
+            // Le bloc du croquis 200, sous tout ce qu'Igor pose ; en satellite ou sur la carte d'avant, rien.
             if (enMaquette) maquette?.pose(s, src(Couche.entries.first(), "zone"))
             Couche.entries.forEach { remets(s, it) }
             // La carte Igor Sport reposée à chaque style (thème, satellite, carte de secours).
@@ -522,6 +523,9 @@ class CarteMapbox(
      * thème : les lieux sont les épingles d'Igor.
      */
     private fun regleLeFond(s: Style) {
+        // La ville de la maquette est celle de Mapbox : en route, elle s'allège comme la carte d'avant.
+        if (enMaquette) for ((nom, oui) in PaletteExplorer.config3d(enRoute) + if (enRoute) emptyList() else listOf("show3dFacades" to true))
+            runCatching { s.setStyleImportConfigProperty(work.igor.commun.explorer.bloc.StyleBloc.IMPORT, nom, Value.valueOf(oui as Boolean)) }
         // Sur la maquette, les lieux sont les pastilles et les lumières du bloc ; en route, les épingles de la voiture reviennent.
         val montreEpingles = !enMaquette || enRoute
         fun visible(oui: Boolean) = Value.valueOf(if (oui) "visible" else "none")
@@ -626,10 +630,10 @@ class CarteMapbox(
                     s.addSource(rasterDemSource(RELIEF) { url("mapbox://mapbox.mapbox-terrain-dem-v1"); tileSize(514) })
                     s.addLayer(hillshadeLayer(OMBRAGE, RELIEF) { hillshadeExaggeration(0.35) })
                 }
-                // Sur la maquette, seulement l'ombrage : son sol est plat, le terrain soulevé avalerait ses bâtiments.
-                if (enMaquette) s.removeTerrain() else s.setTerrain(terrain(RELIEF) { exaggeration(1.3) })
+                // Sur la maquette, seulement l'ombrage : son sol reste plat, le carré du bloc est posé à zéro.
+                if (!enMaquette) s.setTerrain(terrain(RELIEF) { exaggeration(1.3) })
             } else if (s.styleSourceExists(RELIEF)) {
-                s.removeTerrain()
+                if (!enMaquette) s.removeTerrain()
                 if (s.styleLayerExists(OMBRAGE)) s.removeStyleLayer(OMBRAGE)
                 s.removeStyleSource(RELIEF)
             }

@@ -63,5 +63,14 @@ data class VueBloc(
         return (Mercator.x(p.lon) - Mercator.x(centre.lon)) / m to (Mercator.y(centre.lat) - Mercator.y(p.lat)) / m
     }
 
+    /**
+     * Le rayon de la Terre à l'écran (dp), vue de loin. À ces zooms, la taille du globe de Mapbox est réglée sur la latitude
+     * 45° quel que soit l'endroit regardé ; et la caméra n'en voit que le bord, un peu plus large que le rayon vrai.
+     */
+    val rayonTerre: Double get() {
+        val r = Mercator.TUILE * 2.0.pow(zoom) / (2 * PI) / cos(PI / 4); val d = RECUL * hauteur
+        return r * d / kotlin.math.sqrt((d + r) * (d + r) - r * r)
+    }
+
     companion object { const val RECUL = 1.5 }
 }
