@@ -1,5 +1,13 @@
 package work.igor.explorer.ecrans.bloc
 
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.BiasAlignment
+import kotlinx.coroutines.delay
+import work.igor.theme.rememberHauteurVolet
+import work.igor.theme.epouse
+import work.igor.theme.HauteurVolet
 import android.animation.ValueAnimator
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -125,6 +133,12 @@ private val COURBE_VOLET = CubicBezierEasing(.25f, 1.12f, .35f, 1f)
 
 /** « .apparait » et le passage d'un volet à l'autre : la courbe du croquis. */
 internal val COURBE_BLOC = CubicBezierEasing(.2f, .8f, .3f, 1f)
+
+/** Ce que prend la poignée, au-dessus de ce que porte le volet. */
+private val POIGNEE = 24.dp
+
+/** Où commence le volet posé, plein : la place prévue par le croquis. */
+private fun poseDe(pl: PlaceBloc) = maxOf(minOf(520.dp, pl.h - 394.dp), pl.haut + 356.dp)
 
 private enum class Cote { BAS, COTE, VILLE }
 
@@ -294,21 +308,37 @@ private fun BoxScope.Exploration(etat: ExplorerEtat, ctx: ContexteExplorer, mote
     val versMoi = { if (ouvert == Panneau.LIEU) etat.panneaux.fermeTout(); if (permise) { etat.carte.suivre(); pilote.suis() } else ctx.actions.demandePosition() }
     val h = pl.h
     val calques = { etat.onglet(Panneau.CALQUES) }
-    val geste = if (panneau != null) "Fermer" else if (pilote.monte) "Rabaisser le volet" else "Voir la ville en grand"
-    val toucher = { if (panneau != null) fermer() else if (pilote.monte) pilote.monte(false) else pilote.range(true) }
+    val hauteur = rememberHauteurVolet(fige = LocalPiloteBloc.current != null)
+    val clavier = (WindowInsets.ime.asPaddingValues().calculateBottomPadding() - 78.dp - pl.bas).coerceAtLeast(0.dp)
+    val densite = LocalDensity.current
+    // Monté pour rien (son contenu tient déjà posé), le volet se comporte comme posé.
+    val monte = pilote.monte && with(densite) { hauteur.contenu == HauteurVolet.ENTIER || hauteur.contenu.toDp() + POIGNEE > h - 82.dp - poseDe(pl) }
+    val geste = if (panneau != null) "Fermer" else if (monte) "Rabaisser le volet" else "Voir la ville en grand"
+    val toucher = { if (panneau != null) fermer() else if (monte) pilote.monte(false) else pilote.range(true) }
     // Croquis 211 : seuls le volet et le nom d'où l'on est glissent ; la recherche, les boutons et les hauteurs ne bougent jamais.
     if (!pl.d) {
         val fond = h - 82.dp
         val sousBoutons = pl.haut + 356.dp
-        val pose = maxOf(minOf(520.dp, h - 394.dp), sousBoutons)
+        val pose = poseDe(pl)
         // Le volet de la carte, et « Sur la carte », se posent ou montent ; un autre panneau prend la place jusqu'aux boutons.
         val libre = panneau == null || panneau == Panneau.CALQUES
         val but = if (recherche) pl.haut + 104.dp else if (!libre || pilote.monte) sousBoutons else pose
         val doigt = pilote.leve.takeIf { libre }
-        val top by animateDpAsState(if (doigt == null) but else (but + doigt.dp).coerceIn(sousBoutons - 16.dp, pose + 20.dp), if (doigt == null) tween(420, easing = COURBE_VOLET) else snap(), label = "volet")
-        Column(Modifier.offset(8.dp, top).size(pl.w - 16.dp, (fond - top).coerceAtLeast(0.dp)).glisse(pilote, Cote.BAS).verreBloc(28.dp).padding(top = 4.dp)) {
+        // Le doigt prend le volet là où on le voit : un contenu court le pose plus bas que prévu.
+        val pris = remember(doigt != null) { if (doigt == null) but else Snapshot.withoutReadObservation { with(densite) { maxOf(but, fond - POIGNEE - hauteur.affiche.coerceAtLeast(0).toDp()) } } }
+        val top by animateDpAsState(if (doigt == null) but else (pris + doigt.dp).coerceIn(sousBoutons - 16.dp, maxOf(pose, pris) + 20.dp), if (doigt == null) tween(420, easing = COURBE_VOLET) else snap(), label = "volet")
+        // Il épouse ce qu'il porte, posé sur la barre du bas ; la recherche, elle, pend sous son champ, au-dessus du clavier.
+        val pend by animateFloatAsState(if (recherche) -1f else 1f, tween(420, easing = COURBE_BLOC), label = "ancre")
+        if (libre && !pilote.monte && doigt == null && !ville) LaunchedEffect(pilote, hauteur.contenu, fond, pose) {
+            delay(600)
+            val vu = with(densite) { if (hauteur.contenu == HauteurVolet.ENTIER) fond - pose else minOf(fond - pose, hauteur.contenu.toDp() + POIGNEE) }
+            pilote.basVolet((vu + 90.dp).value.toDouble())
+        }
+        Box(Modifier.offset(8.dp, top).size(pl.w - 16.dp, (fond - top - if (recherche) clavier else 0.dp).coerceAtLeast(0.dp)), BiasAlignment(0f, pend)) {
+        Column(Modifier.fillMaxWidth().glisse(pilote, Cote.BAS).verreBloc(28.dp).padding(top = 4.dp)) {
             Box(Modifier.fillMaxWidth().height(20.dp).poignee(pilote, true, geste, panneau != null, fermer, libre, toucher), contentAlignment = Alignment.TopCenter) { TraitPoignee(Modifier.padding(top = 8.dp)) }
-            Volet(etat, ctx, pilote, pl, panneau, choisi, mini.takeIf { !ville }, bas = 12.dp)
+            Box(Modifier.epouse(hauteur)) { Volet(etat, ctx, pilote, pl, panneau, choisi, mini.takeIf { !ville }, bas = 12.dp + if (recherche) 0.dp else clavier) }
+        }
         }
         if (ville) RangeeVille(etat, pilote, pl, choisi, mini)
         if (!recherche) {
@@ -322,10 +352,10 @@ private fun BoxScope.Exploration(etat: ExplorerEtat, ctx: ContexteExplorer, mote
         BoutonsBloc(pilote, permise, 18.dp, pl.haut + 30.dp, versMoi, panneau == Panneau.CALQUES, calques)
         Column(Modifier.offset(78.dp, pl.haut + 30.dp).width(pl.w - 395.dp - 96.dp)) { Annonces(etat, ctx, depart) }
         Box(Modifier.offset(18.dp, h - 148.dp).width(pl.w - 428.dp).glisse(pilote, Cote.BAS)) { NomIci(pilote) }
-        val x = pl.w - 382.dp; val haut = h - pl.haut - 108.dp
-        Box(Modifier.offset(x, pl.haut + 92.dp).size(366.dp, haut).glisse(pilote, Cote.COTE).verreBloc(28.dp)) {
-            Column(Modifier.fillMaxSize()) { Volet(etat, ctx, pilote, pl, panneau, choisi, mini.takeIf { !ville }, bas = 14.dp) }
-            Box(Modifier.size(16.dp, haut).poignee(pilote, false, geste, panneau != null, fermer, toucher = toucher), contentAlignment = Alignment.CenterStart) { TraitPoignee(Modifier.padding(start = 6.dp), debout = true) }
+        val x = pl.w - 382.dp; val haut = (h - pl.haut - 108.dp - clavier).coerceAtLeast(120.dp)
+        Box(Modifier.offset(x, pl.haut + 92.dp).width(366.dp).heightIn(max = haut).glisse(pilote, Cote.COTE).verreBloc(28.dp)) {
+            Box(Modifier.epouse(hauteur)) { Volet(etat, ctx, pilote, pl, panneau, choisi, mini.takeIf { !ville }, bas = 14.dp) }
+            Box(Modifier.matchParentSize().wrapContentWidth(Alignment.Start).width(16.dp).poignee(pilote, false, geste, panneau != null, fermer, toucher = toucher), contentAlignment = Alignment.CenterStart) { TraitPoignee(Modifier.padding(start = 6.dp), debout = true) }
         }
         BarreCherche(etat, ctx, recherche, Modifier.offset(x, pl.haut + 24.dp).width(366.dp))
         Hauteurs(etat, pilote, Modifier.offset(18.dp, h - 74.dp).width(pl.w - 428.dp))
@@ -406,12 +436,10 @@ private fun BarreCherche(etat: ExplorerEtat, ctx: ContexteExplorer, saisie: Bool
 /** Ce que porte le volet : un panneau, la fiche d'un lieu, ou où l'on regarde et ce qu'il y a autour. */
 @Composable
 private fun Volet(etat: ExplorerEtat, ctx: ContexteExplorer, pilote: PiloteBloc, pl: PlaceBloc, panneau: Panneau?, choisi: Lieu?, mini: MiniBloc?, bas: Dp) {
-    // Le clavier ouvert : la fin de la liste reste atteignable au-dessus de lui.
-    val clavier = (WindowInsets.ime.asPaddingValues().calculateBottomPadding() - 78.dp - pl.bas).coerceAtLeast(0.dp)
     key(panneau, choisi?.id) {
         val defile = rememberScrollState()
-        Column(Modifier.fillMaxSize().apparait(panneau to choisi?.id).efface({ defile.canScrollBackward }, { defile.canScrollForward }).verticalScroll(defile)
-            .padding(start = 16.dp, end = 16.dp, top = if (pl.d) 16.dp else 0.dp, bottom = bas + clavier)) {
+        Column(Modifier.fillMaxWidth().apparait(panneau to choisi?.id).efface({ defile.canScrollBackward }, { defile.canScrollForward }).verticalScroll(defile)
+            .padding(start = 16.dp, end = 16.dp, top = if (pl.d) 16.dp else 0.dp, bottom = bas)) {
             if (panneau != null) {
                 if (!contenuDuBloc(panneau)) ContenuPanneau(panneau, etat, ctx)
                 else ContenuBloc(panneau, etat, ctx, pilote)
@@ -423,7 +451,8 @@ private fun Volet(etat: ExplorerEtat, ctx: ContexteExplorer, pilote: PiloteBloc,
             if (pilote.deHaut) Texte("Touchez un nom pour y descendre, ou pincez la carte.", DOUX, 15.5.sp, Modifier.padding(horizontal = 2.dp, vertical = 4.dp), hauteurLigne = 21.7.sp)
             else {
                 if ((pl.d || choisi != null) && pilote.proches.isNotEmpty()) Etiquette("LES PLUS PROCHES", Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 7.dp))
-                val n = if (pl.d) (if (choisi != null) 7 else 10) else if (choisi != null) (if (pilote.monte) 5 else 2) else if (pilote.monte) 8 else 3
+                val monte = pilote.monte || pilote.leve != null
+                val n = if (pl.d) (if (choisi != null) 7 else 10) else if (choisi != null) (if (monte) 5 else 2) else if (monte) 8 else 3
                 // Les stations disent leur prix ; dessous, la liste complète, son carburant et son tri.
                 val prix = choisi == null && pilote.famille == FamilleBloc.STATIONS
                 Proches(etat, pilote, pilote.proches.take(n), if (prix) ({ etat.panneaux.ouvre(Panneau.STATIONS) }) else null)

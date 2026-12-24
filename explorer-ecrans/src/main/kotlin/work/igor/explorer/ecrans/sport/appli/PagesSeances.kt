@@ -56,7 +56,7 @@ internal fun pageSeances(k: OutilsSport): PageSport {
         } }
     }, sur = vue?.let { r -> { TitreDeScene(LigneSeance.jour(r.debut, FUSEAU), r.titre()); BoutonDeScene("Voir la séance") { k.ouvre(r) } } }, corps = {
         // Une liste paresseuse : l'historique importé compte des centaines de séances, seules celles de l'écran se dessinent.
-        work.igor.theme.ListeSansCouper(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        work.igor.theme.ListeSansCouper(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item(key = "tete") { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 pilules()
                 when {

@@ -1,5 +1,17 @@
 package work.igor.explorer.ecrans.bloc
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.BiasAlignment
+import kotlinx.coroutines.delay
+import work.igor.theme.rememberHauteurVolet
+import work.igor.theme.epouse
+import work.igor.theme.HauteurVolet
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -81,36 +93,48 @@ internal fun BoxScope.ItineraireBloc(etat: ExplorerEtat, ctx: ContexteExplorer, 
     val panneau = ouvert ?: Panneau.ITINERAIRES
     val recherche = panneau == Panneau.RECHERCHE
     val basVolet = if (choix.size > 1) 494.dp else 414.dp
+    val hauteur = rememberHauteurVolet(300, fige = LocalPiloteBloc.current != null)
+    val densite = LocalDensity.current
+    var piedVu by remember { mutableIntStateOf(0) }
     LaunchedEffect(pilote, basVolet) { pilote.basItineraire(basVolet.value + 11.0) }
+    // Un choix court : la feuille s'ajuste, et le trajet se recadre dans la place rendue, une fois la liste posée.
+    if (panneau == Panneau.ITINERAIRES && choix.isNotEmpty()) LaunchedEffect(pilote, basVolet, hauteur.contenu, piedVu) {
+        if (hauteur.contenu == HauteurVolet.ENTIER) return@LaunchedEffect
+        delay(600)
+        pilote.basItineraire(minOf(basVolet, with(densite) { (hauteur.contenu + piedVu).toDp() } + 44.dp).value + 11.0)
+    }
     val clavier = (WindowInsets.ime.asPaddingValues().calculateBottomPadding() - pl.bas).coerceAtLeast(0.dp)
     @Composable fun entete(m: Modifier) = if (recherche) SaisieRecherche(etat, m) else DeA(etat, m)
     @Composable fun corps(m: Modifier) {
         val defile = remember(panneau) { androidx.compose.foundation.ScrollState(0) }
-        key(panneau) {
-            Column(m.fillMaxWidth().apparait(panneau).efface({ defile.canScrollBackward }, { defile.canScrollForward }).verticalScroll(defile).padding(start = 16.dp, end = 16.dp, top = if (pl.d) 16.dp else 0.dp, bottom = 12.dp)) {
+        Box(m.epouse(hauteur)) { key(panneau) {
+            Column(Modifier.fillMaxWidth().apparait(panneau).efface({ defile.canScrollBackward }, { defile.canScrollForward }).verticalScroll(defile).padding(start = 16.dp, end = 16.dp, top = if (pl.d) 16.dp else 0.dp, bottom = 12.dp)) {
                 when (panneau) {
                     Panneau.ITINERAIRES -> LesChoix(etat, ctx)
                     in setOf(Panneau.RECHERCHE, Panneau.STATIONS, Panneau.LIEUX, Panneau.CALQUES, Panneau.TRAJETS, Panneau.VOIX) -> ContenuBloc(panneau, etat, ctx, pilote)
                     else -> ContenuPanneau(panneau, etat, ctx)
                 }
             }
-        }
-        if (panneau == Panneau.ITINERAIRES) Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) { Pied(etat) }
+        } }
+        if (panneau == Panneau.ITINERAIRES) Column(Modifier.onSizeChanged { s -> piedVu = s.height }.padding(start = 16.dp, end = 16.dp, top = 8.dp)) { Pied(etat) }
     }
     if (!pl.d) {
         entete(Modifier.offset(12.dp, pl.haut + 36.dp).width(pl.w - 24.dp).apparait(true))
         val but = if (panneau == Panneau.ITINERAIRES) maxOf(pl.h - basVolet, pl.haut + 140.dp) else pl.haut + if (recherche) 104.dp else 140.dp
         val top by animateDpAsState(but, tween(300, easing = COURBE_BLOC), label = "itineraire")
-        Column(Modifier.offset(8.dp, top).size(pl.w - 16.dp, (pl.h - 8.dp - top - clavier).coerceAtLeast(120.dp)).verreBloc(28.dp).padding(top = 4.dp, bottom = 12.dp)) {
+        val pend by animateFloatAsState(if (recherche) -1f else 1f, tween(300, easing = COURBE_BLOC), label = "ancre")
+        Box(Modifier.offset(8.dp, top).size(pl.w - 16.dp, (pl.h - 8.dp - top - clavier).coerceAtLeast(120.dp)), BiasAlignment(0f, pend)) {
+        Column(Modifier.fillMaxWidth().verreBloc(28.dp).padding(top = 4.dp, bottom = 12.dp)) {
             Box(Modifier.fillMaxWidth().height(20.dp).clickable(role = Role.Button, onClick = { etat.retour() }).semantics { contentDescription = "Fermer" }, contentAlignment = Alignment.TopCenter) { TraitPoignee(Modifier.padding(top = 8.dp)) }
-            corps(Modifier.weight(1f))
+            corps(Modifier.weight(1f, fill = false))
+        }
         }
     } else {
         BoutonsCarte(Modifier.offset(18.dp, pl.haut + 30.dp), { pilote.vue.value?.cap ?: 0.0 }, pilote.deuxD, pilote::nord, pilote::bascule2D, permise, { if (permise) pilote.recadre() else ctx.actions.demandePosition() },
             panneau == Panneau.CALQUES, { if (panneau == Panneau.CALQUES) etat.retour() else etat.panneaux.parDessus(Panneau.CALQUES) })
         val x = pl.w - 382.dp
         entete(Modifier.offset(x, pl.haut + 24.dp).width(366.dp).apparait(true))
-        Column(Modifier.offset(x, pl.haut + 128.dp).size(366.dp, (pl.h - pl.haut - 146.dp - clavier).coerceAtLeast(120.dp)).verreBloc(28.dp).padding(bottom = 16.dp)) { corps(Modifier.weight(1f)) }
+        Column(Modifier.offset(x, pl.haut + 128.dp).width(366.dp).heightIn(max = (pl.h - pl.haut - 146.dp - clavier).coerceAtLeast(120.dp)).verreBloc(28.dp).padding(bottom = 16.dp)) { corps(Modifier.weight(1f, fill = false)) }
     }
 }
 

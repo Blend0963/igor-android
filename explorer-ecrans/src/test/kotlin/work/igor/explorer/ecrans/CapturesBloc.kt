@@ -91,7 +91,7 @@ private fun lisImage(f: File): Bitmap = javax.imageio.ImageIO.read(f).let { i ->
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun Paparazzi.bloc(prefixe: String, nom: String, etat: ExplorerEtat = ExplorerEtat(), prepare: (PiloteBloc, FauxMoteurBloc) -> Unit = { _, _ -> }) {
+internal fun Paparazzi.bloc(prefixe: String, nom: String, etat: ExplorerEtat = ExplorerEtat(), lieux: List<Lieu> = AUTOUR, prepare: (PiloteBloc, FauxMoteurBloc) -> Unit = { _, _ -> }) {
     TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris"))
     val deplie = prefixe == "deplie"; val w = if (deplie) 790 else 411; val h = if (deplie) 819 else 914
     val fond = CROQUIS?.let { File(it, "$prefixe-$nom-fond.png") }?.takeIf { it.exists() }?.let { lisImage(it) }
@@ -102,7 +102,7 @@ internal fun Paparazzi.bloc(prefixe: String, nom: String, etat: ExplorerEtat = E
             for (j in 150 until m.height) for (i in 0 until m.width) m.setPixel(i, j, m.getPixel(2, j))
         }
     }
-    val moteur = FauxMoteurBloc(VueBloc(ICI, 14.85, -32.0, 52.0, w.toDouble(), h.toDouble()), AUTOUR, NOMS) { c: Context ->
+    val moteur = FauxMoteurBloc(VueBloc(ICI, 14.85, -32.0, 52.0, w.toDouble(), h.toDouble()), lieux, NOMS) { c: Context ->
         mini?.let { m -> object : MiniBloc {
             override val vue = ImageView(c).apply { setImageBitmap(m); scaleType = ImageView.ScaleType.FIT_XY }
             override fun montre(position: PointGeo, rouge: Int, vert: Int, bleu: Int) {}
@@ -174,6 +174,8 @@ private fun tout(p: Paparazzi, f: String) {
     if (f == "plie") p.bloc(f, "monte") { b, _ -> b.monte(true) }
     if (f == "plie") p.bloc(f, "calques-monte", ExplorerEtat().also { it.panneaux.ouvre(Panneau.CALQUES) }) { b, _ -> b.monte(true) }
     p.bloc(f, "chips-stations", aLaPompe().also { e -> e.panneaux.fermeTout(); e.stations.lignes.value = e.stations.lignes.value.take(1).map { x -> x.copy(station = x.station.copy(position = PointGeo(48.8590, 2.3500))) } }) { b, _ -> b.famille(work.igor.commun.explorer.bloc.FamilleBloc.STATIONS) }
+    // Un quartier où il n'y a presque rien : le volet se fait petit, et le bloc se recentre dans la place rendue.
+    p.bloc(f, "presque-rien", lieux = listOf(l("g", "Gare", 48.8600, 2.3560, "station"))) { b, _ -> if (f == "plie") b.basVolet(230.0) }
     p.bloc(f, "vueville") { b, _ -> b.echelle(1) }
     p.bloc(f, "pays") { b, _ -> b.echelle(2) }
     p.bloc(f, "terre") { b, _ -> b.echelle(3) }

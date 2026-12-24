@@ -81,6 +81,9 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
     var hauteur = 914.0
     /** Le bas de l'itinéraire proposé (dp) : la feuille mesurée par l'écran. */
     var basItineraire = 425.0
+    /** Ce que le volet posé prend en bas, plié (dp) : moins quand son contenu est court ; le bloc se centre dans la place rendue. */
+    var basVolet = BAS_VOLET
+        set(v) { field = v.coerceIn(BAS_VOLET_MIN, BAS_VOLET) }
     /** Ce que le système prend de plus que sur le croquis : en haut (l'heure, la caméra), en bas (la barre de navigation). */
     var encartHaut = 0.0
     var encartBas = 0.0
@@ -201,7 +204,7 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
     private fun margesNues(part: Double): MargesVue {
         val d = forme == FormeTelephone.DEPLIE
         if (scene == SceneBloc.ITINERAIRE && !d) return MargesVue(130.0, basItineraire, 0.0, 0.0)
-        val a = if (d) MargesVue(40.0, 130.0, 0.0, COLONNE) else MargesVue(84.0, 402.0, 0.0, 0.0)
+        val a = if (d) MargesVue(40.0, 130.0, 0.0, COLONNE) else MargesVue(84.0, basVolet, 0.0, 0.0)
         if (scene != SceneBloc.EXPLORER) return a
         val v = if (d) MargesVue(60.0, 90.0, 0.0, if (fiche) COLONNE else 0.0) else MargesVue(100.0, if (fiche) 360.0 else 170.0, 0.0, 0.0)
         fun m(x: Double, y: Double) = x + (y - x) * part
@@ -231,6 +234,9 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
     }
 
     companion object {
+        /** Le volet plié du croquis 200 (dp), barre du bas comprise ; et le moins qu'il laisse au bloc, pour qu'il ne plonge pas. */
+        const val BAS_VOLET = 402.0
+        const val BAS_VOLET_MIN = 190.0
         const val PENTE = 52.0
         const val PENTE_GUIDAGE = 56.0
         const val CAP = -32.0
