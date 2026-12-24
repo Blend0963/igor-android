@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -118,19 +120,19 @@ internal data class PlaceBloc(val forme: FormeTelephone, val w: Dp, val h: Dp, v
 /** Le pilote des captures (rien ne tourne) ; null : l'écran crée le sien. */
 internal val LocalPiloteBloc = staticCompositionLocalOf<PiloteBloc?> { null }
 
+/** Le volet qui monte ou se repose : il dépasse d'un rien, comme un objet qu'on pose. */
+private val COURBE_VOLET = CubicBezierEasing(.25f, 1.12f, .35f, 1f)
+
 /** « .apparait » et le passage d'un volet à l'autre : la courbe du croquis. */
 internal val COURBE_BLOC = CubicBezierEasing(.2f, .8f, .3f, 1f)
 
-private enum class Cote { BAS, HAUT, DROITE, GAUCHE, COTE, VILLE }
+private enum class Cote { BAS, COTE, VILLE }
 
 /** Ce morceau s'en va avec le volet, ou vient quand il est rangé : tout suit le doigt, sans fondu. */
 private fun Modifier.glisse(pilote: PiloteBloc, cote: Cote) = graphicsLayer {
     val p = pilote.part.toFloat(); val a = min(1f, p / .85f)
     when (cote) {
         Cote.BAS -> translationY = 420.dp.toPx() * a
-        Cote.HAUT -> translationY = -(120.dp.toPx() + 60.dp.toPx()) * a
-        Cote.DROITE -> translationX = 80.dp.toPx() * a
-        Cote.GAUCHE -> translationX = -90.dp.toPx() * a
         Cote.COTE -> translationX = 400.dp.toPx() * a
         Cote.VILLE -> translationY = 360.dp.toPx() * (1 - CameraBloc.doux(((p - .55f) / .45f).coerceIn(0f, 1f).toDouble()).toFloat())
     }
@@ -140,26 +142,32 @@ private fun Modifier.glisse(pilote: PiloteBloc, cote: Cote) = graphicsLayer {
 
 /**
  * La poignée : au doigt, le volet suit ; lâchée, il finit seul. Un toucher simple fait [toucher]. [ouvert] : un panneau occupe
- * le volet, tirer vers le bas le ferme (comme les feuilles d'Explorer) sans bouger le bloc.
+ * le volet, tirer vers le bas le ferme (comme les feuilles d'Explorer) sans bouger le bloc. [monte] : ce volet se tire
+ * aussi vers le haut (croquis 211).
  */
-private fun Modifier.poignee(pilote: PiloteBloc, couchee: Boolean, nom: String, ouvert: Boolean, fermer: () -> Unit, toucher: () -> Unit) = composed {
-    val o by rememberUpdatedState(ouvert); val f by rememberUpdatedState(fermer); val t by rememberUpdatedState(toucher)
+private fun Modifier.poignee(pilote: PiloteBloc, couchee: Boolean, nom: String, ouvert: Boolean, fermer: () -> Unit, monte: Boolean = false, toucher: () -> Unit) = composed {
+    val o by rememberUpdatedState(ouvert); val f by rememberUpdatedState(fermer); val t by rememberUpdatedState(toucher); val m by rememberUpdatedState(monte)
     pointerInput(pilote, couchee) {
         val etendue = (if (couchee) 380.dp else 370.dp).toPx()
         awaitEachGesture {
             val d = awaitFirstDown()
             val vite = VelocityTracker(); vite.addPosition(d.uptimeMillis, d.position)
-            val depart = pilote.part; var chemin = 0f; var tenu = false
+            val depart = pilote.part; var chemin = 0f; var tenu = false; var leve = false
             while (true) {
                 val e = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break
                 val dx = e.positionChange().let { if (couchee) it.y else it.x }
                 chemin += dx; vite.addPosition(e.uptimeMillis, e.position)
                 if (abs(chemin) / etendue >= .02f) tenu = true
-                if (tenu) { e.consume(); if (!o) pilote.tire(depart + chemin / etendue) }
+                if (tenu) {
+                    e.consume()
+                    // Vers le haut depuis le volet posé, ou dès qu'il est monté : il change de hauteur, le bloc reste là.
+                    leve = m && (pilote.monte || (chemin < 0 && depart == 0.0))
+                    if (leve) pilote.leve(chemin.toDp().value.toDouble()) else { pilote.monte(false); if (!o) pilote.tire(depart + chemin / etendue) }
+                }
                 if (!e.pressed) break
             }
             val v = vite.calculateVelocity().let { if (couchee) it.y else it.x }
-            if (!tenu) t() else if (o) { if (chemin > 60.dp.toPx() || v > 900) f() } else pilote.lache((v / etendue / 1000).toDouble())
+            if (!tenu) t() else if (leve) pilote.leveFini(chemin.toDp().value.toDouble()) else if (o) { if (chemin > 60.dp.toPx() || v > 900) f() } else pilote.lache((v / etendue / 1000).toDouble())
         }
     }.semantics { contentDescription = nom; this[androidx.compose.ui.semantics.SemanticsProperties.Role] = Role.Button; this.onClickSimple { t() } }
 }
@@ -256,6 +264,7 @@ internal fun BoxScope.EcranBloc(etat: ExplorerEtat, ctx: ContexteExplorer, moteu
             })
         }
     }
+    BackHandler(enabled = pilote.monte && ouvert == null && scene == SceneBloc.EXPLORER && fini == null) { pilote.monte(false) }
     // Retour, la ville en plein écran et rien d'ouvert : le bloc revient avant qu'Explorer se ferme.
     BackHandler(enabled = pilote.ville && ouvert == null && scene == SceneBloc.EXPLORER && fini == null) { pilote.range(false) }
 
@@ -284,39 +293,42 @@ private fun BoxScope.Exploration(etat: ExplorerEtat, ctx: ContexteExplorer, mote
     val ville by remember(pilote) { derivedStateOf { pilote.part > .5 } }
     val versMoi = { if (ouvert == Panneau.LIEU) etat.panneaux.fermeTout(); if (permise) { etat.carte.suivre(); pilote.suis() } else ctx.actions.demandePosition() }
     val h = pl.h
+    val calques = { etat.onglet(Panneau.CALQUES) }
+    val geste = if (panneau != null) "Fermer" else if (pilote.monte) "Rabaisser le volet" else "Voir la ville en grand"
+    val toucher = { if (panneau != null) fermer() else if (pilote.monte) pilote.monte(false) else pilote.range(true) }
+    // Croquis 211 : seuls le volet et le nom d'où l'on est glissent ; la recherche, les boutons et les hauteurs ne bougent jamais.
     if (!pl.d) {
-        if (ville) RangeeVille(etat, ctx, pilote, pl, versMoi, choisi, mini)
-        if (panneau == null) {
-            BoutonsBloc(pilote, permise, pl.w - 62.dp, pl.haut + 104.dp, Cote.DROITE, versMoi)
-            Column(Modifier.offset(12.dp, pl.haut + 104.dp).width(pl.w - 86.dp).glisse(pilote, Cote.HAUT)) { Annonces(etat, ctx, depart) }
+        val fond = h - 82.dp
+        val sousBoutons = pl.haut + 356.dp
+        val pose = maxOf(minOf(520.dp, h - 394.dp), sousBoutons)
+        // Le volet de la carte, et « Sur la carte », se posent ou montent ; un autre panneau prend la place jusqu'aux boutons.
+        val libre = panneau == null || panneau == Panneau.CALQUES
+        val but = if (recherche) pl.haut + 104.dp else if (!libre || pilote.monte) sousBoutons else pose
+        val doigt = pilote.leve.takeIf { libre }
+        val top by animateDpAsState(if (doigt == null) but else (but + doigt.dp).coerceIn(sousBoutons - 16.dp, pose + 20.dp), if (doigt == null) tween(420, easing = COURBE_VOLET) else snap(), label = "volet")
+        Column(Modifier.offset(8.dp, top).size(pl.w - 16.dp, (fond - top).coerceAtLeast(0.dp)).glisse(pilote, Cote.BAS).verreBloc(28.dp).padding(top = 4.dp)) {
+            Box(Modifier.fillMaxWidth().height(20.dp).poignee(pilote, true, geste, panneau != null, fermer, libre, toucher), contentAlignment = Alignment.TopCenter) { TraitPoignee(Modifier.padding(top = 8.dp)) }
+            Volet(etat, ctx, pilote, pl, panneau, choisi, mini.takeIf { !ville }, bas = 12.dp)
         }
-        BarreCherche(etat, ctx, recherche, Modifier.offset(12.dp, pl.haut + 38.dp).width(pl.w - 24.dp).glisse(pilote, Cote.HAUT))
-        val but = if (recherche) pl.haut + 104.dp else if (panneau != null) pl.haut + 300.dp else minOf(520.dp, h - 394.dp).coerceAtLeast(pl.haut + 300.dp)
-        val top by animateDpAsState(but, tween(300, easing = COURBE_BLOC), label = "volet")
-        val fond = h - 78.dp
-        Box(Modifier.fillMaxSize().glisse(pilote, Cote.BAS)) {
-            Column(Modifier.offset(8.dp, top).size(pl.w - 16.dp, (fond - top).coerceAtLeast(0.dp)).verreBloc(28.dp).padding(top = 4.dp)) {
-                Box(Modifier.fillMaxWidth().height(20.dp).poignee(pilote, true, if (panneau != null) "Fermer" else "Voir la ville en grand", panneau != null, fermer) { if (panneau != null) fermer() else pilote.range(true) },
-                    contentAlignment = Alignment.TopCenter) { TraitPoignee(Modifier.padding(top = 8.dp)) }
-                Volet(etat, ctx, pilote, pl, panneau, choisi, mini.takeIf { !ville }, bas = 12.dp)
-            }
-            BarreOnglets(etat, ouvert, Modifier.offset(0.dp, fond).size(pl.w, 78.dp + pl.bas), RectangleShape)
+        if (ville) RangeeVille(etat, pilote, pl, choisi, mini)
+        if (!recherche) {
+            BoutonsBloc(pilote, permise, pl.w - 62.dp, pl.haut + 104.dp, versMoi, panneau == Panneau.CALQUES, calques)
+            Column(Modifier.offset(12.dp, pl.haut + 104.dp).width(pl.w - 86.dp)) { Annonces(etat, ctx, depart) }
         }
+        BarreCherche(etat, ctx, recherche, Modifier.offset(12.dp, pl.haut + 38.dp).width(pl.w - 24.dp))
+        Hauteurs(etat, pilote, Modifier.offset(12.dp, h - 74.dp).width(pl.w - 24.dp))
     } else {
-        if (ville) RangeeVille(etat, ctx, pilote, pl, versMoi, choisi, mini)
-        BoutonsBloc(pilote, permise, 18.dp, pl.haut + 30.dp, Cote.GAUCHE, versMoi)
-        Column(Modifier.offset(78.dp, pl.haut + 30.dp).width(pl.w - 395.dp - 96.dp).glisse(pilote, Cote.HAUT)) { Annonces(etat, ctx, depart) }
-        Box(Modifier.offset(18.dp, h - 132.dp).width(pl.w - 428.dp).glisse(pilote, Cote.BAS)) { Echelles(etat, pilote) }
-        val x = pl.w - 382.dp
-        Box(Modifier.fillMaxSize().glisse(pilote, Cote.COTE)) {
-            BarreCherche(etat, ctx, recherche, Modifier.offset(x, pl.haut + 24.dp).width(366.dp))
-            Box(Modifier.offset(x, pl.haut + 92.dp).size(366.dp, h - pl.haut - 184.dp).verreBloc(28.dp)) {
-                Column(Modifier.fillMaxSize()) { Volet(etat, ctx, pilote, pl, panneau, choisi, mini.takeIf { !ville }, bas = 14.dp) }
-                Box(Modifier.size(16.dp, h - pl.haut - 184.dp).poignee(pilote, false, if (panneau != null) "Fermer" else "Voir la ville en grand", panneau != null, fermer) { if (panneau != null) fermer() else pilote.range(true) },
-                    contentAlignment = Alignment.CenterStart) { TraitPoignee(Modifier.padding(start = 6.dp), debout = true) }
-            }
-            BarreOnglets(etat, ouvert, Modifier.offset(pl.w - 390.dp, h - 78.dp).size(382.dp, 78.dp + pl.bas), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+        if (ville) RangeeVille(etat, pilote, pl, choisi, mini)
+        BoutonsBloc(pilote, permise, 18.dp, pl.haut + 30.dp, versMoi, panneau == Panneau.CALQUES, calques)
+        Column(Modifier.offset(78.dp, pl.haut + 30.dp).width(pl.w - 395.dp - 96.dp)) { Annonces(etat, ctx, depart) }
+        Box(Modifier.offset(18.dp, h - 148.dp).width(pl.w - 428.dp).glisse(pilote, Cote.BAS)) { NomIci(pilote) }
+        val x = pl.w - 382.dp; val haut = h - pl.haut - 108.dp
+        Box(Modifier.offset(x, pl.haut + 92.dp).size(366.dp, haut).glisse(pilote, Cote.COTE).verreBloc(28.dp)) {
+            Column(Modifier.fillMaxSize()) { Volet(etat, ctx, pilote, pl, panneau, choisi, mini.takeIf { !ville }, bas = 14.dp) }
+            Box(Modifier.size(16.dp, haut).poignee(pilote, false, geste, panneau != null, fermer, toucher = toucher), contentAlignment = Alignment.CenterStart) { TraitPoignee(Modifier.padding(start = 6.dp), debout = true) }
         }
+        BarreCherche(etat, ctx, recherche, Modifier.offset(x, pl.haut + 24.dp).width(366.dp))
+        Hauteurs(etat, pilote, Modifier.offset(18.dp, h - 74.dp).width(pl.w - 428.dp))
     }
 }
 
@@ -327,13 +339,13 @@ private fun Annonces(etat: ExplorerEtat, ctx: ContexteExplorer, depart: work.igo
     BandeauCourse(etat, ctx.carte, Modifier.padding(top = if (depart != null) 10.dp else 0.dp).fillMaxWidth())
 }
 
-/** Nord, 3D ou 2D, et la position, en colonne. */
+/** Nord, 3D ou 2D, la position et les calques, en colonne. */
 @Composable
-private fun BoutonsBloc(pilote: PiloteBloc, permise: Boolean, x: Dp, y: Dp, cote: Cote, versMoi: () -> Unit) =
-    TroisBoutons(Modifier.offset(x, y).glisse(pilote, cote), { pilote.vue.value?.cap ?: 0.0 }, pilote.deuxD, pilote::nord, pilote::bascule2D, permise, versMoi)
+private fun BoutonsBloc(pilote: PiloteBloc, permise: Boolean, x: Dp, y: Dp, versMoi: () -> Unit, tenu: Boolean, calques: () -> Unit) =
+    BoutonsCarte(Modifier.offset(x, y), { pilote.vue.value?.cap ?: 0.0 }, pilote.deuxD, pilote::nord, pilote::bascule2D, permise, versMoi, tenu, calques)
 
 @Composable
-internal fun TroisBoutons(modifier: Modifier, cap: () -> Double, deuxD: Boolean, nord: () -> Unit, vue: () -> Unit, permise: Boolean, versMoi: () -> Unit, nomNord: String = "Carte orientée au nord") =
+internal fun BoutonsCarte(modifier: Modifier, cap: () -> Double, deuxD: Boolean, nord: () -> Unit, vue: () -> Unit, permise: Boolean, versMoi: () -> Unit, tenu: Boolean, calques: () -> Unit, nomNord: String = "Carte orientée au nord") =
     Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
         RondVerre(nomNord, nord) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -348,6 +360,12 @@ internal fun TroisBoutons(modifier: Modifier, cap: () -> Double, deuxD: Boolean,
             }
         }
         RondVerre("Suivre ma position", versMoi) { Trait("cible", if (permise) CLAIR else DOUX, 20.dp) }
+        RondVerre("Calques", calques, Modifier.semantics { selected = tenu }, tenu = tenu) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Trait("couches", CLAIR, 20.dp)
+                Texte("Calques", CLAIR, 10.sp, poids = FontWeight.Medium, hauteurLigne = 10.5.sp, lignes = 1)
+            }
+        }
     }
 
 /** L'aiguille : la pointe rouge montre le nord, même quand la carte tourne. */
@@ -358,39 +376,21 @@ private fun AiguilleNord(cap: () -> Double) = Canvas(Modifier.size(20.dp)) {
     rotate(-cap().toFloat()) { drawPath(triangle(4f, 13f), ROUGE); drawPath(triangle(21f, 13f), CASSE) }
 }
 
-/** La ville en plein écran : la position, où l'on est (la poignée ramène le volet), l'œil ; et la fiche du lieu touché. */
+/** La ville en plein écran : le volet n'est plus que le nom d'où l'on est (sa poignée le ressort) ; et la fiche du lieu touché. */
 @Composable
-private fun BoxScope.RangeeVille(etat: ExplorerEtat, ctx: ContexteExplorer, pilote: PiloteBloc, pl: PlaceBloc, versMoi: () -> Unit, choisi: Lieu?, mini: MiniBloc?) {
-    if (choisi != null) Box(Modifier.align(Alignment.BottomStart).offset(if (pl.d) pl.w - 382.dp else 12.dp, -(if (pl.d) 16.dp else 84.dp) - pl.bas).width(if (pl.d) 366.dp else pl.w - 24.dp).glisse(pilote, Cote.VILLE)) {
-        Box(Modifier.matchParentSize().verreBloc())
-        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) { FicheBloc(etat, choisi, mini, haute = true) }
-    }
-    Row(Modifier.align(Alignment.BottomStart).offset(if (pl.d) 0.dp else 14.dp, -16.dp - pl.bas).width(if (pl.d) pl.w - 395.dp else pl.w - 28.dp).glisse(pilote, Cote.VILLE),
-        Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        RondVerre("Suivre ma position", versMoi, taille = 52.dp, rayon = 26.dp) { Trait("cible", CLAIR, 20.dp) }
+private fun BoxScope.RangeeVille(etat: ExplorerEtat, pilote: PiloteBloc, pl: PlaceBloc, choisi: Lieu?, mini: MiniBloc?) {
+    // Plié, la fiche prend la place du nom.
+    if (pl.d || choisi == null) Box(Modifier.align(Alignment.BottomStart).offset(0.dp, -(if (pl.d) 84.dp else 88.dp) - pl.bas).width(if (pl.d) 395.dp else pl.w).glisse(pilote, Cote.VILLE), Alignment.Center) {
         Box(Modifier.height(52.dp).widthIn(150.dp, 236.dp).verreBloc(26.dp).poignee(pilote, true, "Revenir au bloc", false, {}) { pilote.range(false) }, contentAlignment = Alignment.TopCenter) {
             TraitPoignee(Modifier.padding(top = 8.dp), longueur = 34.dp)
             Leger(pilote.ou?.nom.orEmpty(), 19.sp, Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp), hauteur = 23.sp)
         }
-        RondVerre("Parler à Igor", ctx.actions::parlerAIgor, taille = 52.dp, rayon = 26.dp) { OeilBloc() }
+    }
+    if (choisi != null) Box(Modifier.align(Alignment.BottomStart).offset(if (pl.d) pl.w - 382.dp else 12.dp, -(if (pl.d) 16.dp else 84.dp) - pl.bas).width(if (pl.d) 366.dp else pl.w - 24.dp).glisse(pilote, Cote.VILLE)) {
+        Box(Modifier.matchParentSize().verreBloc())
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) { FicheBloc(etat, choisi, mini, haute = true) }
     }
 }
-
-/** La barre des onglets : d'un bord à l'autre (plié) ou en bas de la colonne ; elle descend sous la barre du système. */
-@Composable
-private fun BarreOnglets(etat: ExplorerEtat, ouvert: Panneau?, modifier: Modifier, forme: androidx.compose.ui.graphics.Shape) =
-    Row(modifier.verreBarre(forme)) {
-        for ((p, picto) in ONGLETS) {
-            val la = p == ouvert; val k = if (la) Color.White else Color(0xFFC9C3B8)
-            Column(Modifier.weight(1f).height(78.dp).clickable(role = Role.Tab) { etat.onglet(p) }.semantics { selected = la }.padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Trait(picto, k, 21.dp)
-                Texte(p.nom, k, 12.5.sp, Modifier.padding(top = 5.dp), FontWeight.Medium, lignes = 1, hauteurLigne = 15.sp)
-                Box(Modifier.padding(top = 1.dp).size(22.dp, 3.dp).then(if (la) Modifier.background(ROUGE, RoundedCornerShape(2.dp)) else Modifier))
-            }
-        }
-    }
-
-private val ONGLETS = listOf(Panneau.STATIONS to "pompe", Panneau.LIEUX to "epingle", Panneau.CALQUES to "couches", Panneau.TRAJETS to "trajets", Panneau.VOIX to "son")
 
 /** « Où allez-vous ? » : la maison (les tableaux), la recherche, l'œil ; ouverte, la barre devient la saisie. */
 @Composable
@@ -417,13 +417,16 @@ private fun Volet(etat: ExplorerEtat, ctx: ContexteExplorer, pilote: PiloteBloc,
                 else ContenuBloc(panneau, etat, ctx, pilote)
                 return@Column
             }
-            if (!pl.d && choisi == null) Echelles(etat, pilote)
+            if (!pl.d && choisi == null) NomIci(pilote)
             if (pl.d || choisi == null) Puces(etat, pilote)
             if (choisi != null) FicheBloc(etat, choisi, mini, haute = false)
-            if (choisi == null && pilote.deHaut && !pl.d) Texte("Touchez un nom pour y descendre, ou pincez la carte.", DOUX, 15.5.sp, Modifier.padding(horizontal = 2.dp, vertical = 4.dp), hauteurLigne = 21.7.sp)
+            if (pilote.deHaut) Texte("Touchez un nom pour y descendre, ou pincez la carte.", DOUX, 15.5.sp, Modifier.padding(horizontal = 2.dp, vertical = 4.dp), hauteurLigne = 21.7.sp)
             else {
                 if ((pl.d || choisi != null) && pilote.proches.isNotEmpty()) Etiquette("LES PLUS PROCHES", Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 7.dp))
-                Proches(etat, pilote, pilote.proches.take(if (pl.d) (if (choisi != null) 6 else 8) else if (choisi != null) 2 else 3))
+                val n = if (pl.d) (if (choisi != null) 7 else 10) else if (choisi != null) (if (pilote.monte) 5 else 2) else if (pilote.monte) 8 else 3
+                // Les stations disent leur prix ; dessous, la liste complète, son carburant et son tri.
+                val prix = choisi == null && pilote.famille == FamilleBloc.STATIONS
+                Proches(etat, pilote, pilote.proches.take(n), if (prix) ({ etat.panneaux.ouvre(Panneau.STATIONS) }) else null)
             }
             // Tout ce que la fiche d'Explorer dit et fait de plus, en faisant défiler.
             if (choisi != null) SuiteFiche(etat, ctx)
@@ -431,40 +434,57 @@ private fun Volet(etat: ExplorerEtat, ctx: ContexteExplorer, pilote: PiloteBloc,
     }
 }
 
-/** « Quartier », son nom, et les quatre hauteurs. */
+/** « Quartier », et son nom. */
 @Composable
-private fun Echelles(etat: ExplorerEtat, pilote: PiloteBloc) = Column {
-    val ou = pilote.ou
-    Etiquette(ou?.titre.orEmpty())
-    Leger(ou?.nom.orEmpty(), 28.sp, hauteur = 33.6.sp)
-    Segments(listOf("Quartier", "Ville", "Pays", "La Terre"), ou?.echelle ?: 0, Modifier.padding(top = 8.dp, bottom = 6.dp)) { i ->
-        if (etat.panneaux.ouvert.value == Panneau.LIEU) etat.panneaux.fermeTout()
-        pilote.echelle(i)
-    }
+private fun NomIci(pilote: PiloteBloc) = Column {
+    Etiquette(pilote.ou?.titre.orEmpty())
+    Leger(pilote.ou?.nom.orEmpty(), 28.sp, hauteur = 33.6.sp)
+}
+
+/** « Quartier · Ville · Pays · La Terre », toujours sous la main. */
+@Composable
+private fun Hauteurs(etat: ExplorerEtat, pilote: PiloteBloc, modifier: Modifier) = BarreHauteurs(listOf("Quartier", "Ville", "Pays", "La Terre"), pilote.ou?.echelle ?: 0, modifier) { i ->
+    if (etat.panneaux.ouvert.value == Panneau.LIEU) etat.panneaux.fermeTout()
+    pilote.echelle(i)
 }
 
 /** Les six familles, d'un bord à l'autre du volet. */
 @Composable
 internal fun Puces(etat: ExplorerEtat, pilote: PiloteBloc) = RangDefilant(5.dp, 9.dp) {
-    for (f in pilote.familles) Pilule(f.nom, pictoDe(f), if (f == pilote.famille) f.couleur else null, Modifier.semantics { selected = f == pilote.famille }) {
+    for (f in pilote.familles) {
+        // Celle que l'on choisit vient entière sous les yeux.
+        val vue = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }; val la = f == pilote.famille
+        LaunchedEffect(la) { if (la) vue.bringIntoView() }
+        Pilule(f.nom, pictoDe(f), if (la) f.couleur else null, Modifier.bringIntoViewRequester(vue).semantics { selected = la }) {
         if (etat.panneaux.ouvert.value == Panneau.LIEU) etat.panneaux.fermeTout()
         pilote.famille(f)
+        }
     }
 }
 
 /** Les lieux de la famille les plus proches de ce que l'on regarde ; leur distance est celle qui vous en sépare. */
 @Composable
-internal fun Proches(etat: ExplorerEtat, pilote: PiloteBloc, l: List<Lieu>) {
-    if (l.isEmpty()) return
+internal fun Proches(etat: ExplorerEtat, pilote: PiloteBloc, l: List<Lieu>, prix: (() -> Unit)? = null) {
+    if (l.isEmpty() && prix == null) return
+    val stations by etat.stations.lignes.collectAsState(); val carburant by etat.stations.carburant.collectAsState()
+    if (prix != null) LaunchedEffect(Unit) { etat.stations.cherche() }
     val ici = etat.carte.position.collectAsState().value?.point
     Lignes {
         l.forEachIndexed { i, x ->
             Ligne(i == 0, onClick = { etat.choisisLieu(x) }) {
                 val f = FamilleBloc.de(x) ?: pilote.famille
                 Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Trait(pictoDe(f), f.couleur, 21.dp, lettre = 15.sp) }
-                Texte(x.nom, CLAIR, 16.sp, Modifier.weight(1f), lignes = 1)
+                val station = if (prix != null) stationDe(stations, x) else null
+                Column(Modifier.weight(1f)) {
+                    Texte(x.nom, CLAIR, 16.sp, lignes = 1)
+                    if (station != null) Texte("${carburant.nom} · ${station.prixTexte}", if (station.moinsChere) VERT else DOUX, 13.sp, Modifier.padding(top = 1.dp), lignes = 1, hauteurLigne = 15.6.sp)
+                }
                 ici?.let { p -> Texte(Formats.distance(work.igor.commun.explorer.Distance.metres(p, x.position)), DOUX, 14.5.sp, lignes = 1) }
             }
+        }
+        if (prix != null) Ligne(l.isEmpty(), onClick = prix) {
+            Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Trait("pompe", DOUX, 21.dp) }
+            Texte("Comparer les prix", CLAIR, 16.sp, Modifier.weight(1f), lignes = 1)
         }
     }
 }
@@ -522,3 +542,7 @@ private fun FicheBloc(etat: ExplorerEtat, l: Lieu, mini: MiniBloc?, haute: Boole
         }
     }
 }
+
+/** La station des prix du ministère qui est ce lieu de la carte : la plus proche, à 80 m au plus, si l'on connaît son prix ou sa rupture. */
+internal fun stationDe(lignes: List<work.igor.commun.explorer.guidage.LigneStation>, lieu: Lieu) = lignes.filter { it.prix != null || it.rupture != null }
+    .map { it to work.igor.commun.explorer.Distance.metres(it.station.position, lieu.position) }.filter { it.second <= 80 }.minByOrNull { it.second }?.first

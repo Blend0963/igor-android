@@ -47,6 +47,10 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
     /** Le volet est rangé (ou s'y rend). */
     var ville by mutableStateOf(false); private set
     var deuxD by mutableStateOf(false); private set
+    /** Le volet est monté : plus de lieux d'un coup, sous les boutons de la carte (croquis 211). */
+    var monte by mutableStateOf(false); private set
+    /** Le doigt tient le volet entre posé et monté : de combien (dp, vers le bas) ; null : il ne le tient pas. */
+    var leve by mutableStateOf<Double?>(null); private set
     var scene by mutableStateOf(SceneBloc.EXPLORER); private set
     var famille by mutableStateOf(FamilleBloc.A_VOIR); private set
     var choisi by mutableStateOf<Lieu?>(null); private set
@@ -197,10 +201,17 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
 
     /** Le volet se range ([oui]) ou se sort ; le bloc s'ouvre et se referme avec lui. */
     fun range(oui: Boolean) {
-        camera.tirage = null
+        camera.tirage = null; monte = false; leve = null
         if (ville != oui) { ville = oui; camera.ville = oui; surRange(oui) }
         reveille()
     }
+
+    /** Le volet monte ([oui]) ou se repose ; le bloc, derrière, ne bouge pas. */
+    fun monte(oui: Boolean) { monte = oui; leve = null }
+    /** Le doigt mène le volet entre ses deux hauteurs, [dp] depuis là où il l'a pris. */
+    fun leve(dp: Double) { leve = dp }
+    /** Il le lâche : monté dès qu'on l'a nettement tiré, reposé de même. */
+    fun leveFini(dp: Double) = monte(if (monte) dp < 46 else dp < -23)
 
     /** Le doigt tient le volet, [p] de 0 (sorti) à 1 (rangé). */
     fun tire(p: Double) { vol = null; camera.tirage = p.coerceIn(0.0, 1.0); reveille() }
@@ -386,7 +397,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
             noms = ReperesBloc.lieux(toutLieux, famille, c, v) { camera.montre(v, it, if (it == c?.position) 1.0 else .94) }.map { NomPose(it.nom, it.position, it) }
             couleur = Triple(famille.rouge, famille.vert, famille.bleu)
             // Ceux d'où l'on regarde, rangés comme la distance écrite à côté : depuis soi.
-            proches = ReperesBloc.proches(toutLieux, famille, v.centre, 8, c).let { l -> position?.let { p -> l.sortedBy { Distance.metres(it.position, p) } } ?: l }
+            proches = ReperesBloc.proches(toutLieux, famille, v.centre, 10, c).let { l -> position?.let { p -> l.sortedBy { Distance.metres(it.position, p) } } ?: l }
         }
         eclaires = noms.map { it.position }
         boites.keys.retainAll(noms.toSet())

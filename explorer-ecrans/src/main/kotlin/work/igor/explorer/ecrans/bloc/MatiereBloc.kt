@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,12 +35,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -153,8 +156,8 @@ internal fun BoutonGris(texte: String, modifier: Modifier = Modifier, hauteur: D
 
 /** Un bouton de verre posé sur la carte. */
 @Composable
-internal fun RondVerre(nom: String, onClick: () -> Unit, modifier: Modifier = Modifier, taille: Dp = 50.dp, rayon: Dp = 17.dp, contenu: @Composable () -> Unit) =
-    Box(modifier.size(taille).verreBloc(rayon).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom }, contentAlignment = Alignment.Center) { contenu() }
+internal fun RondVerre(nom: String, onClick: () -> Unit, modifier: Modifier = Modifier, taille: Dp = 50.dp, rayon: Dp = 17.dp, tenu: Boolean = false, contenu: @Composable () -> Unit) =
+    Box(modifier.size(taille).verreBloc(rayon).then(if (tenu) Modifier.drawBehind { drawRect(degradeEnBiais(145f, listOf(Color(0xFF565656), Color(0xFF404040)))) } else Modifier).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = nom }, contentAlignment = Alignment.Center) { contenu() }
 
 /** L'œil d'Igor posé sur le verre : l'anneau, la pupille, un fond sombre. */
 @Composable
@@ -185,14 +188,14 @@ internal fun Ligne(premiere: Boolean, modifier: Modifier = Modifier, onClick: ((
     horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically, content = contenu,
 )
 
-/** L'interrupteur du croquis : 46 × 27, ambre quand il est allumé. */
+/** L'interrupteur du croquis : 46 × 27 (38 × 23 dans une tuile), ambre quand il est allumé. */
 @Composable
-internal fun BasculeBloc(allume: Boolean) {
+internal fun BasculeBloc(allume: Boolean, petite: Boolean = false) {
     val x = animateFloatAsState(if (allume) 1f else 0f, tween(200), label = "bascule")
-    Canvas(Modifier.size(46.dp, 27.dp)) {
+    Canvas(if (petite) Modifier.size(38.dp, 23.dp) else Modifier.size(46.dp, 27.dp)) {
         val p = x.value
         drawRoundRect(lerp(Color(0xFF141414), Color(0xFF7A5A24), p), cornerRadius = CornerRadius(size.height / 2))
-        drawCircle(lerp(Color(0xFF7B766E), Color(0xFFF0BD63), p), 9.5.dp.toPx(), Offset((13.5f + 19 * p).dp.toPx(), 13.5.dp.toPx()))
+        drawCircle(lerp(Color(0xFF7B766E), Color(0xFFF0BD63), p), (if (petite) 7.5f else 9.5f).dp.toPx(), Offset((if (petite) 11.5f + 15 * p else 13.5f + 19 * p).dp.toPx(), size.height / 2))
     }
 }
 
@@ -207,6 +210,27 @@ internal fun Segments(noms: List<String>, choisi: Int, modifier: Modifier = Modi
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onChoix(i) },
                 contentAlignment = Alignment.Center,
             ) { Texte(n, if (la) Color.White else DOUX, 14.sp, poids = FontWeight.Medium, lignes = 1) }
+        }
+    }
+
+private val COURBE_PASTILLE = androidx.compose.animation.core.CubicBezierEasing(.25f, 1.15f, .35f, 1f)
+
+/** La barre des hauteurs, toujours en bas : une pastille en relief glisse sous celle où l'on est, un trait rouge la souligne. */
+@Composable
+internal fun BarreHauteurs(noms: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) =
+    Box(modifier.height(62.dp).verreBloc(31.dp, Color(0xD11C1C1C)).padding(6.dp)) {
+        val i = animateFloatAsState(choisi.toFloat(), tween(450, easing = COURBE_PASTILLE), label = "hauteur")
+        Box(Modifier.fillMaxWidth(1f / noms.size).height(50.dp).graphicsLayer { translationX = i.value * size.width; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+            .drawBehind { ombres(25.dp, 1f, Ombre(0f, 3f, 8f, Color(0x88000000))) }.clip(RoundedCornerShape(25.dp))
+            .drawBehind { drawRect(degradeEnBiais(145f, listOf(Color(0xFF464646), Color(0xFF313131)))) })
+        Row(Modifier.fillMaxWidth()) {
+            noms.forEachIndexed { n, nom ->
+                val la = n == choisi; val k by androidx.compose.animation.animateColorAsState(if (la) Color.White else DOUX, tween(250), label = "nom")
+                Box(Modifier.weight(1f).height(50.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onChoix(n) }.semantics { selected = la }, contentAlignment = Alignment.Center) {
+                    Texte(nom, k, 15.sp, poids = FontWeight.Medium, lignes = 1)
+                    if (la) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp).size(18.dp, 3.dp).background(ROUGE, RoundedCornerShape(2.dp)))
+                }
+            }
         }
     }
 

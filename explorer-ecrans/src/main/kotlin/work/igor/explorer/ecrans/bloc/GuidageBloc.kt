@@ -103,9 +103,10 @@ internal fun BoxScope.GuidageBloc(etat: ExplorerEtat, ctx: ContexteExplorer, pil
         if (!pl.d) PuceDeuxD(etat, Modifier.align(Alignment.TopEnd).offset(-12.dp, pl.haut + 194.dp + bas))
     }
     val en3d by etat.carte.en3d.collectAsState(); val orientation by etat.carte.orientation.collectAsState()
-    TroisBoutons((if (pl.d) Modifier.offset(18.dp, pl.haut + 172.dp) else Modifier.offset(pl.w - 62.dp, pl.haut + 236.dp + bas)).masqueLaCarte(o, "boutons"),
+    BoutonsCarte((if (pl.d) Modifier.offset(18.dp, pl.haut + 172.dp) else Modifier.offset(pl.w - 62.dp, pl.haut + 236.dp + bas)).masqueLaCarte(o, "boutons"),
         { pilote.vue.value?.cap ?: 0.0 }, !en3d, etat.carte::basculeOrientation, etat.carte::basculeVue3d, permise,
-        { if (permise) etat.carte.suivre() else ctx.actions.demandePosition() }, if (orientation == Orientation.NORD) "Carte dans le sens de la route" else "Carte orientée au nord")
+        { if (permise) etat.carte.suivre() else ctx.actions.demandePosition() },
+        ouvert == Panneau.CALQUES, { etat.panneaux.bascule(Panneau.CALQUES) }, if (orientation == Orientation.NORD) "Carte dans le sens de la route" else "Carte orientée au nord")
     if (rue.isNotBlank() && !parTransports && ouvert == null) Box((if (pl.d) Modifier.align(Alignment.BottomStart).offset(0.dp, -60.dp - pl.bas).width(pl.w - 395.dp) else Modifier.offset(0.dp, pl.h - 222.dp).width(pl.w)), Alignment.TopCenter) {
         Texte(rue, CLAIR, 14.5.sp, Modifier.widthIn(max = 300.dp).verreBloc(17.dp).padding(horizontal = 15.dp, vertical = 7.dp), FontWeight.Medium, lignes = 1, hauteurLigne = 17.4.sp)
     }

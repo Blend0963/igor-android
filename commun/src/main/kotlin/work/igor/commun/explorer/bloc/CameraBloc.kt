@@ -203,7 +203,7 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
         if (scene == SceneBloc.ITINERAIRE && !d) return MargesVue(130.0, basItineraire, 0.0, 0.0)
         val a = if (d) MargesVue(40.0, 130.0, 0.0, COLONNE) else MargesVue(84.0, 402.0, 0.0, 0.0)
         if (scene != SceneBloc.EXPLORER) return a
-        val v = if (d) MargesVue(60.0, 90.0, 0.0, if (fiche) COLONNE else 0.0) else MargesVue(80.0, if (fiche) 290.0 else 110.0, 0.0, 0.0)
+        val v = if (d) MargesVue(60.0, 90.0, 0.0, if (fiche) COLONNE else 0.0) else MargesVue(100.0, if (fiche) 360.0 else 170.0, 0.0, 0.0)
         fun m(x: Double, y: Double) = x + (y - x) * part
         return MargesVue(m(a.haut, v.haut), m(a.bas, v.bas), m(a.gauche, v.gauche), m(a.droite, v.droite))
     }
@@ -211,7 +211,7 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
     /** Où les noms peuvent se poser (gauche, haut, droite, bas), en dp. */
     fun zone(): DoubleArray {
         val m = marges(if (ville) 1.0 else 0.0); val d = forme == FormeTelephone.DEPLIE
-        if (scene == SceneBloc.EXPLORER && ville) return doubleArrayOf(m.gauche + 8, 64.0 + encartHaut, largeur - m.droite - 8, hauteur - encartBas - if (fiche && !d) 262 else 90)
+        if (scene == SceneBloc.EXPLORER && ville) return doubleArrayOf(m.gauche + 8, 64.0 + encartHaut, largeur - m.droite - if (d) 8 else 68, hauteur - encartBas - if (!fiche) 160 else if (d) 90 else 332)
         return doubleArrayOf(m.gauche + 8, m.haut - 10, largeur - m.droite - if (!d && scene == SceneBloc.EXPLORER) 68 else 8, hauteur - m.bas + 6)
     }
 

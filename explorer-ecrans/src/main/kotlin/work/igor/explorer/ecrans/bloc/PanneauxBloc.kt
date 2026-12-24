@@ -58,8 +58,6 @@ import work.igor.explorer.ecrans.panneaux.GrilleCategories
 import work.igor.explorer.ecrans.panneaux.ListeLieux
 import work.igor.explorer.ecrans.panneaux.PanneauLieu
 import work.igor.explorer.ecrans.panneaux.PanneauTrajets
-import work.igor.explorer.ecrans.panneaux.PucesModesTransport
-import work.igor.explorer.ecrans.panneaux.SectionMesLieux
 import work.igor.explorer.ecrans.panneaux.SuiteMesLieux
 import work.igor.explorer.ecrans.panneaux.SuiteVoix
 import work.igor.explorer.ecrans.panneaux.VueAutour
@@ -74,7 +72,7 @@ import work.igor.explorer.ecrans.ui.Texte
 import work.igor.explorer.ecrans.ui.TonPuce
 
 /*
- * Les onglets du croquis 200, dans leur mise en page ; dessous, en faisant défiler, ce que les panneaux d'Explorer savaient
+ * Les panneaux des croquis 200 et 211, dans leur mise en page ; dessous, en faisant défiler, ce que les panneaux d'Explorer savaient
  * faire de plus. Les états et les actions sont ceux d'Explorer.
  */
 
@@ -84,10 +82,10 @@ internal fun contenuDuBloc(p: Panneau) = p in setOf(Panneau.STATIONS, Panneau.LI
 @Composable
 internal fun ContenuBloc(p: Panneau, etat: ExplorerEtat, ctx: ContexteExplorer, pilote: PiloteBloc) = when (p) {
     Panneau.STATIONS -> Stations(etat)
-    Panneau.LIEUX -> Lieux(etat, pilote)
-    Panneau.CALQUES -> Calques(etat)
+    Panneau.LIEUX -> SensDuRegard(etat)
+    // La voix se règle avec les calques (croquis 211).
+    Panneau.CALQUES, Panneau.VOIX -> Calques(etat, ctx)
     Panneau.TRAJETS -> Trajets(etat, ctx)
-    Panneau.VOIX -> Voix(etat, ctx)
     else -> Recherche(etat)
 }
 
@@ -106,10 +104,13 @@ internal fun RangDefilant(haut: Dp, bas: Dp, contenu: @Composable RowScope.() ->
 )
 
 @Composable
-private fun Titre(t: String, retour: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Titre(t: String, etat: ExplorerEtat, sortie: String = "Retour") = Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Leger(t, 25.sp, Modifier.weight(1f), hauteur = 30.sp)
-    Texte("Retour", DOUX, 15.sp, Modifier.clickable(role = Role.Button, onClick = retour).padding(8.dp), lignes = 1, hauteurLigne = 18.sp)
+    Sortie(etat, sortie)
 }
+
+@Composable
+private fun Sortie(etat: ExplorerEtat, mot: String, modifier: Modifier = Modifier) = Texte(mot, DOUX, 15.sp, modifier.clickable(role = Role.Button) { etat.retour() }.padding(8.dp), lignes = 1, hauteurLigne = 18.sp)
 
 /** Une tuile de 58 dp (les lieux gardés, les façons d'y aller). */
 @OptIn(ExperimentalFoundationApi::class)
@@ -134,7 +135,7 @@ private fun Stations(etat: ExplorerEtat) {
     val tri by st.tri.collectAsState(); val carburant by st.carburant.collectAsState()
     val lignes by st.lignes.collectAsState(); val note by st.note.collectAsState(); val enCours by st.enCours.collectAsState()
     LaunchedEffect(Unit) { st.cherche() }
-    Titre("Stations", etat::fermePanneaux)
+    Titre("Stations", etat)
     RangDefilant(0.dp, 10.dp) {
         Pilule(carburant.nom, "pompe", work.igor.commun.explorer.bloc.FamilleBloc.STATIONS.couleur, onClick = st::carburantSuivant)
         for (t in TriStations.entries) if (t != TriStations.TRAJET) Pilule(t.nom, null, if (t == tri) CLAIR else null, Modifier.semantics { selected = t == tri }) { st.trie(t) }
@@ -156,90 +157,71 @@ internal val VERT = Color(0xFF8FD19E)
 internal val AMBRE = Color(0xFFF0BD63)
 internal val ROUGE_PUCE = Color(0xFFF2807B)
 
+/** « Dans le sens où vous regardez » : la boussole et ce qu'il y a devant ; fermé, on revient à la recherche. */
 @Composable
-private fun Lieux(etat: ExplorerEtat, pilote: PiloteBloc) {
+private fun SensDuRegard(etat: ExplorerEtat) {
     val autour by etat.chercher.autour.actif.collectAsState()
-    if (autour) { VueAutour(etat); return }
-    val mes by etat.chercher.mesLieux.collectAsState()
-    val favoris by etat.recherche.favorisOuverts.collectAsState()
-    val eteintes by etat.chercher.couche.eteintes.collectAsState()
-    val modes by etat.chercher.couche.modesTransport.collectAsState()
-    val ici = etat.carte.position.collectAsState().value?.point
-    Titre("Lieux", etat::fermePanneaux)
-    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(9.dp)) {
-        TuileBloc("Maison", "maison", Modifier.weight(1f), long = { etat.appuiLongMonLieu(PlaceNommee.MAISON) }) { etat.toucheMonLieu(PlaceNommee.MAISON) }
-        TuileBloc("Travail", "agenda", Modifier.weight(1f), long = { etat.appuiLongMonLieu(PlaceNommee.TRAVAIL) }) { etat.toucheMonLieu(PlaceNommee.TRAVAIL) }
+    if (autour) VueAutour(etat) else LaunchedEffect(Unit) { etat.retour() }
+}
+
+/** Maison, Travail (et leur temps, quand on le sait), Favoris ; un appui long change le lieu. */
+@Composable
+private fun TroisLieux(etat: ExplorerEtat, ici: PointGeo?, mode: ModeDeplacement) {
+    val mes by etat.chercher.mesLieux.collectAsState(); val maisonHA by etat.chercher.maison.collectAsState()
+    val favoris by etat.recherche.favorisOuverts.collectAsState(); val attendu by etat.recherche.aDefinir.collectAsState()
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(9.dp)) {
+        for ((p, picto) in listOf(PlaceNommee.MAISON to "maison", PlaceNommee.TRAVAIL to "agenda")) {
+            val m = remember(mes, maisonHA) { etat.monLieu(p) }?.let { l -> ici?.let { Distance.metres(it, l.position) } }?.takeIf { it >= 80 }
+            TuileBloc(listOfNotNull(if (p == PlaceNommee.MAISON) "Maison" else "Travail", m?.let { Distance.temps(it, mode) }).joinToString(" · "), picto, Modifier.weight(1f), choisie = attendu == p, long = { etat.appuiLongMonLieu(p) }) { etat.toucheMonLieu(p) }
+        }
         TuileBloc("Favoris", "coeur", Modifier.weight(1f), choisie = favoris) { etat.basculeFavoris() }
     }
     SuiteMesLieux(etat)
-    if (favoris) {
-        if (mes.lieux.isEmpty()) Mot("Aucun lieu gardé : ouvrez un lieu, puis « Garder ».")
-        else Lignes(Modifier.padding(bottom = 12.dp)) { mes.lieux.forEachIndexed { i, g ->
-            Ligne(i == 0, onClick = { etat.choisisLieu(MoteurChercher.lieuDe(g)) }) { Trait("coeur", CLAIR); NomDetail(g.nom, g.adresse.ifBlank { null }); Loin(ici, g.position) }
-        } }
-    }
-    Etiquette("AUTOUR DE VOUS", Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp))
-    Puces(etat, pilote)
-    Proches(etat, pilote, pilote.proches.take(5))
-    Spacer(Modifier.height(12.dp))
-    Lignes { Ligne(true, onClick = { etat.autourDeMoi(true) }) { Trait("compass-outline", CLAIR); NomDetail("Dans le sens où vous regardez", "à 900 m, la boussole du téléphone donne la direction") } }
-    VueFamilles(eteintes, onFamille = { f, on -> etat.basculeFamille(f, on) }, onTout = { etat.toutesLesFamilles(it) }, modes = modes, onMode = { etat.basculeModeTransport(it) })
 }
 
 @Composable
 private fun Loin(ici: PointGeo?, p: PointGeo) { if (ici != null) Texte(Formats.distance(Distance.metres(ici, p)), DOUX, 14.5.sp, lignes = 1) }
 
+/** Une tuile de « Sur la carte » : ce qu'elle montre, et son interrupteur. */
 @Composable
-private fun LigneBascule(premiere: Boolean, nom: String, allume: Boolean, picto: String? = null, detail: String? = null, exclusif: Boolean = false, onChange: () -> Unit) =
-    Ligne(premiere, Modifier.semantics { role = if (exclusif) Role.RadioButton else Role.Switch; selected = allume }, onChange) {
-        if (picto != null) Trait(picto, CLAIR)
-        NomDetail(nom, detail)
-        BasculeBloc(allume)
-    }
+private fun TuileCalque(nom: String, allume: Boolean, modifier: Modifier, onChange: () -> Unit) = Row(
+    modifier.height(52.dp).then(if (allume) Modifier.poseBloc(18.dp, Color(0xFF4A4A4A), Color(0xFF373737)) else Modifier.poseBloc(18.dp))
+        .clickable(role = Role.Switch, onClick = onChange).semantics { selected = allume }.padding(start = 14.dp, end = 11.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) { Texte(nom, CLAIR, 14.5.sp, Modifier.weight(1f), FontWeight.Medium, lignes = 2, hauteurLigne = 16.7.sp); BasculeBloc(allume, petite = true) }
 
+/** Ce que la carte montre, et la voix du guidage ; dessous, les genres de lieux et qui parle. */
 @Composable
-private fun Calques(etat: ExplorerEtat) {
+private fun Calques(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val r by etat.carte.reglages.collectAsState()
-    val modes by etat.chercher.couche.modesTransport.collectAsState()
+    val modes by etat.chercher.couche.modesTransport.collectAsState(); val eteintes by etat.chercher.couche.eteintes.collectAsState()
+    val voix by etat.voix.mode.collectAsState()
     val offerts = ModeSport.calquesOfferts(r.mode); val montres = ModeSport.calquesMontres(r)
-    Titre("Calques", etat::fermePanneaux)
-    Lignes {
-        @Composable fun calque(c: Calque, nom: String, premier: Boolean = false) { if (c in offerts) LigneBascule(premier, nom, c in montres) { etat.carte.bascule(c, c !in montres) } }
-        calque(Calque.TRAFIC, "Trafic", true)
-        calque(Calque.TRANSPORTS, "Transports en commun")
-        if (Calque.TRANSPORTS in montres) PucesModesTransport(modes, { etat.basculeModeTransport(it) }, Modifier.padding(end = 14.dp))
-        calque(Calque.SOUVENIRS, "Souvenirs")
-        calque(Calque.TRAJETS, "Mes trajets")
-        LigneBascule(false, "Zoom aux carrefours", r.zoomCarrefour) { etat.carte.zoomCarrefour(!r.zoomCarrefour) }
-        calque(Calque.RELIEF, "Relief et altitudes")
-        calque(Calque.SENTIERS, Calque.SENTIERS.nom); calque(Calque.PISTES, Calque.PISTES.nom)
-        LigneBascule(false, "Vue satellite", r.satellite) { etat.carte.satellite(!r.satellite) }
-    }
-}
-
-@Composable
-private fun Trajets(etat: ExplorerEtat, ctx: ContexteExplorer) {
-    val dernier by etat.itineraires.dernier.collectAsState()
-    var liste by remember { mutableStateOf(false) }
-    Titre("Trajets", etat::fermePanneaux)
-    Lignes {
-        Ligne(true, onClick = { etat.trajetEnCours.demarre(); etat.passeEnMode(ModeExplorer.TRAJET) }) { Trait("trajets", CLAIR); NomDetail("Démarrer un trajet", "vitesse, durée, distance, sans destination") }
-        Ligne(false, onClick = { liste = !liste }) { Trait("journal", CLAIR); NomDetail("Mes trajets", "ceux du téléphone et de l'autoradio") }
-        dernier?.let { d -> Ligne(false, onClick = { etat.itineraires.reprendsDernier(); etat.panneaux.ouvre(Panneau.ITINERAIRES) }) { Trait("recents", CLAIR); NomDetail("Reprendre le dernier guidage", d.first.nom) } }
-    }
-    if (liste) { Spacer(Modifier.height(18.dp)); PanneauTrajets(etat, ctx) }
-}
-
-@Composable
-private fun Voix(etat: ExplorerEtat, ctx: ContexteExplorer) {
-    val mode by etat.voix.mode.collectAsState()
-    Titre("Voix", etat::fermePanneaux)
-    Lignes {
-        listOf(ModeVoix.MUET to "Muet", ModeVoix.ALERTES to "Alertes seulement", ModeVoix.TOUT to "Toutes les consignes").forEachIndexed { i, (m, nom) ->
-            LigneBascule(i == 0, nom, m == mode, "son", exclusif = true) { etat.voix.choisis(m) }
+    fun calque(c: Calque, nom: String = c.nom) = if (c in offerts) Triple(nom, c in montres, { etat.carte.bascule(c, c !in montres) }) else null
+    Titre("Sur la carte", etat, "Terminé")
+    listOfNotNull(
+        calque(Calque.TRAFIC, "Trafic"), calque(Calque.TRANSPORTS, "Transports en commun"), calque(Calque.SOUVENIRS, "Souvenirs"), calque(Calque.TRAJETS, "Mes trajets"),
+        Triple("Zoom aux carrefours", r.zoomCarrefour) { etat.carte.zoomCarrefour(!r.zoomCarrefour) },
+        calque(Calque.RELIEF, "Relief et altitudes"), Triple("Vue satellite", r.satellite) { etat.carte.satellite(!r.satellite) },
+        calque(Calque.SENTIERS), calque(Calque.PISTES),
+    ).chunked(2).forEachIndexed { i, rang ->
+        Row(Modifier.fillMaxWidth().padding(top = if (i == 0) 0.dp else 9.dp), Arrangement.spacedBy(9.dp)) {
+            for ((nom, la, change) in rang) TuileCalque(nom, la, Modifier.weight(1f), change)
+            if (rang.size == 1) Spacer(Modifier.weight(1f))
         }
     }
+    Etiquette("LA VOIX DU GUIDAGE", Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 7.dp))
+    val choix = listOf(ModeVoix.MUET, ModeVoix.ALERTES, ModeVoix.TOUT)
+    Segments(listOf("Muette", "Alertes", "Tout"), choix.indexOf(voix)) { etat.voix.choisis(choix[it]) }
     SuiteVoix(etat, ctx)
+    VueFamilles(eteintes, onFamille = { f, on -> etat.basculeFamille(f, on) }, onTout = { etat.toutesLesFamilles(it) }, modes = modes, onMode = { etat.basculeModeTransport(it) })
+}
+
+@Composable
+private fun Trajets(etat: ExplorerEtat, ctx: ContexteExplorer) = Box(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+    // Le carnet a déjà son titre : seul « Retour » s'y ajoute.
+    Column(Modifier.fillMaxWidth()) { PanneauTrajets(etat, ctx) }
+    Sortie(etat, "Retour", Modifier.align(Alignment.TopEnd))
 }
 
 /** La saisie, dans la barre : retour, le texte, l'effacer, et l'œil pour poser la question à Igor. */
@@ -273,8 +255,19 @@ private fun Recherche(etat: ExplorerEtat, maintenant: LocalDateTime = HeureCherc
     val mes by etat.chercher.mesLieux.collectAsState()
     val ici = etat.carte.position.collectAsState().value?.point
     val modeCarte by etat.carte.mode.collectAsState()
+    val dernier by etat.itineraires.dernier.collectAsState(); val attendu by r.aDefinir.collectAsState()
     @Composable fun etiquette(t: String) = Etiquette(t.uppercase(java.util.Locale.FRENCH), Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp))
     val g = genre
+    val vide = g == null && texte.isBlank()
+    if (vide) {
+        TroisLieux(etat, ici, mode)
+        // Rien ne se propose à qui cherche une étape, un départ, ou l'adresse de sa maison.
+        if (!favoris && attendu == null && !etat.panneaux.contient(Panneau.ITINERAIRES)) Lignes(Modifier.padding(bottom = 12.dp)) {
+            dernier?.let { d -> Ligne(true, onClick = { etat.itineraires.reprendsDernier(); etat.panneaux.ouvre(Panneau.ITINERAIRES) }) { Trait("recents", CLAIR); NomDetail("Reprendre le dernier guidage", d.first.nom) } }
+            Ligne(dernier == null, onClick = { etat.trajetEnCours.demarre(); etat.passeEnMode(ModeExplorer.TRAJET) }) { Trait("trajets", CLAIR); NomDetail("Rouler sans destination", "vitesse, durée, distance") }
+            Ligne(false, onClick = { etat.panneaux.parDessus(Panneau.TRAJETS) }) { Trait("journal", CLAIR); NomDetail("Mes trajets", "ceux du téléphone et de l'autoradio") }
+        }
+    }
     when {
         favoris -> {
             etiquette("Favoris")
@@ -297,12 +290,15 @@ private fun Recherche(etat: ExplorerEtat, maintenant: LocalDateTime = HeureCherc
     }
     // Des résultats sous le doigt : eux seuls, comme au croquis ; la croix du champ ramène le reste.
     if (!favoris && g == null && texte.isNotBlank() && resultats.isNotEmpty()) return
-    SectionMesLieux(etat, ici, mode)
+    if (!vide) TroisLieux(etat, ici, mode)
     Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(6.dp)) {
         for (m in ModeDeplacement.entries) PuceEtat(m.nom, if (m == mode) TonPuce.CHOISIE else TonPuce.NEUTRE, Modifier.semantics { selected = m == mode }, m.picto, onClick = { etat.choisisMode(m) })
     }
     Section("Autour de vous")
     GrilleCategories(categorie, modeCarte) { etat.ouvreCategorie(it) }
+    if (!etat.panneaux.contient(Panneau.ITINERAIRES)) Lignes(Modifier.padding(top = 12.dp)) {
+        Ligne(true, onClick = { etat.autourDeMoi(true); etat.panneaux.parDessus(Panneau.LIEUX) }) { Trait("compass-outline", CLAIR); NomDetail("Dans le sens où vous regardez", "à 900 m, la boussole du téléphone donne la direction") }
+    }
 }
 
 /** Le reste de la fiche d'Explorer : l'adresse, les puces, la phrase d'Igor, les modes et toutes les actions. */
