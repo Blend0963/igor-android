@@ -30,6 +30,25 @@ class PursTest {
         assertEquals(5_000L, Attente.reconnexion(-1))
     }
 
+    @Test fun `un adaptateur injoignable est rappele de pres, sans fin`() {
+        assertEquals(listOf(3_000L, 5_000L, 10_000L, 15_000L, 15_000L, 15_000L), (0..5).map(Attente::bluetooth))
+    }
+
+    @Test fun `le Bluetooth est relance apres 45 secondes d'echecs, au plus toutes les 5 minutes et trois fois`() {
+        val r = RegleSecours()
+        val vrais = (0..2_000).filter { r.echoue(it * 1_000L) }
+        assertEquals(listOf(45, 345, 645), vrais)
+        r.rejoint()
+        val encore = (2_001..2_100).filter { r.echoue(it * 1_000L) }
+        assertEquals(listOf(2_046), encore)
+    }
+
+    @Test fun `quand Android n'est pas sur du type, l'autre sorte de liaison est essayee une fois sur trois`() {
+        assertEquals(listOf(false, false, true, false, false, true), (0..5).map { Liaisons.bleEssai(Lien.AUTO, typeBle = false, typeSur = false, echecs = it) })
+        assertFalse((0..5).any { Liaisons.bleEssai(Lien.AUTO, typeBle = false, typeSur = true, echecs = it) })
+        assertTrue((0..5).all { Liaisons.bleEssai(Lien.BLE, typeBle = false, typeSur = false, echecs = it) })
+    }
+
     @Test fun `engine off - every 20 seconds for ten minutes, then every two minutes`() {
         assertEquals(20_000L, Attente.moteur(0))
         assertEquals(20_000L, Attente.moteur(599_999))
@@ -251,7 +270,8 @@ class PursTest {
     @Test fun `nothing here knows the old ways out`() {
         val interdits = listOf("mq" + "tt", "web" + "hook", "Bea" + "rer", "home" + "assistant", "androidx.")
         File("src/main").walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "xml") && !it.path.contains("/gps/") }.forEach { f ->
-            val texte = f.readText().lowercase()
+            // Le nom de l'ancienne application n'est là que pour la reconnaître et proposer de la retirer
+            val texte = f.readText().lowercase().replace("com.frodrigues.obdmq" + "tt", "")
             for (mot in interdits) assertFalse("${f.name} : $mot", texte.contains(mot.lowercase()))
         }
         assertFalse(File("src/main/kotlin/work/igor/voiture/android/Provisoire.kt").exists())

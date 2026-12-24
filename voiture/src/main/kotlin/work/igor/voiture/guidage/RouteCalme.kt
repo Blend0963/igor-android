@@ -26,6 +26,8 @@ class RouteCalme(plan: PlanVirage) {
     val longueurs = DoubleArray(trace.size)
     val s0: Double
     val s1: Double
+    /** Où est la voiture sur le chemin quand la distance annoncée vaut 0 m. */
+    val sNez: Double
     val fin: Double get() = longueurs[longueurs.size - 1]
     private val doux: DoubleArray
 
@@ -39,6 +41,9 @@ class RouteCalme(plan: PlanVirage) {
         var k = i0 + 1
         while (k < trace.size - 1 && !(k > i0 + 8 && max(abs(trace[k].x), abs(trace[k].z)) > 4.7)) k++
         s1 = longueurs[k]
+        // Le premier passage au plus près du nez : un demi-tour ou un anneau repasse à côté plus loin.
+        val q = plan.nez; fun d(i: Int) = hypot(trace[i].x - q.x, trace[i].z - q.z)
+        val mini = (i0..k).minOf(::d); sNez = longueurs[(i0..k).first { d(it) <= mini + 0.05 && (it == k || d(it) <= d(it + 1)) }]
         // Le cap de la route, déroulé (jamais de saut d'un tour), puis adouci.
         val n = ceil(fin / PAS).toInt(); val brut = DoubleArray(n + 1); var d = 0.0
         for (i in 0..n) {
@@ -96,24 +101,48 @@ class RouteCalme(plan: PlanVirage) {
 }
 
 /**
- * L'avancée de la voiture dans un virage : de 0,03 (à la distance [depuis], ou plus loin) à 0,97 (dessus). Elle ne recule
- * JAMAIS, même si une position arrive en retard ou un peu plus loin que la précédente.
+ * L'avancée de la voiture dans un virage. À 0 m, elle est AU virage, ni avant ni après (retour de route du 24 décembre
+ * 2026 : elle l'avait fini à 0 m, et le commençait plus de cent mètres trop tôt). Près du virage, la route défile à la
+ * vraie échelle ([parMetre]) ; de loin, plus doucement, depuis le bas du dessin à la distance [depuis] ou plus loin. Une
+ * fois passé, la distance est négative et la voiture finit son virage, à la même échelle. Elle ne recule JAMAIS, même si
+ * une position arrive en retard ou un peu plus loin que la précédente.
  */
-class AvanceeCalme(val depuis: Double) {
-    var u = MIN; private set
+class AvanceeCalme(private val route: RouteCalme, depuis: Double, private val parMetre: Double = PAR_METRE) {
+    private val avant = route.sNez - route.s0
+    // Pas moins de chemin réel que de chemin dessiné : sinon la route irait plus vite que la voiture.
+    private val depuis = max(depuis, avant / parMetre)
+    private val lent = min(LOIN * avant / this.depuis, parMetre)
+    private val fondu = (avant - lent * this.depuis) / (parMetre - lent)
+
+    /** La part du chemin déjà faite, de 0 (le bas du dessin) à 1 (la sortie du dessin). */
+    var u = 0.0; private set
 
     fun vise(metres: Double): Double {
-        if (!metres.isNaN()) u = max(u, (1 - metres / depuis).coerceIn(MIN, MAX))
+        if (!metres.isNaN()) u = max(u, ((place(metres) - route.s0) / (route.s1 - route.s0)).coerceIn(0.0, 1.0))
         return u
     }
 
+    /** Où est la voiture sur le chemin, à [metres] du virage. */
+    private fun place(metres: Double): Double {
+        if (metres <= 0) return route.sNez - metres * parMetre
+        if (metres >= depuis) return route.s0
+        return route.sNez - lent * metres - (avant - lent * depuis) * (1 - exp(-metres / fondu)) / (1 - exp(-depuis / fondu))
+    }
+
     companion object {
-        const val MIN = 0.03
-        const val MAX = 0.97
+        /** L'échelle du plan : une voie de 3,5 m y fait 0,78 ; un peu moins serré, pour que l'arrondi reste lisible. */
+        const val PAR_METRE = 0.11
+        /** Sur une voie rapide, on roule trois fois plus vite et la bretelle est bien plus longue. */
+        const val PAR_METRE_RAPIDE = 0.045
+        /** La part du chemin dessiné parcourue à allure lente, de loin. */
+        private const val LOIN = 0.5
+
+        private val RAPIDES = setOf("sortie_droite", "sortie_gauche", "echangeur", "bifurcation", "insertion", "peage")
+        fun parMetre(modele: String): Double = if (modele in RAPIDES) PAR_METRE_RAPIDE else PAR_METRE
 
         /** Les distances du croquis 206 : la voiture entre dans le dessin à cette distance, selon la manœuvre. */
         fun depuis(modele: String): Double = when (modele) {
-            "sortie_droite", "sortie_gauche", "echangeur", "bifurcation", "insertion", "peage" -> 700.0
+            in RAPIDES -> 700.0
             "rond_point" -> 420.0
             "arrivee" -> 300.0
             // Un virage (à droite 430, à gauche 380 dans le croquis), une fourche, un demi-tour.

@@ -24,6 +24,11 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
+    <!-- L'ancienne application OBD : la voir pour dire qu'elle tient peut-être l'adaptateur (Android 11 et plus). -->
+    <queries>
+        <package android:name="com.frodrigues.obdmqtt" />
+    </queries>
+
     <application>
         <!-- La lecture OBD. Elle ne dépend pas de la connexion permanente : elle démarre sans réseau et sans appairage. -->
         <service

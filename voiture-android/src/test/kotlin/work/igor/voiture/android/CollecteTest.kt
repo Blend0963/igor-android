@@ -23,8 +23,10 @@ import work.igor.voiture.Liaison
 /** La machine d'états de la lecture, sur la JVM : fausse liaison, faux moteur, temps simulé. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CollecteTest {
-    private class Banc(scope: TestScope, envoi: Boolean = true, trajets: Boolean = true, heureFigee: Boolean = false) {
-        val temps = { scope.testScheduler.currentTime }
+    private class Banc(scope: TestScope, envoi: Boolean = true, trajets: Boolean = true, heureFigee: Boolean = false, val secours: FauxSecours? = null) {
+        /** Le temps passé endormi : l'horloge a avancé, pas les attentes. */
+        var sommeil = 0L
+        val temps = { scope.testScheduler.currentTime + sommeil }
         /** [heureFigee] : l'heure de l'appareil n'avance pas (un autoradio sans pile d'horloge), le temps écoulé si. */
         val horloge: Horloge = if (!heureFigee) FausseHorloge(temps) else object : Horloge {
             override fun maintenant(): Long = 1_700_000_000_000
@@ -40,7 +42,7 @@ class CollecteTest {
         var panneLiaison: String? = null
         var fabrique: suspend (Adaptateur) -> Liaison = { FausseLiaison(panneLiaison).also { liaisons += it } }
         val dits = ArrayList<String>()
-        val collecte = Collecte(reglages, { fabrique(it) }, { moteur }, suivi, envoyeur, horloge, journal, etat) { dits += it }
+        val collecte = Collecte(reglages, { a, _ -> fabrique(a) }, { moteur }, suivi, envoyeur, horloge, journal, etat, { dits += it }, secours)
         val liaison get() = etat.value.liaison
     }
 
@@ -90,19 +92,19 @@ class CollecteTest {
         assertEquals(1, b.liaisons.size)
     }
 
-    @Test fun `it retries after 5, 10, 30 then 60 seconds`() = runTest {
+    @Test fun `an unreachable adapter is retried after 3, 5, 10 then every 15 seconds`() = runTest {
         val b = Banc(this)
         b.panneLiaison = "adaptateur absent"
         backgroundScope.launch { b.collecte.tourne() }
         runCurrent()
         val essais = ArrayList<Long>()
         var vues = 0
-        while (currentTime < 200_000) {
+        while (currentTime < 70_000) {
             if (b.liaisons.size != vues) { vues = b.liaisons.size; essais += currentTime }
             advanceTimeBy(1_000)
             runCurrent()
         }
-        assertEquals(listOf(0L, 5_000L, 15_000L, 45_000L, 105_000L, 165_000L), essais)
+        assertEquals(listOf(0L, 3_000L, 8_000L, 18_000L, 33_000L, 48_000L, 63_000L), essais)
         assertEquals(EtatLiaison.Coupee, b.liaison)
         assertTrue(b.etat.value.message!!.contains("nouvelle tentative"))
     }
@@ -346,6 +348,86 @@ class CollecteTest {
         assertEquals(EtatLiaison.Lecture, b.liaison)
     }
 
+    @Test fun `with a silent ECU it retries after 5, 10, 30 then 60 seconds`() = runTest {
+        val b = Banc(this)
+        b.moteur.calculateurMuet = true
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(106_000)
+        assertEquals(5, b.liaisons.size)             // 0, 5, 15, 45, 105 s
+    }
+
+    @Test fun `reveille d'un sommeil que rien n'annonce, il reessaie tout de suite`() = runTest {
+        val b = Banc(this)
+        b.moteur.calculateurMuet = true
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(46_000)                        // la prochaine tentative serait à 105 s
+        b.moteur.calculateurMuet = false
+        b.sommeil = 3_600_000
+        advanceTimeBy(7_000)
+        assertEquals(EtatLiaison.Lecture, b.liaison)
+    }
+
+    @Test fun `une lecture figee est rouverte au lieu de rester ouverte pour rien`() = runTest {
+        val b = Banc(this)
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(5_000)
+        b.moteur.gele = true
+        advanceTimeBy(Collecte.SILENCE_MS + 2_000)
+        assertEquals(1, b.liaisons.first().fermetures)
+        b.moteur.gele = false
+        advanceTimeBy(10_000)
+        assertEquals(EtatLiaison.Lecture, b.liaison)
+        assertEquals(1, b.liaisons.count { it.ouverte })
+    }
+
+    @Test fun `apres un reveil, une lecture muette est rouverte en dix secondes, une lecture vivante est gardee`() = runTest {
+        val b = Banc(this)
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(5_000)
+        b.collecte.reveil()
+        advanceTimeBy(20_000)
+        assertEquals(1, b.liaisons.size)
+        b.moteur.gele = true
+        b.collecte.reveil()
+        advanceTimeBy(13_000)
+        assertEquals(1, b.liaisons.first().fermetures)
+    }
+
+    @Test fun `une connexion commencee avant le sommeil est reprise a neuf au reveil`() = runTest {
+        val b = Banc(this)
+        val bonne = b.fabrique
+        b.fabrique = { LiaisonQuiAttend() }
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(8_000)
+        assertEquals(EtatLiaison.Connexion, b.liaison)
+        b.fabrique = bonne
+        b.collecte.reveil()
+        advanceTimeBy(2_000)
+        assertEquals(EtatLiaison.Lecture, b.liaison)
+    }
+
+    @Test fun `le Bluetooth eteint est rallume, et relance quand l'adaptateur reste injoignable`() = runTest {
+        val s = FauxSecours().apply { allume = false }
+        val b = Banc(this, secours = s)
+        b.panneLiaison = "injoignable"
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(1_000)
+        assertEquals(1, s.allumages)
+        s.enRelance = { b.panneLiaison = null }      // le Bluetooth était bloqué : la relance le débloque
+        advanceTimeBy(70_000)
+        assertEquals(1, s.relances)
+        assertEquals(EtatLiaison.Lecture, b.liaison)
+    }
+
+    @Test fun `un calculateur muet ne fait jamais relancer le Bluetooth`() = runTest {
+        val s = FauxSecours()
+        val b = Banc(this, secours = s)
+        b.moteur.calculateurMuet = true
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(20 * 60_000L)
+        assertEquals(0, s.relances)
+    }
+
     @Test fun `stopped while connecting, the link is closed`() = runTest {
         val b = Banc(this)
         b.fabrique = { LiaisonQuiAttend() }
@@ -360,7 +442,7 @@ class CollecteTest {
         val b = Banc(this)
         b.panneLiaison = "read failed 00:11:22:33:44:55"
         val journal = JournalBorne(b.horloge)
-        val collecte = Collecte(b.reglages, { b.fabrique(it) }, { b.moteur }, null, null, b.horloge, journal, b.etat)
+        val collecte = Collecte(b.reglages, { a, _ -> b.fabrique(a) }, { b.moteur }, null, null, b.horloge, journal, b.etat)
         backgroundScope.launch { collecte.tourne() }
         advanceTimeBy(1_000)
         assertFalse(b.etat.value.message!!.contains("00:11:22"))

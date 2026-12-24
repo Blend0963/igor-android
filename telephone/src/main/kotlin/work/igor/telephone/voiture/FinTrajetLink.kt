@@ -29,6 +29,7 @@ import work.igor.commun.explorer.guidage.LectureGuidage
 import work.igor.commun.explorer.guidage.SourceGuidage
 import work.igor.commun.explorer.guidage.SuiviGuidage
 import work.igor.commun.voiture.FinTrajet
+import work.igor.commun.voiture.LienVoiture
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.ConnectionService
 import work.igor.telephone.House
@@ -97,9 +98,12 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
         // EXPORTED voulu, comme pour le socle : des diffusions protégées (le système seul les envoie) ; NOT_EXPORTED les
         // perdrait sous Android 13 (permission de signature que le Bluetooth n'a pas).
         ContextCompat.registerReceiver(c, recepteur, filtre, ContextCompat.RECEIVER_EXPORTED)
-        if (CarLink.connectedNow(c)) fais { it.voiture(true, maintenant()) }
+        val lien = LienVoiture(); this.lien = lien
+        if (lien.commence(CarLink.lecture(c))) fais { it.voiture(true, maintenant()) }
         s.launch {
             while (isActive) {
+                val avant = lien.dans; val dans = lien.relit(CarLink.lecture(c))
+                if (dans != avant) fais { it.voiture(dans, maintenant()) }
                 fais { it.tic(maintenant()) }
                 cherche(c)
                 delay(10_000)
@@ -126,12 +130,14 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
         ContextCompat.getMainExecutor(c).execute { gps(synchronized(this) { fin?.ecoute(maintenant()) == true }) }
     }
 
+    private var lien = LienVoiture()
+
     private val recepteur = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
             val voulu = c.carAddress
             if (d == null || voulu == null || !d.address.equals(voulu, ignoreCase = true)) return
-            val dans = i.action == BluetoothDevice.ACTION_ACL_CONNECTED
+            val dans = lien.annonce(i.action == BluetoothDevice.ACTION_ACL_CONNECTED, CarLink.lecture(c))
             fais { it.voiture(dans, maintenant()) }
         }
     }

@@ -144,11 +144,11 @@ internal fun couleursTuile(versEtape: Boolean, degrade: Boolean): Brush = couleu
 /** Ce qui fait qu'une manœuvre est la même que tout à l'heure : deux « à droite » de suite en sont deux. */
 internal fun cleManoeuvre(v: VueVirage): String = v.picto + "|" + v.texte + "|" + v.rang + "|" + v.angle
 
-internal fun distanceVive(v: VueVirage?): DistanceVive? = v?.metres?.takeIf { v.distance.isNotEmpty() && !v.approx }?.let { DistanceVive(cleManoeuvre(v), it.toDouble(), null) }
+internal fun distanceVive(v: VueVirage?): DistanceVive? = v?.metres?.takeIf { v.distance.isNotEmpty() && !v.approx }?.let { DistanceVive(cleManoeuvre(v), v.metresVifs ?: it.toDouble(), v.vitesse) }
 
 /** La colonne entière. Rien n'est dessiné hors guidage (ni virage ni arrivée). [tenue] : le décompte, partagé avec le virage du milieu. */
 @Composable
-fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier, tenue: DistanceTenue = remember { DistanceTenue(distanceVive(vue.virage)) }, rueIci: Boolean = true) {
+fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier, tenue: DistanceTenue = remember { DistanceTenue(distanceVive(vue.virage), souple = true) }, rueIci: Boolean = true) {
     val virage = vue.virage
     if (vue.etat != EtatColonne.Arrivee && virage == null) return
     val degrade = vue.degrade != null

@@ -3,6 +3,7 @@ package work.igor.commun.explorer.guidage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 /**
  * Le décompte de la distance du guidage (croquis 176, 22 décembre) : le mètre un par un, de 999 m à 0 m, entre deux
@@ -251,5 +252,39 @@ class DecompteTest {
         d.releve("v1", 100.0, 10.0, 5000)
         assertEquals(95.0, d.affichee(5500), 1e-9)
         assertEquals(Double.NaN, Decompte().affichee(0), 0.0)
+    }
+
+    // --- l'autoradio (souple) : des distances venues par le réseau, avec la vitesse OBD ---
+
+    @Test fun `souple - une trame en retard ne met jamais le decompte en pause`() {
+        val d = Decompte(souple = true); val v = 50 / 3.6
+        // Une position par seconde ; une sur deux dit jusqu'à 7 m de trop (elle a traîné en route).
+        val retards = listOf(0.0, 7.0, 2.0, 0.0, 6.0, 1.0, 5.0, 0.0, 7.0, 0.0, 3.0, 0.0)
+        var avant = 300.0; var pire = 0L; var depuis = 0L
+        for (t in 0L until 12_000L step 20) {
+            if (t % 1000 == 0L) { val i = (t / 1000).toInt(); d.releve("v1", 300 - v * i + retards[i], v, t) }
+            val m = d.affichee(t)
+            assertTrue("à $t : $m après $avant", m <= avant)
+            if (m < avant) depuis = t else pire = maxOf(pire, t - depuis)
+            // Jamais loin de la vérité.
+            assertTrue("à $t : $m pour ${300 - v * t / 1000}", abs(m - (300 - v * t / 1000)) < 8.0)
+            avant = m
+        }
+        assertTrue("$pire ms sans bouger", pire <= 40)
+    }
+
+    @Test fun `souple - arretee, elle ne bouge pas, et un demi-tour se voit`() {
+        val d = Decompte(souple = true)
+        d.releve("v1", 120.0, 0.0, 0); assertEquals(120.0, d.affichee(2500), 1e-9)
+        d.releve("v1", 124.0, 0.0, 3000); assertEquals(120.0, d.affichee(5000), 1e-9)
+        d.releve("v1", 160.0, 5.0, 6000); assertEquals(160.0, d.affichee(6000), 1e-9)
+    }
+
+    @Test fun `passe la manoeuvre, la distance du dessin continue sous zero, le chiffre non`() {
+        val d = Decompte(souple = true)
+        d.releve("v1", 5.0, 10.0, 0)
+        assertEquals(0.0, d.affichee(1000), 1e-9); assertEquals(-5.0, d.prolongee(1000), 1e-9)
+        d.releve("v1", -5.0, 10.0, 1000)
+        assertEquals(0.0, d.affichee(1500), 1e-9); assertEquals(-10.0, d.prolongee(1500), 1e-9)
     }
 }

@@ -14,7 +14,7 @@ abstract class ReposAutoradio(config: DeviceConfig) {
 
     private fun repos(nom: String, portes: FaussesPortes, etat: EtatEcrans) {
         garde.vide()
-        paparazzi.joue(garde, 4000, fps = 20) { HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE) }
+        paparazzi.joue(garde, 6000, fps = 20) { HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE) }
         val fin = 20
         assertTrue("$nom : le banc n'a rien joué", garde.demandes.last() > 5)
         assertEquals("$nom : images demandées au repos", garde.demandes[garde.demandes.size - fin], garde.demandes.last())

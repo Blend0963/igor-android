@@ -45,6 +45,7 @@ import work.igor.telephone.ConnectionService
 import work.igor.telephone.MainActivity
 import work.igor.telephone.Store
 import work.igor.commun.DeviceRules
+import work.igor.commun.voiture.LienVoiture
 import work.igor.telephone.voiture.TrajetsTelephone
 import work.igor.telephone.Notices
 import work.igor.telephone.R
@@ -88,6 +89,7 @@ object SocleLink : ConnectionListener {
     private var charge = false
     /** Connecté au Bluetooth de la voiture. */
     private var voiture = false
+    private val lienVoiture = LienVoiture()
 
     /** Un trajet s'enregistre : le service demande aussi le type « location » (Android 14 et plus). */
     @Volatile var enregistre = false
@@ -138,7 +140,7 @@ object SocleLink : ConnectionListener {
         // une permission de signature que le Bluetooth (uid 1002) n'a pas, et les autoradios sont en Android 10 ou 11.
         ContextCompat.registerReceiver(c, recepteur, filtre, ContextCompat.RECEIVER_EXPORTED)
         branchement(c)
-        voiture = CarLink.connectedNow(c)
+        voiture = lienVoiture.commence(CarLink.lecture(c))
         // Un trajet resté ouvert (l'application tuée en route) : repris s'il est encore sur le socle, sinon fermé.
         f.enCours()?.let { e ->
             if (dansLaVoiture() && System.currentTimeMillis() - (e.points.lastOrNull()?.t ?: e.debut) < DetecteurSocle.GRACE_MS) {
@@ -150,8 +152,10 @@ object SocleLink : ConnectionListener {
         s.launch {
             while (isActive) {
                 delay(10_000)
-                // Le chargeur sans fil n'a pas d'annonce à lui : relu ici (et au branchement).
-                if (branchement(c)) change()
+                // Le chargeur sans fil n'a pas d'annonce à lui : relu ici (et au branchement). Le Bluetooth aussi : une annonce
+                // manquée ou en retard fermait le trajet, et l'écran déporté avec lui.
+                val avant = voiture; voiture = lienVoiture.relit(CarLink.lecture(c))
+                if (branchement(c) || voiture != avant) change()
                 evenement(detecteur.tic(System.currentTimeMillis())); notifie()
             }
         }
@@ -178,7 +182,7 @@ object SocleLink : ConnectionListener {
                     @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     val voulu = c.carAddress
                     if (d == null || voulu == null || !d.address.equals(voulu, ignoreCase = true)) return
-                    voiture = i.action == BluetoothDevice.ACTION_ACL_CONNECTED
+                    voiture = lienVoiture.annonce(i.action == BluetoothDevice.ACTION_ACL_CONNECTED, CarLink.lecture(c))
                 }
                 else -> return
             }

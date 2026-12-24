@@ -2,6 +2,8 @@ package work.igor.voiture.ecrans
 
 import android.content.res.Resources
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -48,7 +51,7 @@ import work.igor.commun.guidage.GenreManoeuvre.DEPART
 
 /*
  * La voiture de l'autoradio (croquis 201) : des images faites à l'avance, une par angle, jamais de 3D en direct. Une ou
- * deux seulement sont en mémoire ([ImagesVoiture]). Elle tourne sous le doigt, ou d'elle-même vers la zone choisie, puis
+ * deux seulement sont en mémoire ([ImagesVoiture]). Elle tourne sous le doigt, continue sur son élan, ou d'elle-même vers la zone choisie, puis
  * s'arrête net : au repos, rien n'est redessiné.
  */
 
@@ -65,6 +68,11 @@ object TourVoiture {
     /** Le doigt : une image tous les 9 points. */
     const val POINTS_PAR_IMAGE = 9f
     private const val ARRET = 0.3f
+    /** L'élan (images par milliseconde) : un tour et demi par seconde au plus ; sous quatre images par seconde, elle s'arrête. */
+    const val ELAN_MAX = 0.072f
+    private const val ELAN_MIN = 0.004f
+    /** Le frottement : l'élan perd les deux tiers de sa force dans ce temps (ms). */
+    private const val FREIN = 750.0
 
     /** L'image à montrer pour cet angle. */
     fun image(cap: Float): Int = Math.floorMod(cap.roundToInt(), IMAGES)
@@ -74,6 +82,15 @@ object TourVoiture {
         val v = zone.vue * IMAGES / 36f
         val d = v - cap; val r = d - IMAGES * floor(d / IMAGES)
         return cap + if (r > IMAGES / 2f) r - IMAGES else r
+    }
+
+    /** L'élan donné par un doigt qui part à [vitesse] points par milliseconde ; 0 : il s'est arrêté avant de lâcher. */
+    fun elan(vitesse: Float): Float = (-vitesse / POINTS_PAR_IMAGE).coerceIn(-ELAN_MAX, ELAN_MAX).let { if (abs(it) < ELAN_MIN) 0f else it }
+
+    /** Sur sa lancée pendant [ms] : le chemin parcouru (images) et l'élan qui reste, 0 à l'arrêt. Le même quel que soit le rythme des images. */
+    fun lancee(elan: Float, ms: Long): Pair<Float, Float> {
+        val reste = elan * Math.exp(-ms / FREIN).toFloat()
+        return (elan - reste) * FREIN.toFloat() to if (abs(reste) < ELAN_MIN) 0f else reste
     }
 
     /** Un pas de [ms] vers [but] ; arrivé (à moins d'un tiers d'image), l'angle est exactement [but]. */
@@ -188,10 +205,11 @@ fun Voiture407(modifier: Modifier = Modifier, zone: ZoneVoiture? = null, couleur
     var cap by remember { mutableFloatStateOf(if (zone == null) TourVoiture.DEPART else TourVoiture.vers(TourVoiture.DEPART, zone)) }
     var image by remember { mutableIntStateOf(TourVoiture.image(cap)) }
     var but by remember { mutableStateOf<Float?>(null) }
+    var elan by remember { mutableFloatStateOf(0f) }
     val deja = remember { arrayOf(zone) }
     LaunchedEffect(zone) {
         if (zone == null || deja[0] == zone) return@LaunchedEffect
-        deja[0] = zone; but = TourVoiture.vers(cap, zone)
+        deja[0] = zone; elan = 0f; but = TourVoiture.vers(cap, zone)
     }
     LaunchedEffect(but) {
         val b = but ?: return@LaunchedEffect
@@ -203,9 +221,27 @@ fun Voiture407(modifier: Modifier = Modifier, zone: ZoneVoiture? = null, couleur
         }
         but = null
     }
+    // Lancée du doigt, elle continue de tourner et ralentit d'elle-même ; au repos, aucune image n'est demandée.
+    val lancee = elan != 0f
+    LaunchedEffect(lancee) {
+        if (!lancee) return@LaunchedEffect
+        var avant = withFrameMillis { it }
+        while (elan != 0f) withFrameMillis { t ->
+            val (chemin, reste) = TourVoiture.lancee(elan, (t - avant).coerceIn(1, 60)); avant = t
+            cap += chemin; elan = reste; image = TourVoiture.image(cap)
+        }
+    }
     BoxWithConstraints(modifier.semantics { contentDescription = "Votre voiture" }.pointerInput(Unit) {
+        // Le doigt posé dessus la retient.
+        awaitEachGesture { awaitFirstDown(requireUnconsumed = false); elan = 0f }
+    }.pointerInput(reduits) {
         var depart = 0f; var x = 0f
-        detectHorizontalDragGestures(onDragStart = { but = null; depart = cap; x = 0f }) { _, dx ->
+        val vite = VelocityTracker()
+        detectHorizontalDragGestures(
+            onDragStart = { but = null; elan = 0f; depart = cap; x = 0f; vite.resetTracking() },
+            onDragEnd = { if (!reduits) elan = TourVoiture.elan(vite.calculateVelocity().x / density / 1000f) },
+        ) { doigt, dx ->
+            vite.addPosition(doigt.uptimeMillis, doigt.position)
             x += dx; cap = depart - x / TourVoiture.POINTS_PAR_IMAGE.let { it * density }
             image = TourVoiture.image(cap)
         }

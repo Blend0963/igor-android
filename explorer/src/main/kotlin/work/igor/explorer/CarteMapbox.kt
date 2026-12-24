@@ -278,8 +278,12 @@ class CarteMapbox(
         // Le style de Mapbox refusé ou injoignable : la carte de secours d'Igor, si igor-geo est là.
         carte.subscribeMapLoadingError { e ->
             if (e.type == MapLoadingErrorType.STYLE && !secours) vue.post {
-                // La maquette refusée : la carte de Mapbox d'avant ; elle aussi refusée : celle de secours.
-                if (enMaquette) maquette?.refuse() else if (!secours && geo != null) passeAuSecours()
+                // Le style de la ville est déjà là : un raté du réseau en route ne l'enlève pas. Refusé dès le départ : une seconde
+                // fois, puis la carte de Mapbox nue ; elle aussi refusée : celle de secours.
+                if (enMaquette && style != null) return@post
+                if (enMaquette && styleMapbox == null) return@post
+                if (enMaquette) { if (villeRatee++ > 0) villeRefusee = true; styleMapbox = null; vue.postDelayed({ if (!fermee && !secours && style == null) chargeMapbox() }, 1500L) }
+                else if (!secours && geo != null) passeAuSecours()
             }
         }
         ecouteLesLieux()
@@ -307,17 +311,16 @@ class CarteMapbox(
 
     /** Le style de Mapbox voulu : déjà chargé, seulement recoloré à la lumière ; sinon chargé. */
     private fun chargeMapbox() {
-        // Au premier appel, l'écran de la maquette n'a peut-être pas encore pris place : on lui laisse le temps d'une image,
-        // plutôt que de charger un style pour rien.
-        if (maquette != null && styleMapbox == null && !attendu) { attendu = true; vue.post { if (!fermee) chargeMapbox() }; return }
-        val enBloc = maquette?.mene == true && !satellite && !sport
+        // Explorer sur le téléphone n'a qu'un fond : la ville du bloc, qu'un écran mène le bloc ou non (écran déporté, guidage).
+        val enBloc = maquette != null && !villeRefusee && !satellite && !sport
         val voulu = if (enBloc) MAQUETTE else StylesCarte.mapbox(satellite)
         if (styleMapbox == voulu) { style?.let(::recolore); return }
         styleMapbox = voulu
         enMaquette = enBloc
         charge(if (enBloc) work.igor.commun.explorer.bloc.StyleBloc.JSON else voulu)
     }
-    private var attendu = false
+    private var villeRatee = 0
+    private var villeRefusee = false
     private var fermee = false
 
     /** La maquette prend la carte, la rend, ou est refusée : son style, ses gestes, son point de position. */
@@ -330,7 +333,7 @@ class CarteMapbox(
             if (suiviVoulu && !suivi) { suivi = true; suiviVoulu = false; suis() }
         }
         regleLesGestes()
-        if (!secours && (styleMapbox != null || attendu)) chargeMapbox()
+        if (!secours && styleMapbox != null) chargeMapbox()
         style?.let { s -> Couche.entries.forEach { remets(s, it) } }
     }
 
@@ -515,7 +518,7 @@ class CarteMapbox(
         if (enMaquette) for ((nom, oui) in PaletteExplorer.config3d(enRoute) + if (enRoute) emptyList() else listOf("show3dFacades" to true))
             runCatching { s.setStyleImportConfigProperty(work.igor.commun.explorer.bloc.StyleBloc.IMPORT, nom, Value.valueOf(oui as Boolean)) }
         // Sur la maquette, les lieux sont les pastilles et les lumières du bloc ; en route, les épingles de la voiture reviennent.
-        val montreEpingles = !enMaquette || enRoute
+        val montreEpingles = !enMaquette || enRoute || maquette?.mene != true
         fun visible(oui: Boolean) = Value.valueOf(if (oui) "visible" else "none")
         if (!secours && !enMaquette) {
             runCatching { s.setStyleImportConfigProperty("basemap", "showPointOfInterestLabels", Value.valueOf(false)) }

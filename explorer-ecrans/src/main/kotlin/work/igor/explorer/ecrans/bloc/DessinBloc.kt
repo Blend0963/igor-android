@@ -62,25 +62,25 @@ class DessinBloc(
         return gl.sommets(o, 24, listOf(Gl.Attribut(gl.attribut(programme, "p"), 3, Gl.REEL, false, 0), Gl.Attribut(gl.attribut(programme, "n"), 3, Gl.REEL, false, 12)))
     }
 
-    /** Une image. */
+    /** Une image. Une vue que la carte rend illisible un instant (départ d'un guidage) : cette image-là est passée, rien de plus. */
     fun dessine(c: CameraCouche, aspect: AspectBloc) {
         // Au-dessus de ce zoom la carte est plate ; en dessous, c'est la Terre : rien à dessiner ici.
         if (c.zoom < 6) return
-        require(c.matrice.size == 16 && c.matrice.all { it.isFinite() } && c.largeur > 0 && c.hauteur > 0) { "caméra illisible" }
+        if (c.matrice.size != 16 || !c.matrice.all { it.isFinite() } || c.largeur <= 0 || c.hauteur <= 0) return
         val f = aspect.forme; val part = f.part; val plein = f.sansBord
         if (plein && aspect.lieux.isEmpty()) return
-        val grand = f.cote(c.largeur, c.hauteur); val cote = coteFerme * f.taille + (grand - FormeBloc.COTE * f.taille).coerceAtLeast(0.0)
+        val grand = f.cote(c.largeur, c.hauteur); val cote = coteFerme + (grand - FormeBloc.COTE).coerceAtLeast(0.0)
         val ox = Mercator.x(c.lon); val oy = Mercator.y(c.lat); val monde = Mercator.TUILE * 2.0.pow(c.zoom)
         val point = 1 / monde; val metre = Mercator.metre(c.lat); val pointsParMetre = metre / point
         val m = c.matrice
         // La matrice, autour du centre de la vue : des nombres petits, donc sans tremblement.
         val ecran = DoubleArray(16).also { r -> for (i in 0..3) { r[i] = m[i]; r[4 + i] = m[4 + i]; r[8 + i] = m[8 + i] * point / metre; r[12 + i] = m[i] * monde * ox + m[4 + i] * monde * oy + m[12 + i] } }
-        check(ecran[15] > 0) { "centre derrière la caméra" }
-        val oeil = oeil(ecran); check(oeil[2] > 0) { "caméra sous le sol" }
+        if (ecran[15] <= 0) return
+        val oeil = oeil(ecran)?.takeIf { it[2] > 0 } ?: return
         val matrice = FloatArray(16) { ecran[it].toFloat() }
 
         fun carre(mode: Int, v: Gl.Sommets, n: Int, large: Double = 1.0, haut: Double = 1.0) {
-            gl.entier(u[MODE], mode); gl.reels(u[C], if (plein) 1e6f else (cote / 2).toFloat()); gl.reels(u[EP], (epaisseur * f.taille * (1 - part)).toFloat().coerceAtLeast(0.01f)); gl.reels(u[M], pointsParMetre.coerceIn(0.4, 2.4).toFloat())
+            gl.entier(u[MODE], mode); gl.reels(u[C], if (plein) 1e6f else (cote / 2).toFloat()); gl.reels(u[EP], (epaisseur * (1 - part)).toFloat().coerceAtLeast(0.01f)); gl.reels(u[M], pointsParMetre.coerceIn(0.4, 2.4).toFloat())
             gl.reels(u[TOIT], if (profonde) 0f else (TOITS * pointsParMetre).toFloat()); gl.reels(u[OEIL], oeil[0].toFloat(), oeil[1].toFloat(), oeil[2].toFloat())
             val l = aspect.lieux.take(8); val t = FloatArray(16)
             l.forEachIndexed { i, q -> t[2 * i] = ((Mercator.x(q.lon) - ox) / point).toFloat(); t[2 * i + 1] = ((Mercator.y(q.lat) - oy) / point).toFloat() }
@@ -101,7 +101,7 @@ class DessinBloc(
             if (transparent) carre(OMBRE, loin, 6)
             gl.active(Gl.PROFONDEUR, false)
             // Le bloc est convexe : ses seules faces tournées vers nous ne se couvrent jamais.
-            gl.active(Gl.FACES, true); carre(TRANCHE, cotes, 24, agrandi, (1 - part) * f.taille); gl.active(Gl.FACES, false)
+            gl.active(Gl.FACES, true); carre(TRANCHE, cotes, 24, agrandi, 1 - part); gl.active(Gl.FACES, false)
         }
         gl.profondeur(Gl.PAS_PLUS_LOIN, true)
         gl.rends()
@@ -125,10 +125,10 @@ class DessinBloc(
     }
 
     /** Où est la caméra : le seul point que la matrice envoie nulle part (x, y et la profondeur nuls ensemble). */
-    private fun oeil(m: DoubleArray): DoubleArray {
+    private fun oeil(m: DoubleArray): DoubleArray? {
         val l = listOf(0, 1, 3).map { i -> doubleArrayOf(m[i], m[4 + i], m[8 + i], -m[12 + i]) }
         fun det(a: Int, b: Int, c: Int) = l[0][a] * (l[1][b] * l[2][c] - l[1][c] * l[2][b]) - l[0][b] * (l[1][a] * l[2][c] - l[1][c] * l[2][a]) + l[0][c] * (l[1][a] * l[2][b] - l[1][b] * l[2][a])
-        val d = det(0, 1, 2); check(d != 0.0 && d.isFinite()) { "caméra illisible" }
+        val d = det(0, 1, 2); if (d == 0.0 || !d.isFinite()) return null
         return doubleArrayOf(det(3, 1, 2) / d, det(0, 3, 2) / d, det(0, 1, 3) / d)
     }
 

@@ -26,8 +26,8 @@ object Adaptateurs {
 
     /** Ouvre la liaison, demande son nom à l'adaptateur (`ATI`) et referme ; rend une phrase à montrer. */
     suspend fun essaie(c: Context, a: Adaptateur): String {
-        if (Voiture.etat.value.liaison in setOf(EtatLiaison.Recherche, EtatLiaison.Scan, EtatLiaison.Lecture)) {
-            return "La lecture tourne déjà avec un adaptateur : arrêtez-la pour en essayer un autre."
+        if (Liaisons.place.prise || Voiture.etat.value.liaison in setOf(EtatLiaison.Connexion, EtatLiaison.Recherche, EtatLiaison.Scan, EtatLiaison.Lecture)) {
+            return "La lecture se connecte déjà à un adaptateur : arrêtez-la pour en essayer un autre."
         }
         val liaison = try { Liaisons.cree(c, a, Voiture.journal) } catch (e: Exception) { return e.message ?: "Bluetooth indisponible" }
         return try {

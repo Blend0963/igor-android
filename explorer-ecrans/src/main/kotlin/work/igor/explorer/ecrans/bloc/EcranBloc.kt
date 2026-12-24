@@ -244,7 +244,6 @@ internal fun BoxScope.EcranBloc(etat: ExplorerEtat, ctx: ContexteExplorer, moteu
         LaunchedEffect(pilote, choisi, scene) { pilote.choisit(choisi) }
         LaunchedEffect(pilote, ouvert) {
             val panneau = ouvert != null && ouvert != Panneau.LIEU
-            pilote.volet = panneau
             if (panneau && scene == SceneBloc.EXPLORER && pilote.ville) pilote.range(false)
         }
         val ici = position?.point

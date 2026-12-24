@@ -15,6 +15,19 @@ import java.io.IOException
 
 /** La fabrique des liaisons : classique ou BLE, selon la façon dont l'adaptateur a été choisi. */
 object Liaisons {
+    /** La lecture, l'essai des réglages et tout service qui naît ou finit passent par la même place : jamais deux connexions. */
+    internal val place = PlaceUnique()
+    private val fils = FilsBloquants()
+
+    /**
+     * La sorte de liaison de la tentative [echecs] (nombre d'échecs de suite) : celle qui convient, puis, quand Android
+     * n'est pas sûr du type de l'adaptateur ([typeSur] faux), l'autre une fois sur trois.
+     */
+    fun bleEssai(lien: Lien, typeBle: Boolean, typeSur: Boolean, echecs: Int): Boolean {
+        val normal = ble(lien, typeBle)
+        return if (lien == Lien.AUTO && !typeSur && echecs % 3 == 2) !normal else normal
+    }
+
     /**
      * [lien] vient du choix de l'adaptateur : un appareil trouvé par la recherche BLE de l'application n'est pas
      * associé, Android peut donc ne pas encore connaître son type ([typeBle] faux à tort).
@@ -31,11 +44,16 @@ object Liaisons {
 
     /** Lève une `IOException` en français quand le Bluetooth manque, est éteint ou n'est pas permis. */
     @SuppressLint("MissingPermission")
-    fun cree(c: Context, a: Adaptateur, journal: Journal): Liaison {
+    fun cree(c: Context, a: Adaptateur, journal: Journal, echecs: Int = 0): Liaison {
         if (!permis(c)) throw IOException("Bluetooth non autorisé : accordez « Appareils à proximité » à Igor")
         val bluetooth = c.getSystemService(BluetoothManager::class.java)?.adapter ?: throw IOException("Bluetooth indisponible sur cet appareil")
         if (!bluetooth.isEnabled) throw IOException("Bluetooth éteint")
         val appareil = try { bluetooth.getRemoteDevice(a.adresse) } catch (_: IllegalArgumentException) { throw IOException("Adaptateur inconnu : choisissez-le de nouveau") }
-        return if (ble(a.lien, appareil.type == BluetoothDevice.DEVICE_TYPE_LE)) LiaisonBle(c.applicationContext, appareil, journal) else LiaisonClassique(appareil, journal)
+        val type = appareil.type
+        val sur = type == BluetoothDevice.DEVICE_TYPE_LE || type == BluetoothDevice.DEVICE_TYPE_CLASSIC
+        val liaison = if (bleEssai(a.lien, type == BluetoothDevice.DEVICE_TYPE_LE, sur, echecs)) {
+            LiaisonBle(c.applicationContext, appareil, journal, guette = echecs % 2 == 1)
+        } else LiaisonClassique(appareil, journal, fils)
+        return place.garde(liaison)
     }
 }

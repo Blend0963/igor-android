@@ -681,7 +681,7 @@ class ChercherEtatTest {
     }
 
     @Test fun `on the road (car trip followed by the camera) - car places at every zoom, restaurants only inside an area`() = runTest {
-        // Une aire à 1 km au nord, son restaurant ; une station, un parking ; un restaurant et un musée en ville.
+        // Une aire à 1 km au nord, son restaurant ; une station ; un parking (jamais montré), un restaurant et un musée en ville.
         val aire = 48.8656
         val pois = listOf(
             """{"id":"aire","kind":"rest","lat":$aire,"lon":2.3522,"name":"Aire de Paris"}""",
@@ -702,15 +702,15 @@ class ChercherEtatTest {
         b.e.guidage.actif.value = true
         // Vue large (zoom 9), la caméra suit : en route, les lieux de la voiture et le restaurant de l'aire, rien d'autre.
         b.e.carte.cameraBougee(CameraCarte(paris, 9.0, 0.0, 0.0), parLeDoigt = false); advanceTimeBy(400); runCurrent()
-        assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe", "poi:parc"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
+        assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
         // L'écran de l'autoradio, sans guidage, la carte déplacée, des familles décochées : les mêmes lieux de la voiture.
         b.e.guidage.actif.value = false; b.e.carte.arreteSuivi(); b.e.trajetEnCours.debut.value = 1L
         b.e.chercher.couche.eteintes.value = setOf(Famille.VOITURE, Famille.NATURE); advanceTimeBy(400); runCurrent()
-        assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe", "poi:parc"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
+        assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
         b.e.trajetEnCours.debut.value = null; b.e.chercher.couche.eteintes.value = emptySet(); b.e.carte.suivre(); b.e.guidage.actif.value = true; runCurrent()
         // De près, toujours en route : le restaurant de la bibliothèque, en ville, ne vient pas.
         b.e.carte.cameraBougee(CameraCarte(paris, 15.0, 0.0, 0.0), parLeDoigt = false); advanceTimeBy(400); runCurrent()
-        assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe", "poi:parc"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
+        assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
         // Le doigt coupe le suivi : la carte habituelle (tout, de près ; rien sous le zoom 12).
         b.e.carte.arreteSuivi(); advanceTimeBy(400); runCurrent()
         assertTrue(b.carte.points[Couche.LIEUX]!!.map { it.id }.containsAll(listOf("n42", "poi:resto-ville", "poi:musee")))
