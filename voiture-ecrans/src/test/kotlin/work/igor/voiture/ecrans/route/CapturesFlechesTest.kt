@@ -35,6 +35,7 @@ import work.igor.fleches.Manoeuvre
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Planche
 import work.igor.voiture.ecrans.Texte
+import work.igor.voiture.ecrans.COLONNE
 import work.igor.voiture.guidage.Ambiance
 import work.igor.voiture.guidage.EtatGuidage
 import work.igor.voiture.guidage.JonctionModele
@@ -109,12 +110,12 @@ abstract class CapturesFleches(config: DeviceConfig) {
             Planche {
                 Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for ((i, groupe) in listOf(CODES.take(6), CODES.drop(6), MULTI).withIndex()) Column(
-                        Modifier.width(250.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.carte).padding(horizontal = 13.dp, vertical = 8.dp),
+                        Modifier.width(COLONNE - 10.dp).clip(RoundedCornerShape(16.dp)).background(Couleurs.carte).padding(horizontal = 13.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         for (c in groupe) {
                             Texte(c, 10, Couleurs.pale, lignes = 1)
-                            Mesure("colonne $i $c", 224f) { Voies(JonctionModele.voies(c)) }
+                            Mesure("colonne $i $c", COLONNE.value - 36) { Voies(JonctionModele.voies(c)) }
                         }
                     }
                 }

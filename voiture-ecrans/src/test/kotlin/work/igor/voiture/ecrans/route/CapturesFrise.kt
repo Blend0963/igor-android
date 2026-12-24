@@ -34,12 +34,14 @@ import java.time.ZoneOffset
 
 /**
  * La frise du croquis 79 (variante A) sur les cinq cas chargés du croquis, aux deux gabarits de l'autoradio : la frise
- * à sa largeur de l'écran Route (736 sur la planche), puis l'écran avec la liste d'un groupe ouverte, la vignette du
+ * à sa largeur de l'écran Route, puis l'écran avec la liste d'un groupe ouverte, la vignette du
  * brouillard, et la légende (« ? »). Données inventées.
  */
-abstract class CapturesFrise(config: DeviceConfig) {
+abstract class CapturesFrise(config: DeviceConfig, private val largeurPx: Int, large: Int) {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
     private val t0 = Jeu.MAINTENANT
+    /** La largeur vraie de la frise : le milieu de l'écran, entre les deux colonnes. */
+    private val place = (large - 652).dp
     private fun trame(reste: Int, vararg d: PointDevant) = TrameGuidage(
         seq = 1, a = t0, guide = true, destination = DestinationTrame("Bureau", 48.9, 2.3),
         reste = ResteTrame(reste, reste / 25, t0 + reste / 25 * 1000L), meteoArrivee = MeteoArriveeTrame(4, "brouillard", "fog"), devant = d.toList(),
@@ -62,14 +64,14 @@ abstract class CapturesFrise(config: DeviceConfig) {
             PointDevant(SortePoint.Meteo, 13_000, "Neige", long = 5_000, sorte = "snow"), PointDevant(SortePoint.Meteo, 19_000, "Verglas", long = 3_000, sorte = "ice")),
     )
 
-    private fun vue(t: TrameGuidage) = Frise.vue(t, t0, t0, 92.0, ZoneOffset.UTC)!!
+    private fun vue(t: TrameGuidage) = Frise.vue(t, t0, t0, 92.0, ZoneOffset.UTC, pisteDp = PlaceFrise.pisteDp(largeurPx), groupeDp = PlaceFrise.GROUPE_DP)!!
 
     @Test fun cas() = paparazzi.snapshot {
         Planche {
             Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 for ((nom, t) in cas) {
                     Texte(nom, 11, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 264.dp))
-                    Row { Spacer(Modifier.width(260.dp)); FriseRoute(vue(t), Modifier.width(736.dp).height(PlaceFrise.HAUTEUR)) }
+                    Row { Spacer(Modifier.width(260.dp)); FriseRoute(vue(t), Modifier.width(place).height(PlaceFrise.HAUTEUR)) }
                 }
             }
         }
@@ -92,7 +94,7 @@ abstract class CapturesFrise(config: DeviceConfig) {
         Planche {
             Column(Modifier.fillMaxSize().padding(10.dp)) {
                 Spacer(Modifier.weight(1f))
-                Row { Spacer(Modifier.width(260.dp)); FriseRoute(vue(cas[4].second), Modifier.width(736.dp).height(PlaceFrise.HAUTEUR), legendeOuverte = true) }
+                Row { Spacer(Modifier.width(260.dp)); FriseRoute(vue(cas[4].second), Modifier.width(place).height(PlaceFrise.HAUTEUR), legendeOuverte = true) }
                 Spacer(Modifier.height(90.dp))
             }
         }
@@ -107,7 +109,7 @@ abstract class CapturesFrise(config: DeviceConfig) {
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().padding(14.dp)) {
                     Spacer(Modifier.weight(1f))
-                    Row { Spacer(Modifier.width(260.dp)); FriseRoute(v, Modifier.width(736.dp).height(PlaceFrise.HAUTEUR), choisi = id) }
+                    Row { Spacer(Modifier.width(260.dp)); FriseRoute(v, Modifier.width(place).height(PlaceFrise.HAUTEUR), choisi = id) }
                     Spacer(Modifier.height(82.dp))
                 }
                 Column(Modifier.fillMaxSize().padding(start = (274 + 15 + 706 * x - 131).dp.coerceAtLeast(274.dp), bottom = (82 + 14 + PlaceFrise.HAUTEUR.value - 46).dp)) {
@@ -120,5 +122,5 @@ abstract class CapturesFrise(config: DeviceConfig) {
 }
 
 private fun g(l: Int, h: Int, dpi: Int, d: Density) = DeviceConfig.NEXUS_7.copy(screenWidth = l, screenHeight = h, xdpi = dpi, ydpi = dpi, density = d, orientation = ScreenOrientation.LANDSCAPE)
-class CapturesFrise1024 : CapturesFrise(g(1024, 600, 160, Density.MEDIUM))
-class CapturesFrise1280 : CapturesFrise(g(1280, 720, 240, Density.HIGH))
+class CapturesFrise1024 : CapturesFrise(g(1024, 600, 160, Density.MEDIUM), 1024, 1190)
+class CapturesFrise1280 : CapturesFrise(g(1280, 720, 240, Density.HIGH), 1280, 1280)

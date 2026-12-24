@@ -81,7 +81,7 @@ internal fun PageAcceleration(v: VueMoteur, plus: MoteurEnPlus, vitesse: Double?
             }
         }
         Conseil(v, plus, Modifier.offset(y = 344.dp).width(g).height(28.dp))
-        Column(Modifier.offset(x = g + 12.dp, y = 112.dp).width(droite), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.offset(x = g + 12.dp, y = 112.dp).width(droite), Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 v.barres.forEachIndexed { i, b -> PetitCadran(b, NOMS_CADRANS[b.nom] ?: MotsColonne.majuscule(b.nom), TEINTES_CADRANS[i % 3], petit, Modifier.weight(1f)) }
             }

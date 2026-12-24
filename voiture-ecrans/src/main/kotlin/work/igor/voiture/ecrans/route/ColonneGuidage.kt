@@ -285,7 +285,7 @@ internal const val PROCHE_M = 50
 
 /** Une voie (46 × 52) et l'écart qui la suit ; la place des voies dans la colonne, l'écart de la dernière compris. */
 internal val CASE_COLONNE = 51.dp
-internal val PLACE_VOIES = 251.dp
+private val PLACE_VOIES = 251.dp
 private val HAUTEUR_VOIE = 52.dp
 private val ECART_VOIES = 5.dp
 

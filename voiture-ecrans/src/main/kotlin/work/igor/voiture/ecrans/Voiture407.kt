@@ -91,6 +91,8 @@ object ImagesVoiture {
     private val gardees = object : LinkedHashMap<Cle, ImageBitmap>(8, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<Cle, ImageBitmap>?) = size > GARDEES * 2
     }
+    /** Le nombre d'images en mémoire, jamais plus de deux fois [GARDEES]. */
+    val enMemoire: Int @Synchronized get() = gardees.size
     /** Le nombre d'images lues dans l'application : pour l'essai « rien au repos ». */
     @Volatile var lues = 0; private set
 

@@ -50,6 +50,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import work.igor.commun.explorer.guidage.CouleursTrajet
 import work.igor.voiture.ecrans.ImagesVoiture
 import work.igor.voiture.ecrans.Mot
 import work.igor.voiture.ecrans.TourVoiture
@@ -72,9 +73,11 @@ import work.igor.voiture.guidage.RouteCalme
 /** Les couleurs du tracé (croquis 206) : turquoise vers l'arrivée, violet vers une étape, ambre sans téléphone. */
 data class TeintesTrace(val vif: Color, val fonce: Color, val lueur: Color)
 
+private fun teinteTrajet(hex: String) = Color(0xFF000000 or hex.removePrefix("#").toLong(16))
+
 object TracesVirage {
-    val arrivee = TeintesTrace(Color(0xFF8BEBFA), Color(0xFF4AA9BB), Color(0xFF8BEBFA))
-    val etape = TeintesTrace(Color(0xFFB48CE0), Color(0xFF7F5CAD), Color(0xFFB48CE0))
+    val arrivee = TeintesTrace(teinteTrajet(CouleursTrajet.ARRIVEE), Color(0xFF4AA9BB), teinteTrajet(CouleursTrajet.ARRIVEE))
+    val etape = TeintesTrace(teinteTrajet(CouleursTrajet.ETAPE), Color(0xFF7F5CAD), teinteTrajet(CouleursTrajet.ETAPE))
     val degrade = TeintesTrace(Color(0xFFECB052), Color(0xFFA9762B), Color(0xFFECB052))
 }
 

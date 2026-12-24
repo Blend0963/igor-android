@@ -91,7 +91,7 @@ import work.igor.voiture.guidage.SorteRecherche
 internal fun Modifier.corps(): Modifier = fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 106.dp)
 
 /** Les deux colonnes autour du milieu, et l'écart. */
-private val COLONNE = 292.dp
+internal val COLONNE = 292.dp
 private val ECART = 14.dp
 
 /**
