@@ -201,9 +201,11 @@ class ModeDegrade {
             val d = ra - a
             if (d < -20 || d > min(reste, 30_000.0)) return@forEach
             val quoi = q.quoi.ifBlank { "Radar" }
-            ev += PointDevant(SortePoint.Radar, d.roundToInt(), quoi.take(40))
+            val sansVitesse = q.sansVitesse || Regex("feu|passage", RegexOption.IGNORE_CASE).containsMatchIn(quoi)
+            val limite = if (sansVitesse) null else p.limiteA(ra)?.takeIf { it in 5..150 }
+            ev += PointDevant(SortePoint.Radar, d.roundToInt(), quoi.take(30) + (limite?.let { l -> " · $l" } ?: ""))
             if (radar == null && d >= 0 && d <= (if (v > 25) 1000 else 500)) {
-                radar = RadarTrame(d.roundToInt(), quoi.take(24), null, q.sansVitesse || Regex("feu|passage", RegexOption.IGNORE_CASE).containsMatchIn(quoi))
+                radar = RadarTrame(d.roundToInt(), quoi.take(24), limite, sansVitesse)
             }
         }
         p.itineraire.bouchons.forEach { j ->

@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,13 +37,15 @@ import work.igor.theme.CourbeIgor
 /** L'horloge du décompte : des millisecondes qui ne reculent pas. */
 private fun horloge(): Long = System.nanoTime() / 1_000_000
 
+/** L'horloge que les écrans donnent au décompte ; une image d'essai la fige, sinon le mètre montré dépendrait de la vitesse du banc. */
+val LocalHorlogeDecompte = staticCompositionLocalOf<() -> Long> { ::horloge }
+
 /**
  * Le décompte d'une distance à l'écran : le calcul ([Decompte]), la dernière position donnée et le texte montré. Un dessin
  * peut le partager avec le texte (le virage de l'autoradio) : le chiffre et le dessin avancent alors ensemble.
- * [souple] : l'autoradio, dont les distances arrivent par le réseau (voir [Decompte]).
  */
-class DistanceTenue(depart: DistanceVive?, souple: Boolean = false) {
-    internal val decompte = Decompte(souple)
+class DistanceTenue(depart: DistanceVive?, private val horloge: () -> Long = ::horloge) {
+    internal val decompte = Decompte()
     /** Le texte montré : il n'est réécrit que quand le mètre montré change. */
     internal val texte = mutableStateOf("")
     private var dernier: DistanceVive? = null
@@ -63,6 +66,9 @@ class DistanceTenue(depart: DistanceVive?, souple: Boolean = false) {
     /** Rien ne bougera avant la prochaine position. */
     fun figee(): Boolean = decompte.fige(horloge())
 
+    /** La vitesse du compteur (m/s), à chaque changement ; null : inconnue, celle des positions suffit. */
+    fun allure(vitesse: Double?) = decompte.allure(vitesse, horloge())
+
     fun recoit(v: DistanceVive) {
         if (v == dernier) return
         dernier = v
@@ -82,18 +88,18 @@ class DistanceTenue(depart: DistanceVive?, souple: Boolean = false) {
 /**
  * La distance du bandeau, qui décompte au mètre entre deux positions du GPS (croquis 176) : « 300 m », « 299 m »,
  * « 298 m »… Le calcul est celui de [Decompte] ; ici on ne fait que le lire à chaque image (téléphone) ou tous les
- * [pasMs] (l'autoradio : 100 ms, dix lectures par seconde au plus). Seul [contenu] est redessiné, et seulement quand
+ * [pasMs] (l'autoradio : 33 ms, trente lectures par seconde au plus). Seul [contenu] est redessiné, et seulement quand
  * le mètre montré change. Sans [vive] (pas de guidage, mode dégradé), c'est [repli] tel quel ; si [vive] se retire
  * après un décompte (la consigne qui sort), le dernier mètre montré reste.
  */
 @Composable
-fun DistanceQuiDecompte(vive: DistanceVive?, repli: String, pasMs: Long = 0L, tenue: DistanceTenue = remember { DistanceTenue(vive) }, contenu: @Composable (String) -> Unit) {
+fun DistanceQuiDecompte(vive: DistanceVive?, repli: String, pasMs: Long = 0L, tenue: DistanceTenue = LocalHorlogeDecompte.current.let { h -> remember { DistanceTenue(vive, h) } }, contenu: @Composable (String) -> Unit) {
     // Chaque position recale le décompte, hors de la composition.
     LaunchedEffect(tenue, vive) { if (vive != null) tenue.recoit(vive) }
     LaunchedEffect(tenue, pasMs) {
         while (true) {
             // Arrêtée, ou sans position : rien ne bouge, on ne réveille pas l'écran à chaque image.
-            if (tenue.decompte.fige(horloge())) delay(200) else if (pasMs > 0) delay(pasMs) else withFrameMillis { }
+            if (tenue.figee()) delay(200) else if (pasMs > 0) delay(pasMs) else withFrameMillis { }
             tenue.lis()
         }
     }
@@ -106,8 +112,17 @@ fun DistanceQuiDecompte(vive: DistanceVive?, repli: String, pasMs: Long = 0L, te
 fun DistanceQuiDecompte(cle: String, metres: Int?, repli: String, pasMs: Long = PAS_AUTORADIO_MS, contenu: @Composable (String) -> Unit) =
     DistanceQuiDecompte(remember(cle, metres) { metres?.let { DistanceVive(cle, it.toDouble(), null) } }, repli, pasMs, contenu = contenu)
 
-/** Sur l'autoradio, le décompte est lu dix fois par seconde au plus. */
-const val PAS_AUTORADIO_MS = 100L
+/**
+ * Ce qui reste jusqu'à un point du trajet [cle] (la destination, une étape) : [loin] tel quel à partir du kilomètre, puis le
+ * même décompte au mètre que la manœuvre, à [vitesse] m/s (null : lue sur les distances).
+ */
+@Composable
+fun DistanceQuiReste(cle: String, metres: Double, vitesse: Double?, loin: String, pasMs: Long = 0L, contenu: @Composable (String) -> Unit) {
+    if (metres >= 1000 || metres.isNaN()) contenu(loin) else DistanceQuiDecompte(DistanceVive(cle, metres, vitesse), loin, pasMs, contenu = contenu)
+}
+
+/** Sur l'autoradio, le décompte est lu trente fois par seconde au plus : chaque mètre se voit jusqu'à 110 km/h. */
+const val PAS_AUTORADIO_MS = 33L
 
 /**
  * Android demande-t-il de réduire les animations (« Supprimer les animations » : l'échelle des animations ou celle des

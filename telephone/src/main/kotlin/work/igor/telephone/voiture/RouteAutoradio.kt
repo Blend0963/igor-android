@@ -234,10 +234,11 @@ object RouteAutoradio {
         RepriseAutoradio.phrase(pas, modeVoix(), runCatching { hote.appelEnCours() }.getOrDefault(true))?.let { voix?.dit(it, "reprise:$a") }
         val gps = e.position?.takeIf { it.source == SourceGps.Usb || it.source == SourceGps.Autoradio }?.takeIf { a - it.a < GPS_FRAIS_MS }
         val limiteSeule = limiteHorsTrajet(a, e, lien)
-        val releve = gps?.let { Releve(PointGeo(it.lat, it.lon), null, (Regles.valeur(e, Pids.VITESSE) ?: 0.0) / 3.6, null, it.a) }
+        val releve = gps?.let { Releve(PointGeo(it.lat, it.lon), null, Regles.valeur(e, Pids.VITESSE)?.let { v -> v / 3.6 } ?: it.vitesse ?: 0.0, null, it.a) }
+        val vitesseGps = e.position?.takeIf { a - it.a < GPS_FRAIS_MS }?.vitesse?.let { it * 3.6 }
         val t = pilote.tour(
             EntreeRoute(
-                maintenant = a, voiture = e, lien = lien, telephonePresent = hote.telephonePresent(), releve = releve, limiteHorsTrajet = limiteSeule,
+                maintenant = a, voiture = e, lien = lien, telephonePresent = hote.telephonePresent(), releve = releve, vitesseGpsKmh = vitesseGps, limiteHorsTrajet = limiteSeule,
                 voix = modeVoix(), wazeInstalle = r.wazeInstalle, maison = RepriseAutoradio.favoriMaison(maison), largeurPx = app.resources.displayMetrics.widthPixels,
                 relaisPermis = releve != null, prixLitre = hote.prixLitre(), moteur = r.moteur, reprise = pas, horsLigneDepuis = horsLigneDepuis,
                 echeances = hote.echeances(), stations = stations, consigneEnCours = consigne,

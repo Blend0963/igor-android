@@ -77,7 +77,9 @@ data class EtatFile(
     val arret: ArretFile? = null,
 )
 
-data class PositionVoiture(val source: SourceGps, val lat: Double, val lon: Double, val a: Long, val satellites: Int?)
+data class PositionVoiture(val source: SourceGps, val lat: Double, val lon: Double, val a: Long, val satellites: Int?,
+    /** En m/s ; null : le GPS ne la dit pas. */
+    val vitesse: Double? = null)
 enum class SourceGps { Usb, Telephone, Autoradio, Aucune }
 
 /** Ce que l'ordre `obd` du site demande (commun, `DeviceOrder.Obd`) : le lot A2 le lit (`OrdresObd.lit`), le lot A3 le suit (`Voiture.ordre`). */

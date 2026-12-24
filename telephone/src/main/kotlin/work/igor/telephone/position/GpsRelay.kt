@@ -166,7 +166,7 @@ internal class RelayCore(private val poste: PosteGps, private val policy: RelayP
         }
         val age = (site - r.fix.at).coerceAtLeast(0)
         val refus = poste.relais(
-            PositionVoiture(SourceGps.Telephone, r.fix.lat, r.fix.lon, local, null),
+            PositionVoiture(SourceGps.Telephone, r.fix.lat, r.fix.lon, local, null, r.fix.speed),
             DetailGps(precision = r.fix.accuracy, vitesse = r.fix.speed, cap = r.fix.bearing, altitude = r.fix.altitude, ageMs = age),
             local,
         )

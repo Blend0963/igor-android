@@ -77,6 +77,8 @@ data class Ambiance(
     val lienCoupe: Boolean = false,
     /** La vitesse lue sur la prise OBD (km/h), null si inconnue : l'estime dans un tunnel avance à cette vitesse. */
     val vitesseObdKmh: Double? = null,
+    /** Celle du GPS (km/h) : elle fait avancer la distance quand la prise OBD se tait, mais jamais l'estime du tunnel. */
+    val vitesseGpsKmh: Double? = null,
     /**
      * Le GPS de l'autoradio se tait aussi (ou il n'y en a pas). Avec le téléphone muet, c'est la signature d'un tunnel :
      * seule condition où l'estime part (sous un ciel dégagé, une coupure de réseau garde les écrans d'avant).
@@ -296,7 +298,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
     private fun compte(a: Ambiance) {
         val dt = a.maintenant - compteA
         if (dt <= 0) return
-        a.vitesseObdKmh?.let { parcouru += it.coerceAtLeast(0.0) / 3.6 * minOf(dt, COMPTE_MAX_MS) / 1000.0 }
+        (a.vitesseObdKmh ?: a.vitesseGpsKmh)?.let { parcouru += it.coerceAtLeast(0.0) / 3.6 * minOf(dt, COMPTE_MAX_MS) / 1000.0 }
         compteA = a.maintenant
     }
 
@@ -460,7 +462,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
 
     /** Le virage du téléphone, avec sa distance avancée à la vitesse de la voiture : le décompte ne s'arrête pas entre deux trames. */
     private fun vif(v: VueVirage, a: Ambiance): VueVirage {
-        val kmh = a.vitesseObdKmh?.takeIf { it.isFinite() } ?: return v
+        val kmh = (a.vitesseObdKmh ?: a.vitesseGpsKmh)?.takeIf { it.isFinite() } ?: return v
         return v.copy(metresVifs = v.metres?.let { it - parcouru }, vitesse = kmh.coerceAtLeast(0.0) / 3.6)
     }
 

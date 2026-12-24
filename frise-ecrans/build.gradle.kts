@@ -20,6 +20,7 @@ android {
 dependencies {
     api(project(":commun"))
     api(project(":theme-ecrans"))
+    implementation(project(":fleches-ecrans"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     api(platform(libs.androidx.compose.bom))

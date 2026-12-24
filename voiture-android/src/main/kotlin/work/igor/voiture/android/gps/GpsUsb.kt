@@ -177,7 +177,7 @@ class GpsUsb(c: Context, private val memoire: Memoire, private val journal: Jour
                     dernierPoint = maintenant
                     // Donner la position à Android ne doit jamais arrêter la lecture.
                     val refus = runCatching {
-                        poste.usb(PositionVoiture(SourceGps.Usb, point.latitude, point.longitude, maintenant, point.satellites), point.detail, maintenant)
+                        poste.usb(PositionVoiture(SourceGps.Usb, point.latitude, point.longitude, maintenant, point.satellites, point.vitesse), point.detail, maintenant)
                     }.getOrNull()
                     if (refus != null && !refusNote) journal.note("GPS USB : position non transmise à Android")
                     refusNote = refus != null

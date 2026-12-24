@@ -132,8 +132,29 @@ internal object CameraCalme {
     fun largeurVoiture(h: Float): Float = (foyer(h) * 0.52 / (RECUL * CP + HAUT * SP) * 4.1).toFloat()
 }
 
-/** Trente images par seconde au plus. */
+/** Une image sur deux d'un écran ordinaire : l'allure quand l'autoradio ne tient pas toutes les images. */
 internal const val PAS_DESSIN_MS = 33L
+
+/**
+ * L'allure du dessin : toutes les images de l'écran tant que l'autoradio les tient ; s'il en manque trop, une sur deux, mais
+ * régulières (l'œil voit une cadence qui change, pas une cadence plus basse). Une fois ralentie, elle le reste pour ce virage.
+ */
+internal class Cadence {
+    private var avant = 0L; private var vues = 0; private var tard = 0
+    var ralentie = false; private set
+
+    /** L'écran donne une image à [t] (ms) ; [suivies] : la précédente a été dessinée, l'écart entre les deux compte. */
+    fun image(t: Long, suivies: Boolean) {
+        if (suivies && avant > 0) { vues++; if (t - avant > TARD_MS) tard++ }
+        avant = t
+        if (vues == FENETRE) { if (tard >= TROP) ralentie = true; vues = 0; tard = 0 }
+    }
+
+    /** Dessine-t-on cette image, [ecart] ms après la dernière dessinée ? */
+    fun dessine(ecart: Long): Boolean = !ralentie || ecart >= PAS_DESSIN_MS - 2
+
+    companion object { const val TARD_MS = 25L; const val FENETRE = 60; const val TROP = 12 }
+}
 
 /** Le rapprochement doux entre deux positions, pour un pas de [ms] (le croquis : 12 % de l'écart à 60 images par seconde). */
 internal fun approche(u: Double, but: Double, ms: Long): Double {
@@ -155,14 +176,15 @@ fun VirageCalme(dessin: DessinVirage, modele: String, distance: () -> Double, fi
     }
     val montre = remember(dessin) { mutableFloatStateOf((fige ?: avancee.vise(distance())).toFloat()) }
     if (fige == null) LaunchedEffect(dessin) {
-        var avant = 0L; var u = montre.floatValue.toDouble()
+        var avant = 0L; var u = montre.floatValue.toDouble(); val cadence = Cadence()
         while (isActive) {
-            val but = avancee.vise(metres())
+            var but = avancee.vise(metres())
             // Arrêtée et rejointe : on ne réveille plus l'écran.
             if (abs(but - u) < 1e-4 && arret()) { avant = 0L; delay(200); continue }
             withFrameMillis { t ->
-                if (avant == 0L) avant = t - PAS_DESSIN_MS
-                if (t - avant >= PAS_DESSIN_MS - 2) { u = approche(u, but, (t - avant).coerceAtMost(100)); avant = t; if (abs(u - montre.floatValue) > 1e-5) montre.floatValue = u.toFloat() }
+                cadence.image(t, avant > 0)
+                if (avant == 0L) avant = t - 16
+                if (cadence.dessine(t - avant)) { but = avancee.vise(metres()); u = approche(u, but, (t - avant).coerceAtMost(100)); avant = t; if (abs(u - montre.floatValue) > 1e-5) montre.floatValue = u.toFloat() }
             }
         }
     }

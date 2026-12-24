@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -104,7 +105,7 @@ abstract class VirageCalmeEssais(config: DeviceConfig, private val l: Int, priva
         val avant = ImagesVoiture.lues; ImagesVoiture.lis(r, ImagesVoiture.vue(47), 400); assertEquals(avant, ImagesVoiture.lues)
     }
 
-    @Test fun `la route avance en douceur, trente fois par seconde au plus, puis plus rien`() {
+    @Test fun `la route avance en douceur, a chaque image de l'ecran, puis plus rien`() {
         val d = DessinVirage(PlansVirage.virage(90.0))
         garde.vide()
         paparazzi.joue(garde, 4000, fps = 60) {
@@ -115,7 +116,7 @@ abstract class VirageCalmeEssais(config: DeviceConfig, private val l: Int, priva
             Planche { Box(Modifier.offset(326.dp, 140.dp).size(large.dp, haut.dp)) { VirageCalme(d, "carrefour", { m.doubleValue }, fini, TracesVirage.arrivee, Modifier.matchParentSize()) } }
         }
         val dessins = garde.empreintes.take(120).zipWithNext().count { (a, b) -> a != b }
-        assertTrue("$dessins dessins en deux secondes ; ${garde.empreintes.size} images, ${garde.empreintes.toSet().size} différentes, ${garde.demandes.last()} demandes", dessins in 20..62)
+        assertTrue("$dessins dessins en deux secondes ; ${garde.empreintes.size} images, ${garde.empreintes.toSet().size} différentes, ${garde.demandes.last()} demandes", dessins in 60..122)
         // Une seconde et demie après l'arrêt : la même image, et aucune autre demandée.
         assertTrue(garde.empreintes.takeLast(30).toSet().size == 1)
         assertEquals(garde.demandes[garde.demandes.size - 30], garde.demandes.last())
@@ -126,9 +127,16 @@ class VirageCalmeEssais1280 : VirageCalmeEssais(ECRAN_1280, 1280, 720)
 
 /** Ce que la route suit, sans écran. */
 class SuiviVirageTest {
+    @Test fun `toutes les images tant que l'autoradio les tient, sinon une sur deux, regulieres`() {
+        val bon = Cadence(); for (i in 1..300) bon.image(i * 16L + if (i % 40 == 0) 12 else 0, true)
+        assertFalse(bon.ralentie); assertTrue(bon.dessine(16))
+        val lent = Cadence(); var t = 0L; for (i in 1..60 + 1) { t += if (i % 3 == 0) 33 else 17; lent.image(t, true) }
+        assertTrue(lent.ralentie); assertFalse(lent.dessine(17)); assertTrue(lent.dessine(33))
+    }
+
     @Test fun `la vue tourne doucement d'une image a l'autre, et ne revient jamais en arriere`() {
         for ((n, p) in TRENTE.withIndex()) {
-            val r = RouteCalme(p); val a = AvanceeCalme(r, 200.0); var u = a.vise(400.0); var cap = r.cap(r.s(u)); var m = 400.0; var pire = 0.0; val dec = work.igor.commun.explorer.guidage.Decompte(souple = true)
+            val r = RouteCalme(p); val a = AvanceeCalme(r, 200.0); var u = a.vise(400.0); var cap = r.cap(r.s(u)); var m = 400.0; var pire = 0.0; val dec = work.igor.commun.explorer.guidage.Decompte()
             // À 25 km/h, l'allure d'un virage en ville, une position par seconde avec un écart de GPS de plus ou moins 3 m, prolongée par le décompte de la colonne.
             for (i in 1..2000) {
                 m -= 25 / 3.6 * PAS_DESSIN_MS / 1000; val bruit = if ((i / 30) % 2 == 0) 3 else -3

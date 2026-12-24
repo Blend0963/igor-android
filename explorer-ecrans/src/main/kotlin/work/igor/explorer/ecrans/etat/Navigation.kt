@@ -51,6 +51,7 @@ import work.igor.commun.explorer.guidage.LectureGuidage
 import work.igor.commun.guidage.frise.DemandePrix
 import work.igor.commun.guidage.frise.StationPrix
 import work.igor.commun.explorer.guidage.Limiteur
+import work.igor.commun.explorer.guidage.LimitesRadars
 import work.igor.commun.explorer.guidage.MeteoDuTrajet
 import work.igor.commun.explorer.guidage.MeteoTrajet
 import work.igor.commun.explorer.guidage.ModeTrajet
@@ -164,6 +165,7 @@ class Navigation(
     /** Quand relire la météo du trajet (croquis 79) : nouvel itinéraire, 15 min, 20 km ; 12 lectures par heure au plus. */
     private val relecture = work.igor.commun.explorer.guidage.RelectureMeteo()
     private var radarsOfficiels: List<Radar> = emptyList()
+    private var limitesRadars = LimitesRadars()
     private var radarsCentre: PointGeo? = null
     private var radarsDemandes = Long.MIN_VALUE / 2
     private var radarDit: String? = null
@@ -215,7 +217,7 @@ class Navigation(
             if (g == null || p == null || pl == null || option?.route?.mode != "car") null
             else GuidageVu(g.parcours, pl.a, p.point, vitesse, g.destination, gu.restant.value, gu.limitation.value?.kmh, gu.radar.value,
                 (long?.radars.orEmpty() + radarsOfficiels).distinctBy { "%.4f,%.4f".format(it.position.lat, it.position.lon) }, long?.stations.orEmpty(), g.meteo,
-                gu.jonction.value)
+                gu.jonction.value, limitesRadars)
         }
         publication.auTelephone = ::disIci
         // La barre du trajet et ses vignettes (croquis 93) : même horloge que le moteur, les prix par car_fuel (1 km).
@@ -558,7 +560,7 @@ class Navigation(
         option = o
         debutTrajet = horloge()
         dits.clear(); radarDit = null
-        limiteur.nouveauTrajet()
+        limiteur.nouveauTrajet(); limitesRadars = LimitesRadars()
         val voiture = o.route.mode == "car"
         guide = Guide(Parcours(o.route), d, debutTrajet, voiture, dits)
         gu.trace.value = o.route.trace.takeIf { voiture }
@@ -766,7 +768,15 @@ class Navigation(
             gu.limitation.value = lim
             // Les radars : ceux du trajet (route_along) et les officiels autour (car_cameras, tous les 6 km).
             val radars = (long?.radars.orEmpty() + radarsOfficiels).distinctBy { "%.4f,%.4f".format(it.position.lat, it.position.lon) }
-            val alerte = Radars.devant(g.parcours, a, radars, vitesse, lim.kmh)
+            val alerte = Radars.devant(g.parcours, a, radars, vitesse, limitesRadars)
+            if (geo != null) limitesRadars.aDemander(g.parcours, a, radars, maintenant)?.let { (ou, cap) ->
+                val l = limitesRadars
+                portee.launch {
+                    runCatching { geo.appel("car_limit", buildJsonObject {
+                        put("latitude", ou.lat); put("longitude", ou.lon); put("heading", ((cap % 360) + 360) % 360)
+                    }) }.getOrNull()?.takeIf(LectureGuidage::limiteRepondue)?.let { l.recois(LectureGuidage.limite(it), ou) }
+                }
+            }
             gu.radar.value = alerte
             if (alerte != null && radarDit != alerte.radar.id) { radarDit = alerte.radar.id; dis(Annonce(alerte.voix, SorteAnnonce.ALERTE)) }
             if (geo != null && (radarsCentre == null || Geodesie.distance(radarsCentre!!, p.point) > 6000) && maintenant - radarsDemandes > 10_000) {

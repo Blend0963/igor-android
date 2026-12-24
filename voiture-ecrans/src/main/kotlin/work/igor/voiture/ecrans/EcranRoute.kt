@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,7 +106,11 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
     val horsLigne = r.horsLigne ?: if (v.lien != EtatLien.EnDirect) VueHorsLigne(appaire = v.lien != EtatLien.NonAppaire) else null
     val g = r.guidage
     // Un seul décompte pour le chiffre de la colonne et la route du milieu : ils avancent ensemble.
-    val tenue = remember { DistanceTenue(distanceVive(g.virage), souple = true) }
+    val horloge = work.igor.fleches.LocalHorlogeDecompte.current
+    val tenue = remember { DistanceTenue(distanceVive(g.virage), horloge) }
+    // La vitesse réelle, à chaque mesure du boîtier (le pilote, lui, ne passe qu'une fois par seconde). Sans boîtier : celle du GPS, avec la distance.
+    val compteur = Regles.valeur(v.voiture, Pids.VITESSE)?.let { it / 3.6 }
+    LaunchedEffect(tenue, compteur) { tenue.allure(compteur) }
     val suivi = remember { SuiviVirage() }
     val virage = suivi.vu(r)
     val choix = horsLigne == null && r.igor.encart == null && r.milieu.milieu is Milieu.Itineraires

@@ -72,6 +72,9 @@ class Parcours(val itineraire: Itineraire) {
     /** La limitation du tronçon où l'on est (route.limits). */
     fun limite(segment: Int): Int? = itineraire.limites.firstOrNull { segment - 1 >= it.debut && segment - 1 < it.fin }?.kmh
 
+    /** La limitation à [a] mètres du départ (là où est un radar, pas là où l'on roule) ; null : l'itinéraire ne la dit pas. */
+    fun limiteA(a: Double): Int? = itineraire.limites.firstOrNull { a >= aIndice(it.debut) && a < aIndice(it.fin) }?.kmh
+
     /** Les voies à prendre, montrées de 600 m avant leur tronçon (1 km au-dessus de 90 km/h) (routeExtras). */
     fun voies(a: Double, vitesse: Double): work.igor.commun.explorer.VoiesTroncon? {
         val portee = if (vitesse > 25) 1000.0 else 600.0

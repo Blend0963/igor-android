@@ -63,7 +63,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
             val racine = LocalView.current
             Box(Modifier.fillMaxSize().onGloballyPositioned { releve = releve(racine as RootForTest, racine.resources.displayMetrics.density) }) {
                 // (Une image fixe ne montre pas un fondu : pour voir une lueur du fond, on la demande telle qu'elle sera une fois posée.)
-                androidx.compose.runtime.CompositionLocalProvider(work.igor.theme.LocalLueursFigees provides lueursFigees, work.igor.theme.LocalPalierDessin provides (palier ?: work.igor.theme.LocalPalierDessin.current)) {
+                androidx.compose.runtime.CompositionLocalProvider(work.igor.theme.LocalLueursFigees provides lueursFigees, work.igor.theme.LocalPalierDessin provides (palier ?: work.igor.theme.LocalPalierDessin.current), work.igor.fleches.LocalHorlogeDecompte provides { 0L }) {
                     HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE)
                 }
             }
@@ -207,7 +207,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     /** À l'approche d'un radar : le rouge derrière la vitesse s'ajoute à la lueur du trajet. */
     @Test fun lueurRadar() {
-        val r = JeuRoute.route(simple.copy(radar = work.igor.commun.guidage.RadarTrame(400, "Radar fixe")))
+        val r = JeuRoute.route(simple.copy(radar = work.igor.commun.guidage.RadarTrame(400, "Radar fixe", 90)))
         assertTrue("le jeu d'essai n'annonce pas le radar au milieu", r.milieu.milieu is work.igor.voiture.guidage.Milieu.Radar)
         capture(tel(r), lueursFigees = true)
     }

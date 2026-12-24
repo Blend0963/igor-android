@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import work.igor.fleches.DistanceQuiReste
+import work.igor.fleches.PAS_AUTORADIO_MS
 import androidx.compose.ui.unit.sp
 import work.igor.commun.guidage.frise.LigneVignette
 import work.igor.commun.guidage.frise.MembreGroupe
@@ -69,7 +71,7 @@ fun Vignette(
                 IconeDessinee(vue.icone, k, 26.dp)
                 TexteFrise(vue.titre, 19, CouleursFrise.texte, poids = FontWeight.Medium, lignes = 2, modifier = Modifier.weight(1f).padding(start = 8.dp), police = h.police)
                 // Un groupe dit ses distances dessous (« entre 2,6 et 3,3 km ») : le titre garde la place.
-                if (vue.membres.isEmpty()) TexteFrise(if (vue.distance == "ici") "ici" else "dans ${vue.distance}", 14, CouleursFrise.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp, top = 4.dp), police = h.police)
+                if (vue.membres.isEmpty()) Loin(vue) { TexteFrise(it, 14, CouleursFrise.pale, lignes = 1, modifier = Modifier.padding(start = 6.dp, top = 4.dp), police = h.police) }
             }
             when {
                 vue.membres.isNotEmpty() -> Groupe(vue, h, onLigne)
@@ -129,12 +131,11 @@ private fun VignettePeau(vue: VueVignette, h: HabillageFrise, peau: PeauVignette
         if (vue.membres.isNotEmpty()) Groupe(vue, h, onLigne) else {
             // Le prix de votre carburant, le premier de la liste, monte à côté de la distance.
             val prix = vue.lignes.firstOrNull()?.takeIf { vue.sorte == SorteFrise.Station }
-            val loin = if (vue.distance == "ici") "ici" else "dans ${vue.distance}"
             val meteo = vue.sorte == SorteFrise.Meteo
-            TexteFrise(
+            Loin(vue) { loin -> TexteFrise(
                 listOfNotNull(prix?.let { "${it.nom.lowercase()} ${it.valeur}" }, loin, vue.quand.takeIf { it.isNotEmpty() && !meteo && prix == null }).joinToString(" · "),
                 16, CouleursFrise.pale, lignes = 1, modifier = Modifier.padding(top = 4.dp), police = h.police,
-            )
+            ) }
             if (meteo) Meteo(vue, k, h) else {
                 val lieu = listOf(vue.sousTitre, vue.quand.takeIf { prix != null }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
                 if (lieu.isNotEmpty()) TexteFrise(lieu, 14, CouleursFrise.sourd, lignes = 2, police = h.police)
@@ -208,4 +209,12 @@ private fun LigneGroupe(m: MembreGroupe, h: HabillageFrise, onLigne: (String) ->
         TexteFrise(m.nom, 15, CouleursFrise.texte, lignes = 1, modifier = Modifier.weight(1f).padding(start = 8.dp), police = h.police)
         TexteFrise(m.distance, 15, CouleursFrise.texte, lignes = 1, modifier = Modifier.padding(start = 6.dp), police = h.police)
     }
+}
+
+/** « dans 2,3 km », puis « dans 640 m », « dans 639 m »… comme la manœuvre ; ou « ici ». */
+@Composable
+private fun Loin(vue: VueVignette, contenu: @Composable (String) -> Unit) {
+    val m = vue.metres
+    if (vue.distance == "ici") contenu("ici") else if (m == null) contenu("dans ${vue.distance}")
+    else DistanceQuiReste(vue.id, m, vue.vitesse, vue.distance, PAS_AUTORADIO_MS) { contenu("dans $it") }
 }

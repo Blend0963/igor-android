@@ -14,6 +14,7 @@ import work.igor.commun.explorer.Etape
 import work.igor.commun.explorer.Itineraire
 import work.igor.commun.explorer.TronconEtape
 import work.igor.commun.explorer.Lecture
+import work.igor.commun.explorer.LimiteTroncon
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.Portion
 
@@ -327,18 +328,38 @@ class GuidageTest {
         assertNull(l.limitation(null, false, Geodesie.projette(a, 0.0, 700.0), 0.0).kmh) // plus de 500 m : oubliée
     }
 
+    @Test fun `le radar dit la limite de la route ou il est, pas de celle ou l'on roule`() {
+        // 130 jusqu'à 900 m, puis 110 : le radar est à 1,2 km.
+        val sans = route()
+        val p = Parcours(sans.copy(limites = listOf(LimiteTroncon(0, 9, 130), LimiteTroncon(9, 15, 110))))
+        val fixe = Radar("a", PointGeo(48.80 + 12 * 0.0009, 2.3001), "Radar fixe", false)
+        val a = Radars.devant(p, 300.0, listOf(fixe), 36.0)!!
+        assertEquals(130, p.limiteA(300.0)); assertEquals(110, a.limite); assertEquals("Radar fixe · 110", a.titre)
+        assertTrue(a.voix.endsWith("limité à 110")); assertFalse(a.respecte)
+        assertNull(LimitesRadars().aDemander(p, 300.0, listOf(fixe), 0))
+        // L'itinéraire se tait : rien d'inventé, et la limite est demandée au point du radar, une fois.
+        val q = Parcours(sans); val l = LimitesRadars(); val feu = fixe.copy(id = "f", position = PointGeo(48.80 + 6 * 0.0009, 2.3001), sansVitesse = true)
+        assertNull(Radars.devant(q, 300.0, listOf(fixe), 36.0, l)!!.limite)
+        assertEquals(fixe.position, l.aDemander(q, 300.0, listOf(feu, fixe), 0)!!.first)
+        assertNull(l.aDemander(q, 300.0, listOf(feu, fixe), 1_000)); assertNotNull(l.aDemander(q, 300.0, listOf(feu, fixe), 6_000)) // un échec : redemandée
+        l.recois(110, fixe.position)
+        assertEquals(110, Radars.devant(q, 300.0, listOf(fixe), 36.0, l)!!.limite); assertEquals("Radar fixe · 110", l.nom(q, fixe, 1_200.0))
+        assertNull(l.aDemander(q, 300.0, listOf(feu, fixe), 60_000)); assertNull(l.de(q, feu, 600.0))
+    }
+
     @Test fun `a camera on the way ahead, within 500 m (1 km above 90 km h)`() {
         val p = Parcours(route())
         val radars = listOf(Radar("a", PointGeo(48.80 + 12 * 0.0009, 2.3001), "Radar fixe", false), Radar("b", PointGeo(48.80 + 8 * 0.0009, 2.32), "Loin", false))
-        assertNull(Radars.devant(p, 0.0, radars, 14.0, 50))  // 1,2 km : trop loin à 50 km/h
-        val a = Radars.devant(p, 800.0, radars, 14.0, 50)!!
+        val l = LimitesRadars().apply { recois(50, radars[0].position) }
+        assertNull(Radars.devant(p, 0.0, radars, 14.0, l))  // 1,2 km : trop loin à 50 km/h
+        val a = Radars.devant(p, 800.0, radars, 14.0, l)!!
         assertEquals("Radar fixe · 50", a.titre)
         assertEquals("Radar fixe à 400 mètres, limité à 50", a.voix)
         assertTrue(a.respecte)
-        assertNotNull(Radars.devant(p, 300.0, radars, 30.0, 110))  // 900 m à 108 km/h
-        assertNull(Radars.devant(p, 1300.0, radars, 14.0, 50))  // derrière
-        assertNull(Radars.devant(p, 800.0, radars, 1.0, 50))  // à l'arrêt
-        assertFalse(Radars.devant(p, 800.0, radars, 20.0, 50)!!.respecte)
+        assertNotNull(Radars.devant(p, 300.0, radars, 30.0, l))  // 900 m à 108 km/h
+        assertNull(Radars.devant(p, 1300.0, radars, 14.0, l))  // derrière
+        assertNull(Radars.devant(p, 800.0, radars, 1.0, l))  // à l'arrêt
+        assertFalse(Radars.devant(p, 800.0, radars, 20.0, l)!!.respecte)
     }
 
     @Test fun `the bar's marks, from here to the arrival`() {
