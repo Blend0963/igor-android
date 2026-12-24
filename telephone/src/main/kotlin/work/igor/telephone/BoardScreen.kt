@@ -356,9 +356,10 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
 
 /**
  * Une page de l'application parmi les onglets de la maison : son chemin (qui ne ressemble à aucune vue, « igor:… »),
- * son nom, et son contenu, qui sait s'il est la page regardée.
+ * son nom, et son contenu, qui sait s'il est la page regardée. [redessinee] : son contenu est déjà celui du croquis 205
+ * (page205.PageObjet), le socle du téléphone le montre à même le fond.
  */
-data class ExtraPage(val path: String, val title: String, val content: @Composable (visible: Boolean) -> Unit)
+data class ExtraPage(val path: String, val title: String, val redessinee: Boolean = false, val content: @Composable (visible: Boolean) -> Unit)
 
 /** Un onglet de la rangée : une vue de la maison, ou une page de l'application. */
 private sealed interface Onglet {

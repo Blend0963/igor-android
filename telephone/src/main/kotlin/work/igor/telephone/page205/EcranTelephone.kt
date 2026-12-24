@@ -31,9 +31,14 @@ import work.igor.telephone.freshnessText
  * vue de la maison qui a son rôle ; les autres passent telles quelles dans [PageExistante]. Le téléphone seulement : la
  * tablette, le mur et l'autoradio gardent BoardView.
  *
- * Convertir une page existante : lui donner son [PageSocle] dans [pagesDuTelephone] (ou, pour un écran à part, un PageSocle
- * `horsOnglets` à la place de sa sortie dans [SortiesTelephone]).
+ * Convertir une page existante, sans toucher à ce fichier :
+ * - une vue de la maison : une ligne dans [vuesDeLaMaison] (PagesMaison.kt) ou [vuesSuite] (PagesSuite.kt) ;
+ * - une page de l'application : son [ExtraPage] (MainActivity) passe à `redessinee = true` et son contenu devient un [PageObjet] ;
+ * - un écran à part (Météo, Rappels…) : un [PageSocle] `horsOnglets` dans `aPart`, et sa sortie ouvre sa clé.
  */
+
+/** Une vue de la maison redessinée : la vue (ses cartes), ce que l'application sait faire, et si on la regarde. */
+internal typealias VueRedessinee = @Composable (vue: View, env: CardEnv, visible: Boolean) -> Unit
 
 /** Ce qu'une case de « Tout » ouvre hors des pages ; null : cet appareil n'y a pas droit, ou ne l'a pas. */
 class SortiesTelephone(
@@ -78,17 +83,20 @@ private val ROLES_APPLI = mapOf(
 
 /** Les pages et leur rôle, rangées comme sur le croquis ; celles hors de la rangée ensuite. [soeur] : une sous-vue ouverte. */
 @Composable
-internal fun pagesDuTelephone(board: Board?, courante: String, env: CardEnv, appli: List<ExtraPage>, lueurs: LueurMaison): List<Pair<RolePage, PageSocle>> {
+internal fun pagesDuTelephone(board: Board?, courante: String, env: CardEnv, appli: List<ExtraPage>, lueurs: LueurMaison, aPart: List<PageSocle> = emptyList()): List<Pair<RolePage, PageSocle>> {
     val roles = remember(board) { board?.let(OngletsTelephone::roles).orEmpty() }
     val home = remember(board) { board?.home()?.path }
     val vues = board?.tabs.orEmpty().map { v ->
         val r = roles[v.path] ?: RolePage.AUTRE
-        r to PageSocle(v.path, r.titre ?: v.title, traitDe(r), lueurs.de(r), horsOnglets = r in OngletsTelephone.HORS_ONGLETS) { PageExistante { VueDuTableau(v, env, v.path == home) } }
+        r to PageSocle(v.path, r.titre ?: v.title, traitDe(r), lueurs.de(r), horsOnglets = r in OngletsTelephone.HORS_ONGLETS) { visible ->
+            val neuve = vuesDeLaMaison(r) ?: vuesSuite(r)
+            if (neuve != null) neuve(v, env, visible) else PageExistante { VueDuTableau(v, env, v.path == home) }
+        }
     }
-    val pages = appli.map { e -> val r = ROLES_APPLI[e.path] ?: RolePage.AUTRE; r to PageSocle(e.path, r.titre?.takeIf { e.path != ONGLET_MAISON } ?: e.title, traitDe(r), lueurs.de(r)) { v -> PageExistante { e.content(v) } } }
+    val pages = appli.map { e -> val r = ROLES_APPLI[e.path] ?: RolePage.AUTRE; r to PageSocle(e.path, r.titre?.takeIf { e.path != ONGLET_MAISON } ?: e.title, traitDe(r), lueurs.de(r)) { v -> if (e.redessinee) e.content(v) else PageExistante { e.content(v) } } }
     val tout = vues + pages
     val rang = OngletsTelephone.range(tout) { it.first }
-    return rang + tout.filter { it !in rang }
+    return rang + tout.filter { it !in rang } + aPart.map { RolePage.AUTRE to it }
 }
 
 /** La lueur de chaque page : la couleur de la première lampe allumée pour celles de la maison ; [alerte] l'emporte partout. */
@@ -108,18 +116,19 @@ class LueurMaison(private val lampe: androidx.compose.ui.graphics.Color? = null,
 
 /**
  * Le téléphone entier. [board] : le tableau d'accueil (null : pas encore lu) ; [autre] : un autre tableau, ouvert depuis une
- * carte ([retour] ramène d'où l'on vient). [courante] : la page montrée.
+ * carte ([retour] ramène d'où l'on vient). [courante] : la page montrée. [aPart] : les écrans à part redessinés, hors de la rangée ;
+ * leur case de « Tout » est leur sortie.
  */
 @Composable
 fun EcranTelephone(
     board: Board?, autre: Board?, courante: String, onPage: (String) -> Unit, retour: () -> Unit, env: CardEnv, fraicheur: Freshness, avis: String?,
     appli: List<ExtraPage>, sorties: SortiesTelephone, lueurs: LueurMaison, onDemander: () -> Unit, barreVisible: Boolean = true, retourActif: Boolean = true,
-    onAccueil: (String) -> Unit = onPage, dessus: (@Composable BoxScope.() -> Unit)? = null,
+    onAccueil: (String) -> Unit = onPage, aPart: List<PageSocle> = emptyList(), dessus: (@Composable BoxScope.() -> Unit)? = null,
 ) = CompositionLocalProvider(LocalIcons provides (autre ?: board)?.icons.orEmpty()) {
-    val pages = pagesDuTelephone(board, courante, env, appli, lueurs)
+    val pages = pagesDuTelephone(board, courante, env, appli, lueurs, aPart)
     fun cle(r: RolePage) = pages.firstOrNull { it.first == r }?.second?.cle
     val barre = BarreSocle(cle(RolePage.ACCUEIL), cle(RolePage.MAISON), cle(RolePage.SON), onDemander)
-    val tout = remember(pages, sorties) { casesDeTout(pages, sorties, onAccueil) }
+    val tout = remember(pages, sorties) { casesDeTout(pages.filter { it.second !in aPart }, sorties, onAccueil) }
     // Une sous-vue du tableau (le schéma du réseau…), ou un autre tableau : seule, avec son retour.
     val sousVue: View? = if (autre == null) board?.view(courante)?.takeIf { v -> pages.none { it.second.cle == v.path } } else null
     val seule = when {
