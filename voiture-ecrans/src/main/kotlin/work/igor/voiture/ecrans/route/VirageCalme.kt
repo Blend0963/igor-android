@@ -150,8 +150,8 @@ fun VirageCalme(dessin: DessinVirage, modele: String, distance: () -> Double, fi
     val metres by rememberUpdatedState(distance); val arret by rememberUpdatedState(figee)
     val avancee = remember(dessin) {
         val d = distance()
-        // Vue plus près que d'ordinaire (l'application vient de s'ouvrir) : le dessin part de là.
-        AvanceeCalme(AvanceeCalme.depuis(modele).let { r -> if (d.isNaN()) r else min(r, max(d, r / 2)) })
+        // La vue s'ouvre plus près (le téléphone l'annonce à 150 ou 250 m en ville) : le dessin part de là.
+        AvanceeCalme(dessin.route, AvanceeCalme.depuis(modele).let { r -> if (d.isNaN()) r else d.coerceIn(0.0, r) }, AvanceeCalme.parMetre(modele))
     }
     val montre = remember(dessin) { mutableFloatStateOf((fige ?: avancee.vise(distance())).toFloat()) }
     if (fige == null) LaunchedEffect(dessin) {

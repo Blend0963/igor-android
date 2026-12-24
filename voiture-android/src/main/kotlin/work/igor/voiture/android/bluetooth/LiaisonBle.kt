@@ -10,7 +10,9 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import work.igor.voiture.Journal
 import work.igor.voiture.Liaison
@@ -46,6 +48,8 @@ class LiaisonBle(
     private val journal: Journal,
     private val profils: List<ProfilBle> = ProfilBle.CONNUS,
     private val sdk: Int = Build.VERSION.SDK_INT,
+    /** Laisse Android guetter l'adaptateur au lieu d'une tentative directe : plus lent, mais il le retrouve quand la directe échoue. */
+    private val guette: Boolean = false,
 ) : Liaison {
     private var gatt: BluetoothGatt? = null
     private var ecriture: BluetoothGattCharacteristic? = null
@@ -127,11 +131,14 @@ class LiaisonBle(
     override suspend fun ouvre() {
         tampon = Tampon()
         pret = CompletableDeferred()
-        gatt = appareil.connectGatt(contexte, false, rappels, BluetoothDevice.TRANSPORT_LE)
+        gatt = appareil.connectGatt(contexte, guette, rappels, BluetoothDevice.TRANSPORT_LE)
         try {
-            withTimeout(DELAI_CONNEXION_MS) { pret.await() }
+            withTimeout(if (guette) DELAI_GUET_MS else DELAI_CONNEXION_MS) { pret.await() }
         } catch (e: Exception) {
+            // Une liste de services périmée empêche parfois de revenir : on la fait oublier (méthode cachée, sans suite si absente)
+            runCatching { gatt?.let { it.javaClass.getMethod("refresh").invoke(it) } }
             ferme()
+            if (e is CancellationException && e !is TimeoutCancellationException) throw e
             throw if (e is IOException) e else IOException("Connexion BLE impossible : ${e.message}", e)
         }
     }
@@ -170,6 +177,7 @@ class LiaisonBle(
 
     private companion object {
         const val DELAI_CONNEXION_MS = 10_000L
+        const val DELAI_GUET_MS = 25_000L
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 }

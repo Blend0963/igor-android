@@ -149,3 +149,14 @@ class LiaisonQuiAttend : Liaison {
     override suspend fun lit(delaiMs: Long): ByteArray = ByteArray(0)
     override fun ferme() = Unit
 }
+
+/** Le Bluetooth de l'autoradio, que l'essai éteint ou débloque. */
+class FauxSecours : Secours {
+    var allume = true
+    var allumages = 0
+    var relances = 0
+    var enRelance: () -> Unit = {}
+    override fun eteint(): Boolean = !allume
+    override suspend fun allume(): Boolean { allumages++; allume = true; return true }
+    override suspend fun relance(): Boolean { relances++; delay(3_000); enRelance(); return true }
+}

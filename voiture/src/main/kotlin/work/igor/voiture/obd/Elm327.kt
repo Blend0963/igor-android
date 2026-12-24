@@ -34,8 +34,10 @@ class Elm327(private val liaison: Liaison, private val journal: Journal) {
 
     /** Remet à zéro et règle l'ELM327 seul : ne parle à aucun calculateur de la voiture. */
     suspend fun reinitialise() = verrou.withLock {
-        val atz = brute("ATZ")
+        // L'adaptateur a pu rester au milieu d'une commande quand l'autoradio s'est endormi : le premier envoi l'en sort
+        var atz = try { brute("ATZ") } catch (e: IOException) { if (!liaison.ouverte) throw e else "" }
         delay(1000)
+        if (!atz.contains("ELM", ignoreCase = true)) { atz = brute("ATZ"); delay(1000) }
         if (!atz.contains("ELM", ignoreCase = true) && !atz.contains("OK", ignoreCase = true)) {
             throw IOException("Adaptateur ELM327 non détecté. Réponse : ${imprimable(atz).take(40)}")
         }

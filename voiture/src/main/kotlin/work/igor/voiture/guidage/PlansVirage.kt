@@ -25,10 +25,11 @@ import kotlin.math.tan
 /** Une rue du plan : son axe et sa largeur. */
 data class Rue(val axe: List<Pt>, val largeur: Double)
 
-/** Le plan d'un virage, avant préparation. */
+/** Le plan d'un virage, avant préparation. [nez] : le point du plan où la distance annoncée vaut 0 m (le croisement, l'entrée de l'anneau, le nez de la sortie, la barrière). */
 data class PlanVirage(
     val rues: List<Rue>, val trace: List<Pt>, val axes: List<List<Pt>> = emptyList(), val lignes: List<List<Pt>> = emptyList(),
     val amorces: List<Rue> = emptyList(), val ilot: Ilot? = null, val esplanades: List<List<Pt>> = emptyList(),
+    val nez: Pt = Pt(0.0, 0.0),
 )
 
 object PlansVirage {
@@ -69,12 +70,13 @@ object PlansVirage {
 
     fun virage(a: Double): PlanVirage {
         val f = abs(a) > 110; val l = coude(a, if (f) 2.3 else 0.7, if (f) 2.3 else 1.3)
-        return PlanVirage(listOf(Rue(l, 2 * V)), decale(l, V / 2), axes = listOf(l))
+        return PlanVirage(listOf(Rue(l, 2 * V)), decale(l, V / 2), axes = listOf(l), nez = p(0.0, if (f) 2.3 else 0.7))
     }
 
     fun demiTour() = PlanVirage(
         listOf(Rue(seg(1.1, -5.6, 1.1, 5.6), 1.5), Rue(seg(-1.1, -5.6, -1.1, 5.6), 1.5), Rue(seg(-1.1, 0.9, 1.1, 0.9), 1.3)),
         joint(seg(0.75, -5.6, 0.75, 0.3), arc(0.0, 0.5, 0.75, 0.0, PI), seg(-0.75, 0.3, -0.75, -5.6)),
+        nez = p(0.75, 0.5),
     )
 
     /**
@@ -90,7 +92,7 @@ object PlansVirage {
             val d = dir(a); val q = plus(p(0.0, y0), dro(a), V / 2); val c = plus(q, d, (x - q.x) / d.x)
             joint(seg(x, -5.6, x, c.z - 0.9), bez(p(x, c.z - 0.9), c, plus(c, d, 0.9)), seg(plus(c, d, 0.9), plus(c, d, 11.0)))
         }
-        return PlanVirage(listOf(Rue(seg(0.0, -5.6, 0.0, y0 + V), n * V)) + rues, trace, lignes = (1 until n).map { k -> seg((k - n / 2.0) * V, -5.6, (k - n / 2.0) * V, 0.4) })
+        return PlanVirage(listOf(Rue(seg(0.0, -5.6, 0.0, y0 + V), n * V)) + rues, trace, lignes = (1 until n).map { k -> seg((k - n / 2.0) * V, -5.6, (k - n / 2.0) * V, 0.4) }, nez = p(x, y0))
     }
 
     /** Une fourche ordinaire ; [c] : 1 à droite, -1 à gauche. */
@@ -98,7 +100,7 @@ object PlansVirage {
         fun b(s: Double) = joint(seg(0.0, -5.6, 0.0, -1.4), cub(p(0.0, -1.4), p(0.0, 0.4), p(s * 1.2, 1.4), p(s * 2.2, 2.7)), seg(s * 2.2, 2.7, s * 4.8, 6.1))
         val dz = c * 0.24
         val t = joint(seg(V / 2, -5.6, V / 2, -1.4), cub(p(V / 2, -1.4), p(V / 2, 0.2), p(c * 1.2 + 0.3, 1.2), p(c * 2.2 + 0.32, 2.7 - dz)), seg(c * 2.2 + 0.32, 2.7 - dz, c * 4.8 + 0.32, 6.1 - dz))
-        return PlanVirage(listOf(Rue(b(-c), 2 * V), Rue(b(c), 2 * V)), t, axes = listOf(b(-c), b(c)))
+        return PlanVirage(listOf(Rue(b(-c), 2 * V), Rue(b(c), 2 * V)), t, axes = listOf(b(-c), b(c)), nez = p(c * 0.9, 1.0))
     }
 
     /** Un rond-point : [a], le cap de la sortie ; [n], son rang. Les n - 1 sorties d'avant existent forcément : en amorce. */
@@ -113,6 +115,7 @@ object PlansVirage {
             axes = listOf(seg(0.0, -5.6, 0.0, -2.2)) + (if (tour) emptyList() else listOf(seg(plus(c, d, 2.9), plus(c, d, 9.0)))),
             amorces = (1 until n).map { th0 + pas * it }.map { t -> Rue(seg(pt(t, r + 0.3), pt(t, r + 2.1)), 1.05) },
             ilot = Ilot(c, 1.17),
+            nez = p(0.33, c.z - r),
         )
     }
 
@@ -129,6 +132,7 @@ object PlansVirage {
         return PlanVirage(
             listOf(Rue(seg(x0, -5.6, x0, 6.0), l + 0.12), Rue(r, w)) + br.map { Rue(it, if (suite != 0) V + 0.1 else w) }, joint(r, pris),
             lignes = (1..n).map { k -> (x0 + c * (k * V - l / 2)).let { x -> seg(x, -5.6, x, if (k == n) -2.3 else 6.0) } } + (if (m > 1) listOf(r) else emptyList()),
+            nez = p(xb + c * 0.7, 0.9),
         )
     }
 
@@ -137,7 +141,7 @@ object PlansVirage {
         val w = n * V / 2
         fun b(s: Double, o: Double = 0.0): List<Pt> { val x = s * w / 2 + o; return joint(seg(x, -5.6, x, -1.6), cub(p(x, -1.6), p(x, 0.4), p(x + s * 0.7, 1.7), p(x + s * 1.7, 3.0)), seg(x + s * 1.7, 3.0, x + s * 4.2, 6.2)) }
         val lignes = (1 until n).filter { it * 2 != n }.map { k -> val o = (k - n / 2.0) * V; b(sign(o), o - sign(o) * w / 2) } + listOf(seg(0.0, -5.6, 0.0, -1.4))
-        return PlanVirage(listOf(Rue(b(-1.0), w + 0.1), Rue(b(1.0), w + 0.1)), b(c), lignes = lignes)
+        return PlanVirage(listOf(Rue(b(-1.0), w + 0.1), Rue(b(1.0), w + 0.1)), b(c), lignes = lignes, nez = p(c * (w / 2 + 0.7), 1.7))
     }
 
     /** L'entrée sur une voie rapide de [n] voies, par la droite. */
@@ -148,6 +152,7 @@ object PlansVirage {
             listOf(Rue(seg(x0, -5.6, x0, 6.0), l + 0.12), Rue(joint(r, cub(p(xe, 0.6), p(xe, 2.4), p(x1, 2.6), p(x1, 4.6))), V + 0.1)),
             joint(avant, cub(p(xe, -1.6), p(xe, 0.4), p(x1, 1.0), p(x1, 3.4)), seg(x1, 3.4, x1, 6.0)),
             lignes = (1 until n).map { k -> (x0 + k * V - l / 2).let { x -> seg(x, -5.6, x, 6.0) } },
+            nez = p(xe, -0.6),
         )
     }
 
@@ -156,10 +161,11 @@ object PlansVirage {
         listOf(Rue(seg(0.0, -5.6, 0.0, -2.6), 2 * V), Rue(seg(0.0, -1.6, 0.0, 2.6), 6.6), Rue(seg(0.0, 3.4, 0.0, 6.0), 2 * V)),
         joint(seg(0.4, -5.6, 0.4, -3.2), cub(p(0.4, -3.2), p(0.4, -2.0), p(1.32, -2.0), p(1.32, -0.6)), seg(1.32, -0.6, 1.32, 1.4), cub(p(1.32, 1.4), p(1.32, 2.8), p(0.4, 2.8), p(0.4, 4.2)), seg(0.4, 4.2, 0.4, 6.0)),
         esplanades = listOf(listOf(p(-V, -3.4), p(V, -3.4), p(3.3, -1.6), p(-3.3, -1.6)), listOf(p(-3.3, 2.6), p(3.3, 2.6), p(V, 4.2), p(-V, 4.2))),
+        nez = p(1.32, 0.0),
     )
 
     /** L'arrivée : la rue, et le trajet qui s'arrête devant le lieu. */
-    fun arrivee() = PlanVirage(listOf(Rue(seg(0.0, -5.6, 0.0, 6.0), 2 * V)), seg(V / 2, -5.6, V / 2, 1.6), axes = listOf(seg(0.0, -5.6, 0.0, 6.0)))
+    fun arrivee() = PlanVirage(listOf(Rue(seg(0.0, -5.6, 0.0, 6.0), 2 * V)), seg(V / 2, -5.6, V / 2, 1.6), axes = listOf(seg(0.0, -5.6, 0.0, 6.0)), nez = p(V / 2, 1.6))
 
     /** Le plan de la jonction [j] ; null : la trame n'en dit pas assez. [virage] : la manœuvre du moment (elle dit s'il s'agit d'une vraie fourche). */
     fun de(j: JonctionTrame, virage: VirageTrame?): PlanVirage? {

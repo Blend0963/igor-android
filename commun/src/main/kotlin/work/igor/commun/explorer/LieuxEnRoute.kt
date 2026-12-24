@@ -6,9 +6,10 @@ import kotlinx.serialization.json.buildJsonArray
 
 /**
  * Les lieux utiles en voiture pendant un trajet suivi par la caméra (« en route ») : les aires d'autoroute, les
- * stations-service, les bornes de recharge et les parkings, toujours, quel que soit le zoom ; les restaurants, cafés,
+ * stations-service et les bornes de recharge, toujours, quel que soit le zoom ; les restaurants, cafés,
  * toilettes et boutiques seulement dans une aire, jamais ailleurs. Le doigt qui déplace la carte (suivi coupé) rend
- * la carte habituelle. Les familles éteintes par l'utilisateur le restent.
+ * la carte habituelle. Jamais les parkings : en ville, leurs centaines d'épingles cachaient la route (demande du
+ * 24 décembre 2026) ; ils restent dans la recherche et sur la carte que l'on explore. Les familles éteintes par l'utilisateur le restent.
  *
  * « Dans une aire » : ni les tuiles de Mapbox ni la base hors ligne d'igor-geo (car_map_pois) ne disent à quelle aire
  * un lieu appartient ; on le juge à la distance d'une aire connue ([AIRE_M]), une approximation.
@@ -18,16 +19,16 @@ object LieuxEnRoute {
     const val AIRE_M = 250.0
 
     /** Les sortes de car_map_pois montrées toujours en route. */
-    val TOUJOURS = setOf("rest", "fuel", "charging", "parking")
+    val TOUJOURS = setOf("rest", "fuel", "charging")
     /** Les sortes de car_map_pois montrées seulement dans une aire. */
     val DANS_AIRE = setOf("restaurant", "cafe", "toilets", "supermarket", "bakery")
 
     /** Les mêmes pour les lieux de la bibliothèque d'Igor (leurs sous-classes). */
-    val GENRES_TOUJOURS = setOf("fuel", "charging_station", "parking", "rest_area")
+    val GENRES_TOUJOURS = setOf("fuel", "charging_station", "rest_area")
     val GENRES_DANS_AIRE = setOf("restaurant", "fast_food", "food_court", "cafe", "toilets", "supermarket", "convenience", "bakery", "shop")
 
     /** Les lieux de Mapbox (noms Maki de « poi_label ») montrés en route : ceux de la voiture qui se reconnaissent sûrement. */
-    val MAKI_TOUJOURS = listOf("fuel", "charging-station", "parking", "parking-garage")
+    val MAKI_TOUJOURS = listOf("fuel", "charging-station")
 
     /** En route : un trajet en voiture guidé, la caméra qui suit la voiture. */
     fun actif(trajetVoiture: Boolean, suivi: Boolean): Boolean = trajetVoiture && suivi

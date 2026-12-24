@@ -62,6 +62,8 @@ object Voiture {
     internal fun lance(c: Context, cause: Cause): Boolean {
         val r = ReglagesVoiture(c).reglages
         val d = Demarrage.decide(cause, r.autoradio, r.demarrageAuto, arreteParLUtilisateur, enMarche)
+        // Déjà en marche : un démarrage annoncé (« démarrage rapide ») ou le filet dit quand même que l'appareil s'est réveillé
+        if (enMarche && cause != Cause.GpsUsb) collecte?.reveil()
         if (d !is Decision.Demarre) return false
         if (d.leveArret) arreteParLUtilisateur = false
         // Sans le Bluetooth permis, Android 14 refuse le service « appareil connecté » : on le dit au lieu de tomber

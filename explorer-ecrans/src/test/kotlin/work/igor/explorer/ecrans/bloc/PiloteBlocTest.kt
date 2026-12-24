@@ -43,15 +43,15 @@ class PiloteBlocTest {
         assertEquals(CameraBloc.PENTE, b.m.v.pente, 1e-6); assertEquals(402.0, b.m.v.marges.bas, 0.0)
     }
 
-    @Test fun `un monument trop haut recule le bloc une fois la carte posee, la ville plein ecran l'oublie`() = runTest {
+    @Test fun `un monument trop haut recule la ville une fois la carte posee, la ville plein ecran l'oublie`() = runTest {
         val m = FauxMoteurBloc(tousLieux = listOf(musee)); val b = banc(m); m.tousHauts = listOf(HautBloc(PointGeo(48.8582, 2.3465), 330.0))
-        b.p.doigt(DoigtBloc.GLISSE); b.p.cameraBougee(); passe(400); assertEquals(1.0, b.p.forme.taille, 0.0)
+        b.p.doigt(DoigtBloc.GLISSE); b.p.cameraBougee(); passe(400); assertEquals(14.85, b.m.v.zoom, 1e-9)
         b.p.doigt(DoigtBloc.LACHE); passe(200); b.p.repos(); passe(4_000)
-        val s = b.p.forme.taille; assertTrue("$s", s in .5..0.95); assertEquals(14.85 + kotlin.math.log2(s), b.m.v.zoom, 2e-3)
-        val n = b.images; b.p.repos(); passe(3_000); assertEquals(s, b.p.forme.taille, 2e-3); assertTrue(b.images - n < 20)
+        val s = b.p.camera.reculVoulu; assertTrue("$s", s in .5..0.95); assertEquals(14.85 + kotlin.math.log2(s), b.m.v.zoom, 2e-3)
+        val n = b.images; b.p.repos(); passe(3_000); assertEquals(s, b.p.camera.reculVoulu, 0.0); assertTrue(b.images - n < 20)
         // Un lieu choisi tout près : le vol arrive à la bonne taille, sans second mouvement.
         b.p.choisit(musee); passe(2_500); val z = b.m.v.zoom; b.p.repos(); passe(2_000); assertEquals(z, b.m.v.zoom, 5e-3); b.p.choisit(null); passe(1_000)
-        b.p.range(true); passe(3_000); assertEquals(1.0, b.p.forme.taille, 0.0)
+        val r = b.p.camera.reculVoulu; val z2 = b.m.v.zoom; b.p.range(true); passe(3_000); assertEquals(z2 - kotlin.math.log2(r) + CameraBloc.PLUS_PRES, b.m.v.zoom, 5e-3)
     }
 
     @Test fun `le volet range ouvre la ville sans a-coup, puis se repose`() = runTest {
@@ -89,12 +89,17 @@ class PiloteBlocTest {
         b.p.choisit(null); passe(1_000); assertNull(b.p.choisi)
     }
 
-    @Test fun `pincer fort range le volet, reculer le sort`() = runTest {
-        val b = banc(); b.p.doigt(DoigtBloc.PINCE); b.m.pose(zoom = 16.5); b.p.cameraBougee(); passe(50); b.p.doigt(DoigtBloc.LACHE); passe(1_000)
-        assertTrue(b.p.ville)
-        b.p.doigt(DoigtBloc.PINCE); b.m.pose(zoom = 12.0); b.p.cameraBougee(); passe(50); b.p.doigt(DoigtBloc.LACHE); passe(1_500)
-        assertFalse(b.p.ville)
-        b.p.volet = true; b.p.doigt(DoigtBloc.PINCE); b.m.pose(zoom = 17.0); passe(50); b.p.doigt(DoigtBloc.LACHE); passe(1_000); assertFalse(b.p.ville)
+    /** Relevé sur le téléphone : en plein écran, glisser la carte ramenait le bloc. */
+    @Test fun `la carte ne touche jamais au volet, ni glissee ni pincee`() = runTest {
+        val b = banc(); var ordres = 0; b.p.surRange = { ordres++ }
+        for (ville in listOf(true, false)) {
+            b.p.range(ville); passe(1_000); val avant = ordres
+            for (z in listOf(12.0, 9.0, 14.0, 16.5, 18.0)) for (d in listOf(DoigtBloc.GLISSE, DoigtBloc.PINCE)) {
+                b.p.doigt(d); b.m.pose(zoom = z); b.p.cameraBougee(); passe(50); b.p.doigt(DoigtBloc.LACHE); passe(600); b.p.repos(); passe(600)
+                assertEquals("$d à $z", ville, b.p.ville)
+            }
+            assertEquals(avant, ordres)
+        }
     }
 
     @Test fun `l'itineraire se cadre a plat, nord en haut, dans la place libre`() = runTest {

@@ -86,14 +86,6 @@ class BlocTest {
         assertTrue(c.formeBloc().sansBord)
     }
 
-    @Test fun `le pincement range et sort le volet`() {
-        val c = CameraBloc()
-        assertEquals(true, c.apresPincement(16.3, false)); assertNull(c.apresPincement(16.0, false)); assertNull(c.apresPincement(17.0, true))
-        c.ville = true
-        assertEquals(false, c.apresPincement(12.5, false)); assertNull(c.apresPincement(13.0, false))
-        c.mode2D(true); assertNull(c.apresPincement(12.0, false))
-    }
-
     @Test fun `sans animation tout est a sa place d'un coup`() {
         val c = CameraBloc { false }; c.pose(14.85); c.ville = true
         c.pas(14.85, 0, true); assertEquals(1.0, c.part, 1e-9)
@@ -139,13 +131,18 @@ class BlocTest {
     }
 
     @Test fun `les gris de la maquette passent la table de teintes sans changer`() {
-        val gris = listOf(StyleBloc.FOND, StyleBloc.EAU, StyleBloc.PARC, StyleBloc.RUE, StyleBloc.AUTOROUTE, StyleBloc.BATIMENT, StyleBloc.TOIT, StyleBloc.FRONTIERE, StyleBloc.sol(0.0), StyleBloc.sol(8.0), StyleBloc.sol(15.0))
+        val gris = listOf(StyleBloc.FOND, StyleBloc.EAU, StyleBloc.PARC, StyleBloc.RUE, StyleBloc.AUTOROUTE, StyleBloc.BATIMENT, StyleBloc.FRONTIERE, StyleBloc.sol(0.0), StyleBloc.sol(8.0), StyleBloc.sol(15.0))
         for (c in gris) { val v = c.drop(1).toInt(16); val (r, g, b) = teinte(v); assertTrue("$c -> $r $g $b", abs(r - (v shr 16)) <= 3 && abs(g - (v shr 8 and 255)) <= 3 && abs(b - (v and 255)) <= 3) }
     }
 
     @Test fun `un monument clair, un toit bleu, un arbre deviennent des gris de la maquette`() {
         for (c in listOf(0xf4ead8, 0x4f7fc0, 0xffffff, 0xd08050)) { val (r, g, b) = teinte(c); assertTrue("$r $g $b", maxOf(r, g, b) in 90..128 && maxOf(r, g, b) - minOf(r, g, b) <= 26) }
-        val (r, g, b) = teinte(0x74a558); assertTrue("$r $g $b", g > r && g > b && g < 80)
+        val (r, g, b) = teinte(0x74a558); assertTrue("$r $g $b", g > r && g > b && g < 100)
+    }
+
+    /** Ce que Mapbox fait de la couleur demandée, mesuré sur le téléphone : doré, ou rosé. Il doit rester la pierre. */
+    @Test fun `un toit dore ou rose par Mapbox revient a la pierre`() {
+        for (c in listOf(0x7a6d5d, 0x7a6a69, 0x6f6f6f)) { val (r, g, b) = teinte(c); assertTrue("$r $g $b", abs(r - 0x72) <= 5 && abs(g - 0x6f) <= 5 && abs(b - 0x69) <= 5) }
     }
 
     @Test fun `la lumiere rend au sol la couleur demandee`() {
@@ -163,18 +160,21 @@ class BlocTest {
     private val tour = HautBloc(PointGeo(48.8582, 2.3465), 330.0)
     private fun vueDe(c: CameraBloc, z: Double) = VueBloc(PointGeo(48.8568, 2.3480), z, CameraBloc.CAP, CameraBloc.PENTE, 411.0, 914.0, c.marges())
 
-    @Test fun `un monument trop haut fait reculer le bloc juste assez, avec la meme ville dessus`() {
+    @Test fun `un monument trop haut fait reculer la ville juste assez, le bloc garde sa taille`() {
         val c = CameraBloc { true }; c.encartHaut = 30.0; c.pose(14.85); var v = vueDe(c, 14.85)
         val limite = 84.0 + 30 + 24
         assertTrue("sans recul il est coupé", v.ecran(tour.position, tour.metres)!!.y < limite)
         c.mesure(v, listOf(tour)); var t = 0L; var saut = 0.0
         repeat(200) { t += 16; val p = c.pas(v.zoom, t, true); saut = maxOf(saut, abs(p.plusZoom)); v = v.copy(zoom = v.zoom + p.plusZoom) }
-        val s = c.formeBloc().taille; assertTrue("$s", s in .5..0.95); assertTrue("$saut", saut < .06)
-        assertEquals(14.85 + kotlin.math.log2(s), v.zoom, 1e-3); assertEquals(285 * s, c.formeBloc().cote(411.0, 914.0), 1e-6)
-        val y = v.ecran(tour.position, tour.metres)!!.y; assertTrue("$y", y >= limite - .5 && y < limite + 6); assertFalse(c.pas(v.zoom, t + 16, true).encore)
+        val s = c.reculVoulu; assertTrue("$s", s in .5..0.95); assertTrue("$saut", saut < .06)
+        assertEquals(14.85 + kotlin.math.log2(s), v.zoom, 1e-3); assertEquals(285.0, c.formeBloc().cote(411.0, 914.0), 1e-6)
+        val y = v.ecran(tour.position, tour.metres)!!.y; assertTrue("$y", y >= limite - .5 && y < limite + 8); assertFalse(c.pas(v.zoom, t + 16, true).encore)
         c.mesure(v, listOf(tour)); repeat(20) { t += 16; assertEquals(0.0, c.pas(v.zoom, t, true).plusZoom, 1e-3) }
         c.ville = true; repeat(200) { t += 16; v = v.copy(zoom = v.zoom + c.pas(v.zoom, t, true).plusZoom) }
-        assertEquals(14.85 + CameraBloc.PLUS_PRES, v.zoom, 5e-3); assertEquals(1.0, c.formeBloc().taille, 1e-6)
+        assertEquals(14.85 + CameraBloc.PLUS_PRES, v.zoom, 5e-3)
+        // Pincé : le zoom choisi au doigt reste, la ville ne repart pas en arrière ; un vol y revient.
+        c.ville = false; c.pince(); v = v.copy(zoom = 15.6); assertEquals(1.0, c.mesure(v, listOf(tour)), 0.0); assertEquals(0.0, c.pas(15.6, t + 16, true).plusZoom.coerceAtLeast(0.0), 1e-9)
+        c.pose(14.85); assertTrue(c.mesure(vueDe(c, 14.85), listOf(tour), nue = true) < 1.0)
     }
 
     @Test fun `un quartier ordinaire, une tour hors du bloc ou la vue de haut ne changent rien`() {

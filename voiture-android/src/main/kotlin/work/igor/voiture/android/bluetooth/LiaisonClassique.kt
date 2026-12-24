@@ -5,8 +5,6 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import work.igor.voiture.Journal
 import work.igor.voiture.Liaison
@@ -17,7 +15,11 @@ import kotlin.concurrent.thread
 
 /** Le Bluetooth classique (port série, SPP). Porté du `ClassicTransport` de l'ancienne application OBD ; les permissions sont vérifiées par l'appelant. */
 @SuppressLint("MissingPermission")
-class LiaisonClassique(private val appareil: BluetoothDevice, private val journal: Journal) : Liaison {
+class LiaisonClassique(
+    private val appareil: BluetoothDevice,
+    private val journal: Journal,
+    private val fils: FilsBloquants,
+) : Liaison {
     private var socket: BluetoothSocket? = null
     private var sortie: OutputStream? = null
     private var tampon = Tampon()
@@ -32,6 +34,8 @@ class LiaisonClassique(private val appareil: BluetoothDevice, private val journa
      * essaie d'abord la non sécurisée, pour ne déclencher aucune demande d'association.
      */
     override suspend fun ouvre() = withContext(Dispatchers.IO) {
+        // Jamais deux connexions : un ancien appel encore retenu tient peut-être l'adaptateur
+        if (!fils.attendsLaFin(ANCIENNE_MS)) journal.note("L'ancienne connexion Bluetooth tarde à se fermer")
         @Suppress("DEPRECATION")
         runCatching { BluetoothAdapter.getDefaultAdapter()?.cancelDiscovery() }  // la recherche ralentit la liaison
 
@@ -46,10 +50,9 @@ class LiaisonClassique(private val appareil: BluetoothDevice, private val journa
         var derniere: Exception? = null
         for (f in ordre) {
             val s = try { f.cree(appareil) } catch (e: Exception) { derniere = e; continue }
-            // connect() ignore les interruptions : fermer le socket est la seule façon de l'arrêter
-            val garde = launch { delay(DELAI_CONNEXION_MS); runCatching { s.close() } }
             try {
-                try { s.connect() } finally { garde.cancel() }
+                // connect() ignore les interruptions : fermer le socket est la seule façon de l'arrêter
+                fils.fais("Connexion", DELAI_CONNEXION_MS, { s.close() }) { s.connect() }
                 journal.note("Bluetooth connecté (socket ${f.nom})")
                 socket = s
                 sortie = s.outputStream
@@ -58,9 +61,10 @@ class LiaisonClassique(private val appareil: BluetoothDevice, private val journa
                 ecoute(s, tampon)
                 return@withContext
             } catch (e: IOException) {
-                runCatching { s.close() }
+                fils.ferme { s.close() }
                 journal.note("Socket ${f.nom} : échec (${e.javaClass.simpleName})")
                 derniere = e
+                fils.attendsLaFin(ANCIENNE_MS)
             }
         }
         throw IOException("Connexion Bluetooth impossible : ${derniere?.message}", derniere)
@@ -85,11 +89,12 @@ class LiaisonClassique(private val appareil: BluetoothDevice, private val journa
         }
     }
 
-    override suspend fun ecrit(octets: ByteArray) = withContext(Dispatchers.IO) {
+    override suspend fun ecrit(octets: ByteArray) {
         val o = sortie ?: throw IOException("Liaison fermée")
+        val s = socket
         tampon.vide()
-        o.write(octets)
-        o.flush()
+        // Un lien mort pendant le sommeil de l'autoradio peut retenir l'écriture pour toujours
+        fils.fais("Écriture", DELAI_ECRITURE_MS, { ouverte = false; s?.close() }) { o.write(octets); o.flush() }
     }
 
     override suspend fun lit(delaiMs: Long): ByteArray = tampon.prend(delaiMs)
@@ -99,11 +104,13 @@ class LiaisonClassique(private val appareil: BluetoothDevice, private val journa
         val s = socket
         socket = null
         sortie = null
-        runCatching { s?.close() }
+        if (s != null) fils.ferme { s.close() }
     }
 
     private companion object {
         const val DELAI_CONNEXION_MS = 12_000L
+        const val DELAI_ECRITURE_MS = 4_000L
+        const val ANCIENNE_MS = 5_000L
         val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     }
 }

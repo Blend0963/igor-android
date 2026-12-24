@@ -50,9 +50,13 @@ data class DistanceVive(val cle: String, val metres: Double, val vitesse: Double
  *   (une voiture arrêtée renvoie la même trame : rien n'arrive).
  * - Une distance illisible (NaN, infinie) est ignorée ; une vitesse illisible vaut inconnue, et elle est bornée.
  *
+ * [souple] (l'autoradio, dont les distances arrivent par le réseau, en retard un coup sur deux) : ce qui est montré ne
+ * s'arrête jamais tant que la voiture roule. Un peu trop bas, il ralentit au lieu d'attendre ; une distance qui remonte un
+ * peu n'est pas un demi-tour.
+ *
  * Sans Android ni horloge propre : les instants sont donnés (des millisecondes d'une horloge qui ne recule pas).
  */
-class Decompte {
+class Decompte(private val souple: Boolean = false) {
     private var cle: String? = null
     /** La dernière distance connue (m), la vitesse à laquelle on la fait avancer (m/s) et son instant. */
     private var metres = Double.NaN
@@ -75,11 +79,12 @@ class Decompte {
      */
     fun releve(cle: String, metres: Double, vitesse: Double?, instant: Long) {
         if (metres.isNaN() || metres.isInfinite()) return
-        val m = metres.coerceAtLeast(0.0)
+        // [souple] : négative une fois la manœuvre passée, pour le dessin ([prolongee]) ; le chiffre, lui, s'arrête à 0.
+        val m = if (souple) metres else metres.coerceAtLeast(0.0)
         val meme = cle == this.cle && suit
-        val montre = if (meme) affichee(instant) else Double.NaN
+        val montre = if (meme) suivie(instant) else Double.NaN
         val dt = instant - recuA
-        val recule = meme && m > this.metres + RECUL_M
+        val recule = !souple && meme && m > this.metres + RECUL_M
         eloigne = if (recule) eloigne + 1 else 0
         var horizon = VIEUX_MS
         val donnee = vitesse?.takeIf { !it.isNaN() }
@@ -97,7 +102,9 @@ class Decompte {
                 prolongee
             }
         }
-        val saute = !meme || abs(montre - m) > GRAND_ECART_M || (eloigne >= 2 && m > montre + RECUL_M)
+        val saute = !meme || abs(montre - m) > GRAND_ECART_M || (eloigne >= 2 && m > montre + RECUL_M) ||
+            // Une distance qui remonte franchement : la voiture s'éloigne, ou l'itinéraire a changé.
+            (souple && m > montre + max(REMONTE_M, REMONTE_S * v))
         this.cle = cle
         this.metres = m
         // Une position qui s'éloigne ne fait pas décompter.
@@ -109,13 +116,18 @@ class Decompte {
     }
 
     /** La distance à montrer à l'[instant] donné (m) ; NaN tant qu'aucune position n'est connue. */
-    fun affichee(instant: Long): Double {
+    fun affichee(instant: Long): Double = suivie(instant).let { if (it.isNaN()) it else it.coerceAtLeast(0.0) }
+
+    /** La même ; pour un décompte [souple], elle continue sous zéro une fois la manœuvre passée : un dessin finit son virage au lieu de s'arrêter dedans. */
+    fun prolongee(instant: Long): Double = suivie(instant)
+
+    private fun suivie(instant: Long): Double {
         if (!suit) return Double.NaN
         val ecoule = (instant - recuA).coerceAtLeast(0L)
         val vraie = metres - vitesse * min(ecoule, horizonMs) / 1000.0
         val ecart = montreAuReleve - metres
-        val v = if (ecart >= 0) vraie + ecart * (1 - min(1.0, ecoule / RECALE_MS)) else min(montreAuReleve, vraie)
-        plancher = min(plancher, v.coerceAtLeast(0.0))
+        val v = if (ecart >= 0) vraie + ecart * (1 - min(1.0, ecoule / RECALE_MS)) else min(montreAuReleve - (if (souple) RALENTI * (metres - vraie) else 0.0), vraie)
+        plancher = min(plancher, if (souple) v else v.coerceAtLeast(0.0))
         return plancher
     }
 
@@ -144,5 +156,10 @@ class Decompte {
         const val VITESSE_MAX = 70.0
         /** Une distance qui remonte de plus que cela (m) : la voiture s'éloigne de la manœuvre. */
         const val RECUL_M = 2.0
+        /** [souple] : trop bas, il descend à cette part de la vitesse, le temps que la vraie distance le rejoigne. */
+        const val RALENTI = 0.6
+        /** [souple] : une distance plus haute que ce qui est montré de plus que cela (m, ou s de route) est prise telle quelle. */
+        const val REMONTE_M = 25.0
+        const val REMONTE_S = 2.0
     }
 }

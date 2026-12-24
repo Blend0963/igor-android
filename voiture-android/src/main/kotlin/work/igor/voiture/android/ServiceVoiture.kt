@@ -21,6 +21,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import work.igor.voiture.android.bluetooth.Liaisons
+import work.igor.voiture.android.bluetooth.RelanceBluetooth
 
 /**
  * La lecture de la voiture, au premier plan (type « appareil connecté »). Elle ne dépend pas de la connexion au site :
@@ -78,9 +79,10 @@ class ServiceVoiture : Service() {
         if (b == null) { arrete(false, "La lecture de la voiture n'est pas branchée dans cette version."); return START_NOT_STICKY }
         val collecte = Collecte(
             reglages = reglages,
-            liaisons = { a -> Liaisons.cree(this, a, Voiture.journal) },
+            liaisons = { a, echecs -> Liaisons.cree(this, a, Voiture.journal, echecs) },
             moteurs = b.moteur, trajets = b.trajets, envoyeur = b.envoyeur,
             horloge = HorlogeAndroid, journal = Voiture.journal, etat = Voiture.etatVivant, dit = ::notifie,
+            secours = RelanceBluetooth(applicationContext, Voiture.journal), gene = ::ancienneApplication,
         )
         Voiture.collecte = collecte
         runCatching { b.gpsUsb?.invoke(reglages.gpsUsb) }
@@ -137,6 +139,11 @@ class ServiceVoiture : Service() {
             .build()
     }
 
+    /** L'ancienne application OBD, si elle est restée installée, prend l'adaptateur en même temps qu'Igor. */
+    private fun ancienneApplication(): String? =
+        if (runCatching { packageManager.getApplicationInfo(ANCIENNE, 0).enabled }.getOrDefault(false)) "l'ancienne application OBD est encore installée et peut tenir l'adaptateur : désinstallez-la"
+        else null
+
     private fun notifie(texte: String) {
         if (texte == dernierTexte || Voiture.collecte == null) return
         dernierTexte = texte
@@ -145,6 +152,7 @@ class ServiceVoiture : Service() {
 
     private companion object {
         const val CANAL = "voiture"
+        const val ANCIENNE = "com.frodrigues.obdmqtt"
         const val NOTIFICATION = 4071
     }
 }

@@ -42,6 +42,22 @@ class EtatGuidageTest {
         assertTrue(v.frise); assertNotNull(v.trame); assertEquals(t0, v.trameRecueA); assertNull(v.relaisVoulu)
     }
 
+    @Test fun `between two frames the distance goes on at the car's own speed`() {
+        val e = etat(); val v = 36.0
+        fun tour(t: Long) = e.vue(Ambiance(t, vitesseObdKmh = v)).virage!!
+        e.recoit(Trames.guidee(1).copy(a = 1_000), t0)
+        val m = tour(t0).metres!!.toDouble()
+        assertEquals(m, tour(t0).metresVifs!!, 1e-6); assertEquals(10.0, tour(t0).vitesse!!, 1e-6)
+        assertEquals(m - 10, tour(t0 + 1000).metresVifs!!, 1e-6); assertEquals(m - 25, tour(t0 + 2500).metresVifs!!, 1e-6)
+        // La suivante a mis 400 ms de plus à venir : la voiture a déjà fait 4 m depuis son envoi.
+        e.recoit(Trames.guidee(2).copy(a = 4_000), t0 + 3400)
+        assertEquals(m - 4, tour(t0 + 3400).metresVifs!!, 1e-6)
+        // L'heure du téléphone a changé : aucun retard n'en est déduit.
+        e.recoit(Trames.guidee(3).copy(a = 900_000), t0 + 5000)
+        assertEquals(m, tour(t0 + 5000).metresVifs!!, 1e-6)
+        assertNull(e.vue(Ambiance(t0 + 6000)).virage!!.metresVifs)
+    }
+
     @Test fun `distances in words as the original`() {
         assertEquals("10 m", Mots.metres(4.0)); assertEquals("40 m", Mots.metres(44.0)); assertEquals("300 m", Mots.metres(320.0))
         assertEquals("1,2 km", Mots.metres(1230.0)); assertEquals("1 km", Mots.metres(1000.0)); assertEquals("14 km", Mots.metres(14_200.0))

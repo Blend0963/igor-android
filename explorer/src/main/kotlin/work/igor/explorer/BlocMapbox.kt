@@ -60,8 +60,9 @@ import work.igor.explorer.ecrans.bloc.MoteurBloc
  * La maquette de la ville (croquis 200) dans la carte de Mapbox. Ici, le moins possible : la couche dessinée, la caméra lue et
  * posée, les gestes, les tuiles. Les règles sont dans PiloteBloc et CameraBloc, le dessin dans DessinBloc, tous essayés.
  *
- * Tout échec (le moteur refuse la couche, le pilote graphique refuse un programme) rend la carte plein écran d'avant
- * (EtatMaquette.REFUSEE). Écrit sans pouvoir être construit ici, contre la documentation du SDK 11.36.0 : à essayer sur
+ * La ville garde les couleurs d'Igor partout dans Explorer : écran déporté, guidage, trajet. Quand aucun écran ne mène le bloc,
+ * elle est plein écran, rien n'est découpé. Un échec de la découpe (le moteur refuse la couche, le pilote graphique refuse un
+ * programme) rend les écrans d'avant (EtatMaquette.REFUSEE), sur cette même ville. Écrit sans pouvoir être construit ici, contre la documentation du SDK 11.36.0 : à essayer sur
  * l'appareil.
  */
 
@@ -74,15 +75,17 @@ internal class CoucheBloc(
     /** La coupe attend encore de connaître la profondeur de la ville (DessinBloc.incertain). */
     val incertaine: Boolean get() = !casse && dessin?.incertain == true
     @Volatile private var casse = false
+    /** Les images de suite qui ont échoué : une seule n'arrête rien, une seconde entière oui. */
+    private var ratees = 0
 
-    private inline fun essaie(quoi: () -> Unit) {
+    private inline fun essaie(permises: Int = 0, quoi: () -> Unit) {
         if (casse) return
-        try { quoi() } catch (_: Exception) { casse = true; refuse() }
+        try { quoi(); ratees = 0 } catch (_: Exception) { if (++ratees > permises) { casse = true; refuse() } }
     }
 
     override fun initialize() = essaie { dessin = DessinBloc(GlAndroid, coteFerme, epaisseur, transparent).also { it.prepare() } }
 
-    override fun render(parameters: CustomLayerRenderParameters) = essaie {
+    override fun render(parameters: CustomLayerRenderParameters) = essaie(60) {
         val d = dessin ?: return@essaie
         val c = CameraCouche(DoubleArray(16).also { m -> parameters.projectionMatrixArray.forEachIndexed { i, v -> if (i < 16) m[i] = v } },
             parameters.latitude, parameters.longitude, parameters.zoom, parameters.bearing, parameters.pitch, parameters.width, parameters.height)
@@ -121,6 +124,10 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     private var fermee = false
     private var couche: CoucheBloc? = null
     private var aspect = AspectBloc(FormeBloc(0.0, 0.0))
+    /** Ce que la couche découpe : rien quand aucun écran ne mène le bloc. */
+    private val montre get() = if (mene) aspect else AspectBloc(FormeBloc(1.0, 0.0))
+    /** Le style chargé est celui de la ville d'Igor. */
+    private var posee = false
     /** Le sol demandé à Mapbox : il s'éclaircit en reculant (StyleBloc.sol). */
     private var sol: String? = null
     private val repeins = Runnable { if (!fermee) runCatching { carte.triggerRepaint() } }
@@ -152,7 +159,7 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     /** Carte immobile, la coupe pas encore sûre : quelques images de plus, puis on s'en tient là jusqu'au prochain mouvement. */
     private var relances = 0
     fun repos() {
-        if (couche?.incertaine == true && !aspect.forme.sansBord && relances < 6) { relances++; carteVue.postDelayed(repeins, 60L) }
+        if (couche?.incertaine == true && !montre.forme.sansBord && relances < 6) { relances++; carteVue.postDelayed(repeins, 60L) }
         if (confie) { ecouteur?.repos(); hote.carreChange() }
     }
     fun nord() { ecouteur?.nord() }
@@ -171,7 +178,7 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     }
 
     private fun eclaircis() {
-        val s = carte.style?.takeIf { couche != null } ?: return
+        val s = carte.style?.takeIf { posee } ?: return
         val voulu = StyleBloc.sol(carte.cameraState.zoom)
         if (voulu == sol) return
         sol = voulu
@@ -179,32 +186,38 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     }
 
     /** Un autre style se charge : la couche part avec l'ancien, et le sol du nouveau n'est pas à nous. */
-    fun stylePart() { couche = null; sol = null; rues = false }
+    fun stylePart() { couche = null; posee = false; sol = null; rues = false }
 
     /** Le style de la maquette est chargé : la couche qui découpe le bloc, sous tout ce qu'Igor pose. */
     fun pose(s: Style, sous: String?) {
-        sol = null
+        sol = null; posee = true; rues = false
+        // Les noms des rues, au-dessus de la ville et sous tout ce qu'Igor pose.
+        runCatching {
+            val place = sous?.takeIf { s.styleLayerExists(it) }?.let { com.mapbox.maps.LayerPosition(null, it, null) }
+            com.mapbox.bindgen.Value.fromJson(StyleBloc.NOMS_RUES).value?.let { v -> s.addStyleLayer(v, place) }
+        }
+        nommeRues(); eclaircis()
+        if (etat.value == EtatMaquette.REFUSEE) return
         val c = CoucheBloc(FormeBloc.COTE, FormeBloc.EPAISSEUR, false) { carteVue.post { refuse() } }
-        c.aspect = aspect
+        c.aspect = montre
         try {
             // Les noms de la carte (quartiers, villes) gardés chargés, sans rien dessiner, comme les lieux.
             for (v in listOf(VEILLE_NOMS, VEILLE_LIEUX, VEILLE_HAUTS)) com.mapbox.bindgen.Value.fromJson(v).value?.let { s.addStyleLayer(it, null) }
             val l = CustomLayer(COUCHE, c)
-            if (sous != null && s.styleLayerExists(sous)) s.addLayerBelow(l, sous) else s.addLayer(l)
+            if (s.styleLayerExists(StyleBloc.CALQUE_RUES)) s.addLayerBelow(l, StyleBloc.CALQUE_RUES)
+            else if (sous != null && s.styleLayerExists(sous)) s.addLayerBelow(l, sous) else s.addLayer(l)
             couche = c
-            // Les noms des rues, au-dessus de la ville et sous tout ce qu'Igor pose.
-            com.mapbox.bindgen.Value.fromJson(StyleBloc.NOMS_RUES).value?.let { v -> s.addStyleLayer(v, com.mapbox.maps.LayerPosition(COUCHE, null, null)) }
-            rues = false; nommeRues()
             etat.value = EtatMaquette.PRETE
         } catch (_: Exception) { carteVue.post { refuse() } }
     }
 
-    /** La maquette ne se fera pas ici : la carte d'avant, jusqu'à la prochaine ouverture d'Explorer. */
+    /** Le bloc ne se découpera pas ici : les écrans d'avant, sur la même ville, jusqu'à la prochaine ouverture d'Explorer. */
     fun refuse() {
         if (etat.value == EtatMaquette.REFUSEE || fermee) return
         etat.value = EtatMaquette.REFUSEE
         runCatching { carte.style?.removeStyleLayer(COUCHE) }
         couche = null; enRoute = null
+        nommeRues()
         hote.blocChange()
     }
 
@@ -221,7 +234,7 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
 
     override fun aspect(a: AspectBloc) {
         val avant = aspect.forme.part > .5
-        aspect = a; couche?.aspect = a
+        aspect = a; couche?.aspect = montre
         nommeRues()
         redessine()
         if (avant != (a.forme.part > .5)) hote.carreChange()
@@ -241,8 +254,8 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     /** Les noms des rues suivent l'écran : allumés en plein écran et en guidage, éteints sinon. */
     private var rues = false
     private fun nommeRues() {
-        val s = carte.style?.takeIf { couche != null } ?: return
-        val voulu = StyleBloc.nomsRues(aspect.forme, enRoute != null)
+        val s = carte.style?.takeIf { posee } ?: return
+        val voulu = !mene || StyleBloc.nomsRues(aspect.forme, enRoute != null)
         if (voulu == rues) return
         rues = voulu
         runCatching { s.setStyleLayerProperty(StyleBloc.CALQUE_RUES, "visibility", com.mapbox.bindgen.Value.valueOf(if (voulu) "visible" else "none")) }
@@ -251,8 +264,11 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     override fun ecouteur(e: EcouteurBloc?) {
         ecouteur = e
         // L'écran peut partir et revenir aussitôt (pli, retour du mode Sport) : le style ne change que si cela dure.
-        if (e == null) carteVue.postDelayed({ if (!fermee && ecouteur == null) { enRoute = null; hote.blocChange() } }, 300L) else hote.blocChange()
+        if (e == null) carteVue.postDelayed({ if (!fermee && ecouteur == null) { enRoute = null; suisLEcran(); hote.blocChange() } }, 300L) else { suisLEcran(); hote.blocChange() }
     }
+
+    /** Un écran prend ou quitte le bloc : la ville se découpe, ou redevient entière. */
+    private fun suisLEcran() { couche?.aspect = montre; nommeRues(); redessine() }
 
     // --- les lieux et les noms des tuiles chargées ---
     private suspend fun <T> cherche(source: String, lit: (Feature, PointGeo) -> T?): List<T> =

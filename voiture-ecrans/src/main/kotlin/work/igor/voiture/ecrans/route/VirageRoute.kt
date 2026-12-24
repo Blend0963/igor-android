@@ -22,7 +22,7 @@ import work.igor.voiture.guidage.PlansVirage
 class VirageVu internal constructor(val cle: String, val modele: String, val dessin: DessinVirage, val panneaux: List<PanneauJonction>, private val manoeuvre: String?, private val ecart: Double, private val secours: Double) {
     /** Les mètres avant le virage : ceux du décompte de la colonne tant qu'elle montre la même manœuvre, sinon ceux du pilote. */
     internal fun metres(tenue: DistanceTenue): Double {
-        val m = if (manoeuvre != null && tenue.cle == manoeuvre) tenue.metres() + ecart else Double.NaN
+        val m = if (manoeuvre != null && tenue.cle == manoeuvre) tenue.metresEtApres() + ecart else Double.NaN
         return if (m.isNaN()) secours else m
     }
 }

@@ -59,8 +59,6 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
     var deHaut by mutableStateOf(false); private set
     val vue get() = moteur.vue
 
-    /** Un panneau occupe le volet : pincer ne le range pas. */
-    var volet = false
     /** Le bloc range ou sort son volet de lui-même (le doigt, un pincement) : l'écran ferme alors ce qu'il montre. */
     var surRange: (Boolean) -> Unit = {}
     /** Le lieu ou le nom touché emmène la carte : elle ne suit plus la position. */
@@ -299,7 +297,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
         val v = moteur.lis() ?: return
         visee = centre to zoom
         val dirige = cap ?: if (deuxD || zoom < 6) 0.0 else v.cap.takeIf { abs(it) > 0.01 } ?: CameraBloc.CAP
-        // Un vol arrive déjà à la bonne taille quand les hauteurs de là-bas sont connues ; sinon le repos s'en charge.
+        // Un vol arrive déjà à la bonne échelle quand les hauteurs de là-bas sont connues ; sinon le repos s'en charge.
         val juste = if (saute && !ville) zoom + kotlin.math.log2(camera.mesure(v.copy(centre = centre, zoom = zoom, cap = dirige, pente = if (deuxD) 0.0 else CameraBloc.PENTE, marges = but()), hauts, nue = true)) else zoom
         fun part() { moteur.lis()?.let { vol = Vol(VolBloc(it, centre, juste, dirige, but(), ms, saute)) } }
         if (camera.part(zoom, v.zoom)) {
@@ -317,7 +315,8 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
         when (d) {
             DoigtBloc.GLISSE -> { doigts = true; vol = null; camera.glisse() }
             DoigtBloc.PINCE -> { doigts = true; vol = null; camera.pince() }
-            DoigtBloc.LACHE -> { doigts = false; autreA = maintenant; moteur.lis()?.let { v -> camera.apresPincement(v.zoom, volet)?.let { range(it) } } }
+            // La carte ne touche jamais au volet : lui seul mène du bloc au plein écran, et retour (24 décembre 2026).
+            DoigtBloc.LACHE -> { doigts = false; autreA = maintenant; }
         }
         if (attend != null) { attend = null; camera.mode2D(deuxD) }
         reveille()
@@ -358,10 +357,10 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
             if (vol != null || doigts || scene == SceneBloc.GUIDAGE) return@launch
             deLaCarte = moteur.lieux(); reunis()
             nomme(moteur.noms())
-            // Un monument plus haut que la place libre : le bloc recule juste assez, une fois la carte posée.
+            // Un monument plus haut que la place libre : la ville recule juste assez, une fois la carte posée.
             if (scene == SceneBloc.EXPLORER && !ville) {
                 hauts = moteur.hauts()
-                if (vol == null && !doigts && !ville && scene == SceneBloc.EXPLORER) moteur.lis()?.let { val avant = camera.tailleVoulue; if (camera.mesure(it, hauts) != avant) reveille() }
+                if (vol == null && !doigts && !ville && scene == SceneBloc.EXPLORER) moteur.lis()?.let { val avant = camera.reculVoulu; if (camera.mesure(it, hauts) != avant) reveille() }
             }
         }
     }

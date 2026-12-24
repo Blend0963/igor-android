@@ -161,7 +161,7 @@ private fun enRoute() = ExplorerEtat().also { e ->
 private val LOUVRE = listOf("Louvre - Rivoli" to 48.8608, "Pyramide du Louvre" to 48.8611, "Palais du Louvre" to 48.8606, "Musée du Louvre" to 48.8604, "Palais Royal - Musée du Louvre" to 48.8625, "Comptoir du Louvre" to 48.8612, "Le Louvre Parking" to 48.8609)
     .mapIndexed { i, (nom, lat) -> work.igor.commun.explorer.ResultatRecherche(nom, "", PointGeo(lat, 2.3408 - i * .0008)) }
 
-private fun PiloteBloc.auVolant() { volet = false; scene(SceneBloc.GUIDAGE) }
+private fun PiloteBloc.auVolant() { scene(SceneBloc.GUIDAGE) }
 
 class CapturesBlocPlie { @get:Rule val p = Paparazzi(deviceConfig = plieConfig()); @Test fun tout() = tout(p, "plie") }
 class CapturesBlocDeplie { @get:Rule val p = Paparazzi(deviceConfig = deplieConfig()); @Test fun tout() = tout(p, "deplie") }
@@ -169,8 +169,8 @@ class CapturesBlocDeplie { @get:Rule val p = Paparazzi(deviceConfig = deplieConf
 private fun tout(p: Paparazzi, f: String) {
     p.bloc(f, "bloc")
     for ((n, x) in listOf("stations" to Panneau.STATIONS, "lieux" to Panneau.LIEUX, "calques" to Panneau.CALQUES, "trajets" to Panneau.TRAJETS, "voix" to Panneau.VOIX, "recherche-vide" to Panneau.RECHERCHE))
-        p.bloc(f, n, (if (x == Panneau.STATIONS) aLaPompe() else ExplorerEtat()).also { it.panneaux.ouvre(x) }) { b, _ -> b.volet = true }
-    p.bloc(f, "recherche", ExplorerEtat().also { it.panneaux.ouvre(Panneau.RECHERCHE); it.recherche.texte.value = "louvre"; it.recherche.resultats.value = LOUVRE }) { b, _ -> b.volet = true }
+        p.bloc(f, n, (if (x == Panneau.STATIONS) aLaPompe() else ExplorerEtat()).also { it.panneaux.ouvre(x) })
+    p.bloc(f, "recherche", ExplorerEtat().also { it.panneaux.ouvre(Panneau.RECHERCHE); it.recherche.texte.value = "louvre"; it.recherche.resultats.value = LOUVRE })
     p.bloc(f, "vueville") { b, _ -> b.echelle(1) }
     p.bloc(f, "pays") { b, _ -> b.echelle(2) }
     p.bloc(f, "terre") { b, _ -> b.echelle(3) }

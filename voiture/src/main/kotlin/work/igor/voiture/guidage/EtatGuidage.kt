@@ -117,6 +117,10 @@ data class VueVirage(
     val puisPicto: String = "",
     /** La distance au virage en mètres (le halo de la flèche à 50 m) ; nulle quand elle n'a pas de sens. */
     val metres: Int? = null,
+    /** La même, avancée du chemin fait (vitesse OBD) depuis la réception de la trame ; négative une fois passée ; nulle sans vitesse. */
+    val metresVifs: Double? = null,
+    /** La vitesse OBD du moment (m/s) ; nulle : inconnue. */
+    val vitesse: Double? = null,
 ) {
     /** Le côté du numéro de sortie : -1 à gauche, 1 à droite (le cas ordinaire). */
     val coteSortie: Int get() = if (Pictos.cote(picto) < 0) -1 else 1
@@ -211,6 +215,8 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
     /** Le chemin fait depuis la réception de [trame] (vitesse OBD), et jusqu'à quand il est compté. */
     private var parcouru = 0.0
     private var compteA = 0L
+    /** Le plus petit écart vu entre l'envoi d'une trame (heure du téléphone) et sa réception : le trajet le plus court. */
+    private var ecartMin: Long? = null
 
     /**
      * Une trame du flux. Faux : écartée, parce qu'elle arrive dans le désordre (`seq` plus petit ou égal à la dernière).
@@ -221,7 +227,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         val d = trame
         if (d != null && t.seq <= d.seq && maintenant - recueA < Mots.FRAICHEUR_MS) return false
         trame = t; recueA = maintenant
-        parcouru = 0.0; compteA = maintenant
+        parcouru = 0.0; compteA = maintenant - retard(t, maintenant)
         val e = enCours
         when {
             t.guide || t.destination != null -> {
@@ -240,6 +246,16 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
             if (arriveA == null) { arriveA = maintenant; arriveTexte = v.texte }
         } else if (t.guide && v != null) arriveA = null
         return true
+    }
+
+    /**
+     * De combien cette trame a traîné en route, par rapport à la plus rapide (ms) : la voiture a avancé d'autant. Les
+     * deux horloges ne sont pas à la même heure, seul l'écart entre les trames compte ; un grand saut est un réglage d'horloge.
+     */
+    private fun retard(t: TrameGuidage, maintenant: Long): Long {
+        val e = maintenant - t.a; val m = ecartMin
+        if (m == null || e < m || e - m > RETARD_MAX_MS) { ecartMin = e; return 0 }
+        return e - m
     }
 
     /** L'autoradio vient d'envoyer `trajet_aller` : la destination est posée ici, on attend le guidage en retour. */
@@ -365,7 +381,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
             return VueGuidage(
                 etat = if (degrade) EtatColonne.Degrade else EtatColonne.Guide,
                 titre = "guidage",
-                virage = virage(g, degrade, a.jonction.takeIf { !degrade }),
+                virage = virage(g, degrade, a.jonction.takeIf { !degrade }).let { if (degrade) it else vif(it, a) },
                 arrivee = arrivee(g, e?.nom),
                 etape = g.reste?.etape?.let { VueEtape(it.nom, Mots.heure(it.arrivee, fuseau)) },
                 plaque = plaque,
@@ -442,6 +458,12 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         )
     }
 
+    /** Le virage du téléphone, avec sa distance avancée à la vitesse de la voiture : le décompte ne s'arrête pas entre deux trames. */
+    private fun vif(v: VueVirage, a: Ambiance): VueVirage {
+        val kmh = a.vitesseObdKmh?.takeIf { it.isFinite() } ?: return v
+        return v.copy(metresVifs = v.metres?.let { it - parcouru }, vitesse = kmh.coerceAtLeast(0.0) / 3.6)
+    }
+
     private fun arrivee(g: TrameGuidage, nom: String?): VueArrivee? {
         val r = g.reste ?: return null
         val bouchons = r.bouchonsMin ?: 0
@@ -471,6 +493,8 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         const val ARRIVEE_TENUE_MS = 8_000L
         /** L'estime du tunnel s'arrête 15 min après la dernière trame. */
         const val ESTIME_MAX_MS = 15 * 60_000L
+        /** Une trame en retard de plus que cela : c'est l'heure du téléphone qui a changé. */
+        const val RETARD_MAX_MS = 3_000L
         const val COMPTE_MAX_MS = 3_000L
         const val ESTIME_EN_LIGNE_MS = (Frise.PROLONGE_S * 1000).toLong()
         /** Une destination posée ici, sans guidage en retour : dit au bout de 6 s. */

@@ -31,6 +31,7 @@ import work.igor.commun.explorer.MonteeVoiture
 import work.igor.commun.liaison.LiaisonContrat
 import work.igor.commun.liaison.OrdreLiaison
 import work.igor.commun.liaison.ResultatLiaison
+import work.igor.commun.voiture.LienVoiture
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.Notices
 import work.igor.telephone.R
@@ -55,6 +56,7 @@ object MonteeLink : ConnectionListener {
     private var marche = false
     @Volatile private var autoradio = false
     private var connecte = false
+    private val lien = LienVoiture()
 
     fun voulu(c: Context): Boolean = Abilities.phone(c) && Abilities.dockWireless(c) && c.carAddress != null &&
         (Abilities.bluetoothPermission()?.let { Abilities.has(c, it) } ?: true)
@@ -105,14 +107,15 @@ object MonteeLink : ConnectionListener {
         // EXPORTED voulu, comme pour le socle : des diffusions protégées, que seul le système envoie.
         ContextCompat.registerReceiver(c, recepteur, filtre, ContextCompat.RECEIVER_EXPORTED)
         surSocle = sansFil(c)
-        connecte = CarLink.connectedNow(c)
+        connecte = lien.commence(CarLink.lecture(c))
         change()
         s.launch {
             while (isActive) {
                 delay(5_000)
                 // Le chargeur sans fil n'a pas d'annonce à lui : relu ici (et au branchement).
-                val sf = sansFil(c)
-                if (sf != surSocle) { surSocle = sf; change() } else applique(machine.tic(System.currentTimeMillis()))
+                val sf = sansFil(c); val avant = connecte
+                connecte = lien.relit(CarLink.lecture(c))
+                if (sf != surSocle || connecte != avant) { surSocle = sf; change() } else applique(machine.tic(System.currentTimeMillis()))
             }
         }
     }
@@ -133,9 +136,9 @@ object MonteeLink : ConnectionListener {
                     @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     val voulu = c.carAddress
                     if (d == null || voulu == null || !d.address.equals(voulu, ignoreCase = true)) return
-                    connecte = i.action == BluetoothDevice.ACTION_ACL_CONNECTED
+                    connecte = lien.annonce(i.action == BluetoothDevice.ACTION_ACL_CONNECTED, CarLink.lecture(c))
                 }
-                BluetoothAdapter.ACTION_STATE_CHANGED -> if (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) != BluetoothAdapter.STATE_ON) connecte = false
+                BluetoothAdapter.ACTION_STATE_CHANGED -> if (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) != BluetoothAdapter.STATE_ON) connecte = lien.commence(false)
                 else -> return
             }
             change()

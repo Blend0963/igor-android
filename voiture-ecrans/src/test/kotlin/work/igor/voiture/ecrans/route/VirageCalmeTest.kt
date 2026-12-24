@@ -128,11 +128,12 @@ class VirageCalmeEssais1280 : VirageCalmeEssais(ECRAN_1280, 1280, 720)
 class SuiviVirageTest {
     @Test fun `la vue tourne doucement d'une image a l'autre, et ne revient jamais en arriere`() {
         for ((n, p) in TRENTE.withIndex()) {
-            val r = RouteCalme(p); val a = AvanceeCalme(400.0); var u = a.vise(400.0); var cap = r.cap(r.s(u)); var m = 400.0; var pire = 0.0
-            // À 50 km/h, une position par seconde avec un écart de GPS de plus ou moins 3 m, prolongée entre deux.
-            for (i in 1..1000) {
-                m -= 50 / 3.6 * PAS_DESSIN_MS / 1000; val bruit = if ((i / 30) % 2 == 0) 3 else -3
-                val v = approche(u, a.vise(m + bruit), PAS_DESSIN_MS)
+            val r = RouteCalme(p); val a = AvanceeCalme(r, 200.0); var u = a.vise(400.0); var cap = r.cap(r.s(u)); var m = 400.0; var pire = 0.0; val dec = work.igor.commun.explorer.guidage.Decompte(souple = true)
+            // À 25 km/h, l'allure d'un virage en ville, une position par seconde avec un écart de GPS de plus ou moins 3 m, prolongée par le décompte de la colonne.
+            for (i in 1..2000) {
+                m -= 25 / 3.6 * PAS_DESSIN_MS / 1000; val bruit = if ((i / 30) % 2 == 0) 3 else -3
+                val t = i * PAS_DESSIN_MS; if (i % 30 == 1) dec.releve("v", m + bruit, 25 / 3.6, t)
+                val v = approche(u, a.vise(dec.prolongee(t)), PAS_DESSIN_MS)
                 assertTrue("cas $n : recul", v >= u); u = v
                 val c = r.cap(r.s(u)); pire = maxOf(pire, abs(c - cap)); cap = c
             }

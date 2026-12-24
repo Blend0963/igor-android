@@ -38,10 +38,32 @@ class RouteCalmeTest {
     }
 
     @Test fun `la voiture ne recule jamais`() {
-        val a = AvanceeCalme(400.0); var u = 0.0
-        for (m in listOf(500.0, 390.0, 300.0, 312.0, 305.0, 200.0, 260.0, Double.NaN, 199.0, 40.0, 55.0, 0.0, 30.0)) { val v = a.vise(m); assertTrue(v >= u); u = v }
-        assertEquals(AvanceeCalme.MAX, u, 0.0)
-        assertEquals(AvanceeCalme.MIN, AvanceeCalme(400.0).vise(900.0), 0.0)
+        val a = AvanceeCalme(RouteCalme(PlansVirage.virage(90.0)), 400.0); var u = 0.0
+        for (m in listOf(500.0, 390.0, 300.0, 312.0, 305.0, 200.0, 260.0, Double.NaN, 199.0, 40.0, 55.0, 0.0, 30.0, -20.0, 0.0, -80.0)) { val v = a.vise(m); assertTrue(v >= u); u = v }
+        assertEquals(1.0, u, 0.0)
+        assertEquals(0.0, AvanceeCalme(RouteCalme(PlansVirage.virage(90.0)), 400.0).vise(900.0), 0.0)
+    }
+
+    /** Retour de route du 24 décembre 2026 : le dessin tournait bien avant la voiture. */
+    @Test fun `a 0 m la voiture est au virage, et elle ne tourne pas avant`() {
+        for ((nom, p) in VIRAGES_DU_CROQUIS) {
+            val r = RouteCalme(p)
+            fun place(m: Double, depuis: Double = 200.0) = AvanceeCalme(r, depuis).let { a -> r.s(a.vise(m)) }
+            assertEquals("$nom à 0 m", r.sNez, place(0.0), 1e-6)
+            val nez = r.ou(r.sNez); assertTrue("$nom : ${nez.x} ${nez.z} pour ${p.nez}", kotlin.math.hypot(nez.x - p.nez.x, nez.z - p.nez.z) < if (nom.startsWith("Franchement")) 1.5 else 0.9) // un virage serré coupe plus large
+            // À 60 m, la route de devant est encore droite (sauf l'entrée d'autoroute, qui commence dans une bretelle courbe, et le péage).
+            if (!nom.startsWith("Entrée") && nom != "Péage") assertTrue("$nom : cap ${Math.toDegrees(r.cap(place(60.0)))}° à 60 m", abs(Math.toDegrees(r.cap(place(60.0)))) < 6.0)
+            // De quelque distance que le dessin parte, l'arrivée au virage est la même.
+            for (d in listOf(20.0, 100.0, 250.0, 420.0, 700.0)) assertEquals("$nom depuis $d", r.sNez, place(0.0, d), 1e-6)
+        }
+    }
+
+    @Test fun `passe le virage, la route continue a la meme echelle jusqu'au bout du dessin`() {
+        val r = RouteCalme(PlansVirage.virage(90.0)); val a = AvanceeCalme(r, 200.0)
+        val avant = r.s(a.vise(5.0)); val ici = r.s(a.vise(0.0)); val apres = r.s(a.vise(-5.0))
+        assertEquals(ici - avant, apres - ici, 0.06)
+        assertEquals(5 * AvanceeCalme.PAR_METRE, apres - ici, 1e-6)
+        assertEquals(1.0, a.vise(-70.0), 0.0)
     }
 
     private fun j(modele: String, f: JonctionTrame.() -> JonctionTrame = { this }) = JonctionTrame(modele = modele, m = 200).f()

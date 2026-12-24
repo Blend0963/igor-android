@@ -35,6 +35,7 @@ import work.igor.commun.PhoneState
 import work.igor.commun.Throttle
 import work.igor.commun.Trigger
 import work.igor.commun.TriggerGate
+import work.igor.commun.voiture.LienVoiture
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.Site
 import work.igor.telephone.Store
@@ -93,6 +94,7 @@ class Triggers(context: Context) {
     private val home = HomePresence()
     private var scope: CoroutineScope? = null
     private val later = HashMap<Trigger, Job>()
+    private val lien = LienVoiture()
     private var wifiHome = false
     private var callback: ConnectivityManager.NetworkCallback? = null
 
@@ -107,8 +109,7 @@ class Triggers(context: Context) {
                     val want = app.carAddress
                     if (d != null && want != null && d.address.equals(want, ignoreCase = true)) {
                         val on = i.action == BluetoothDevice.ACTION_ACL_CONNECTED
-                        CarLink.set(on)
-                        offer(Trigger.Car, on)
+                        auto(lien.annonce(on, CarLink.lecture(app)))
                     }
                 }
             }
@@ -116,6 +117,8 @@ class Triggers(context: Context) {
     }
 
     fun restart() { stop(); start() }
+
+    private fun auto(dans: Boolean) { CarLink.set(dans); offer(Trigger.Car, dans) }
 
     fun start() {
         if (scope != null) return
@@ -131,13 +134,14 @@ class Triggers(context: Context) {
         if (Abilities.triggerWanted(app, Trigger.Car) && bluetoothAllowed()) {
             // Déjà relié au démarrage (application relancée en route) : le site l'apprend tout de suite, puis toutes les
             // 4 min tant que le Bluetooth tient (il oublie la voiture après 10 min sans nouvelles). Le socle ne compte pas.
-            val relie = CarLink.connectedNow(app)
-            CarLink.set(relie)
-            offer(Trigger.Car, relie)
+            auto(lien.commence(CarLink.lecture(app)))
             s.launch {
                 while (isActive) {
-                    delay(30_000)
-                    if (!CarLink.connected.value) continue
+                    delay(10_000)
+                    // Une annonce manquée ou en retard (téléphone ou autoradio redémarré) se rattrape ici.
+                    val dans = lien.relit(CarLink.lecture(app))
+                    if (dans != CarLink.connected.value) { auto(dans); continue }
+                    if (!dans) continue
                     // Un envoi raté laisse « éteint » dans la porte : offer le redit ; sinon le rappel.
                     if (gate.rappel(Trigger.Car, System.currentTimeMillis())) envoie(Trigger.Car, true) else offer(Trigger.Car, true)
                 }
@@ -197,7 +201,8 @@ class Triggers(context: Context) {
         val s = scope ?: return
         val now = System.currentTimeMillis()
         when (val v = gate.offer(t, active, now)) {
-            TriggerGate.Verdict.Same -> {}
+            // Revenu à ce que le site sait déjà : l'envoi contraire qui attendait n'a plus lieu d'être.
+            TriggerGate.Verdict.Same -> later.remove(t)?.cancel()
             is TriggerGate.Verdict.Later -> { later[t]?.cancel(); later[t] = s.launch { delay(v.ms); offer(t, active) } }
             TriggerGate.Verdict.Send -> { later.remove(t)?.cancel(); envoie(t, active) }
         }
@@ -245,14 +250,15 @@ object CarLink {
 
     /**
      * Déjà connecté au démarrage (l'annonce de connexion est passée avant) :
-     * `BluetoothDevice.isConnected`, caché mais présent depuis Android 4.4 ; faux si Android le refuse.
+     * `BluetoothDevice.isConnected`, caché mais présent depuis Android 4.4 ; null si Android le refuse ([LienVoiture]).
      */
-    fun connectedNow(ctx: Context): Boolean = runCatching {
+    fun lecture(ctx: Context): Boolean? = runCatching {
         val want = ctx.carAddress ?: return false
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return false
+        if (!adapter.isEnabled) return false
         val d = adapter.bondedDevices?.firstOrNull { it.address.equals(want, ignoreCase = true) } ?: return false
-        d.javaClass.getMethod("isConnected").invoke(d) as? Boolean ?: false
-    }.getOrDefault(false)
+        d.javaClass.getMethod("isConnected").invoke(d) as? Boolean
+    }.getOrNull()
 }
 
 /**

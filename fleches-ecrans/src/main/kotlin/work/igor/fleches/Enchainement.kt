@@ -39,9 +39,10 @@ private fun horloge(): Long = System.nanoTime() / 1_000_000
 /**
  * Le décompte d'une distance à l'écran : le calcul ([Decompte]), la dernière position donnée et le texte montré. Un dessin
  * peut le partager avec le texte (le virage de l'autoradio) : le chiffre et le dessin avancent alors ensemble.
+ * [souple] : l'autoradio, dont les distances arrivent par le réseau (voir [Decompte]).
  */
-class DistanceTenue(depart: DistanceVive?) {
-    internal val decompte = Decompte()
+class DistanceTenue(depart: DistanceVive?, souple: Boolean = false) {
+    internal val decompte = Decompte(souple)
     /** Le texte montré : il n'est réécrit que quand le mètre montré change. */
     internal val texte = mutableStateOf("")
     private var dernier: DistanceVive? = null
@@ -52,6 +53,9 @@ class DistanceTenue(depart: DistanceVive?) {
 
     /** La distance prolongée à l'instant (m) ; NaN tant qu'aucune position n'est connue. */
     fun metres(): Double = decompte.affichee(horloge())
+
+    /** La même, négative une fois la manœuvre passée (le dessin du virage). */
+    fun metresEtApres(): Double = decompte.prolongee(horloge())
 
     /** La manœuvre que le décompte suit ; null : aucune. */
     val cle: String? get() = dernier?.cle

@@ -4,8 +4,13 @@ package work.igor.voiture.android
 object Attente {
     private val RECONNEXION = listOf(5_000L, 10_000L, 30_000L, 60_000L)
 
-    /** Avant la nouvelle tentative de connexion : 5, 10, 30 puis 60 s, selon le nombre d'échecs de suite déjà subis. */
+    /** Le calculateur ne répond pas (contact coupé) : on ne le harcèle pas, 5, 10, 30 puis 60 s, selon le nombre d'échecs de suite déjà subis. */
     fun reconnexion(echecs: Int): Long = RECONNEXION[echecs.coerceIn(0, RECONNEXION.lastIndex)]
+
+    private val BLUETOOTH = listOf(3_000L, 5_000L, 10_000L, 15_000L)
+
+    /** Adaptateur injoignable : il est toujours dans la voiture, on insiste de près (3, 5, 10 puis 15 s, sans fin). */
+    fun bluetooth(echecs: Int): Long = BLUETOOTH[echecs.coerceIn(0, BLUETOOTH.lastIndex)]
 
     /** L'alternateur charge : le moteur tourne. Une batterie au repos est entre 12,2 et 12,8 V. */
     const val TENSION_MOTEUR = 13.3

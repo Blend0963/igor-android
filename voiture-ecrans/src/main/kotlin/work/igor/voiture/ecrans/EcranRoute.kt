@@ -105,7 +105,7 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
     val horsLigne = r.horsLigne ?: if (v.lien != EtatLien.EnDirect) VueHorsLigne(appaire = v.lien != EtatLien.NonAppaire) else null
     val g = r.guidage
     // Un seul décompte pour le chiffre de la colonne et la route du milieu : ils avancent ensemble.
-    val tenue = remember { DistanceTenue(distanceVive(g.virage)) }
+    val tenue = remember { DistanceTenue(distanceVive(g.virage), souple = true) }
     val suivi = remember { SuiviVirage() }
     val virage = suivi.vu(r)
     val choix = horsLigne == null && r.igor.encart == null && r.milieu.milieu is Milieu.Itineraires

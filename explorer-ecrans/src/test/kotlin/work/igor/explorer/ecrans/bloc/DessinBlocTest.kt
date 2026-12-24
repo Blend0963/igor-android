@@ -73,13 +73,6 @@ class DessinBlocTest {
         }
     }
 
-    @Test fun `le bloc rapetisse d'un seul tenant`() {
-        val gl = GlEnregistre(); val d = DessinBloc(gl); d.prepare()
-        fun lu(nom: String, a: AspectBloc): Double { gl.apres { d.dessine(camera(vue), a) }; val u = gl.uniformes.indexOf(nom); return Json.parseToJsonElement(gl.ordres.last { it.startsWith("[\"reels\",$u,") }).jsonArray[2].jsonArray.last().jsonPrimitive.content.toDouble() }
-        val petit = AspectBloc(FormeBloc(0.0, 0.0, .8))
-        assertEquals(142.5 * .8, lu("c", petit), 1e-3); assertEquals(48.0, lu("ep", petit), 1e-3); assertEquals(.8, lu("sc", petit), 1e-5); assertEquals(142.5, lu("c", AspectBloc(ferme)), 1e-3)
-    }
-
     @Test fun `plein ecran la ville de Mapbox reste seule, a la lumiere des lieux pres`() {
         val gl = GlEnregistre(); val d = DessinBloc(gl); d.prepare()
         assertTrue(gl.apres { d.dessine(camera(vue), AspectBloc(ville)) }.isEmpty())
@@ -94,10 +87,11 @@ class DessinBlocTest {
         assertEquals(-r * sin(p) * sin(c), x, .5); assertEquals(r * sin(p) * cos(c), y, .5); assertEquals(r * cos(p), z, .5)
     }
 
-    @Test fun `une camera illisible ou un pilote qui refuse leve une exception, la carte plein ecran revient`() {
-        val d = DessinBloc(GlEnregistre()); d.prepare(); val c = camera(vue)
-        assertThrows(IllegalArgumentException::class.java) { d.dessine(CameraCouche(DoubleArray(16) { Double.NaN }, c.lat, c.lon, c.zoom, c.cap, c.pente, 411.0, 914.0), AspectBloc(ferme)) }
-        assertThrows(IllegalStateException::class.java) { d.dessine(CameraCouche(DoubleArray(16), c.lat, c.lon, c.zoom, c.cap, c.pente, 411.0, 914.0), AspectBloc(ferme)) }
+    @Test fun `une vue illisible passe son tour, un pilote qui refuse leve une exception`() {
+        val gl = GlEnregistre(); val d = DessinBloc(gl); d.prepare(); val c = camera(vue)
+        assertTrue(gl.apres { d.dessine(CameraCouche(DoubleArray(16) { Double.NaN }, c.lat, c.lon, c.zoom, c.cap, c.pente, 411.0, 914.0), AspectBloc(ferme)) }.isEmpty())
+        assertTrue(gl.apres { d.dessine(CameraCouche(DoubleArray(16), c.lat, c.lon, c.zoom, c.cap, c.pente, 411.0, 914.0), AspectBloc(ferme)) }.isEmpty())
+        assertTrue("l'image suivante se dessine", gl.apres { d.dessine(c, AspectBloc(ferme)) }.isNotEmpty())
         assertThrows(IllegalStateException::class.java) { DessinBloc(GlEnregistre(true)).prepare() }
     }
 

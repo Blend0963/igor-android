@@ -20,9 +20,9 @@ class LieuxEnRouteTest {
         assertFalse(LieuxEnRoute.actif(trajetVoiture = false, suivi = true))
     }
 
-    @Test fun `on the road - areas, fuel, charging, parking always, whatever the zoom`() {
+    @Test fun `on the road - areas, fuel, charging always, whatever the zoom, never a parking`() {
         val pois = listOf(poi("aire", "rest", aire), poi("pompe", "fuel", ville), poi("borne", "charging", ville), poi("parc", "parking", ville))
-        assertEquals(listOf("aire", "pompe", "borne", "parc"), LieuxEnRoute.pointsInteret(pois, emptySet()).map { it.id })
+        assertEquals(listOf("aire", "pompe", "borne"), LieuxEnRoute.pointsInteret(pois, emptySet()).map { it.id })
         // Sans zoom minimal en route ; le zoom habituel hors route.
         assertNull(LieuxEnRoute.zoomMin(enRoute = true))
         assertEquals(CoucheLieux.ZOOM_MIN, LieuxEnRoute.zoomMin(enRoute = false))
@@ -46,7 +46,7 @@ class LieuxEnRouteTest {
             lieu("resto-aire", "restaurant", pres(aire, 100.0)), lieu("snack-aire", "fast_food", pres(aire, -100.0)),
             lieu("resto-ville", "restaurant", ville), lieu("pharmacie", "pharmacy", ville),
         )
-        assertEquals(listOf("pompe", "parc", "borne", "resto-aire", "snack-aire"), LieuxEnRoute.lieux(lieux, aires, emptySet()).map { it.id })
+        assertEquals(listOf("pompe", "borne", "resto-aire", "snack-aire"), LieuxEnRoute.lieux(lieux, aires, emptySet()).map { it.id })
         // Une aire connue de la bibliothèque compte aussi comme aire.
         assertEquals(listOf(aire), LieuxEnRoute.aires(listOf(poi("aire", "rest", aire), poi("pompe", "fuel", ville)), listOf(lieu("pompe", "fuel", ville))))
     }
@@ -57,9 +57,10 @@ class LieuxEnRouteTest {
         assertEquals(listOf("pompe", "aire"), LieuxEnRoute.pointsInteret(pois, setOf(Famille.MANGER)).map { it.id })
     }
 
-    @Test fun `Mapbox's own places on the road - fuel, charging, parking only, never hidden, at every zoom`() {
+    @Test fun `Mapbox's own places on the road - fuel, charging only, never a parking, never hidden, at every zoom`() {
         val f = LieuxEnRoute.filtreMapbox(emptySet()).toString()
-        for (m in listOf("fuel", "charging-station", "parking", "parking-garage")) assertTrue(f, f.contains("\"$m\""))
+        for (m in listOf("fuel", "charging-station")) assertTrue(f, f.contains("\"$m\""))
+        assertFalse(f, f.contains("parking"))
         assertFalse(f, f.contains("restaurant"))
         // Leurs familles éteintes : rien.
         assertEquals("[\"==\",1,0]", LieuxEnRoute.filtreMapbox(setOf(Famille.VOITURE)).toString())
