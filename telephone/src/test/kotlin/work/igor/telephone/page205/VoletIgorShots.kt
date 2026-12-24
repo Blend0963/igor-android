@@ -20,24 +20,23 @@ import org.junit.Test
 import work.igor.telephone.AskState
 import work.igor.telephone.AskVolet
 import work.igor.telephone.Pliant
-import work.igor.voiture.ecrans.parler.SpecPaupiere
 import work.igor.commun.VoiceLevel
 
 /** Le volet d'Igor posé sur l'accueil, à la place que lui donne sa fenêtre ([PlaceVolet]). Le flou d'Android ne se capture pas. */
 @Composable
-private fun Volet(state: AskState, voix: VoiceLevel = VoiceLevel.Quiet, finFige: Long? = null) = MaquetteEssai.Avec {
+private fun Volet(state: AskState, voix: VoiceLevel = VoiceLevel.Quiet) = CompositionLocalProvider(LocalAccueilLu provides AccueilLu()) { MaquetteEssai.Avec {
     EcranEssai.Vue("pieces", SuiteEssai.env, board = SuiteEssai.board, barreVisible = false, dessus = {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val p = PlaceVolet.de(maxWidth.value, 0f)
             CompositionLocalProvider(LocalInspectionMode provides true) {
                 Box(Modifier.align(Alignment.BottomCenter).padding(bottom = p.bas.dp).width(p.largeur.dp)) {
                     AskVolet(state, voix, seuil = .3f, reduit = false, clavier = true, onTyped = {}, onSend = {}, onListen = {}, onKeyboard = {}, onTouch = {}, onDragDown = {},
-                        ecran = DpSize(this@BoxWithConstraints.maxWidth, this@BoxWithConstraints.maxHeight), onDiscussion = {}, finFige = finFige)
+                        ecran = DpSize(this@BoxWithConstraints.maxWidth, this@BoxWithConstraints.maxHeight), onDiscussion = {})
                 }
             }
         }
     })
-}
+} }
 
 private const val DEMANDE = "Mets une ambiance de lecture"
 private val REPONSE = AskState.Answered(DEMANDE, "C'est fait. J'ai baissé le séjour à 40 % et éteint le bureau.", emptyList())
@@ -54,7 +53,6 @@ class VoletIgorShots {
     @Test fun clavier() = paparazzi.snapshot { Volet(AskState.Typing("Baisse la lumière")) }
     @Test fun erreur() = paparazzi.snapshot { Volet(AskState.Failed(DEMANDE, "Igor ne répond pas. Réessayez.")) }
     @Test fun musique() = paparazzi.snapshot { Volet(AskState.Musique(), VoiceLevel(.7f, 5)) }
-    @Test fun fin() = paparazzi.snapshot { Volet(REPONSE, finFige = SpecPaupiere.FERME_DUREE / 2) }
 }
 
 class VoletIgorDeplieShots {

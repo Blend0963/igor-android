@@ -126,9 +126,9 @@ internal fun PageAccueil(vue: View, env: CardEnv, visible: Boolean) {
     val w = remember(vue, env.states, env.watched, a) { welcomeOf(vue, env.states, env.watched, a) }
     val donne = LocalAccueilLu.current
     val agenda = chemins.va(RolePage.AGENDA)
-    val pluie = donne?.pluie ?: tantQueVue<String?>(visible, null, 15 * 60_000L) { LecturesAccueil.pluie(ctx) }
-    val passages = donne?.passages ?: tantQueVue<BandeFavoris.Bande?>(visible, null, 60_000L) { ProchesFavoris.bande(ctx) }
-    val jour = donne?.jour ?: tantQueVue(visible, emptyList(), 5 * 60_000L) { LecturesAccueil.jour(ctx, agenda != null, chemins.sorties.rappels != null) }
+    val pluie = if (donne != null) donne.pluie else tantQueVue<String?>(visible, null, 15 * 60_000L) { LecturesAccueil.pluie(ctx) }
+    val passages = if (donne != null) donne.passages else tantQueVue<BandeFavoris.Bande?>(visible, null, 60_000L) { ProchesFavoris.bande(ctx) }
+    val jour = if (donne != null) donne.jour else tantQueVue(visible, emptyList(), 5 * 60_000L) { LecturesAccueil.jour(ctx, agenda != null, chemins.sorties.rappels != null) }
     val maquette = maquetteIci(visible)
     val maison = if (LocalInspectionMode.current) null else MaisonTelephone.etat.collectAsState().value
     val prevenir = maison != null && (maison.invite || maison.sourdine != null)
