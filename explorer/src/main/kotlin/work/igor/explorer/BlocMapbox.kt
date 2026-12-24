@@ -179,7 +179,7 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
             if (sous != null && s.styleLayerExists(sous)) s.addLayerBelow(l, sous) else s.addLayer(l)
             couche = c
             etat.value = EtatMaquette.PRETE
-        } catch (_: Exception) { refuse() }
+        } catch (_: Exception) { carteVue.post { refuse() } }
     }
 
     /** La maquette ne se fera pas ici : la carte d'avant, jusqu'à la prochaine ouverture d'Explorer. */
