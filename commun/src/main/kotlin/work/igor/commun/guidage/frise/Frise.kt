@@ -236,11 +236,12 @@ object Frise {
      * La frise de [trame] (reçue à [recueA]), à l'instant [maintenant] ; nul quand elle ne guide pas (pas de frise).
      * [degrade] : la trame vient du mode dégradé (en-tête « radars : liste officielle · sans stations »).
      * [pisteDp] : la largeur de la piste, pour le regroupement et les étiquettes. [porteeMax] : la longueur montrée au
-     * plus (30 km sur l'autoradio ; tout le trajet restant sur la barre d'Explorer, croquis 93).
+     * plus (30 km sur l'autoradio ; tout le trajet restant sur la barre d'Explorer, croquis 93). [groupeDp] : deux points
+     * plus proches que cela se regroupent ; un écran aux pastilles plus grandes donne la place des siennes.
      */
     fun vue(
         trame: TrameGuidage, recueA: Long, maintenant: Long, vitesseKmh: Double?, fuseau: ZoneId = ZoneId.systemDefault(), degrade: Boolean = false,
-        pisteDp: Double = PISTE_DP, porteeMax: Double = PORTEE_M,
+        pisteDp: Double = PISTE_DP, porteeMax: Double = PORTEE_M, groupeDp: Double = GROUPE_DP,
     ): VueFrise? {
         if (!trame.guide) return null
         val gone = if (degrade) 0.0 else parcourus(recueA, maintenant, vitesseKmh)
@@ -310,7 +311,7 @@ object Frise {
             BandeMeteo("${p.sorte.orEmpty()}|${p.nom}", x0, max(0.01, x1 - x0), k, p.nom, longueur, resume, libelle, pt.id)
         }
 
-        val groupes = groupes(points.filter { it.sorte != SorteFrise.Meteo }, GROUPE_DP / pisteDp)
+        val groupes = groupes(points.filter { it.sorte != SorteFrise.Meteo }, groupeDp / pisteDp)
         val etiquettes = etiquettes(bandes, groupes, pisteDp)
         val etapeX = points.firstOrNull { it.sorte == SorteFrise.Etape && it.m >= 0 }?.x
         val versEtape = etapeX != null || r?.etape != null || trame.destination?.etapes.orEmpty().isNotEmpty()

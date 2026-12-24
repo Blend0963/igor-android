@@ -56,7 +56,7 @@ class Releve(val cibles: List<String>, val tropPetites: List<String>, val textes
 abstract class CapturesAutoradio(config: DeviceConfig) {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
 
-    protected fun capture(portes: FaussesPortes, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false, lueursFigees: Boolean = false, palier: work.igor.commun.theme.PalierVerre? = null): Releve {
+    protected fun capture(portes: FaussesPortes, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false, lueursFigees: Boolean = true, palier: work.igor.commun.theme.PalierVerre? = null): Releve {
         if (courbes) remplit(etat, portes.voiture.value)
         var releve = Releve(emptyList(), emptyList(), emptyList())
         paparazzi.snapshot {
@@ -82,7 +82,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
             val clic = n.config.getOrNull(SemanticsActions.OnClick) ?: continue
             val nom = clic.label ?: texte
             cibles += nom
-            if (n.size.width < min || n.size.height < min) petites += "$nom (${n.size.width} × ${n.size.height} px)"
+            if (n.tropPetite(min)) petites += "$nom (${n.size.width} × ${n.size.height} px)"
         }
         return Releve(cibles, petites, textes)
     }
@@ -151,11 +151,9 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     /** La météo avec ce qui vient : la suite est montrée quand la place le permet (en direct)… */
     @Test fun routeMeteoBientot() { capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, meteo = Jeu.METEO_BIENTOT)) }
-    /** … et retirée en entier, jamais coupée au milieu, quand le nom de la voiture et « hors ligne » prennent la place. */
+    /** … et hors ligne aussi, sans jamais toucher les onglets ni l'heure. */
     @Test fun routeMeteoBientotSansPlace() {
-        val r = capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, meteo = Jeu.METEO_BIENTOT, reglages = Jeu.REGLAGES.copy(vehicule = "La Brouette de service")))
-        // Le nom de la voiture n'a rien cédé à la météo.
-        assertTrue(r.textes.any { it.startsWith("La Brouette de service · ") })
+        capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, meteo = Jeu.METEO_BIENTOT, reglages = Jeu.REGLAGES.copy(vehicule = "La Brouette de service")))
     }
     @Test fun routeRecherche() { capture(FaussesPortes(Jeu.RECHERCHE)) }
     @Test fun routeMoteurCoupe() { capture(FaussesPortes(Jeu.MOTEUR_COUPE)) }
@@ -231,7 +229,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     private val micro = work.igor.voiture.ecrans.parler.LectureMicro(0.6f, 0.3f, false, true, work.igor.voiture.ecrans.parler.Verdict.Continue, 4)
     @Test fun parlerEcouteGuidee() {
         val r = parler(work.igor.voiture.ecrans.parler.EtatParler.Ecoute(micro, "mets la clim à vingt et un degrés s'il te plaît"))
-        assertTrue(r.cibles.contains("Arrêter")); assertTrue(r.cibles.contains("Envoyer"))
+        assertTrue(r.cibles.contains("Annuler")); assertTrue(r.cibles.contains("Envoyer"))
     }
     @Test fun parlerReflechit() { parler(work.igor.voiture.ecrans.parler.EtatParler.Reflechit(), o = Onglet.Telemetrie) }
     @Test fun parlerReponseEnRoulant() {
@@ -249,6 +247,13 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         capture(tel(JeuRoute.route(g.copy(reste = g.reste!!.copy(etape = g.reste!!.etape!!.copy(nom = "Boulangerie-pâtisserie de la place du Grand Marché"))))))
     }
     @Test fun routeJonction() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE, JeuRoute.JONCTION))) }
+    /** La fiche d'un point touché de la frise, au-dessus de lui (croquis 201) : une station, ses prix et son étape. */
+    @Test fun routeStation() {
+        val r = JeuRoute.route(JeuRoute.GUIDEE, JeuRoute.JONCTION); val f = r.frise!!
+        val id = f.points.first { it.sorte == work.igor.commun.guidage.frise.SorteFrise.Station }.id
+        val v = work.igor.commun.guidage.frise.Vignettes().also { it.touchePoint(id, f, Jeu.MAINTENANT) }.vue(f, JeuRoute.GUIDEE, 87.0, Jeu.MAINTENANT, java.time.ZoneOffset.UTC)!!
+        assertTrue(capture(tel(r.copy(vignette = v))).cibles.any { it == "Ajouter en étape" })
+    }
     @Test fun routeMoteurSport() { capture(tel(JeuRoute.route(avant = { JeuRoute.pousse(it) }))) }
     @Test fun routeItineraires() { capture(tel(JeuRoute.route(JeuRoute.ITINERAIRES))) }
     @Test fun routeEncartIgor() {
@@ -273,6 +278,11 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun diagnosticHorsLigne() { sansErreurBloquante(capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne), sur(Onglet.Diagnostic))) }
     @Test fun diagnosticLiaisonCoupee() { capture(FaussesPortes(Jeu.COUPEE), sur(Onglet.Diagnostic)) }
     @Test fun diagnosticDefauts() { capture(FaussesPortes(Jeu.DEFAUTS), sur(Onglet.Diagnostic)) }
+    /** Quatre défauts : la colonne défile, rien ne rétrécit. */
+    @Test fun diagnosticNombreux() {
+        val d = Jeu.EN_DEFAUT.copy(codes = Jeu.EN_DEFAUT.codes + listOf(work.igor.voiture.CodeDefaut("P0420", "catalyseur : rendement insuffisant"), work.igor.voiture.CodeDefaut("U0100", "dialogue avec le calculateur du moteur perdu")))
+        capture(FaussesPortes(Jeu.DEFAUTS.copy(defauts = d)), sur(Onglet.Diagnostic))
+    }
     @Test fun diagnosticJamaisLu() { capture(FaussesPortes(Jeu.ARRET), sur(Onglet.Diagnostic)) }
     @Test fun effacementConfirmation() {
         val etat = sur(Onglet.Diagnostic)

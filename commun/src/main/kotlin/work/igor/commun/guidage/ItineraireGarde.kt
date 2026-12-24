@@ -23,6 +23,8 @@ object ItineraireGarde {
     /** Les préférences d'Explorer (MemoireAndroid) et la clé ; le téléphone l'efface à « Fin de trajet ». */
     const val PREFS = "explorer_guidage"
     const val CLE = "itineraire_garde"
+    /** Le dernier guidage parti (« Reprendre le dernier guidage ») : lui reste après l'arrivée ou un arrêt. */
+    const val CLE_DERNIER = "dernier_guidage"
     const val GARDE_MS = HorsVoiture.ABANDON_MS
     private const val NOM_MAX = 80
     private const val AVANCE_MS = 5 * 60_000L
@@ -34,12 +36,12 @@ object ItineraireGarde {
         put("eviter", buildJsonArray { d.eviter.take(5).forEach { add(JsonPrimitive(it.take(20))) } })
     }.toString()
 
-    /** La destination gardée, si elle a moins de [GARDE_MS] à [maintenant] ; null sinon (vide, illisible, trop vieille). */
-    fun lis(v: String?, maintenant: Long): Destination? {
+    /** La destination gardée, si elle a moins de [gardeMs] à [maintenant] ; null sinon (vide, illisible, trop vieille). */
+    fun lis(v: String?, maintenant: Long, gardeMs: Long = GARDE_MS): Destination? {
         if (v.isNullOrBlank()) return null
         val o = runCatching { Json.parseToJsonElement(v) as? JsonObject }.getOrNull() ?: return null
         val t = (o["t"] as? JsonPrimitive)?.longOrNull ?: return null
-        if (maintenant - t > GARDE_MS || t - maintenant > AVANCE_MS) return null
+        if (maintenant - t > gardeMs || t - maintenant > AVANCE_MS) return null
         val d = lisPoint(o["d"]) ?: return null
         val etapes = (o["etapes"] as? JsonArray).orEmpty().take(3).mapNotNull(::lisPoint)
         val eviter = (o["eviter"] as? JsonArray).orEmpty().take(5).mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.take(20) }

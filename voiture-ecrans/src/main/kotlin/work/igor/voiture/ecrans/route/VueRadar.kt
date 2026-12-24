@@ -1,28 +1,19 @@
 package work.igor.voiture.ecrans.route
 
-import work.igor.theme.verre
-import work.igor.frise.*
-
-import work.igor.voiture.ecrans.BarreFluide
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -31,58 +22,57 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import work.igor.voiture.ecrans.Barlow
-import work.igor.voiture.ecrans.Couleurs
-import work.igor.voiture.ecrans.Texte
+import kotlin.math.max
+import work.igor.frise.*
+import work.igor.frise.PictoRoute
+import work.igor.voiture.ecrans.Fluidite
+import work.igor.voiture.ecrans.Jauge
+import work.igor.voiture.ecrans.Mot
+import work.igor.voiture.ecrans.Nombre
+import work.igor.voiture.ecrans.Pan
+import work.igor.voiture.ecrans.Tons
+import work.igor.voiture.ecrans.bosse
+import work.igor.voiture.ecrans.lettres
 import work.igor.voiture.guidage.NiveauRadar
 import work.igor.voiture.guidage.PanneauRadar
 import work.igor.voiture.guidage.VueRadar
 
 /*
- * Le radar en gros (croquis 68, écran 3 ; igor-drive-card de l'original, n° 38 à 40) : le panneau rond de la limite
- * (« ? » sans limite), ou le triangle de danger pour un feu rouge ou un passage à niveau ; la nature (« Radar fixe »),
- * la distance, la barre qui se remplit en approchant, « 96 km/h · ralentissez de 6 km/h ». Fond ambre à la limite,
- * rouge au-dessus. Sans téléphone : la note « position de l'autoradio, moins précise ». Aucun geste.
- *
- * Montage (assembleur) : tout le milieu (la frise reste dessous), quand `VueMilieu.vue(…).milieu` est
- * `Milieu.Radar` (`CadreRadar(milieu.vue)`).
+ * Le radar en gros, au milieu de l'écran Route (la frise reste dessous) : le panneau rond de la limite (« ? » sans limite),
+ * ou le triangle de danger pour un feu rouge ou un passage à niveau. Sans téléphone : la note « position de l'autoradio,
+ * moins précise ». Aucun geste.
  */
 
-/** Le radar à venir, sur toute la place donnée ; tout se resserre quand elle manque (la planche du croquis : 360 dp de haut). */
+/**
+ * Le radar à venir (croquis 201) : le grand panneau dans son disque, la nature, la distance, la jauge qui se remplit et ce
+ * qu'il y a à faire. Rouge au-dessus de la limite, ambre sinon.
+ */
 @Composable
 fun CadreRadar(vue: VueRadar, modifier: Modifier = Modifier) {
-    val k = if (vue.niveau == NiveauRadar.Rouge) Couleurs.rouge else Couleurs.ambre
-    // Croquis 175 : une alerte est une plaque de verre que traverse sa couleur (ambre, ou rouge quand on va trop vite).
-    BoxWithConstraints(modifier.verre(16.dp, allume = k)) {
-        val e = (maxHeight.value / 360f).coerceIn(0.55f, 1f)
-        Texte("radar", 13, Couleurs.texte, FontWeight.Medium, lignes = 1, modifier = Modifier.padding(start = 14.dp, top = 10.dp))
-        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = (12 * e).dp), verticalArrangement = Arrangement.spacedBy((8 * e).dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Panneau(vue, (128 * e).dp)
-                Column(Modifier.padding(start = (26 * e).dp)) {
-                    Texte(vue.quoi, (22 * e).toInt(), k, FontWeight.Medium, lignes = 1)
-                    val (chiffre, unite) = coupeDistance(vue.distance)
-                    Text(
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(fontSize = (64 * e).sp, fontWeight = FontWeight.Light)) { append(chiffre) }
-                            if (unite.isNotEmpty()) withStyle(SpanStyle(color = Couleurs.pale, fontSize = (22 * e).sp)) { append(" $unite") }
-                        },
-                        maxLines = 1, softWrap = false, style = TextStyle(color = Couleurs.texte, fontFamily = Barlow, lineHeight = (66 * e).sp),
-                    )
-                }
-            }
+    val rouge = vue.niveau == NiveauRadar.Rouge
+    val k = if (rouge) Tons.rougeMot else Tons.or
+    Row(modifier, Arrangement.spacedBy(42.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        Box(Modifier.size(236.dp).bosse(118.dp), Alignment.Center) { Panneau(vue, 192.dp) }
+        // La colonne garde la largeur de la jauge : le panneau reste à sa place, quel que soit le message.
+        Column(Modifier.width(250.dp)) {
+            Mot(vue.quoi, 22f, k, FontWeight.Medium)
+            val (chiffre, unite) = coupeDistance(vue.distance)
+            Nombre(chiffre, 82, unite, interligne = 1.05f, tailleUnite = 26f)
             // La barre glisse d'une seconde à l'autre (le pilote la donne une fois par seconde) au lieu de sauter.
-            BarreFluide(vue.barre.toFloat(), k, Modifier.fillMaxWidth(0.82f).height((14 * e).dp), fond = Color.White.copy(alpha = 0.08f), rayon = 7.dp)
-            Text(vue.message, maxLines = 2, style = TextStyle(color = k, fontSize = (24 * e).sp, fontFamily = Barlow, textAlign = TextAlign.Center, lineHeight = (28 * e).sp))
-            vue.note?.let { Texte(it, 14, Couleurs.pale, lignes = 1, centre = true) }
+            Jauge(vue.barre.toFloat(), if (rouge) Tons.rouge else Tons.or, Modifier.padding(top = 10.dp, bottom = 12.dp).width(250.dp), Fluidite.SUIVI_MS)
+            // Ce qui commande, dans la couleur de l'alerte.
+            val (dit, fais) = phraseRadar(vue.message)
+            Text(buildAnnotatedString {
+                append(dit)
+                if (fais.isNotEmpty()) { append(" : "); withStyle(SpanStyle(color = k, fontWeight = FontWeight.Medium)) { append(fais) } }
+            }, Modifier.wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = 280.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = lettres(20f))
+            vue.note?.let { Mot(it, 15f, Tons.gris, modifier = Modifier.padding(top = 4.dp).wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = 280.dp), lignes = 2) }
         }
     }
 }
@@ -91,13 +81,7 @@ fun CadreRadar(vue: VueRadar, modifier: Modifier = Modifier) {
 @Composable
 private fun Panneau(vue: VueRadar, taille: Dp) {
     when (vue.panneau) {
-        PanneauRadar.Limite -> Box(
-            Modifier.size(taille).clip(RoundedCornerShape(50)).background(Color(0xFFC8102E)).padding(taille * 0.1f).clip(RoundedCornerShape(50)).background(Color.White),
-            contentAlignment = Alignment.Center,
-        ) {
-            val t = vue.limite?.toString() ?: "?"
-            Text(t, maxLines = 1, style = TextStyle(color = Color(0xFF111111), fontSize = (taille.value * (if (t.length >= 3) 0.32f else 0.4f)).sp, fontWeight = FontWeight.Medium, fontFamily = Barlow))
-        }
+        PanneauRadar.Limite -> Pan(vue.limite?.toString() ?: "?", taille, 22.dp, 84f, creuse = true)
         PanneauRadar.Feu, PanneauRadar.PassageANiveau -> Box(Modifier.size(taille), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(taille)) {
                 val w = size.width
@@ -119,4 +103,11 @@ private fun Panneau(vue: VueRadar, taille: Dp) {
             if (vue.panneau == PanneauRadar.PassageANiveau) PictoRoute("train", Color(0xFF111111), taille * 0.36f, Modifier.padding(top = taille * 0.2f))
         }
     }
+}
+
+/** « 96 km/h · ralentissez de 6 km/h » se lit « Vous roulez à 96 : 6 de trop » ; un autre message reste tel quel. */
+internal fun phraseRadar(m: String): Pair<String, String> {
+    val v = Regex("""^(\d+) km/h · (.+)$""").find(m) ?: return m to ""
+    val trop = Regex("""^ralentissez de (\d+) km/h$""").find(v.groupValues[2])
+    return "Vous roulez à ${v.groupValues[1]}" to (trop?.let { "${it.groupValues[1]} de trop" } ?: v.groupValues[2])
 }

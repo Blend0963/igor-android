@@ -93,6 +93,34 @@ class AskActivity : ComponentActivity() {
     /** L'autoradio : la voix seulement (jamais de clavier), son micro et ses seuils (voir [Micro]). */
     private var attendre = false
     private val autoradio by lazy { DeviceRules.car(Store(applicationContext).role) }
+    /** Le téléphone : le volet est une carte posée au-dessus de la page (croquis 205) ; ailleurs, il tient tout le bas. */
+    private val carte by lazy { val s = Store(applicationContext); !autoradio && !DeviceRules.modeTablette(s.role, s.vues) }
+    /** L'écran entier (dp), dont la carte prend ses mesures : sa fenêtre à elle ne fait que sa taille. */
+    private var ecran by mutableStateOf(androidx.compose.ui.unit.DpSize.Zero)
+
+    private fun placeVolet(): work.igor.telephone.page205.PlaceVolet {
+        val c = resources.configuration; val d = resources.displayMetrics.density
+        // La barre de geste d'Android, sous la carte.
+        val barre = if (android.os.Build.VERSION.SDK_INT >= 30) windowManager.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars()).bottom / d
+        else resources.getIdentifier("navigation_bar_height", "dimen", "android").let { if (it != 0) resources.getDimensionPixelSize(it) / d else 0f }
+        return work.igor.telephone.page205.PlaceVolet.de(c.screenWidthDp.toFloat(), barre)
+    }
+
+    /** La fenêtre prend la taille de la carte, à sa place. Quand on écrit, elle descend jusqu'au clavier. */
+    private fun poseCarte() {
+        val c = resources.configuration; val d = resources.displayMetrics.density; val p = placeVolet()
+        ecran = androidx.compose.ui.unit.DpSize(androidx.compose.ui.unit.Dp(c.screenWidthDp.toFloat()), androidx.compose.ui.unit.Dp(c.screenHeightDp.toFloat()))
+        window.setGravity(android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL)
+        window.setLayout(Math.round(p.largeur * d), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        val bas = if (state is AskState.Typing) 0 else Math.round(p.bas * d)
+        if (window.attributes.y != bas) window.attributes = window.attributes.also { it.y = bas }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Plié, déplié, tourné : la carte reprend sa place.
+        if (carte && Store(applicationContext).saved != null) poseCarte()
+    }
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listen() else state = Micro.repli(autoradio, "Le micro n'est pas autorisé pour Igor.")
@@ -115,13 +143,18 @@ class AskActivity : ComponentActivity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         val densite = resources.displayMetrics.density
-        verre = VerreFenetre(window, ARRONDI_VOLET.value * densite).also { v -> palier = v.ouvre { palier = it } }
+        if (carte) poseCarte()
+        verre = VerreFenetre(window, (if (carte) placeVolet().rayon else ARRONDI_VOLET.value) * densite).also { v -> palier = v.ouvre { palier = it } }
         val reduit = mouvementsReduits(this)
         poseIgor {
+            val ecrit = state is AskState.Typing
+            LaunchedEffect(ecrit) { if (carte) poseCarte() }
             val voice by Recorder.level.collectAsState()
             AskVolet(
                 state, voice,
                 seuil = Micro.seuil(autoradio), reduit = reduit, clavier = !autoradio,
+                ecran = if (carte) ecran else null,
+                onDiscussion = { startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_TALK, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() },
                 // Écrire : le volet ne se retire plus de lui-même.
                 onTyped = { closing?.cancel(); state = AskState.Typing(it) },
                 onSend = { (state as? AskState.Typing)?.text?.takeIf { it.isNotBlank() }?.let(::ask) },
@@ -439,6 +472,9 @@ internal fun AskVolet(
     /** Ce que l'appareil sait flouter derrière la fenêtre ; [onFlou] : le rayon voulu (dp), à chaque changement. */
     palier: work.igor.commun.theme.PalierVerre = work.igor.commun.theme.PalierVerre.Plein,
     onFlou: (Float) -> Unit = {},
+    /** La carte du téléphone (croquis 205), mesurée sur cet écran ; null : le volet qui tient tout le bas. */
+    ecran: androidx.compose.ui.unit.DpSize? = null,
+    onDiscussion: (() -> Unit)? = null,
     /** Le verre à cet instant, pour les captures (0 : plein, 1 : translucide). */
     verreFige: Float? = null,
 ) {
@@ -460,6 +496,7 @@ internal fun AskVolet(
     var oeil by remember { mutableStateOf<Offset?>(null) }
     var origine by remember { mutableStateOf(Offset.Zero) }
     var finMs by remember { mutableLongStateOf(0L) }
+    val diametre = ecran?.let { androidx.compose.ui.unit.Dp(66f * work.igor.commun.ecran.MesuresCroquis.unite(it.width.value)) } ?: OEIL
     val enFin = fin || finFige != null
     val t = finFige ?: finMs
     // Pendant la fin, le volet s'efface à mesure que le trait descend (en fondu, si les animations sont supprimées).
@@ -474,21 +511,28 @@ internal fun AskVolet(
     Box(Modifier.onGloballyPositioned { origine = it.positionInRoot() }) {
         Column(Modifier.graphicsLayer { alpha = opacite * if (floute) entree.value else 1f }) {
             // Room above, for the panel to go past its place (the window is only as tall as its content).
-            if (!flou || still) Spacer(Modifier.height(SPRING_ROOM))
+            if (ecran == null && (!flou || still)) Spacer(Modifier.height(SPRING_ROOM))
             Box(
                 Modifier
                     .graphicsLayer {
                         if (floute) return@graphicsLayer
+                        // La carte ne touche pas le bas : elle monte un peu et apparaît, sans jamais laisser de vide dessous.
+                        if (ecran != null) { translationY = (1f - lift.value) * 40.dp.toPx(); alpha = lift.value.coerceIn(0f, 1f); return@graphicsLayer }
                         val v = lift.value
                         // Below its place it comes up its whole height; past it, only a little (a third).
                         translationY = if (v <= 1f) (1f - v) * size.height else (-(v - 1f) * size.height / 3f).coerceAtLeast(-SPRING_ROOM.toPx())
                     }
                     // While past its place, its own colour fills the bottom: nothing of the window shows under it.
-                    .drawBehind { if (lift.value > 1f && !floute) drawRect(teinteVolet(0f), Offset(0f, size.height), Size(size.width, SPRING_ROOM.toPx())) }
+                    .drawBehind { if (ecran == null && lift.value > 1f && !floute) drawRect(teinteVolet(0f), Offset(0f, size.height), Size(size.width, SPRING_ROOM.toPx())) }
                     .clickable(interactionSource = null, indication = null, onClick = onTouch)
                     .pointerInput(Unit) { detectVerticalDragGestures { _, drag -> if (drag > 18) onDragDown() } },
             ) {
-                AskPanel(
+                if (ecran != null) work.igor.telephone.page205.AuxMesures(ecran.width, ecran.height) {
+                    work.igor.telephone.page205.VoletIgor(
+                        state, onTyped, onSend, onListen, voice, reduit, enFin, { oeil = it }, onKeyboard, onDragDown, onDiscussion, onDeezer, pieces, ::teinte,
+                        monte = { if (floute) (1f - lift.value) * work.igor.commun.theme.VerreAssistant.MONTEE_DP else 0f },
+                    )
+                } else AskPanel(
                     state, onTyped = onTyped, onSend = onSend, onListen = onListen,
                     voice = voice, pop = true, onKeyboard = onKeyboard, clavier = clavier,
                     seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer, pieces = pieces, onAnnuler = onDragDown, verre = ::teinte,
@@ -497,8 +541,8 @@ internal fun AskVolet(
             }
         }
         when {
-            finFige != null -> FinVolet(finFige, reduit, Modifier.matchParentSize(), oeil?.minus(origine), OEIL)
-            fin -> FinVoletOverlay(reduit, onFini, Modifier.matchParentSize(), oeil?.minus(origine), OEIL, onAvance = { finMs = it })
+            finFige != null -> FinVolet(finFige, reduit, Modifier.matchParentSize(), oeil?.minus(origine), diametre)
+            fin -> FinVoletOverlay(reduit, onFini, Modifier.matchParentSize(), oeil?.minus(origine), diametre, onAvance = { finMs = it })
         }
     }
 }

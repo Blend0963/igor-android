@@ -50,7 +50,9 @@ class LiaisonCarte(
             val soleil = combine(ici, minute) { p, t -> Eclairage.AUTO.resolu(t, p, heureLocale()) }
             val deporte = etat.trajetEnCours.debut.map { it != null }
             val noire = combine(PontGuidage.carteNoire, deporte) { n, d -> n && d }
-            combine(soleil, noire) { e, n -> if (n) Eclairage.NUIT to true else e to false }
+            // Croquis 200 : sur le téléphone, Explorer est à la nuit, à toute heure (la carte Sport garde le soleil).
+            val nuitSeule = combine(androidx.compose.runtime.snapshotFlow { carte.bloc != null }, ec.mode) { b, m -> b && m != ModeCarte.SPORT }
+            combine(soleil, noire, nuitSeule) { e, n, b -> (if (n || b) Eclairage.NUIT else e) to n }
                 .distinctUntilChanged()
                 .collect { (e, n) -> carte.carteNoire(n); carte.lumiere(e); ec.lumiereMontree(e) }
         }

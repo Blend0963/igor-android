@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +71,20 @@ fun ActualitesPage(onRetour: () -> Unit) {
     }
     LaunchedEffect(Unit) { relis() }
 
+    if (work.igor.telephone.page205.dansLeSocle) {
+        val e = etat
+        val texte by work.igor.telephone.coeur.LectureVoix.texte.collectAsState()
+        var dit by remember { mutableStateOf<String?>(null) }
+        work.igor.telephone.page205.PageActualites(
+            work.igor.telephone.page205.EtatPageActualites((e as? Etat.Pret)?.themes, choisi, (e as? Etat.Erreur)?.raison, texte != null, dit),
+            work.igor.telephone.page205.GestesActualites(
+                onTheme = { choisi = it }, onOuvrir = { l -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+                onLire = { t -> dit = null; if (texte != null) work.igor.telephone.coeur.LectureVoix.arrete() else work.igor.telephone.coeur.LectureVoix.bascule(ctx, t) { dit = it } },
+                onReessayer = { scope.launch { etat = Etat.Chargement; relis() } },
+            ), System.currentTimeMillis(), ZoneId.systemDefault(),
+        )
+        return
+    }
     PageCoeur {
         EnteteCoeur("Actualités", onRetour)
         when (val e = etat) {

@@ -264,7 +264,7 @@ private fun Semaine(d: DonneesSante, zone: ZoneId) {
 
 /** Le cœur en plein écran (croquis 84, écran 2) : le direct n'existe que page ouverte. */
 @Composable
-fun CoeurVue(d: DonneesSante, onRetour: () -> Unit) {
+fun CoeurVue(d: DonneesSante, enPlus: (@Composable () -> Unit)? = null, onRetour: () -> Unit) {
     val bpm = d.bpmDirect
     val zones = Zones.de(d.zonesMax, d.aujourdhui?.bpmMax)
     Column(Modifier.fillMaxWidth().defileSansCouper().padding(bottom = 16.dp)) {
@@ -284,6 +284,7 @@ fun CoeurVue(d: DonneesSante, onRetour: () -> Unit) {
         Tuile(bpm?.let { "Zone · ${Zones.NOMS[zones.zone(it) - 1]}" } ?: "Zones", Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
             Legende(Zones.NOMS, Modifier.padding(top = 8.dp), repere = bpm?.let { (zones.zone(it) - 0.5f) / 5f })
         }
+        enPlus?.invoke()
         Tuile("Me prévenir", Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
             Text("au repos au-dessus de ${d.seuils.haut} bpm pendant ${d.seuils.minutes} min", style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 6.dp))
             Text("en dessous de ${d.seuils.bas} bpm pendant ${d.seuils.minutes} min, éveillé", style = txt.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 4.dp))

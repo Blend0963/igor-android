@@ -120,15 +120,19 @@ fun touchePoint(etat: ExplorerEtat, f: FriseTrajet?): (String) -> Unit {
  * jusqu'à l'arrivée ; chacune se touche.
  */
 @Composable
-fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String) -> Unit, modifier: Modifier = Modifier, debut: Color = Couleurs.trajetArrivee) {
+fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String) -> Unit, modifier: Modifier = Modifier, debut: Color = Couleurs.trajetArrivee,
+    /** Croquis 200 : un filet plus clair, les pastilles cerclées de leur couleur entière. */
+    franche: Boolean = false,
+) {
+    val filet = if (franche) "#77736b" else FILET_FRISE
     val t = LocalTeinte.current
     val mesure = rememberTextMeasurer()
     val arrivee = Couleurs.trajetArrivee
     val vueFrise = f?.frise
-    val arrets = remember(vueFrise, debut, arrivee) {
+    val arrets = remember(vueFrise, debut, arrivee, filet) {
         // Croquis 172 (« f-fr ») : un filet neutre ; seuls les ralentis et les bouchons le colorent, sur leur longueur.
-        (if (vueFrise != null) CouleursTrajet.frise(vueFrise, FILET_FRISE, FILET_FRISE, avecTrafic = true)
-        else listOf(0.0 to FILET_FRISE, 1.0 to FILET_FRISE)).map { (x, c) -> x.toFloat() to couleurFrise(c) }
+        (if (vueFrise != null) CouleursTrajet.frise(vueFrise, filet, filet, avecTrafic = true)
+        else listOf(0.0 to filet, 1.0 to filet)).map { (x, c) -> x.toFloat() to couleurFrise(c) }
     }
     BoxWithConstraints(modifier.height(HAUT)) {
         val l = maxWidth
@@ -154,17 +158,17 @@ fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String)
             for (p in meteos.asReversed()) {
                 val c = Offset(px(p.x).toPx(), y)
                 if (p.id == choisi) drawCircle(t.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
-                pastilleAuTrait(p.icone, c, r)
+                pastilleAuTrait(p.icone, c, r, franche = franche)
             }
             for (g in v.groupes.asReversed()) {
                 val s = g.second ?: continue
                 val c = Offset(px(g.x).toPx() + 12.dp.toPx(), y + 10.dp.toPx())
-                pastilleAuTrait(s, c, 8.dp.toPx(), if (g.passe) 0.4f else 1f)
+                pastilleAuTrait(s, c, 8.dp.toPx(), if (g.passe) 0.4f else 1f, franche = franche)
             }
             for (g in v.groupes.asReversed()) {
                 val c = Offset(px(g.x).toPx(), y)
                 if (g.id == choisi) drawCircle(t.texte, r + 4.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
-                pastilleAuTrait(g.principal, c, r, if (g.passe) 0.4f else 1f, bat = g.bat)
+                pastilleAuTrait(g.principal, c, r, if (g.passe) 0.4f else 1f, bat = g.bat, franche = franche)
                 if (g.compte > 1) badge(mesure, g.compte, c + Offset(r * 0.78f, -r * 0.78f), 8.dp.toPx(), 11.5f, Barlow)
             }
         }
@@ -178,7 +182,7 @@ fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String)
  * La couleur dit l'état : l'ambre prévient (radar, ralenti, vent), le rouge alerte (bouchon), le bleu pour la pluie et
  * le verglas, l'ivoire pour l'étape et l'arrivée ; le reste (station, péage…) est neutre. [bat] : un cercle plus épais.
  */
-private fun DrawScope.pastilleAuTrait(i: IconeFrise, centre: Offset, rayon: Float, alpha: Float = 1f, bat: Boolean = false) {
+private fun DrawScope.pastilleAuTrait(i: IconeFrise, centre: Offset, rayon: Float, alpha: Float = 1f, bat: Boolean = false, franche: Boolean = false) {
     val (k, cercle) = when (i.teinte) {
         TeinteFrise.Radar, TeinteFrise.Vent, TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> Teintes.ambre to Teintes.ambre.copy(alpha = .6f)
         TeinteFrise.Bouchon -> Teintes.rougeClair to Teintes.rouge.copy(alpha = .7f)
@@ -189,7 +193,7 @@ private fun DrawScope.pastilleAuTrait(i: IconeFrise, centre: Offset, rayon: Floa
     val fond = work.igor.theme.Teintes.jeton
     val trait = (if (bat) 3f else 1.5f) * density
     drawCircle(fond, rayon, centre, alpha = alpha)
-    drawCircle(cercle, rayon - trait / 2, centre, alpha = alpha, style = Stroke(trait))
+    drawCircle(if (franche && cercle.alpha > .3f) k else cercle, rayon - trait / 2, centre, alpha = alpha, style = Stroke(trait))
     // Le dessin au trait du croquis 172 quand il existe (16 dp dans 30) ; sinon celui de la frise.
     val trace = TRACES_FRISE[i]
     if (trace == null) {
@@ -202,6 +206,24 @@ private fun DrawScope.pastilleAuTrait(i: IconeFrise, centre: Offset, rayon: Floa
                 drawPath(trace.first, k, alpha = alpha, style = Stroke(PictosTrait.LARGEUR, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 trace.second?.let { drawPath(it, k, alpha = alpha) }
             }
+        }
+    }
+}
+
+/** Le même dessin au trait, seul, dans une ligne (croquis 200, « SUR LE TRAJET ») ; sans dessin au trait, celui de la frise. */
+@Composable
+internal fun IconeAuTrait(i: IconeFrise, taille: Dp) {
+    val k = when (i.teinte) {
+        TeinteFrise.Radar, TeinteFrise.Vent, TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> Teintes.ambre
+        TeinteFrise.Bouchon -> Teintes.rougeClair
+        TeinteFrise.Pluie, TeinteFrise.Verglas, TeinteFrise.Orage -> Teintes.bleu
+        else -> Teintes.texte
+    }
+    val trace = TRACES_FRISE[i] ?: return work.igor.frise.IconeDessinee(i, k, taille)
+    Canvas(Modifier.size(taille)) {
+        scale(size.width / 24f, pivot = Offset.Zero) {
+            drawPath(trace.first, k, style = Stroke(PictosTrait.LARGEUR, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            trace.second?.let { drawPath(it, k) }
         }
     }
 }

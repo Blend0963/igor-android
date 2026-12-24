@@ -55,6 +55,12 @@ fun PositionSettings(status: PositionSender.Status? = null, onChange: (Boolean) 
     }
     val askForeground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grant = grantOf(context); onChange(on) }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { grant = grantOf(context); onChange(on) }
+    if (work.igor.telephone.page205.dansLeSocle) return work.igor.telephone.page205.LignePosition(
+        on, grant, statusText(status),
+        onChange = { v -> on = v; prefs.phonePosition = v; if (v && grant == LocationGrant.None) askForeground.launch(LocationAccess.foreground); onChange(v) },
+        onDroit = { askForeground.launch(LocationAccess.foreground) },
+        onToujours = LocationAccess.background?.let { p -> { askBackground.launch(p) } },
+    )
     PositionSettingsView(
         on = on, grant = grant, status = status,
         onToggle = { v ->

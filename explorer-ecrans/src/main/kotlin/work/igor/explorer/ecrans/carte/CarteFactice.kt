@@ -11,6 +11,8 @@ import work.igor.commun.explorer.PointGeo
  * ([touche], [glisse], [recoit]). Sert aussi de carte aux captures (FondFactice la dessine).
  */
 class CarteFactice : Carte {
+    /** La maquette de la ville (croquis 200), si un essai en donne une ; sinon l'écran sans elle. */
+    override var bloc: work.igor.explorer.ecrans.bloc.MoteurBloc? = null
     var eclairage: Eclairage? = null; private set
     var calques: Set<Calque> = emptySet(); private set
     var vue3d: Boolean? = null; private set

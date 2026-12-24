@@ -189,6 +189,14 @@ private fun NotLiveDot() {
     }
 }
 
+/** Une vue de la maison seule, telle quelle (le socle du croquis 205 l'accueille entre ses onglets et sa barre). */
+@Composable
+internal fun VueDuTableau(view: work.igor.commun.View, env: CardEnv, accueil: Boolean, maintenant: LocalDateTime? = null) {
+    var lu by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(maintenant) { while (maintenant == null) { delay(60_000L - System.currentTimeMillis() % 60_000L); lu = LocalDateTime.now() } }
+    ViewPage(view, env, accueil, maintenant ?: lu)
+}
+
 /** One view: its columns side by side when the screen allows (the Fold open), one under the other otherwise. */
 @Composable
 private fun ViewPage(view: work.igor.commun.View, env: CardEnv, home: Boolean, now: LocalDateTime, fill: Boolean = false, tablette: Boolean = false) {
@@ -348,9 +356,10 @@ private fun Tabs(board: Board, tabs: List<Onglet>, current: String?, onView: (St
 
 /**
  * Une page de l'application parmi les onglets de la maison : son chemin (qui ne ressemble à aucune vue, « igor:… »),
- * son nom, et son contenu, qui sait s'il est la page regardée.
+ * son nom, et son contenu, qui sait s'il est la page regardée. [redessinee] : son contenu est déjà celui du croquis 205
+ * (page205.PageObjet), le socle du téléphone le montre à même le fond.
  */
-data class ExtraPage(val path: String, val title: String, val content: @Composable (visible: Boolean) -> Unit)
+data class ExtraPage(val path: String, val title: String, val redessinee: Boolean = false, val content: @Composable (visible: Boolean) -> Unit)
 
 /** Un onglet de la rangée : une vue de la maison, ou une page de l'application. */
 private sealed interface Onglet {

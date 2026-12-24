@@ -179,6 +179,17 @@ fun SanteOnglet(c: CarnetMontre, visible: Boolean) {
     }
     val d = c.sante.copy(montre = etat, direct = pouls)
     val nuit = if (detailNuit) Sommeil.choisie(d.resume?.nuits.orEmpty(), nuitId) else null
+    // Le téléphone (croquis 205) : la page du socle, et le cœur ou la nuit en entier par-dessus.
+    if (work.igor.telephone.page205.dansLeSocle) {
+        work.igor.telephone.page205.PageSante(d, ongletSante, work.igor.telephone.page205.GestesSante({ ongletSante = it }, { coeur = true }, { nuitId = it }, { detailNuit = true }), System.currentTimeMillis(), zone, nuitId)
+        if (coeur || nuit != null) work.igor.telephone.page205.ParDessus(plein = true) {
+            work.igor.telephone.page205.EcranEntier {
+                if (coeur) CoeurVue(d, enPlus = { work.igor.telephone.page205.CoeurEnPlus(d, System.currentTimeMillis()) }) { coeur = false }
+                else NuitVue(nuit!!, d.resume?.jours.orEmpty().flatMap { it.points }, zone, { detailNuit = false })
+            }
+        }
+        return
+    }
     when {
         coeur -> CoeurVue(d) { coeur = false }
         nuit != null -> NuitVue(nuit, d.resume?.jours.orEmpty().flatMap { it.points }, zone, { detailNuit = false })

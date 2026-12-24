@@ -1,107 +1,72 @@
 package work.igor.voiture.ecrans.route
 
-import work.igor.theme.defileSansCouper
-import work.igor.voiture.ecrans.relief
-import work.igor.theme.verre
-import work.igor.voiture.ecrans.BarreFluide
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import work.igor.voiture.ecrans.CIBLE
-import work.igor.voiture.ecrans.Couleurs
-import work.igor.voiture.ecrans.Grand
-import work.igor.voiture.ecrans.Texte
-import work.igor.voiture.ecrans.cible
+import kotlin.math.min
+import work.igor.voiture.ecrans.Fluidite
+import work.igor.voiture.ecrans.Jauge
+import work.igor.voiture.ecrans.Mot
+import work.igor.voiture.ecrans.Nombre
+import work.igor.voiture.ecrans.Tons
+import work.igor.voiture.ecrans.bosse
+import work.igor.voiture.ecrans.teinte
+import work.igor.voiture.ecrans.touche
 import work.igor.voiture.guidage.VueItineraires
 import work.igor.voiture.guidage.VueOption
 
 /*
- * Croquis 68, écran 5 : le choix entre les itinéraires proposés par le téléphone (inventaire n° 36), au milieu de
- * l'écran Route. Durée en grand, nom, puis « km · péage · ZFE · total · météo » (le détail préparé par
- * `voiture/…/guidage/VueMilieu.kt`), les bouchons à droite (« +6 min » ambre, « fluide » vert), le premier liseré, le
- * compte à rebours « sans choix, le premier est pris dans 18 s ». Jusqu'à 5 itinéraires : les lignes se resserrent,
- * jamais sous 60 (48 dp sur l'écran 1280 × 720). La météo de l'arrivée en tête, plutôt que sur chaque ligne.
+ * Le choix entre les itinéraires proposés par le téléphone, au milieu de l'écran Route : la durée en grand, le nom, puis
+ * « km · péage · ZFE · total · météo » (préparé par `voiture/…/guidage/VueMilieu.kt`), les bouchons à droite, le premier
+ * teinté, et le compte à rebours « sans choix, le premier est pris dans 18 s ».
  */
 
 /** Le compte à rebours de l'original : sans choix, le téléphone prend le premier au bout de 25 s. */
 const val ITINERAIRES_DELAI_S = 25
 
-/** La hauteur d'une ligne selon leur nombre et la place : 84 pour trois, jamais moins de 60. */
-internal fun hauteurOption(n: Int, place: Dp): Dp {
-    if (n <= 0) return CIBLE
-    val ecarts = 8.dp * (n - 1)
-    return ((place - ecarts) / n).coerceIn(CIBLE, 84.dp)
-}
-
 /**
- * Les itinéraires proposés. [vue] : `Milieu.Itineraires(vue)` de la vue du milieu ; [onChoix] : le rang touché (le
- * geste vient de `MilieuAuto.choisit(n, trame, maintenant)`) ; [meteoArrivee] : « pluie à l'arrivée », en tête.
+ * Les itinéraires proposés (croquis 201), cinq au plus, qui se partagent la hauteur. [vue] : `Milieu.Itineraires(vue)` de la
+ * vue du milieu ; [onChoix] : le rang touché (le geste vient de `MilieuAuto.choisit(n, trame, maintenant)`).
  */
 @Composable
-fun ChoixItineraires(vue: VueItineraires, onChoix: (Int) -> Unit, meteoArrivee: String? = null, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().relief(16.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Texte(vue.titre.replaceFirstChar { it.uppercase() } + " · proposés par le téléphone", 14, Couleurs.pale, FontWeight.Medium, lignes = 1, modifier = Modifier.weight(1f))
-            if (!meteoArrivee.isNullOrBlank()) {
-                PictoTrace(TracesRoute.PLUIE, Couleurs.bleu, 16.dp, Modifier.padding(start = 8.dp, end = 5.dp))
-                Texte(meteoArrivee, 14, Couleurs.bleu, lignes = 1)
-            }
+fun ChoixItineraires(vue: VueItineraires, onChoix: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize(), Arrangement.spacedBy(14.dp)) {
+        val options = vue.options.take(5)
+        val serre = options.size > 3
+        Column(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(if (serre) 10.dp else 14.dp)) {
+            options.forEachIndexed { i, o -> Option(o, serre, Modifier.fillMaxWidth().weight(1f)) { onChoix(i) } }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val options = vue.options.take(5)
-            val h = hauteurOption(options.size, maxHeight)
-            // Trop peu de place pour cinq lignes de 60 : la liste glisse sous le doigt.
-            Column(Modifier.defileSansCouper(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                options.forEachIndexed { i, o -> Option(o, h) { onChoix(i) } }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Texte(vue.note, 14, Couleurs.pale, lignes = 1, modifier = Modifier.padding(end = 12.dp))
-            val part = (vue.resteS.toFloat() / ITINERAIRES_DELAI_S).coerceIn(0f, 1f)
-            BarreFluide(part, Couleurs.cyan, Modifier.weight(1f).height(4.dp))
+        Row(Modifier.fillMaxWidth().height(30.dp).padding(horizontal = 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Mot(MotsColonne.majuscule(vue.note), 16f, Tons.gris)
+            Jauge((vue.resteS.toFloat() / ITINERAIRES_DELAI_S).coerceIn(0f, 1f), Tons.bleu, Modifier.weight(1f), Fluidite.SUIVI_MS)
         }
     }
 }
 
 @Composable
-private fun Option(o: VueOption, hauteur: Dp, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(14.dp)
-    val compacte = hauteur < 72.dp
+private fun Option(o: VueOption, serre: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(hauteur).verre(14.dp, allume = if (o.premier) Couleurs.cyan else null)
-            .cible("${o.nom}, ${o.duree}", onClick = onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        modifier.then(if (o.premier) Modifier.teinte(Tons.bleu, 24.dp) else Modifier.bosse(24.dp)).touche("${o.nom}, ${o.duree}", onClick = onClick).padding(horizontal = 26.dp),
+        Arrangement.spacedBy(if (serre) 18.dp else 26.dp), Alignment.CenterVertically,
     ) {
         val (n, u) = morceauxDuree(o.duree)
-        Box(Modifier.width(if (compacte) 92.dp else 104.dp)) { Grand(n, u, if (compacte) 32 else 40) }
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-            Texte(o.nom, if (compacte) 17 else 19, lignes = 1)
-            if (o.detail.isNotEmpty()) Texte(o.detail, 13, Couleurs.pale, lignes = 1)
+        Nombre(n, if (serre) 42 else if (u.isEmpty()) 44 else 62, u, modifier = Modifier.width(132.dp))
+        Column(Modifier.weight(1f)) {
+            Mot(o.nom, if (serre) 20f else 23f, poids = FontWeight.Medium)
+            if (o.detail.isNotEmpty()) Mot(o.detail, if (serre) 16f else 18f, Tons.gris, modifier = Modifier.padding(top = 3.dp), lignes = if (serre) 1 else 2)
         }
-        val k = if (o.fluide) Couleurs.vert else Couleurs.ambre
-        Box(Modifier.clip(RoundedCornerShape(9.dp)).background(Couleurs.teinte(k, 0.2f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
-            Texte(o.trafic, 14, k, lignes = 1)
-        }
+        Mot(o.trafic, 18f, if (o.fluide) Tons.vert else Tons.or, FontWeight.Medium)
     }
 }
 

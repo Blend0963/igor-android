@@ -424,7 +424,8 @@ class LiaisonTrajets(
     }
 
     // --- le mode trajet (socle) ---
-    private suspend fun modeTrajet() {
+    private suspend fun modeTrajet(): Unit = kotlinx.coroutines.coroutineScope {
+        launch { etat.carte.position.collect { p -> if (p != null) etat.trajetEnCours.position(p.instant, p.point, p.vitesse, p.precision) } }
         var avant: TrajetEnCoursInfo? = null
         // Relié à la voiture, plus de tracé rouge derrière la flèche (demande du 20 décembre 2026) : il cachait la route.
         // L'enregistrement continue ; la couche reste vide.
@@ -432,6 +433,8 @@ class LiaisonTrajets(
             val e = etat.trajetEnCours
             e.trace.value = i?.trace.orEmpty(); e.debut.value = i?.debut; e.distanceM.value = i?.distanceM ?: 0.0; e.horsLigne.value = i?.horsLigne ?: false
             carte.lignes(Couche.TRACE, emptyList())
+            // Le trajet de la voiture prend la suite de celui commencé à la main.
+            if (i != null) e.termine()
             if (i != null && avant == null) etat.passeEnMode(ModeExplorer.TRAJET)
             if (i == null && avant != null && etat.mode.value == ModeExplorer.TRAJET) etat.passeEnMode(ModeExplorer.EXPLORATION)
             avant = i

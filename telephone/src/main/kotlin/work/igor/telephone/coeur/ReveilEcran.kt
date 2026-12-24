@@ -61,8 +61,8 @@ import work.igor.telephone.IgorColors
  * site ([Reveils.appels]) ; l'heure part avec « Régler ».
  */
 
-private val JOURS_LETTRES = listOf("L", "M", "M", "J", "V", "S", "D")
-private val JOURS_NOMS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+internal val JOURS_LETTRES = listOf("L", "M", "M", "J", "V", "S", "D")
+internal val JOURS_NOMS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
 class ReveilActions(
     val onRetour: () -> Unit = {},
@@ -168,11 +168,24 @@ private fun CarteReveil(r: Reveil, e: EtatReveil, etats: (String) -> EntityState
 }
 
 /** « 2026-12-06T07:30:00+01:00 » → « 07:30 » ; un autre texte tel quel. */
-private fun prochainTexte(s: String): String = Regex("T(\\d{2}:\\d{2})").find(s)?.groupValues?.get(1) ?: s.take(40)
+internal fun prochainTexte(s: String): String = Regex("T(\\d{2}:\\d{2})").find(s)?.groupValues?.get(1) ?: s.take(40)
 
-/** Le réveil, écran vivant : le registre lu une fois, les états suivis par [House]. */
+/** Le réveil suivi : ce qu'il montre et ses gestes ; [regle] : une heure choisie, envoyée tout de suite. */
+class ReveilSuivi(
+    val reveils: List<Reveil>?, val etats: (String) -> EntityState?, val heures: Map<String, String>, val probleme: String?, val dit: String?,
+    val actions: ReveilActions, val regle: (Reveil, String) -> Unit,
+)
+
+/** Le réveil, écran vivant (la tablette n'en a pas) ; le téléphone a sa page (page205/PageReveil.kt). */
 @Composable
 fun ReveilPage(onRetour: () -> Unit) {
+    val s = suisReveils(onRetour)
+    ReveilVue(s.reveils, s.etats, s.heures, s.probleme, s.dit, s.actions)
+}
+
+/** Les réveils de la maison : le registre lu une fois, les états suivis par [House]. */
+@Composable
+fun suisReveils(onRetour: () -> Unit = {}): ReveilSuivi {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val suivis by House.store.states.collectAsState()
@@ -205,7 +218,7 @@ fun ReveilPage(onRetour: () -> Unit) {
         }
     }
 
-    ReveilVue(reveils, etats, heures, probleme, dit, ReveilActions(
+    return ReveilSuivi(reveils, etats, heures, probleme, dit, ReveilActions(
         onRetour = onRetour,
         onHeure = { app, t -> heures = heures + (app to t) },
         onRegler = { r ->
@@ -217,5 +230,5 @@ fun ReveilPage(onRetour: () -> Unit) {
         onChange = { r, apres -> envoie(Reveils.appels(r, Reveils.etat(r, etats), apres)) },
         onAppel = { c -> if (c != null) envoie(listOf(c)) },
         onActualiser = { lis() },
-    ))
+    )) { r, t -> val avant = Reveils.etat(r, etats); envoie(Reveils.appels(r, avant, avant.copy(heure = t))) }
 }

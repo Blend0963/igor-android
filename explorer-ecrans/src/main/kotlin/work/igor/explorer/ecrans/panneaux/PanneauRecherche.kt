@@ -204,7 +204,6 @@ fun SectionMesLieux(etat: ExplorerEtat, ici: PointGeo?, mode: ModeDeplacement) {
     val maisonHA by etat.chercher.maison.collectAsState()
     val favoris by etat.recherche.favorisOuverts.collectAsState()
     val aDefinir by etat.recherche.aDefinir.collectAsState()
-    val menu by etat.recherche.menuMonLieu.collectAsState()
     // Relus à chaque changement des lieux gardés et de la maison de Home Assistant.
     val maison = remember(mes, maisonHA) { etat.monLieu(PlaceNommee.MAISON) }
     val travail = remember(mes) { etat.monLieu(PlaceNommee.TRAVAIL) }
@@ -222,6 +221,15 @@ fun SectionMesLieux(etat: ExplorerEtat, ici: PointGeo?, mode: ModeDeplacement) {
             onLongClick = { etat.appuiLongMonLieu(PlaceNommee.TRAVAIL) }) { etat.toucheMonLieu(PlaceNommee.TRAVAIL) }
         CaseMesLieux("Favoris", mes.lieux.size.toString(), "heart-outline", Modifier.weight(1f), actif = favoris) { etat.basculeFavoris() }
     }
+    SuiteMesLieux(etat)
+}
+
+/** Ce qui suit les cases : le lieu attendu (« Votre travail : cherchez une adresse… »), « Changer » et « Retirer ». */
+@Composable
+internal fun SuiteMesLieux(etat: ExplorerEtat) {
+    val mes by etat.chercher.mesLieux.collectAsState()
+    val aDefinir by etat.recherche.aDefinir.collectAsState()
+    val menu by etat.recherche.menuMonLieu.collectAsState()
     aDefinir?.let { p ->
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Picto(if (p == PlaceNommee.MAISON) "home" else "briefcase", Couleurs.texte, 16.dp)

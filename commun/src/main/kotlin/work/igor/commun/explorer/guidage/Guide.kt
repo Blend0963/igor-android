@@ -54,6 +54,10 @@ data class Tour(
     val limiteRoute: Int? = null,
     /** La distance exacte (m) que [bandeau] arrondit : celle de la manœuvre, ou de l'arrivée. Pour le décompte au mètre. */
     val metresBandeau: Double? = null,
+    /** La rue où l'on roule ; vide : inconnue. */
+    val rue: String = "",
+    /** Où est la prochaine manœuvre ; null : plus aucune avant l'arrivée, ou hors de la route. */
+    val manoeuvre: PointGeo? = null,
 )
 
 /**
@@ -181,7 +185,7 @@ class Guide(
             e.nom to (r.instant + (secondesEtape(ea, a) * 1000).toLong())
         }
         return Tour(pl, surLaRoute, bandeau, Restant(reste, secondes, r.instant + (secondes * 1000).toLong(), bouchons, etape), annonces, messages, ev,
-            p.limite(pl.segment), metresBandeau = prochain?.let { it.a - a } ?: reste)
+            p.limite(pl.segment), metresBandeau = prochain?.let { it.a - a } ?: reste, rue = if (surLaRoute) p.rue(a) else "", manoeuvre = if (surLaRoute) prochain?.position else null)
     }
 
     /**

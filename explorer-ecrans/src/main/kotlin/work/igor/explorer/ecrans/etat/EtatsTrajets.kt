@@ -317,5 +317,26 @@ class EtatTrajetEnCours {
     val distanceM = MutableStateFlow(0.0)
     /** Le réseau manque : « hors ligne » en ambre. */
     val horsLigne = MutableStateFlow(false)
+
+    /**
+     * « Démarrer un trajet » (croquis 200) : compté ici, à la main, sans destination ni socle ; null : aucun. Il n'est pas
+     * enregistré dans « Mes trajets » (seul le Bluetooth de la voiture enregistre).
+     */
+    val manuel = MutableStateFlow<Long?>(null)
+    private var compteur: work.igor.commun.explorer.Enregistreur? = null
+
+    fun demarre() {
+        if (debut.value != null || manuel.value != null) return
+        val t = maintenant()
+        compteur = work.igor.commun.explorer.Enregistreur(t); distanceM.value = 0.0; manuel.value = t
+    }
+
+    fun termine() { if (manuel.value == null) return; manuel.value = null; compteur = null; if (debut.value == null) distanceM.value = 0.0 }
+
+    /** Une position reçue : la distance du trajet à la main avance (les relevés imprécis ou trop proches sont laissés). */
+    internal fun position(t: Long, p: PointGeo, vitesse: Double?, precision: Double?) {
+        val c = compteur ?: return
+        if (debut.value == null && c.ajoute(work.igor.commun.explorer.PointTrajet(t, p.lat, p.lon, vitesse, precision))) distanceM.value = c.distanceM
+    }
 }
 

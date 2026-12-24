@@ -115,26 +115,13 @@ object LueursFond {
         couleurs = etats.filter { it.domain == "light" && it.state == "on" }.map(::lightColor),
     )
 
-    /** La force des lueurs de l'autoradio (croquis 177, planche D), derrière la colonne du guidage et derrière la vitesse. */
-    const val ROUTE_SIMPLE = 0.62f
-    const val ROUTE_ETAPE = 0.60f
-    const val ROUTE_DEGRADE = 0.56f
-    const val RADAR = 0.42f
-
     /**
-     * L'autoradio : UNE lueur derrière la colonne du guidage, de la couleur que porte déjà la flèche (rien sans trajet,
-     * sarcelle en guidage simple, violet tant qu'une étape reste, ambre en guidage dégradé), en bas ; et le rouge derrière
-     * la vitesse à l'approche d'un radar, en haut : il s'ajoute, il ne remplace pas.
+     * L'autoradio (croquis 201) : UNE lueur derrière tout l'écran, onglets compris, à cette force, de la couleur de ce qui
+     * est montré. La couleur est choisie par ses écrans ; elle y va en [AUTORADIO_MS], comme
+     * les autres passages d'un mode à l'autre de cet écran.
      */
-    fun route(guide: Boolean, etape: Boolean, degrade: Boolean, radar: Boolean): Voulues = Voulues(
-        haut = if (radar) Voulue(Teinte.ROUGE, RADAR, vive = true) else null,
-        bas = when {
-            !guide -> null
-            degrade -> Voulue(Teinte.AMBRE, ROUTE_DEGRADE)
-            etape -> Voulue(Teinte.VIOLET, ROUTE_ETAPE)
-            else -> Voulue(Teinte.SARCELLE, ROUTE_SIMPLE)
-        },
-    )
+    const val AUTORADIO = 0.34f
+    const val AUTORADIO_MS = 500
 
     /** Igor Sport : la couleur de la discipline choisie ou de la séance en cours, en haut ; rien sinon. */
     const val SPORT = 0.36f

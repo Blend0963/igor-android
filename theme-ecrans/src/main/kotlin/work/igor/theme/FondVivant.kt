@@ -30,11 +30,11 @@ import work.igor.commun.theme.LueursFond
  */
 
 /** Ce qu'un écran veut à un endroit du fond : une [couleur] (son alpha est sa force) ; [vive] : elle arrive en 0,6 s. */
-data class LueurVoulue(val couleur: Color, val vive: Boolean = false, private val melange: List<Color> = emptyList()) {
+data class LueurVoulue(val couleur: Color, val vive: Boolean = false, private val melange: List<Color> = emptyList(), private val fonduMs: Int = LueursFond.FONDU_MS) {
     /** La durée du fondu qui y mène. */
-    val dureeMs: Int get() = if (vive) LueursFond.ALERTE_MS else LueursFond.FONDU_MS
+    val dureeMs: Int get() = if (vive) minOf(LueursFond.ALERTE_MS, fonduMs) else fonduMs
     /** Le milieu, la gauche et la droite : une couleur seule est au milieu ; deux, de chaque côté ; trois, partout, un peu moins fortes. */
-    val milieu: LueurVoulue? get() = when (melange.size) { 0, 1 -> LueurVoulue(melange.firstOrNull() ?: couleur, vive); 2 -> null; else -> cote(1) }
+    val milieu: LueurVoulue? get() = when (melange.size) { 0, 1 -> LueurVoulue(melange.firstOrNull() ?: couleur, vive, fonduMs = fonduMs); 2 -> null; else -> cote(1) }
     val gauche: LueurVoulue? get() = if (melange.size < 2) null else cote(0)
     val droite: LueurVoulue? get() = if (melange.size < 2) null else cote(if (melange.size == 2) 1 else 2)
     private fun cote(i: Int) = LueurVoulue(melange[i].let { if (melange.size > 2) it.copy(alpha = it.alpha * 0.7f) else it }, vive)

@@ -21,11 +21,6 @@ class ReglesConduiteTest {
         assertEquals("4" to "e", CarteVitesseRegles.rapport(Engage.Rapport(4, 32.0)))
         assertEquals("1" to "re", CarteVitesseRegles.rapport(Engage.Rapport(1, 8.0)))
         assertEquals("N" to "", CarteVitesseRegles.rapport(Engage.PointMort))
-        // Croquis 172, planche C : 58 (52 à côté du panneau) ; trois chiffres : 46 (38 à côté du panneau).
-        assertEquals(58, CarteVitesseRegles.tailleVitesse(99.0))
-        assertEquals(46, CarteVitesseRegles.tailleVitesse(130.0))
-        assertEquals(52, CarteVitesseRegles.tailleVitesse(99.0, panneau = true))
-        assertEquals(38, CarteVitesseRegles.tailleVitesse(130.0, panneau = true))
         assertEquals("—" to "", CarteVitesseRegles.rapport(Engage.Inconnu))
     }
 

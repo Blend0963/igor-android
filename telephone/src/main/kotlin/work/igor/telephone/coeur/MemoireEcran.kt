@@ -62,10 +62,19 @@ class MemoireActions(
     val onRendre: (String) -> Unit = {},
     val onExporter: () -> Unit = {},
     val onActualiser: () -> Unit = {},
+    /** « C'est vrai » (croquis 205) : le fait confirmé quitte la grande carte ; gardé sur ce téléphone. */
+    val onVrai: (String) -> Unit = {},
 )
 
 @Composable
-fun MemoireVueEcran(e: MemoireEtat, a: MemoireActions, maintenant: Long, zone: ZoneId, onglets: @Composable () -> Unit = {}) {
+fun MemoireVueEcran(e: MemoireEtat, a: MemoireActions, maintenant: Long, zone: ZoneId, vus: Set<String> = emptySet(), onglets: @Composable () -> Unit = {}) {
+    // Le téléphone (croquis 205) : la page du socle, le fait ouvert en entier par-dessus, les mêmes feuilles.
+    if (work.igor.telephone.page205.dansLeSocle) {
+        work.igor.telephone.page205.PageMemoire(e, vus, a.onVrai, a, maintenant, zone)
+        e.ouvert?.let(e::fait)?.let { f -> work.igor.telephone.page205.ParDessus(plein = true) { work.igor.telephone.page205.EcranEntier { FaitOuvert(f, a, zone) } } }
+        e.feuille?.let { FeuilleDeMemoire(it, e, a, zone) }
+        return
+    }
     Box(Modifier.fillMaxSize()) {
         val ouvert = e.ouvert?.let(e::fait)
         if (ouvert != null) FaitOuvert(ouvert, a, zone) else PageCoeur {
@@ -262,6 +271,9 @@ fun MemoirePage(onRetour: () -> Unit, onExporter: (String) -> Unit, onglets: @Co
         }
     }
     LaunchedEffect(Unit) { relis() }
+    // Les faits confirmés : leurs identifiants seulement, cent au plus.
+    val prefs = remember { ctx.applicationContext.getSharedPreferences("igor-memoire", android.content.Context.MODE_PRIVATE) }
+    var vus by remember { mutableStateOf(prefs.getString("vrais", "").orEmpty().split('\n').filter { it.isNotBlank() }) }
     BackHandler(enabled = e.feuille != null || e.ouvert != null) { e = if (e.feuille != null) e.copy(feuille = null) else e.copy(ouvert = null) }
 
     MemoireVueEcran(e, MemoireActions(
@@ -274,6 +286,7 @@ fun MemoirePage(onRetour: () -> Unit, onExporter: (String) -> Unit, onglets: @Co
         onCorriger = { e = e.corriger(it) },
         onEffacer = { e = e.effacer(it) },
         onActualiser = { relis() },
+        onVrai = { id -> vus = (vus + id).takeLast(100); prefs.edit().putString("vrais", vus.joinToString("\n")).apply() },
         onEnregistrer = {
             when (val f = e.feuille) {
                 is FeuilleMemoire.Ajouter -> geste("Fait ajouté.", { it.ajoute(f.texte, f.categorie) }) { s -> relis(); s.copy(feuille = null) }
@@ -308,6 +321,6 @@ fun MemoirePage(onRetour: () -> Unit, onExporter: (String) -> Unit, onglets: @Co
         onExporter = {
             scope.launch { appelCoeur(ctx) { ClientMemoire(it.porte()).exporte() }.fold({ onExporter(ExportMemoire.borne(it)) }, { e = e.copy(dit = it.enMots()) }) }
         },
-    ), System.currentTimeMillis(), zone, onglets)
+    ), System.currentTimeMillis(), zone, vus.toSet(), onglets)
     GardienHote(gardien, activity, refus)
 }

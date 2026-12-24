@@ -50,6 +50,9 @@ class Parcours(val itineraire: Itineraire) {
     /** La prochaine manœuvre, à plus de 8 m devant. */
     fun prochain(a: Double): Virage? = virages.firstOrNull { it.a > a + 8 }
 
+    /** La rue où l'on roule : celle où menait la dernière manœuvre passée ; vide si elle n'a pas de nom. */
+    fun rue(a: Double): String = virages.lastOrNull { it.a <= a + 8 }?.consigne?.route.orEmpty()
+
     fun suivant(v: Virage): Virage? = virages.getOrNull(virages.indexOf(v) + 1)
 
     /** « puis à gauche · 120 m » quand la manœuvre d'après suit de près (200 m) (thenText). */

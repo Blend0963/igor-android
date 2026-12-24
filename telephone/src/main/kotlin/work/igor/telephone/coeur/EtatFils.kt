@@ -27,6 +27,8 @@ sealed interface FeuilleFils {
     /** Créer : nom (facultatif), mémoire (« fil seul » par défaut), Igor Code (propriétaire seulement). */
     data class Creer(val titre: String, val memoire: MemoireFil, val code: Boolean) : FeuilleFils
     data class Menu(val id: String) : FeuilleFils
+    /** « Me le rappeler » (croquis 205) : quand reprendre ce fil. */
+    data class Rappel(val id: String) : FeuilleFils
     data class Renommer(val id: String, val texte: String) : FeuilleFils
     data class Supprimer(val id: String) : FeuilleFils
 }

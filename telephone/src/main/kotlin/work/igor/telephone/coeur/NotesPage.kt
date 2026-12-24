@@ -84,13 +84,13 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
     val dictee = remember { DicteeMicro(ctx.applicationContext) }
     val vueDictee = rememberVueDictee(dictee)
     fun dicte() {
-        val n = e.courante ?: return
+        val id = e.courante?.id
         if (e.dictee) return
         e = e.copy(dictee = true, dit = null)
         scope.launch {
             try {
                 when (val r = dictee.dicte()) {
-                    is IssueDictee.Texte -> e = e.dicte(r.texte, n.id)
+                    is IssueDictee.Texte -> e = e.dicte(r.texte, id)
                     IssueDictee.Rien -> e = e.copy(dictee = false, dit = "Je n'ai rien entendu.")
                     is IssueDictee.Erreur -> e = e.copy(dictee = false, dit = if (r.passagere) "La dictée a besoin du réseau : écrivez plutôt." else r.message)
                     IssueDictee.Annulee -> e = e.copy(dictee = false)
@@ -167,6 +167,25 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
         geste(Attente.Ops(id, o.toList())) { s -> s.note(id)?.let { n -> s.avec(n.copy(corps = o.fold(n.corps) { c, op -> LignesNote.applique(c, op) })) } ?: s }
     }
 
+    /** Coche ou décoche la case de la [ligne] : une opération dans une liste, le texte entier dans une note. */
+    fun coche(n: Note, ligne: Int) {
+        if (n.sorte == SorteNote.LISTE) {
+            val c = LignesNote.decoupe(n.corps).getOrNull(ligne) as? work.igor.commun.coeur.LigneNote.Case ?: return
+            ops(n.id, if (c.cochee) OpListe.Decoche(c.texte) else OpListe.Coche(c.texte))
+        } else {
+            val corps = LignesNote.bascule(n.corps, ligne)
+            geste(Attente.Envoie(n.id, corps, n.version)) { it.avec(n.copy(corps = corps)) }
+        }
+    }
+
+    /** Une note toute neuve : écrite dans la copie tout de suite, puis envoyée. */
+    fun cree(n: NouvelleNote, suite: NotesEtat.(Note) -> NotesEtat) {
+        val titre = TitreNote.provisoire(n.corps) ?: if (n.sorte == SorteNote.LISTE) "Courses" else "Nouvelle note"
+        val maintenant = System.currentTimeMillis()
+        val locale = Note(n.id, "", n.commune, n.sorte, titre, n.corps, emptyList(), false, n.igor, n.local, 1, maintenant, maintenant, "telephone", false)
+        geste(Attente.Cree(n)) { s -> s.avec(locale).suite(locale) }
+    }
+
     fun reglage(bloc: suspend (ClientNotes) -> Note) {
         e = e.copy(occupe = true)
         scope.launch {
@@ -213,24 +232,17 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
             // Sans titre, le texte reste vide : le cœur choisira le titre (Igor si la note lui est ouverte, sinon sa
             // première ligne). « Nouvelle note » ou « Courses » ne s'affiche qu'en attendant sa réponse.
             val n = NouvelleNote(ClientNotes.nouvelId(), TitreNote.creation(f.titre), f.sorte, commune = f.sorte == SorteNote.LISTE && f.commune)
-            val titre = TitreNote.provisoire(n.corps) ?: if (f.sorte == SorteNote.LISTE) "Courses" else "Nouvelle note"
-            val maintenant = System.currentTimeMillis()
-            val locale = Note(n.id, "", n.commune, n.sorte, titre, n.corps, emptyList(), false, n.igor, n.local, 1, maintenant, maintenant, "telephone", false)
-            geste(Attente.Cree(n)) { s -> s.avec(locale).copy(feuille = null, ouverte = n.id).let { if (n.sorte == SorteNote.NOTE) it.modifie(locale) else it.copy(edition = null) } }
+            cree(n) { locale -> copy(feuille = null, ouverte = n.id).let { if (n.sorte == SorteNote.NOTE) it.modifie(locale) else it.copy(edition = null) } }
         },
-        onCase = { ligne ->
-            val n = e.courante ?: return@NotesActions
-            if (n.sorte == SorteNote.LISTE) {
-                val c = LignesNote.decoupe(n.corps).getOrNull(ligne) as? work.igor.commun.coeur.LigneNote.Case ?: return@NotesActions
-                ops(n.id, if (c.cochee) OpListe.Decoche(c.texte) else OpListe.Coche(c.texte))
-            } else {
-                val corps = LignesNote.bascule(n.corps, ligne)
-                geste(Attente.Envoie(n.id, corps, n.version)) { it.avec(n.copy(corps = corps)) }
-            }
-        },
+        onCase = { ligne -> e.courante?.let { coche(it, ligne) } },
+        onCaseDe = { id, ligne -> e.note(id)?.let { coche(it, ligne) } },
         onSaisie = { e = e.copy(saisie = it.take(2000)) },
         onAjouter = {
-            val n = e.courante ?: return@NotesActions
+            // Sans note ouverte, « Dicter ou écrire » du téléphone : ce qui est écrit devient une note.
+            val n = e.courante ?: run {
+                e.saisie.trim().takeIf { it.isNotEmpty() }?.let { t -> cree(NouvelleNote(ClientNotes.nouvelId(), t, SorteNote.NOTE)) { copy(saisie = "", dit = "Note gardée.") } }
+                return@NotesActions
+            }
             val phrase = e.saisie.trim().takeIf { it.isNotEmpty() } ?: return@NotesActions
             e = e.copy(saisie = "")
             // Coupée ici comme le cœur la couperait (« lait, pain et œufs »), ou une liste collée, une ligne par article.
@@ -242,7 +254,8 @@ fun NotesPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visibl
         onAnnulerDictee = dictee::annule,
         onViderPanier = { e.courante?.let { ops(it.id, OpListe.VidePanier) } },
         onEcouter = { e.courante?.let { n -> LectureVoix.bascule(ctx, ResumeNote.parole(n)) { why -> e = e.copy(dit = why) } } },
-        onModifier = { e.courante?.let { n -> e = e.modifie(n) } },
+        // Depuis le menu d'une ligne, la note s'ouvre d'abord.
+        onModifier = { (e.courante ?: e.note((e.feuille as? FeuilleNote.Menu)?.id))?.let { n -> e = e.modifie(n).copy(ouverte = n.id) } },
         onCopier = { id ->
             e.note(id)?.let { n ->
                 runCatching {

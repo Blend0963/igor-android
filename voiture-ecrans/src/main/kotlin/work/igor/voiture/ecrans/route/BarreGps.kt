@@ -1,46 +1,33 @@
 package work.igor.voiture.ecrans.route
 
-import work.igor.voiture.ecrans.pleinRouge
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import work.igor.voiture.ecrans.CIBLE
-import work.igor.voiture.ecrans.styleTexte
-import work.igor.voiture.ecrans.verreBouton
-import work.igor.theme.verre
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.material3.Text
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
+import work.igor.voiture.Trajet
+import work.igor.voiture.ecrans.AuTrait
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Icone
-import work.igor.voiture.ecrans.Texte
-import work.igor.voiture.ecrans.cible
+import work.igor.voiture.ecrans.PictoDeTrace
+import work.igor.voiture.ecrans.Tons
+import work.igor.voiture.ecrans.Trait
+import work.igor.voiture.ecrans.bosse
+import work.igor.voiture.ecrans.lettres
+import work.igor.voiture.ecrans.touche
 import work.igor.voiture.guidage.AccentBouton
 import work.igor.voiture.guidage.ActionBouton
 import work.igor.voiture.guidage.Bouton
@@ -48,12 +35,9 @@ import work.igor.voiture.guidage.VueBouton
 import work.igor.voiture.guidage.VueBoutons
 
 /*
- * Croquis 68, écrans 1 et 2 : la rangée des boutons du GPS au-dessus du milieu (Chercher, Maison, Travail, Stations,
- * Étape, Voix, Waze, Stop). Ce qui se montre, ce qui est grisé et ce que chaque bouton fait vient de
- * `voiture/…/guidage/Boutons.kt` (déjà essayé) ; ici, seulement le dessin.
- *
- * Chaque bouton fait 60 de haut et 60 de large au moins sur la planche (48 dp sur l'écran 1280 × 720) : huit boutons
- * demandent [TailleBarreGps.LARGEUR_MIN] ; plus étroit, la rangée glisse sous le doigt plutôt que de rapetisser ses cibles.
+ * La rangée des boutons du GPS au-dessus du milieu (Chercher, Maison, Travail, Stations, Étape, Sur le trajet, Voix, Waze,
+ * Stop). Ce qui se montre, ce qui est grisé et ce que chaque bouton fait vient de `voiture/…/guidage/Boutons.kt` ; ici,
+ * seulement le dessin. Chaque bouton se touche sur toute la hauteur de la rangée.
  */
 
 /** Les pictogrammes de la route (Material Design Icons, Apache 2.0, grille de 24) qui ne sont pas dans [Icone]. Aucun logo. */
@@ -99,67 +83,56 @@ internal fun PictoTrace(trace: String, couleur: Color = Couleurs.pale, taille: D
     work.igor.voiture.ecrans.PictoDeTrace(trace, couleur, taille, modifier)
 }
 
-object TailleBarreGps {
-    /** La largeur que demandent huit boutons de 60 et leurs écarts de 4, sur la planche. */
-    val LARGEUR_MIN = CIBLE * 8 + 4.dp * 7
-    val HAUTEUR = CIBLE + 4.dp
-}
+/** La hauteur de la rangée. */
+val HAUTEUR_ACTIONS = 74.dp
 
 /**
- * La rangée des boutons du GPS. [vue] : `Boutons.vue(…)` ; [onAction] reçoit l'action du bouton touché (jamais celle
- * d'un bouton grisé). Rien n'est dessiné si la rangée n'est pas visible (hors ligne : véhicule seulement).
+ * La rangée des boutons du GPS (croquis 201) : une seule pièce en relief, un pictogramme et son nom par bouton. [vue] :
+ * `Boutons.vue(…)` ; [onAction] reçoit l'action du bouton touché (jamais celle d'un bouton grisé). Rien n'est dessiné si
+ * la rangée n'est pas visible (hors ligne : véhicule seulement).
  */
 @Composable
 fun BarreGps(vue: VueBoutons, onAction: (ActionBouton) -> Unit, modifier: Modifier = Modifier) {
-    if (!vue.visible || vue.boutons.isEmpty()) return
-    BoxWithConstraints(modifier.fillMaxWidth().height(TailleBarreGps.HAUTEUR)) {
-        val n = vue.boutons.size
-        val tient = maxWidth >= CIBLE * n + 6.dp * (n - 1)
-        val rangee = if (tient) Modifier.fillMaxWidth() else Modifier.defileEnLigne()
-        Row(rangee.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (b in vue.boutons) {
-                val m = if (tient) Modifier.weight(1f) else Modifier.width(CIBLE + 8.dp)
-                BoutonGps(b, vue.noms, m.fillMaxHeight()) { b.action?.let(onAction) }
+    // Sans guidage, « Stop » n'a rien à arrêter : le croquis ne le montre pas.
+    val boutons = vue.boutons.filter { it.bouton != Bouton.Stop || it.actif }
+    if (!vue.visible || boutons.isEmpty()) return
+    Row(modifier.fillMaxWidth().height(HAUTEUR_ACTIONS).bosse(24.dp).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Neuf boutons (Travail, Sur le trajet et Waze en plus) : le nom un peu plus petit, jamais coupé.
+        val taille = if (boutons.size > 7) 12.5f else 14f
+        for (b in boutons) {
+            val k = when {
+                !b.actif -> Tons.gris.copy(alpha = 0.45f)
+                b.accent == AccentBouton.Rouge -> Tons.rougeMot
+                b.accent == AccentBouton.Allume -> Tons.or
+                b.accent == AccentBouton.Waze -> Tons.bleu
+                else -> Tons.texte
+            }
+            Column(
+                Modifier.weight(1f).height(66.dp).clip(RoundedCornerShape(20.dp)).touche(nomBouton(b), b.actif) { b.action?.let(onAction) },
+                Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+            ) {
+                val t = traitDuBouton(b.picto)
+                if (t != null) AuTrait(t, k) else PictoTrace(TracesRoute.duBouton(b.picto), k, 24.dp)
+                Text(nomCourt(b), maxLines = 1, softWrap = false, style = lettres(taille, k, FontWeight.Medium, centre = true))
             }
         }
     }
 }
 
-@Composable
-private fun BoutonGps(b: VueBouton, nomVisible: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    // Croquis 175 : un relief (rayon 14), le pictogramme clair ; éteint : le même relief, le mot grisé ;
-    // « Stop » : le rouge plein, en relief ; une voix ou un favori allumé : du verre ambre.
-    val rouge = b.actif && b.accent == AccentBouton.Rouge
-    val k: Color? = when {
-        !b.actif -> null
-        b.accent == AccentBouton.Allume -> Couleurs.ambre
-        b.accent == AccentBouton.Waze -> Couleurs.cyan
-        else -> null
-    }
-    val couleur = if (!b.actif) Couleurs.sourd else if (rouge) Color.White else k ?: Couleurs.texte
-    val nom = nomBouton(b)
-    val fond = when {
-        // « .c-act .c-b.off » : le relief doux.
-        !b.actif -> Modifier.verreBouton(14.dp, doux = true)
-        rouge -> Modifier.pleinRouge(14.dp)
-        k != null && b.bouton != Bouton.Waze -> Modifier.verre(14.dp, allume = k)
-        else -> Modifier.verreBouton(14.dp)
-    }
-    Column(
-        modifier.then(fond).cible(nom, b.actif, onClick).padding(horizontal = 2.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        // « .c-act .c-b.r svg » : sur le rouge, le carré de l'arrêt est plein et blanc, en 20.
-        if (rouge && b.bouton == Bouton.Stop) androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
-            val u = size.minDimension / 24f
-            drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(5.55f * u, 5.55f * u), androidx.compose.ui.geometry.Size(12.9f * u, 12.9f * u), androidx.compose.ui.geometry.CornerRadius(2.9f * u))
-        } else PictoTrace(TracesRoute.duBouton(b.picto), couleur, 22.dp)
-        if (nomVisible) {
-            Spacer(Modifier.height(4.dp))
-            Text(nom, maxLines = 1, overflow = TextOverflow.Ellipsis, style = styleTexte(13, couleur, FontWeight.Medium, centre = true).copy(fontSize = 13.5.sp, lineHeight = 16.2.sp))
-        }
-    }
+/** Le pictogramme au trait d'un bouton ; null : son dessin plein d'avant (le travail, les crans de la voix, Waze). */
+private fun traitDuBouton(p: String): Trait? = when (p) {
+    "magnify" -> Trait.Loupe
+    "home" -> Trait.Maison
+    "gas-station" -> Trait.Pompe
+    "flag-checkered", "map-marker-plus" -> Trait.Etape
+    "road-variant" -> Trait.Trajet
+    "volume-high" -> Trait.Voix
+    "stop" -> Trait.Stop
+    else -> null
 }
+
+/** Le mot sous le pictogramme : « Trajet » pour « Sur le trajet », comme au croquis ; TalkBack lit le nom entier. */
+private fun nomCourt(b: VueBouton): String = if (b.bouton == Bouton.SurLeTrajet) "Trajet" else nomBouton(b)
 
 /** « chercher » → « Chercher » ; la voix dit son cran à TalkBack. */
 internal fun nomBouton(b: VueBouton): String = b.nom.replaceFirstChar { it.uppercase() }

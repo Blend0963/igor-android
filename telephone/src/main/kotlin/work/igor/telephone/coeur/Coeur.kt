@@ -14,7 +14,9 @@ import java.util.Locale
 
 /** Un appel au site pour les pages du cœur : le résultat, ou une [SiteException] en mots (jamais une trace). */
 internal suspend fun <T> appelCoeur(ctx: Context, delaiMs: Int = 30_000, bloc: suspend (SiteClient) -> T): Result<T> {
-    val c = Site.client(ctx, delaiMs) ?: return Result.failure(SiteException(0, "Ce téléphone n'est pas appairé."))
+    // La clé de l'appareil illisible (son coffre ne répond pas) : un échec en mots, jamais une page qui tombe.
+    val c = try { Site.client(ctx, delaiMs) } catch (_: Exception) { return Result.failure(SiteException(0, "La clé de cet appareil ne se lit pas.")) }
+        ?: return Result.failure(SiteException(0, "Ce téléphone n'est pas appairé."))
     return try {
         Result.success(bloc(c))
     } catch (e: CancellationException) {

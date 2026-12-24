@@ -147,9 +147,11 @@ private fun deg(v: Double?) = v?.let { "${it.roundToInt()}°" } ?: "—"
 @Composable
 fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId) {
     // Les marges du système, comme la Bourse (18 décembre : l'en-tête et les onglets passaient sous la barre d'Android).
-    val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas()
-    Box(Modifier.fillMaxSize().fondDePage().then(marges)) {
-        Column(Modifier.fillMaxSize()) {
+    val socle = work.igor.telephone.page205.dansLeSocle
+    val marges = if (socle || work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas()
+    Box(Modifier.fillMaxSize().then(if (socle) Modifier else Modifier.fondDePage()).then(marges)) {
+        // Le téléphone (croquis 205) : la page du socle, les mêmes feuilles.
+        if (socle) work.igor.telephone.page205.PageMeteo205(e, a, maintenant, zone) else Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Météo", a.onRetour)
             OngletsLieux(e, a)
             when (val p = e.pages[e.choisi] ?: PageMeteo.Chargement) {
@@ -168,7 +170,7 @@ fun MeteoVue(e: EtatMeteoEcran, a: ActionsMeteo, maintenant: Long, zone: ZoneId)
                 }
             }
         }
-        e.message?.let { Text(it, style = txt.copy(fontSize = 13.sp), modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).verre(12.dp).padding(12.dp)) }
+        if (!socle) e.message?.let { Text(it, style = txt.copy(fontSize = 13.sp), modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).verre(12.dp).padding(12.dp)) }
         when (val f = e.feuille) {
             is FeuilleMeteo.Recherche -> Feuille(a.onFerme) {
                 TitreFeuille("Ajouter un lieu", "Douze lieux au plus ; la recherche passe par le site.")

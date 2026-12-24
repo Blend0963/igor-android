@@ -36,16 +36,28 @@ import work.igor.theme.CourbeIgor
 /** L'horloge du décompte : des millisecondes qui ne reculent pas. */
 private fun horloge(): Long = System.nanoTime() / 1_000_000
 
-/** Le décompte d'une distance à l'écran : le calcul ([Decompte]), la dernière position donnée et le texte montré. */
-private class DistanceTenue(depart: DistanceVive?) {
-    val decompte = Decompte()
+/**
+ * Le décompte d'une distance à l'écran : le calcul ([Decompte]), la dernière position donnée et le texte montré. Un dessin
+ * peut le partager avec le texte (le virage de l'autoradio) : le chiffre et le dessin avancent alors ensemble.
+ */
+class DistanceTenue(depart: DistanceVive?) {
+    internal val decompte = Decompte()
     /** Le texte montré : il n'est réécrit que quand le mètre montré change. */
-    val texte = mutableStateOf("")
+    internal val texte = mutableStateOf("")
     private var dernier: DistanceVive? = null
     private var cran = Long.MIN_VALUE
 
     // La première position est prise à la création : la première image montre déjà le bon mètre.
     init { depart?.let(::recoit) }
+
+    /** La distance prolongée à l'instant (m) ; NaN tant qu'aucune position n'est connue. */
+    fun metres(): Double = decompte.affichee(horloge())
+
+    /** La manœuvre que le décompte suit ; null : aucune. */
+    val cle: String? get() = dernier?.cle
+
+    /** Rien ne bougera avant la prochaine position. */
+    fun figee(): Boolean = decompte.fige(horloge())
 
     fun recoit(v: DistanceVive) {
         if (v == dernier) return
@@ -55,7 +67,7 @@ private class DistanceTenue(depart: DistanceVive?) {
     }
 
     /** Relit le décompte ; ne fabrique une chaîne (et ne réveille l'écran) que si le mètre montré a changé. */
-    fun lis() {
+    internal fun lis() {
         val m = decompte.affichee(horloge())
         if (m.isNaN()) return
         val c = DistanceFluide.cran(m)
@@ -71,8 +83,7 @@ private class DistanceTenue(depart: DistanceVive?) {
  * après un décompte (la consigne qui sort), le dernier mètre montré reste.
  */
 @Composable
-fun DistanceQuiDecompte(vive: DistanceVive?, repli: String, pasMs: Long = 0L, contenu: @Composable (String) -> Unit) {
-    val tenue = remember { DistanceTenue(vive) }
+fun DistanceQuiDecompte(vive: DistanceVive?, repli: String, pasMs: Long = 0L, tenue: DistanceTenue = remember { DistanceTenue(vive) }, contenu: @Composable (String) -> Unit) {
     // Chaque position recale le décompte, hors de la composition.
     LaunchedEffect(tenue, vive) { if (vive != null) tenue.recoit(vive) }
     LaunchedEffect(tenue, pasMs) {
@@ -89,7 +100,7 @@ fun DistanceQuiDecompte(vive: DistanceVive?, repli: String, pasMs: Long = 0L, co
 /** La même, quand on n'a que la distance en mètres (l'autoradio : la vitesse se déduit des distances reçues). */
 @Composable
 fun DistanceQuiDecompte(cle: String, metres: Int?, repli: String, pasMs: Long = PAS_AUTORADIO_MS, contenu: @Composable (String) -> Unit) =
-    DistanceQuiDecompte(remember(cle, metres) { metres?.let { DistanceVive(cle, it.toDouble(), null) } }, repli, pasMs, contenu)
+    DistanceQuiDecompte(remember(cle, metres) { metres?.let { DistanceVive(cle, it.toDouble(), null) } }, repli, pasMs, contenu = contenu)
 
 /** Sur l'autoradio, le décompte est lu dix fois par seconde au plus. */
 const val PAS_AUTORADIO_MS = 100L

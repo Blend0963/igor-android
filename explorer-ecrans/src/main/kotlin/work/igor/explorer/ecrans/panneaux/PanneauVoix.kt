@@ -45,9 +45,6 @@ import work.igor.explorer.ecrans.ui.Texte
 @Composable
 fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
     val mode by etat.voix.mode.collectAsState()
-    val essai by etat.voix.essai.collectAsState()
-    val qui by etat.voix.choix.collectAsState()
-    val refus by etat.voix.refus.collectAsState()
     TitrePanneau("Voix")
     // Croquis 172 : les mêmes cartes de verre que les itinéraires ; le choix retenu s'éclaire, sans couleur.
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -67,6 +64,16 @@ fun PanneauVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
             }
         }
     }
+    SuiteVoix(etat, ctx)
+}
+
+/** Qui parle, l'essai de la voix et le diagnostic : sous le choix de ce qui se dit. */
+@Composable
+internal fun SuiteVoix(etat: ExplorerEtat, ctx: ContexteExplorer) {
+    val mode by etat.voix.mode.collectAsState()
+    val essai by etat.voix.essai.collectAsState()
+    val qui by etat.voix.choix.collectAsState()
+    val refus by etat.voix.refus.collectAsState()
     // Qui parle : la voix d'Igor (le site) ou celle du téléphone ; et celle qui parle en ce moment, avec la raison
     // quand le téléphone a pris le relais.
     Spacer(Modifier.height(12.dp))

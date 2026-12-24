@@ -306,6 +306,48 @@ class NavigationTest {
         assertEquals("", b.memoire.m[cle])
     }
 
+    /** Croquis 200 : « Reprendre le dernier guidage », même après un arrêt, et d'une ouverture à l'autre. */
+    @Test fun `le dernier guidage se reprend apres un arret`() = runTest {
+        val m = MemoireFactice()
+        val b = banc(memoire = m)
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        b.etat.itineraires.arreter(); runCurrent()
+        assertNull(b.etat.itineraires.destination.value)
+        val rouvert = banc(memoire = m)
+        assertEquals("Pontoise", rouvert.etat.itineraires.dernier.value?.first?.nom)
+        va(rouvert, 0.0)
+        rouvert.etat.itineraires.reprendsDernier(); runCurrent()
+        assertEquals("Pontoise", rouvert.etat.itineraires.destination.value?.nom)
+        assertEquals(ModeTrajet.VOITURE, rouvert.etat.itineraires.mode.value)
+    }
+
+    /** Croquis 200 : l'arrivée se montre jusqu'à « Terminer », avec ce qui a été parcouru. */
+    @Test fun `l'arrivee reste, avec la distance parcourue`() = runTest {
+        val b = banc()
+        versPontoise(b)
+        b.etat.itineraires.partir(); runCurrent()
+        var i = 0.0
+        while (i <= 31.0 && b.etat.guidage.arrivee.value == null) { va(b, i); advanceTimeBy(1_000); i += 0.3 }
+        val a = b.etat.guidage.arrivee.value
+        assertEquals("Pontoise", a?.nom)
+        assertTrue("${a?.metres}", a!!.metres in 2_700.0..3_100.0)
+        advanceTimeBy(6_000); runCurrent()
+        assertFalse(b.etat.guidage.actif.value)
+        assertEquals(a, b.etat.guidage.arrivee.value)
+    }
+
+    /** Croquis 200 : « Démarrer un trajet » compte la distance sans socle ni destination. */
+    @Test fun `un trajet demarre a la main compte sa distance`() {
+        val e = work.igor.explorer.ecrans.etat.EtatTrajetEnCours().apply { maintenant = { T0 } }
+        e.position(T0, ici, 10.0, 5.0)
+        e.demarre()
+        for (i in 0..10) e.position(T0 + i * 2_000L, PointGeo(ici.lat + i * 0.0002, ici.lon), 10.0, 5.0)
+        assertEquals(222.0, e.distanceM.value, 3.0)
+        e.termine()
+        assertNull(e.manuel.value); assertEquals(0.0, e.distanceM.value, 0.0)
+    }
+
     @Test fun `back in the car without guidance, the kept itinerary comes back with its stops`() = runTest {
         val m = MemoireFactice()
         val d = work.igor.commun.explorer.Destination(PointGeo(GeoFacticeGuidage.LAT0 + 30 * GeoFacticeGuidage.PAS, GeoFacticeGuidage.LON), "Pontoise",

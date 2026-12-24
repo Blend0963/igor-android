@@ -29,7 +29,7 @@ object QuandActu {
         }
     }
 
-    private fun lis(q: String): Instant? =
+    fun lis(q: String): Instant? =
         runCatching { OffsetDateTime.parse(q).toInstant() }.getOrNull()
             ?: runCatching { ZonedDateTime.parse(q, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant() }.getOrNull()
 }

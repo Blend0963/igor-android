@@ -1,16 +1,13 @@
 package work.igor.voiture.ecrans.route
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
@@ -23,7 +20,6 @@ import work.igor.commun.guidage.VirageTrame
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Planche
 import work.igor.voiture.ecrans.Texte
-import work.igor.voiture.guidage.JonctionModele
 
 /*
  * Revue du 20 décembre 2026 : chaque grande vue de jonction (les 13 modèles), à la taille réelle de la vue du milieu
@@ -38,7 +34,7 @@ abstract class CapturesJonctionsRevue(config: DeviceConfig, private val l: Int, 
     private fun Cadre(titre: String, j: JonctionTrame, virage: VirageTrame) {
         Column {
             Texte(titre, 12, Couleurs.sourd, lignes = 1)
-            Box(Modifier.width(l.dp).height(h.dp).clip(RoundedCornerShape(16.dp))) { CadreJonction(JonctionModele.vue(j, j.m.toDouble(), virage.copy(m = j.m))) }
+            CadreVirage(j, Modifier.width(l.dp).height(h.dp), virage.copy(m = j.m))
         }
     }
 
