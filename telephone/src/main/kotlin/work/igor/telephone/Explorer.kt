@@ -75,6 +75,7 @@ class IgorApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val ctx = applicationContext
+        runCatching { work.igor.theme.Retour.muet = !Store(ctx).vibrations }
         // Une sonnerie (Igor ou la montre) interrompue par la mort du processus : le volume de l'alarme est remis.
         runCatching { VolumeAlarme.remetSiBesoin(ctx) }
         // Un enregistrement de la voix laissé par un processus tué en route : au démarrage, aucune écoute n'est en cours,

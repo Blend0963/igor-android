@@ -144,6 +144,7 @@ class Retour(private val vue: View) {
     /** L'appareil a-t-il un vibreur ? Lu une fois (l'autoradio n'en a pas : rien n'est même demandé à Android). */
     private val vibreur: Boolean by lazy { aUnVibreur(vue.context) }
     internal fun joue(geste: MotifRetour.Geste) {
+        if (muet) return
         val constante = MotifRetour.constante(geste, Build.VERSION.SDK_INT, vibreur) ?: return
         runCatching { vue.performHapticFeedback(constante) }
     }
@@ -171,7 +172,7 @@ class Retour(private val vue: View) {
 
     /** Un cran ou une butée de barre, à sa [force] (0 à 1), comme le volume d'Android ; sans vibreur réglable, le motif ordinaire. */
     internal fun barre(geste: MotifRetour.Geste, force: Float) {
-        if (!vibreur) return
+        if (muet || !vibreur) return
         if (geste != MotifRetour.Geste.CRAN && geste != MotifRetour.Geste.BUTEE) return joue(geste)
         if (runCatching { VibreurBarre.joue(vue.context, geste == MotifRetour.Geste.BUTEE, force.coerceIn(0.01f, 1f)) }.getOrDefault(false)) return
         joue(geste)
@@ -187,6 +188,8 @@ class Retour(private val vue: View) {
     fun refus() = joue(MotifRetour.Geste.REFUS)
 
     companion object {
+        /** « Vibrations » éteintes dans les réglages d'Igor (croquis 205) : plus rien ne vibre dans l'application. */
+        @Volatile var muet = false
         /** La pièce touchée ressort 120 ms après le doigt ([Mouvement.APPUI_MS]). */
         const val REMONTE_MS = Mouvement.APPUI_MS.toLong()
     }

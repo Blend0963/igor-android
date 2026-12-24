@@ -87,6 +87,10 @@ data class SettingsInfo(
     val accueil: work.igor.commun.EtatAccueil? = null,
     /** « Assistant prêt / pas prêt » (AssistantRappel.diagnostic) ; null : la ligne n'est pas montrée (tablette, autoradio). */
     val assistant: DiagnosticAssistant? = null,
+    /** « Vibrations » (croquis 205) ; null : la ligne n'est pas montrée. */
+    val vibrations: Boolean? = null,
+    /** La montre en quelques mots (« Instinct 2 · 84 % ») ; null : rien à dire. */
+    val montre: String? = null,
 )
 
 /** What the settings page can do. */
@@ -127,6 +131,7 @@ class SettingsActions(
     val onTrajets: (() -> Unit)? = null,
     /** « Les API d'Igor » (croquis 146) : un téléphone administrateur seulement (coeur/ApisPage.kt). */
     val onApis: (() -> Unit)? = null,
+    val onVibrations: (Boolean) -> Unit = {},
 )
 
 /**
@@ -144,7 +149,11 @@ fun SettingsView(
     modeDegrade: @Composable () -> Unit = {},
     /** Les transports favoris du widget (croquis 161, planche C). */
     transportsFavoris: @Composable () -> Unit = {},
+    /** « Position » seule (croquis 205, le téléphone) ; null : cet appareil n'envoie pas la sienne. */
+    position: (@Composable () -> Unit)? = null,
 ) {
+    // Le téléphone (croquis 205) : la page du socle.
+    if (work.igor.telephone.page205.dansLeSocle) return work.igor.telephone.page205.PageReglages(info, actions, position) { modeDegrade(); transportsFavoris() }
     Column(Modifier.fillMaxSize().fondDePageIgor().margeHaut().margeBas(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             // Croquis 172, planche A : le retour et le titre sur une ligne ; puis des groupes en cartes.
