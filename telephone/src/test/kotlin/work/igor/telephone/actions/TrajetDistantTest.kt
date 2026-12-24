@@ -112,15 +112,12 @@ class TrajetDistantTest {
         assertEquals(ActionError.Refused, erreur(TrajetDistant.traite(GesteTrajet.Ouvrir, { null }, { true }, enVoiture = { false })))
     }
 
-    @Test fun `the map colour of the remote screen is kept, without opening Explorer, even out of the car or past the limit`() = runTest {
-        val gardes = mutableListOf<Boolean>()
+    @Test fun `the map colour an older head unit still sends is answered and changes nothing`() = runTest {
         var ouvertures = 0
         val recus = mutableListOf<GesteTrajet>()
         val moteur: suspend (GesteTrajet) -> SuiteGeste = { g -> recus += g; SuiteGeste.Fait }
         val cadence = work.igor.commun.SmsLimit(0, 60_000) { 0L }
-        assertTrue(TrajetDistant.traite(GesteTrajet.Carte(true), { null }, { ouvertures++; true }, enVoiture = { false }, cadence = cadence, garde = { gardes += it }) is ActionOutcome.Ok)
-        assertTrue(TrajetDistant.traite(GesteTrajet.Carte(false), { moteur }, { ouvertures++; true }, garde = { gardes += it }) is ActionOutcome.Ok)
-        assertEquals(listOf(true, false), gardes)
+        assertTrue(TrajetDistant.traite(GesteTrajet.Carte(true), { moteur }, { ouvertures++; true }, enVoiture = { false }, cadence = cadence) is ActionOutcome.Ok)
         assertEquals(0, ouvertures); assertEquals(emptyList<GesteTrajet>(), recus)
     }
 }

@@ -58,7 +58,6 @@ class CarteRelais : Carte {
     override fun zoomSuivi(zoom: Double?) { this.zoom = zoom; zoomDonne = true; vers?.zoomSuivi(zoom) }
 
     override fun lumiere(eclairage: Eclairage) { vers?.lumiere(eclairage) }
-    override fun carteNoire(oui: Boolean) { vers?.carteNoire(oui) }
     override fun calques(actifs: Set<Calque>) { vers?.calques(actifs) }
     override fun vueSatellite(oui: Boolean) { vers?.vueSatellite(oui) }
     override fun vue3d(oui: Boolean) { vers?.vue3d(oui) }

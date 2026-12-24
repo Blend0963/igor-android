@@ -681,8 +681,8 @@ sealed interface GesteTrajet {
     /** Rouvrir la carte du téléphone (Explorer fermé pendant un guidage) : croquis 144. */
     data object Ouvrir : GesteTrajet
     /**
-     * La carte de l'écran déporté (le téléphone sur son socle), choisie dans les réglages de l'autoradio : [noire], l'ancien
-     * thème tout noir d'Igor, de jour comme de nuit ; sinon selon l'heure, comme Explorer.
+     * L'ancien choix de la carte de l'écran déporté, retiré le 24 décembre 2026 : la carte est celle d'Explorer. Encore lu
+     * pour qu'un autoradio pas à jour reçoive une réponse, sans effet.
      */
     data class Carte(val noire: Boolean) : GesteTrajet
     /**

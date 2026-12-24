@@ -570,12 +570,6 @@ private fun CetEcran(v: Vue) {
     }
     Section("Le guidage", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
     Groupe {
-        // La carte du téléphone posé sur son socle, quand il est l'écran déporté de l'autoradio (pas Explorer).
-        val noire = v.allume(Interrupteur.CarteDeporteeNoire)
-        Ligne("Carte de l'écran déporté", detail = "Le téléphone sur son socle") {
-            Segments(listOf("Selon l'heure", "Igor noir"), if (noire) 1 else 0) { v.geste(GesteAutoradio.Regler(Interrupteur.CarteDeporteeNoire, it == 1)) }
-        }
-        Filet()
         val sans = v.allume(Interrupteur.SansCroquisCarrefours)
         Ligne("Croquis des carrefours", detail = "Ronds-points et sorties, au milieu de Route") {
             Segments(listOf("Oui", "Non"), if (sans) 1 else 0) { v.geste(GesteAutoradio.Regler(Interrupteur.SansCroquisCarrefours, it == 1)) }

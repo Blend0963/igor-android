@@ -155,28 +155,14 @@ class EtatTest {
         assertEquals(Eclairage.JOUR, e.carte.lumiere.value)
     }
 
-    @Test fun `Igor noir from the head unit - only in the car, at night colours, and back to the hour when it ends`() = runTest {
-        val pont = work.igor.commun.guidage.PontGuidage.carteNoire
-        try {
-            val e = ExplorerEtat()
-            val c = CarteFactice()
-            backgroundScope.launch { LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 }).suis() }
-            runCurrent()
-            assertEquals(Eclairage.JOUR, c.eclairage); assertEquals(false, c.noire)
-            // Le réglage choisi sur l'autoradio, mais pas d'écran déporté (Explorer ordinaire) : rien ne change.
-            pont.value = true; runCurrent()
-            assertEquals(Eclairage.JOUR, c.eclairage); assertEquals(false, c.noire)
-            // Relié à la voiture (un trajet s'enregistre), l'autoradio écoutant ou non : la carte seule, tout noir, le tracé de nuit.
-            e.trajetEnCours.debut.value = 1L; runCurrent()
-            assertEquals(true, c.noire); assertEquals(Eclairage.NUIT, c.eclairage); assertEquals(Eclairage.NUIT, e.carte.lumiere.value)
-            // « Selon l'heure » sur l'autoradio : la lumière du soleil revient.
-            pont.value = false; runCurrent()
-            assertEquals(false, c.noire); assertEquals(Eclairage.JOUR, c.eclairage)
-            // De nouveau noir, puis le trajet finit (hors de la voiture) : la carte d'Explorer reprend l'heure.
-            pont.value = true; runCurrent(); assertEquals(true, c.noire)
-            e.trajetEnCours.debut.value = null; runCurrent()
-            assertEquals(false, c.noire); assertEquals(Eclairage.JOUR, c.eclairage)
-        } finally { pont.value = false }
+    @Test fun `on the head unit's screen the light stays the one of Explorer`() = runTest {
+        val e = ExplorerEtat()
+        val c = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(e, c, horloge = { ms(12, 0) }, heureLocale = { 13 }).suis() }
+        runCurrent()
+        val avant = c.eclairage
+        e.trajetEnCours.debut.value = 1L; runCurrent()
+        assertEquals(avant, c.eclairage); assertEquals(avant, e.carte.lumiere.value)
     }
 
     @Test fun `the satellite view goes to the map at once, each change is kept`() = runTest {

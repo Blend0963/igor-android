@@ -623,7 +623,7 @@ class PublicationGuidage(
             }
             // Le téléphone ouvre lui-même Explorer (TrajetDistant) : rien à faire ici.
             GesteTrajet.Ouvrir -> SuiteGeste.Fait
-            // Gardé par l'application (TrajetDistant, PontGuidage.carteNoire), lu par LiaisonCarte : rien à faire ici.
+            // Un ancien réglage de l'autoradio, retiré : la carte est celle d'Explorer.
             is GesteTrajet.Carte -> SuiteGeste.Fait
             // Croquis 152 : l'ordre des étapes choisi sur l'autoradio, ou l'ordre automatique.
             is GesteTrajet.Etapes -> {

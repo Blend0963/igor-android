@@ -53,8 +53,6 @@ object TrajetDistant {
      */
     fun branche(ctx: Context) {
         val app = ctx.applicationContext
-        // La carte de l'écran déporté choisie sur l'autoradio, gardée d'une ouverture à l'autre.
-        PontGuidage.carteNoire.value = runCatching { prefs(app).getBoolean(CLE_CARTE_NOIRE, false) }.getOrDefault(false)
         PontGuidage.envoie = { t ->
             withContext(Dispatchers.IO) {
                 val c = Site.client(app) ?: return@withContext Recu(0, Delivery.Failed("Ce téléphone n'est pas appairé."))
@@ -85,17 +83,14 @@ object TrajetDistant {
 
     /** Une action `trajet_*` déjà vérifiée (capacité, arguments) : exécutée en moins de 10 s, hors du fil principal. */
     suspend fun run(ctx: Context, a: PhoneAction.Trajet): ActionOutcome =
-        traite(a.geste, pont = { PontGuidage.gestes }, ouvre = { ouvreExplorer(ctx.applicationContext) }, enVoiture = { PontGuidage.enVoiture() }, cadence = cadence,
-            garde = { noire -> PontGuidage.carteNoire.value = noire; runCatching { prefs(ctx.applicationContext).edit().putBoolean(CLE_CARTE_NOIRE, noire).apply() } })
-
-    private const val CLE_CARTE_NOIRE = "carte-deportee-noire"
-    private fun prefs(c: Context) = c.getSharedPreferences("explorer", Context.MODE_PRIVATE)
+        traite(a.geste, pont = { PontGuidage.gestes }, ouvre = { ouvreExplorer(ctx.applicationContext) }, enVoiture = { PontGuidage.enVoiture() }, cadence = cadence)
 
     /**
      * La logique, sans Android : [pont] rend le moteur d'Explorer s'il tourne, [ouvre] tente d'ouvrir Explorer et dit
      * s'il a pu le demander, [enVoiture] dit si le téléphone est dans la voiture (sinon seul « arrêter » passe),
-     * [cadence] retient les gestes au-delà de six par minute. Le tout tient en [BUDGET_MS]. La couleur de la carte de
-     * l'écran déporté ([GesteTrajet.Carte]) est seulement gardée ([garde]) : ni Explorer, ni voiture, ni cadence.
+     * [cadence] retient les gestes au-delà de six par minute. Le tout tient en [BUDGET_MS]. Le choix de la carte
+     * de l'écran déporté ([GesteTrajet.Carte]) n'existe plus (la carte est celle d'Explorer) : un autoradio pas encore à
+     * jour qui l'envoie reçoit « fait », et rien ne change.
      */
     internal suspend fun traite(
         g: GesteTrajet,
@@ -104,9 +99,8 @@ object TrajetDistant {
         attenteMs: Long = ATTENTE_MS,
         enVoiture: () -> Boolean = { true },
         cadence: SmsLimit? = null,
-        garde: (Boolean) -> Unit = {},
     ): ActionOutcome {
-        if (g is GesteTrajet.Carte) { garde(g.noire); return ok() }
+        if (g is GesteTrajet.Carte) return ok()
         if (g != GesteTrajet.Arreter) {
             if (!runCatching(enVoiture).getOrDefault(false)) return ActionOutcome.Err(ActionError.Refused, HORS_VOITURE)
             if (cadence != null && cadence.take() == null) return ActionOutcome.Err(ActionError.Limit, "Six demandes de trajet par minute : c'est la limite.")
