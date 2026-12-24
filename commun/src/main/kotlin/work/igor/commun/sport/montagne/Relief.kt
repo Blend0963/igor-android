@@ -111,6 +111,8 @@ data class Emprise(val centre: PointGeo, val km: Double) {
 
         private fun colonne(lon: Double, z: Int) = (lon + 180) / 360 * (1 shl z)
         private fun ligne(lat: Double, z: Int) = (1 - asinh(tan(Math.toRadians(lat.coerceIn(-85.0, 85.0)))) / PI) / 2 * (1 shl z)
+        internal fun colonneDe(p: PointGeo, z: Int) = colonne(p.lon, z)
+        internal fun ligneDe(p: PointGeo, z: Int) = ligne(p.lat, z)
         private fun metresParCarreau(lat: Double, z: Int) = 40075016.7 * cos(Math.toRadians(lat.coerceIn(-85.0, 85.0))) / (1 shl z)
 
         /** Le plus petit zoom dont les pixels sont aussi fins que la grille du bloc : le moins de carreaux possible. */
