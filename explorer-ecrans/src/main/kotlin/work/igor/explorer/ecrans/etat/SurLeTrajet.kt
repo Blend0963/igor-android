@@ -44,8 +44,9 @@ class EtatSurLeTrajet(
     fun basculeOuvert() { ouvertAuPassage.value = !ouvertAuPassage.value; geste = true }
     fun basculeSansDetour() { sansDetour.value = !sansDetour.value; geste = true }
     fun choisisCarburant(c: String?) { if (carburant.value != c) { carburant.value = c; geste = true } }
-    /** Le volet s'ouvre : une recherche tout de suite. */
-    fun ouvre() { geste = true; choisi.value = null }
+    /** Le volet s'ouvre : une recherche tout de suite ; il se ferme : la fiche aussi. */
+    fun ouvre() { geste = true }
+    fun ferme() { choisi.value = null }
 
     private fun due(trace: List<PointGeo>, position: PointGeo?): Boolean {
         val f = faitA ?: return true
