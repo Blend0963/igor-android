@@ -83,7 +83,7 @@ fun SortieIgor.occupeBandeau(): Boolean = bulle != null || parle
  * autour. [onTouche] : l'œil touché rend le dernier message non lu ([work.igor.voiture.igor.IgorRoute.toucheOeil]).
  */
 @Composable
-fun OeilIgor(s: SortieIgor, taille: Dp = 26.dp, onTouche: (() -> Unit)? = null) {
+fun OeilIgor(s: SortieIgor, taille: Dp = 26.dp, anneau: Dp = taille * (4f / 26f), pupille: Dp = taille * (10f / 26f), onTouche: (() -> Unit)? = null) {
     // La zone tactile (60, invisible) déborde de l'œil sans déplacer « Igor » à côté de lui (croquis 175 : 10 entre les deux).
     Box(contentAlignment = Alignment.Center) {
         if (onTouche != null && s.pointNonLu != null) Box(Modifier.matchParentSize().wrapContentSize(unbounded = true).size(48.dp).touche("Message d'Igor non lu", onClick = onTouche))
@@ -96,8 +96,8 @@ fun OeilIgor(s: SortieIgor, taille: Dp = 26.dp, onTouche: (() -> Unit)? = null) 
                 drawCircle(Couleurs.rouge.copy(alpha = 0.5f), radius = r * 0.8f, style = Stroke(r * 0.06f))
             }
         }) {
-            // Croquis 201 : un bord de 4 sur 26, la pupille de 10.
-            Oeil(taille, anneau = taille * (4f / 26f), pupille = taille * (10f / 26f))
+            // Croquis 201 : un bord de 4 sur 26, la pupille de 10 ; en tête, ceux du mur.
+            Oeil(taille, anneau = anneau, pupille = pupille)
             val p = s.pointNonLu
             if (p != null && !s.parle) Box(
                 Modifier.align(Alignment.TopEnd).padding(0.dp).size(11.dp).clip(CircleShape).background(Couleurs.fond).padding(2.dp).clip(CircleShape).background(couleurIgor(p)),

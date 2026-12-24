@@ -34,7 +34,13 @@ internal val HAUTEUR_TETE = 62.dp
 /** La marge entre deux morceaux de la tête. */
 private val ECART = 14.dp
 
-/** Ce que dit la petite ligne sous « Igor » : l'eau et la batterie en lecture, sinon l'état de la liaison. */
+/** La signature d'Igor, la même qu'au mur : l'œil au trait fin, puis IGOR en capitales grises très espacées (mur : 38 / 2,5 / 13 et 22). */
+internal object SignatureIgor {
+    val OEIL = 30.dp; val ANNEAU = OEIL * (2.5f / 38f); val PUPILLE = OEIL * (13f / 38f)
+    @Composable fun Nom() = Text("IGOR", maxLines = 1, softWrap = false, style = lettres(17.4f, Color(0xFFA29C92), FontWeight.Medium, 1.15f).let { it.copy(letterSpacing = it.fontSize * .42f) })
+}
+
+/** Ce que dit la petite ligne sous « IGOR » : l'eau et la batterie en lecture, sinon l'état de la liaison. */
 internal fun ligneTete(v: Vue): String {
     val mesures = CarteVitesseRegles.motBandeau(v.voiture).replace(" °C", "°")
     val etat = if (v.voiture.liaison == EtatLiaison.Lecture && mesures.isNotEmpty()) "" else Regles.phraseBandeau(v.voiture)
@@ -45,7 +51,7 @@ internal fun ligneTete(v: Vue): String {
 internal fun meteoTete(t: String): String = t.replace(Regex("""^(-?\d+)\s?°C"""), "$1°")
 
 /**
- * La tête (croquis 201) : l'œil, « Igor » et une ligne d'état ; les cinq onglets dans leur creux ; la météo et l'heure. Les
+ * La tête (croquis 201) : la signature d'Igor et une ligne d'état ; les cinq onglets dans leur creux ; la météo et l'heure. Les
  * onglets ne bougent jamais : leur place est celle du croquis, calculée avec les textes de référence. Une météo plus longue
  * (« 7° · couvert ») prend la place libre à droite des onglets : la plus longue coupe qui tient.
  */
@@ -65,9 +71,9 @@ internal fun Tete(v: Vue, meteo: String?, igor: SortieIgor) {
         modifier = Modifier.fillMaxWidth().height(HAUTEUR_TETE).padding(start = 20.dp, end = 24.dp),
         content = {
             Row(horizontalArrangement = Arrangement.spacedBy(ECART), verticalAlignment = Alignment.CenterVertically) {
-                OeilIgor(igor, 26.dp) { v.geste(GesteAutoradio.OeilIgor) }
+                OeilIgor(igor, SignatureIgor.OEIL, SignatureIgor.ANNEAU, SignatureIgor.PUPILLE) { v.geste(GesteAutoradio.OeilIgor) }
                 Column {
-                    Mot("Igor", 17f, poids = FontWeight.Medium, interligne = 1.15f)
+                    SignatureIgor.Nom()
                     if (!occupe) Mot(ligneTete(v), 14.5f, if (v.voiture.liaison == EtatLiaison.Coupee) Tons.or else Tons.gris)
                 }
             }
