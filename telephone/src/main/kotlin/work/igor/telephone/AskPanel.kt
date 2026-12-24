@@ -281,7 +281,7 @@ fun AskPanel(
                     if (state.done.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            state.done.forEach { Chip(it) }
+                            state.done.forEach { PuceFaite(it) }
                         }
                     }
                     state.deezer?.let { n ->
@@ -337,7 +337,7 @@ private fun OndeEtMots(niveau: Float, mots: String, reduit: Boolean) {
 }
 
 @Composable
-private fun Chip(label: String) {
+internal fun PuceFaite(label: String) {
     Row(Modifier.clip(RoundedCornerShape(17.dp)).background(IgorColors.texte).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(IgorColors.ambre))
         Spacer(Modifier.width(7.dp))
@@ -347,7 +347,7 @@ private fun Chip(label: String) {
 
 /** « Ouvrir dans Deezer » : le texte seul, aux couleurs d'Igor (ni le logo ni les couleurs de Deezer). */
 @Composable
-private fun BoutonDeezer(onClick: () -> Unit) {
+internal fun BoutonDeezer(onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().height(52.dp).verre(26.dp)
             .clickable(role = Role.Button, onClickLabel = MusiqueParIgor.OUVRIR_DEEZER, onClick = onClick),

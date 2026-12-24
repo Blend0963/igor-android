@@ -210,8 +210,12 @@ class MainActivity : FragmentActivity() {
         super.onStop()
     }
 
+    /** Le volet d'Igor est par-dessus : la barre du téléphone lui laisse sa place (croquis 205) ; elle revient avec l'application. */
+    private var voletOuvert by mutableStateOf(false)
+
     override fun onResume() {
         super.onResume()
+        voletOuvert = false
         if (pleinEcranVoulu) cacheBarres()
         settingsTick++
         Autoradio.revient()
@@ -775,7 +779,7 @@ class MainActivity : FragmentActivity() {
             work.igor.telephone.page205.EcranTelephone(
                 board = b, autre = if (ailleurs) shownBoard else null, courante = if (b == null) pageAttente else here?.view ?: b.tabs.firstOrNull()?.path ?: "",
                 onPage = { p -> if (b == null) pageAttente = p else trail = way?.at(p) }, retour = { trail = way?.back() }, env = env, fraicheur = if (b == null) work.igor.commun.Freshness.Live else freshness, avis = notice,
-                appli = attente + pagesAppli, sorties = sorties, lueurs = lueurs, onDemander = { screen = Screen.Talk }, retourActif = screen == Screen.Board && sheet == null,
+                appli = attente + pagesAppli, sorties = sorties, lueurs = lueurs, onDemander = { voletOuvert = true; startActivity(Intent(this@MainActivity, AskActivity::class.java)) }, barreVisible = !voletOuvert, retourActif = screen == Screen.Board && sheet == null,
                 onAccueil = { p -> landing?.let { trail = Trail.of(Place(it.board, p)) } ?: run { pageAttente = p } },
                 aPart = reveils,
                 dessus = {
