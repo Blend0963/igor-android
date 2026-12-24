@@ -156,11 +156,7 @@ abstract class CapturesFleches(config: DeviceConfig) {
     }
 
     @Composable
-    private fun Cadre(j: JonctionTrame) {
-        Box(Modifier.width(456.dp).height(360.dp).clip(RoundedCornerShape(16.dp))) {
-            CadreJonction(JonctionModele.vue(j, j.m.toDouble(), null))
-        }
-    }
+    private fun Cadre(j: JonctionTrame) = CadreVirage(j, Modifier.width(456.dp).height(360.dp))
 
     private fun paire(a: JonctionTrame, b: JonctionTrame) = paparazzi.snapshot {
         Planche { Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { Cadre(a); Cadre(b) } }

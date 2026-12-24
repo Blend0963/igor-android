@@ -196,7 +196,8 @@ class PiloteRoute(
         // Coupé mais encore « en direct » : le délai de grâce du lien (`GraceLien`) court.
         val coupe = coupeDepuis ?: e.horsLigneDepuis
         val lienCoupe = e.lien == EtatLien.EnDirect && coupe != null
-        fun ambiance() = Ambiance(a, lien, appaire, e.telephonePresent, e.adresse, milieu.jonction, relais, e.relaisPermis, lienCoupe, vitesseObdKmh = vitesse, gpsMuet = e.releve == null)
+        // La colonne garde la manœuvre en cours pendant que le milieu la dessine (croquis 206) : la jonction ne lui est pas dite.
+        fun ambiance() = Ambiance(a, lien, appaire, e.telephonePresent, e.adresse, null, relais, e.relaisPermis, lienCoupe, vitesseObdKmh = vitesse, gpsMuet = e.releve == null)
 
         // Le mode dégradé suit ce que la colonne voudrait relayer.
         val voulu = guidage.vue(ambiance()).relaisVoulu
@@ -208,7 +209,7 @@ class PiloteRoute(
         val g = guidage.vue(ambiance()).let { x -> if (x.limite == null && e.limiteHorsTrajet != null) x.copy(limite = e.limiteHorsTrajet) else x }
         val estDegrade = relais is EtatRelais.Guide
         val m = milieu.vue(EntreeMilieu(a, g.trame, g.trameRecueA, estDegrade, Regles.enLecture(v), null, guidage.nomDestination(), e.croquisCarrefours))
-        val f = g.trame?.takeIf { g.frise }?.let { Frise.vue(it, g.trameRecueA, a, vitesse, fuseau, estDegrade) }
+        val f = g.trame?.takeIf { g.frise }?.let { Frise.vue(it, g.trameRecueA, a, vitesse, fuseau, estDegrade, pisteDp = PlaceFrise.pisteDp(e.largeurPx), groupeDp = PlaceFrise.GROUPE_DP) }
         frise = f
         val vignette = vignettes.vue(f, g.trame, vitesse, a, fuseau)
         val guide = g.etat == EtatColonne.Guide || estDegrade || g.estimee
@@ -242,7 +243,7 @@ class PiloteRoute(
             moyenne = moyenne, croisiere = croisiere, moteur = MoteurEnPlus(conseil, Regles.puissance(v, e.moteur), Regles.couple(v, e.moteur)),
             igor = s, reprise = e.reprise?.question, encartReprise = work.igor.voiture.trajet.Reprise.encart(e.reprise), pauses = pauses, horsLigne = horsLigne, recents = recents,
             meteoArrivee = g.meteoArrivee?.let { "${it.texte} à l'arrivée · ${it.temperature} °C" },
-            etapes = guidage.destination()?.etapes.orEmpty(),
+            etapes = guidage.destination()?.etapes.orEmpty(), croquis = e.croquisCarrefours,
         )
         return TourRoute(vue, aDire, s.aDire, pas)
     }

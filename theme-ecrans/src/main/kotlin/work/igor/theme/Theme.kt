@@ -180,12 +180,13 @@ private class FondNoeud(var matiere: Matiere, var large: Boolean, var lueurs: ((
  * Où se posent les deux lueurs (croquis 177) : des ellipses, centre et rayons en parts de l'écran.
  * - [TELEPHONE] (planche A) : le haut, au centre du bord haut ; le bas, au centre du bord bas.
  * - [TABLETTE] (planche B, et le mur) : le haut vient de la gauche, à hauteur des tuiles ; le bas, au centre du bord bas.
- * - [AUTORADIO] (planche D) : le « bas » est derrière la colonne du guidage, à gauche ; le « haut » derrière la vitesse.
+ * - [AUTORADIO] (croquis 201) : UNE seule lueur, le « haut », au milieu du bord haut, derrière les onglets ET l'écran.
+ *   Elle est peinte d'un seul tenant par le fond : rien ne la coupe sous la rangée des onglets. Voir [lueurAutoradio].
  */
 enum class PlaceLueurs(internal val haut: FloatArray, internal val bas: FloatArray, internal val gauche: FloatArray = haut, internal val droite: FloatArray = haut) {
     TELEPHONE(floatArrayOf(0.50f, 0f, 1.20f, 0.40f), floatArrayOf(0.50f, 1f, 1.20f, 0.36f), floatArrayOf(0.04f, 0f, 0.95f, 0.40f), floatArrayOf(0.96f, 0f, 0.95f, 0.40f)),
     TABLETTE(floatArrayOf(0f, 0.26f, 0.75f, 0.36f), floatArrayOf(0.50f, 1f, 1.20f, 0.36f), floatArrayOf(0f, 0.20f, 0.68f, 0.40f), floatArrayOf(1f, 0.20f, 0.68f, 0.40f)),
-    AUTORADIO(floatArrayOf(0.12f, 0.16f, 0.42f, 0.58f), floatArrayOf(0.14f, 0.66f, 0.52f, 0.95f));
+    AUTORADIO(floatArrayOf(0.50f, 0f, 0.62f, 0.46f), floatArrayOf(0.50f, 0f, 0.62f, 0.46f));
 
     companion object {
         fun de(autoradio: Boolean, largeur: Float, hauteur: Float): PlaceLueurs = when {
@@ -196,9 +197,32 @@ enum class PlaceLueurs(internal val haut: FloatArray, internal val bas: FloatArr
     }
 }
 
-/** Le fond et ses deux lueurs, aux places du croquis 177. */
+/**
+ * La planche des écrans de l'autoradio (croquis 201) : 1280 × 720, ou 1190 × 698 sur un écran moins large (1024 × 600).
+ * [echelle] : combien de points de l'écran vaut un point de la planche.
+ */
+object PlancheAutoradio {
+    fun taille(largeur: Float, hauteur: Float): Pair<Float, Float> = if (largeur >= hauteur * 1.75f) 1280f to 720f else 1190f to 698f
+    fun echelle(largeur: Float, hauteur: Float): Float = taille(largeur, hauteur).let { (l, h) -> minOf(largeur / l, hauteur / h) }
+}
+
+/**
+ * La lueur de l'autoradio (croquis 201, « #lueur ») : une ellipse de 62 % de la largeur sur 330 de haut, centrée 39,6
+ * au-dessus du bord. Elle garde moins du tiers de sa force à 48 % de son rayon et s'éteint à 74 %.
+ */
+private fun DrawScope.lueurAutoradio(c: Color, largeur: Float, hauteur: Float) {
+    if (c.alpha <= 0f) return
+    val u = PlancheAutoradio.echelle(largeur, hauteur)
+    val rx = largeur * 0.62f; val ry = 330f * u; val centre = Offset(largeur / 2, -39.6f * u)
+    scale(1f, ry / rx, centre) {
+        drawCircle(Brush.radialGradient(0f to c, 0.48f to c.copy(alpha = c.alpha * (0.10f / 0.34f)), 0.74f to c.copy(alpha = 0f), 1f to c.copy(alpha = 0f), center = centre, radius = rx), rx, centre)
+    }
+}
+
+/** Le fond et ses lueurs : aux places du croquis 177 ; sur l'autoradio, la seule lueur du croquis 201. */
 fun DrawScope.dessineFond(fond: Color, lueurs: Lueurs, place: PlaceLueurs, largeur: Float = size.width, hauteur: Float = size.height) {
     drawRect(fond)
+    if (place == PlaceLueurs.AUTORADIO) { lueurAutoradio(lueurs.haut.teinte, largeur, hauteur); return }
     // Une lueur : un disque dégradé, aplati en ellipse autour de son centre, éteint à 72 % de son rayon (aucun flou).
     fun lueur(c: Color, p: FloatArray) {
         if (c.alpha <= 0f) return

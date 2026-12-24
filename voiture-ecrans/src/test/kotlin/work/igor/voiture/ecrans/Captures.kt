@@ -82,7 +82,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
             val clic = n.config.getOrNull(SemanticsActions.OnClick) ?: continue
             val nom = clic.label ?: texte
             cibles += nom
-            if (n.size.width < min || n.size.height < min) petites += "$nom (${n.size.width} × ${n.size.height} px)"
+            if (n.tropPetite(min)) petites += "$nom (${n.size.width} × ${n.size.height} px)"
         }
         return Releve(cibles, petites, textes)
     }
@@ -151,11 +151,9 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     /** La météo avec ce qui vient : la suite est montrée quand la place le permet (en direct)… */
     @Test fun routeMeteoBientot() { capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, meteo = Jeu.METEO_BIENTOT)) }
-    /** … et retirée en entier, jamais coupée au milieu, quand le nom de la voiture et « hors ligne » prennent la place. */
+    /** … et hors ligne aussi, sans jamais toucher les onglets ni l'heure. */
     @Test fun routeMeteoBientotSansPlace() {
-        val r = capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, meteo = Jeu.METEO_BIENTOT, reglages = Jeu.REGLAGES.copy(vehicule = "La Brouette de service")))
-        // Le nom de la voiture n'a rien cédé à la météo.
-        assertTrue(r.textes.any { it.startsWith("La Brouette de service · ") })
+        capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne, meteo = Jeu.METEO_BIENTOT, reglages = Jeu.REGLAGES.copy(vehicule = "La Brouette de service")))
     }
     @Test fun routeRecherche() { capture(FaussesPortes(Jeu.RECHERCHE)) }
     @Test fun routeMoteurCoupe() { capture(FaussesPortes(Jeu.MOTEUR_COUPE)) }

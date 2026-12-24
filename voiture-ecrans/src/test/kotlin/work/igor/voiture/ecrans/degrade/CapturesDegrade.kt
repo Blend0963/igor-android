@@ -32,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import work.igor.commun.guidage.RadarTrame
 import work.igor.commun.guidage.TrameGuidage
+import work.igor.voiture.ecrans.tropPetite
 import work.igor.voiture.ecrans.Carte
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Grand
@@ -83,7 +84,7 @@ abstract class CapturesDegrade(config: DeviceConfig) {
                 fun nom(x: androidx.compose.ui.semantics.SemanticsNode) = x.config.getOrNull(SemanticsActions.OnClick)?.label
                     ?: x.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
                 cibles = n.map(::nom)
-                petites = n.filter { it.size.width < min || it.size.height < min }.map(::nom)
+                petites = n.filter { it.tropPetite(min) }.map(::nom)
             }) {
                 Planche {
                     Column(Modifier.fillMaxSize().padding(top = 54.dp, start = 12.dp, end = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

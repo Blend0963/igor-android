@@ -38,7 +38,6 @@ import work.igor.voiture.ecrans.lanceurs.BarreLanceurs
 import work.igor.voiture.ecrans.lanceurs.EcranLanceur
 import work.igor.voiture.ecrans.lanceurs.EtatReglageLanceurs
 import work.igor.voiture.ecrans.lanceurs.Lanceur
-import work.igor.voiture.ecrans.lanceurs.RangeeLanceurs
 import work.igor.voiture.ecrans.lanceurs.ReglageLanceurs
 import work.igor.voiture.ecrans.parler.EcouteMicro
 import work.igor.voiture.ecrans.parler.ZoneParlerSeule
@@ -102,7 +101,7 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
             val nom = clic.label ?: texte
             cibles += nom
             // Une cible coupée par le bord d'une liste qui défile n'est pas petite : elle se voit en glissant.
-            if ((n.size.width < min || n.size.height < min) && n.boundsInRoot.height >= n.size.height - 1) petites += "$nom (${n.size.width} × ${n.size.height} px)"
+            if (n.tropPetite(min) && n.boundsInRoot.height >= n.size.height - 1) petites += "$nom (${n.size.width} × ${n.size.height} px)"
         }
         return Releve(cibles, petites, textes)
     }
@@ -165,11 +164,11 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
                 Carte(Modifier.width(230.dp).fillMaxHeight()) { Titre("colonne de guidage (lot E1)") }
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BarreGps(vb, onAction = {})
-                    ChoixItineraires(VueItineraires("itinéraires vers Bureau", itineraires, "sans choix, le premier est pris dans 18 s", 18, 1L), onChoix = {}, meteoArrivee = "pluie à l'arrivée", modifier = Modifier.weight(1f))
+                    ChoixItineraires(VueItineraires("itinéraires vers Bureau", itineraires, "sans choix, le premier est pris dans 18 s", 18, 1L), onChoix = {}, modifier = Modifier.weight(1f))
                 }
                 Carte(Modifier.width(200.dp).fillMaxHeight()) { Titre("téléphone, messages") }
             }
-            RangeeLanceurs(lanceurs.visibles(apps), onLanceur = {}, onParler = {}, onPlus = {}, parlerActif = parlerActif, modifier = Modifier.height(92.dp))
+            BarreBas(lanceurs.visibles(apps), onLanceur = {}, onParler = {}, onPlus = {}, parlerActif = parlerActif, partie = false, reduits = true)
         }
     }
 

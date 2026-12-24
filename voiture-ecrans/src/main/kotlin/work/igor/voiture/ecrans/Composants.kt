@@ -80,9 +80,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /*
- * La DA d'Igor sur l'autoradio (croquis 57) : charbon chaud, Barlow, l'œil rouge. Les écrans sont dessinés sur une
- * planche de 1024 × 600 et mis à l'échelle de l'écran réel (1024 × 600 à 160 dpi : tel quel ; 1280 × 720 à 240 dpi :
- * 0,8). Une cible tactile fait 60 sur la planche, donc 48 dp au moins sur l'écran le plus serré.
+ * La DA d'Igor sur l'autoradio (croquis 57) : charbon chaud, Barlow, l'œil rouge. Les écrans sont dessinés aux cotes du
+ * croquis 201 ([Planche], matières dans Matieres.kt) et mis à l'échelle de l'écran réel. Les pages que ce croquis ne montre
+ * pas gardent les cotes et les pièces de ce fichier-ci, sur leur planche de 1024 × 600 ([CotesAnciennes]) : une cible y
+ * fait 60, donc 48 dp au moins sur l'écran le plus serré.
  */
 
 object Couleurs {
@@ -119,30 +120,46 @@ object Couleurs {
     }
 }
 
-val Barlow = Lettres.barlow
+val Barlow = FontFamily(
+    Font(R.font.barlow_light, FontWeight.Light), Font(R.font.barlow_regular, FontWeight.Normal),
+    Font(R.font.barlow_medium, FontWeight.Medium), Font(R.font.barlow_semibold, FontWeight.SemiBold),
+)
 
-/** La hauteur (et la largeur) d'une cible tactile sur la planche : 48 dp au moins une fois mise à l'échelle. */
+/** La hauteur (et la largeur) d'une cible tactile aux anciennes cotes ([CotesAnciennes]) : 48 dp au moins une fois mise à l'échelle. */
 val CIBLE = 60.dp
-const val PLANCHE_LARGEUR = 1024f
-const val PLANCHE_HAUTEUR = 600f
+private const val ANCIENNE_LARGEUR = 1024f
+private const val ANCIENNE_HAUTEUR = 600f
 
-/** L'échelle de la planche sur un écran de cette taille (en dp). */
-fun echellePlanche(largeurDp: Float, hauteurDp: Float): Float = minOf(largeurDp / PLANCHE_LARGEUR, hauteurDp / PLANCHE_HAUTEUR)
+/** L'échelle des anciennes cotes (la planche de 1024 × 600) sur un écran de cette taille (en dp). */
+fun echelleAncienne(largeurDp: Float, hauteurDp: Float): Float = minOf(largeurDp / ANCIENNE_LARGEUR, hauteurDp / ANCIENNE_HAUTEUR)
 
-/** Met le contenu à l'échelle de l'écran : dedans, les dp sont ceux de la planche du croquis, et le texte ne suit pas la taille de police d'Android. */
+/**
+ * Met le contenu à l'échelle de l'écran : dedans, les points sont ceux du croquis 201 (1280 × 720, ou 1190 × 698 sur un écran
+ * de 1024 × 600), et le texte ne suit pas la taille de police d'Android. Une pièce plus petite que 48 points réels se touche
+ * quand même à 48 autour d'elle ([touche]).
+ */
 @Composable
 fun Planche(contenu: @Composable () -> Unit) {
-    // Les lueurs vivantes du fond (croquis 177) : posées une fois ici, autour du fond unique de l'autoradio.
+    // La lueur vivante du fond (croquis 177 et 201) : posée une fois ici, derrière tout l'écran.
     work.igor.theme.FondVivant {
         BoxWithConstraints(Modifier.fillMaxSize().fondIgor(autoradio = true)) {
             val d = LocalDensity.current
-            val echelle = echellePlanche(maxWidth.value, maxHeight.value)
+            val echelle = work.igor.theme.PlancheAutoradio.echelle(maxWidth.value, maxHeight.value)
+            val ancienne = Density(d.density * echelleAncienne(maxWidth.value, maxHeight.value), 1f)
+            val vues = androidx.compose.ui.platform.LocalViewConfiguration.current
+            val touchers = remember(vues, echelle) { TouchersPlanche(vues, 48.dp / echelle) }
             // Le toucher d'Igor (un léger éclaircissement arrondi) au lieu du voile noir par défaut de Compose.
-            CompositionLocalProvider(LocalDensity provides Density(d.density * echelle, 1f), LocalIndication provides ToucherIgor) {
-                Box(Modifier.fillMaxSize()) { contenu() }
-            }
+            CompositionLocalProvider(
+                LocalDensity provides Density(d.density * echelle, 1f), LocalDensiteAncienne provides ancienne, LocalIndication provides ToucherIgor,
+                androidx.compose.ui.platform.LocalViewConfiguration provides touchers,
+            ) { Box(Modifier.fillMaxSize()) { contenu() } }
         }
     }
+}
+
+/** Les réglages du toucher d'Android, la cible la plus petite étant donnée en points de la planche. */
+private class TouchersPlanche(vues: androidx.compose.ui.platform.ViewConfiguration, private val cote: Dp) : androidx.compose.ui.platform.ViewConfiguration by vues {
+    override val minimumTouchTargetSize: androidx.compose.ui.unit.DpSize get() = androidx.compose.ui.unit.DpSize(cote, cote)
 }
 
 @Composable
@@ -394,7 +411,7 @@ fun DrawScope.ombreCss(c: Color, rayon: Float, dx: Float = 0f, dy: Float = 0f, f
 }
 
 /** Le contour arrondi d'une pièce, décalé de [dy] et rentré de [rentre]. */
-private fun DrawScope.contourArrondi(rayon: Float, dy: Float = 0f, rentre: Float = 0f): Path = Path().apply {
+internal fun DrawScope.contourArrondi(rayon: Float, dy: Float = 0f, rentre: Float = 0f): Path = Path().apply {
     addRoundRect(RoundRect(rentre, dy + rentre, size.width - rentre, dy + size.height - rentre, CornerRadius((rayon - rentre).coerceAtLeast(0f))))
 }
 

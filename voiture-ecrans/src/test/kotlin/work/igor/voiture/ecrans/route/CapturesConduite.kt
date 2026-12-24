@@ -44,6 +44,7 @@ import work.igor.voiture.conduite.ConsoInstant
 import work.igor.voiture.conduite.Engage
 import work.igor.voiture.conduite.Sens
 import work.igor.voiture.conduite.UniteConso
+import work.igor.voiture.ecrans.tropPetite
 import work.igor.voiture.ecrans.Carte
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Jeu
@@ -56,10 +57,8 @@ import work.igor.voiture.ecrans.Tuile
 import work.igor.voiture.guidage.BarreMoteur
 import work.igor.voiture.guidage.ChronoMoteur
 import work.igor.commun.guidage.frise.Frise
-import work.igor.voiture.guidage.Milieu
 import work.igor.voiture.guidage.NiveauRadar
 import work.igor.voiture.guidage.PanneauRadar
-import work.igor.voiture.guidage.VueDuMilieu
 import work.igor.commun.guidage.frise.VueFrise
 import work.igor.voiture.guidage.VueMoteur
 import work.igor.voiture.guidage.VueRadar
@@ -116,8 +115,6 @@ abstract class CapturesConduite(config: DeviceConfig) {
     private val radarRouge = VueRadar(PanneauRadar.Limite, 90, "Radar fixe", "420 m", 0.58, "96 km/h · ralentissez de 6 km/h", NiveauRadar.Rouge, null)
     private val feu = VueRadar(PanneauRadar.Feu, null, "Radar de feu · environ", "≈ 250 m", 0.5, "arrêtez-vous au rouge", NiveauRadar.Ambre, "sans téléphone : position de l'autoradio, moins précise")
 
-    private fun milieu(m: Milieu) = VueDuMilieu(m, false, false, 200)
-
     // ── Le montage (pour voir les pièces à leur place ; le vrai est EcranRoute, lot A) ──
 
     @Composable
@@ -145,7 +142,7 @@ abstract class CapturesConduite(config: DeviceConfig) {
                                     Autre("messages et musique", Modifier.fillMaxWidth().weight(1f))
                                 }
                             }
-                            if (friseVue != null) FriseRoute(friseVue, Modifier.fillMaxWidth().height(HAUTEUR_FRISE), choisi = friseVue.points.firstOrNull { it.sorte == work.igor.commun.guidage.frise.SorteFrise.Meteo }?.id)
+                            if (friseVue != null) FriseRoute(friseVue, Modifier.fillMaxWidth().height(PlaceFrise.HAUTEUR), choisi = friseVue.points.firstOrNull { it.sorte == work.igor.commun.guidage.frise.SorteFrise.Meteo }?.id)
                         }
                     }
                     Row(Modifier.fillMaxWidth().height(80.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -171,7 +168,7 @@ abstract class CapturesConduite(config: DeviceConfig) {
                 val min = 48 * densite - 0.5f
                 val noeuds = (racine as RootForTest).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
                 cibles = noeuds.size
-                petites = noeuds.filter { it.size.width < min || it.size.height < min }.map { n ->
+                petites = noeuds.filter { it.tropPetite(min) }.map { n ->
                     (n.config.getOrNull(SemanticsActions.OnClick)?.label ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }) + " (${n.size})"
                 }
             }) { contenu() }
@@ -182,48 +179,48 @@ abstract class CapturesConduite(config: DeviceConfig) {
 
     // ── Écran 2 : route guidée, conseil « passez la 5e », frise élargie, la consommation au milieu ──
     @Test fun routeGuidee() = capture {
-        Montage(vitesseGuidee, enRoute, { VueMilieuRoute(milieu(Milieu.TrajetEnCours), croisiere, it) }, frise)
+        Montage(vitesseGuidee, enRoute, { CarteTrajetEnCours(croisiere, it, pleine = true) }, frise)
     }
 
     // ── Écran 3 : les trois vues automatiques ──
     @Test fun milieuMoteur() = capture {
         Montage(vitesseGuidee.copy(conseil = null, regime = 3850.0, rapport = Engage.Rapport(3, 23.0)), enRoute, {
-            VueMilieuRoute(milieu(Milieu.Moteur(moteur)), croisiere, it, MoteurEnPlus(Conseil(Sens.Monter, 4), 148.0, 312.0))
+            PageAcceleration(moteur, MoteurEnPlus(Conseil(Sens.Monter, 4), 148.0, 312.0), 92.0, it)
         }, null)
     }
     @Test fun milieuRadar() = capture {
-        Montage(vitesseGuidee.copy(vitesseKmh = 96.0, conseil = null), enRoute, { VueMilieuRoute(milieu(Milieu.Radar(radarRouge)), croisiere, it) }, frise)
+        Montage(vitesseGuidee.copy(vitesseKmh = 96.0, conseil = null), enRoute, { CadreRadar(radarRouge, it) }, frise)
     }
     @Test fun milieuFeuSansTelephone() = capture {
-        Montage(vitesseGuidee.copy(limite = null, vitesseKmh = 42.0, conseil = null), enRoute, { VueMilieuRoute(milieu(Milieu.Radar(feu)), croisiere, it) }, null)
+        Montage(vitesseGuidee.copy(limite = null, vitesseKmh = 42.0, conseil = null), enRoute, { CadreRadar(feu, it) }, null)
     }
 
     // ── La carte de vitesse dans ses autres états ──
     /** Écran 4b : « rétrogradez en 2e », la case liserée de rouge. */
     @Test fun vitesseRetrograder() = capture {
         val v = vitesseGuidee.copy(limite = 50, vitesseKmh = 31.0, regime = 1050.0, rapport = Engage.Rapport(3, 23.0), conseil = Conseil(Sens.Descendre, 2), conso = ConsoInstant(4.9, UniteConso.L100))
-        Montage(v, enRoute, { VueMilieuRoute(milieu(Milieu.TrajetEnCours), croisiere, it) }, null)
+        Montage(v, enRoute, { CarteTrajetEnCours(croisiere, it, pleine = true) }, null)
     }
     /** Retour de route : 130 km/h sous un panneau 130, la case du rapport ne cache plus « km/h ». */
     @Test fun vitesseAutoroute() = capture {
         val v = vitesseGuidee.copy(limite = 130, vitesseKmh = 132.0, regime = 2600.0, rapport = Engage.Rapport(6, 50.0), conseil = null, conso = ConsoInstant(6.1, UniteConso.L100))
-        Montage(v, enRoute, { VueMilieuRoute(milieu(Milieu.TrajetEnCours), croisiere, it) }, null)
+        Montage(v, enRoute, { CarteTrajetEnCours(croisiere, it, pleine = true) }, null)
     }
     /** Écran 5 : à l'arrêt, « N » et des L/h. */
     @Test fun vitessePointMort() = capture {
         val v = vitesseGuidee.copy(limite = 50, vitesseKmh = 0.0, regime = 800.0, rapport = Engage.PointMort, conseil = null, conso = ConsoInstant(0.7, UniteConso.Lh))
-        Montage(v, enRoute, { VueMilieuRoute(milieu(Milieu.TrajetEnCours), croisiere, it) }, null)
+        Montage(v, enRoute, { CarteTrajetEnCours(croisiere, it, pleine = true) }, null)
     }
     /** Liaison arrêtée : « Démarrer la lecture », rien d'autre à lire. */
     @Test fun vitesseArret() = capture {
         val v = CarteVitesseRegles.vue(EtatVoiture.ARRET, null, Engage.Rapport(4, 32.0), Conseil(Sens.Monter, 5), ConsoInstant(5.4, UniteConso.L100), null)
         assertEquals(Engage.Inconnu, v.rapport)
-        Montage(v, EtatVoiture.ARRET, { VueMilieuRoute(milieu(Milieu.DernierTrajet), null, it, dernierTrajet = { m -> Autre("dernier trajet (EcranRoute)", m) }) }, null)
+        Montage(v, EtatVoiture.ARRET, { Autre("dernier trajet (EcranRoute)", it) }, null)
     }
     /** Liaison coupée : le message de l'adaptateur. */
     @Test fun vitesseCoupee() = capture {
         val e = Jeu.COUPEE
-        Montage(CarteVitesseRegles.vue(e, 90, Engage.Inconnu, null, null, 6.1), e, { VueMilieuRoute(milieu(Milieu.TrajetEnCours), croisiere, it) }, null)
+        Montage(CarteVitesseRegles.vue(e, 90, Engage.Inconnu, null, null, 6.1), e, { CarteTrajetEnCours(croisiere, it, pleine = true) }, null)
     }
 
     @Test fun bandeauDitEauEtTension() {

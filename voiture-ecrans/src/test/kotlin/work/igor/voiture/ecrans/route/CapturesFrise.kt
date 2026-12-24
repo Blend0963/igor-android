@@ -1,7 +1,6 @@
 package work.igor.voiture.ecrans.route
 
 import work.igor.frise.*
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,7 +69,7 @@ abstract class CapturesFrise(config: DeviceConfig) {
             Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 for ((nom, t) in cas) {
                     Texte(nom, 11, Couleurs.pale, lignes = 1, modifier = Modifier.padding(start = 264.dp))
-                    Row { Spacer(Modifier.width(260.dp)); FriseRoute(vue(t), Modifier.width(736.dp).height(HAUTEUR_FRISE - 18.dp)) }
+                    Row { Spacer(Modifier.width(260.dp)); FriseRoute(vue(t), Modifier.width(736.dp).height(PlaceFrise.HAUTEUR)) }
                 }
             }
         }
@@ -93,7 +92,7 @@ abstract class CapturesFrise(config: DeviceConfig) {
         Planche {
             Column(Modifier.fillMaxSize().padding(10.dp)) {
                 Spacer(Modifier.weight(1f))
-                Row { Spacer(Modifier.width(260.dp)); FriseRoute(vue(cas[4].second), Modifier.width(736.dp).height(HAUTEUR_FRISE), legendeOuverte = true) }
+                Row { Spacer(Modifier.width(260.dp)); FriseRoute(vue(cas[4].second), Modifier.width(736.dp).height(PlaceFrise.HAUTEUR), legendeOuverte = true) }
                 Spacer(Modifier.height(90.dp))
             }
         }
@@ -108,10 +107,10 @@ abstract class CapturesFrise(config: DeviceConfig) {
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().padding(14.dp)) {
                     Spacer(Modifier.weight(1f))
-                    Row { Spacer(Modifier.width(260.dp)); FriseRoute(v, Modifier.width(736.dp).height(HAUTEUR_FRISE), choisi = id) }
+                    Row { Spacer(Modifier.width(260.dp)); FriseRoute(v, Modifier.width(736.dp).height(PlaceFrise.HAUTEUR), choisi = id) }
                     Spacer(Modifier.height(82.dp))
                 }
-                Column(Modifier.fillMaxSize().padding(start = (274 + 15 + 706 * x - 131).dp.coerceAtLeast(274.dp), bottom = (82 + 14 + HAUTEUR_FRISE.value - 46).dp)) {
+                Column(Modifier.fillMaxSize().padding(start = (274 + 15 + 706 * x - 131).dp.coerceAtLeast(274.dp), bottom = (82 + 14 + PlaceFrise.HAUTEUR.value - 46).dp)) {
                     Spacer(Modifier.weight(1f))
                     Vignette(vv, HABILLAGE_AUTORADIO, flecheX = 0.5f, onToucher = {})
                 }
