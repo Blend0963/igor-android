@@ -138,6 +138,8 @@ class CarteMapbox(
     private val scope: CoroutineScope,
     /** Faux pour Igor Sport : rien n'y est en verre, copier et flouter la carte huit fois par seconde ne servait à rien (23 décembre). */
     private val avecReflet: Boolean = true,
+    /** Explorer sur le téléphone : la maquette de la ville (croquis 200), si un écran la demande et que l'appareil la dessine. */
+    avecBloc: Boolean = false,
 ) : Carte {
     val vue: MapView = MapView(context, MapInitOptions(context, styleUri = null))
     private val carte get() = vue.mapboxMap
@@ -167,6 +169,24 @@ class CarteMapbox(
     private var capFleche: Double? = null
 
     private var ecouteur: EcouteurCarte? = null
+
+    /** La maquette (BlocMapbox) ; tant qu'aucun écran ne l'écoute, cette carte est celle d'avant, en tout. */
+    private val maquette: BlocMapbox? = if (!avecBloc) null else BlocMapbox(vue, densite, scope, object : BlocMapbox.Hote {
+        override fun blocChange() = changeDeMaquette()
+        override fun enRouteChange() = changeDeRoute()
+        override fun carreChange() = remontrePoints()
+        override fun doigtPose() { suiviVoulu = false; ecouteur?.cameraBougee(camera(), true) }
+    })
+    override val bloc: work.igor.explorer.ecrans.bloc.MoteurBloc? get() = maquette
+    /** Le bloc mène la caméra (hors guidage) : les cadrages demandés lui sont confiés. */
+    private val confie get() = maquette?.confie == true
+    /** Le suivi demandé pendant que le bloc mène : repris au départ du guidage. */
+    private var suiviVoulu = false
+    private var rotationVoulue = true
+    /** Le style chargé est celui de la maquette. */
+    private var enMaquette = false
+    /** Les points posés sur le bloc, par couche : on ne les repose que s'ils changent. */
+    private val poses = mutableMapOf<Couche, List<PointCarte>>()
     private var style: Style? = null
     /** Le style de Mapbox chargé (ou en train de l'être) : Standard ou Standard Satellite ; null : aucun encore. */
     private var styleMapbox: String? = null
@@ -235,17 +255,17 @@ class CarteMapbox(
                 ecouteur?.cameraBougee(camera(), true)
             }
         })
-        carte.subscribeMapIdle { ecouteur?.cameraBougee(camera(), false) }
+        carte.subscribeMapIdle { ecouteur?.cameraBougee(camera(), false); maquette?.repos() }
         // Les épingles des groupes de départs (Igor Sport) : dessinées quand le moteur en demande une.
         carte.subscribeStyleImageMissing { e -> style?.let { departs.imageManquante(it, e.imageId) } }
         // Pendant le zoom de jonction, le viewport est au repos : le doigt se voit par les gestes (CameraJonction).
         jonction.ecouteDoigt { if (suivi) { suivi = false; ecouteur?.cameraBougee(camera(), true) } }
         // La vue se penche seule selon le zoom, comme sur le site (pitchLaw) ; ce que l'utilisateur penche à deux doigts est tenu.
-        carte.subscribeCameraChanged { suisLeZoom(); ditLePalier() }
+        carte.subscribeCameraChanged { suisLeZoom(); ditLePalier(); maquette?.cameraBougee() }
         // La flèche debout est replacée une fois l'image de la carte dessinée, pas au changement de caméra : Mapbox dessine
         // sur son propre fil, un peu après ; replacée trop tôt, la flèche partait seule quand le doigt glissait la carte,
         // et la carte suivait ensuite (défaut du 18 décembre, écran déporté).
-        carte.subscribeRenderFrameFinished { placeFleche(); if (avecReflet) refletDeCarte.imageDessinee() }
+        carte.subscribeRenderFrameFinished { maquette?.imageDessinee(); placeFleche(); if (avecReflet) refletDeCarte.imageDessinee() }
         vue.gestures.addOnShoveListener(object : OnShoveListener {
             override fun onShoveBegin(detector: ShoveGestureDetector) { penchage = true }
             override fun onShove(detector: ShoveGestureDetector) {}
@@ -259,7 +279,10 @@ class CarteMapbox(
         vue.gestesDeuxDoigts()
         // Le style de Mapbox refusé ou injoignable : la carte de secours d'Igor, si igor-geo est là.
         carte.subscribeMapLoadingError { e ->
-            if (e.type == MapLoadingErrorType.STYLE && !secours && geo != null) vue.post { passeAuSecours() }
+            if (e.type == MapLoadingErrorType.STYLE && !secours) vue.post {
+                // La maquette refusée : la carte de Mapbox d'avant ; elle aussi refusée : celle de secours.
+                if (enMaquette) maquette?.refuse() else if (!secours && geo != null) passeAuSecours()
+            }
         }
         ecouteLesLieux()
     }
@@ -296,15 +319,65 @@ class CarteMapbox(
 
     /** Le style de Mapbox voulu : déjà chargé, seulement recoloré à la lumière ; sinon chargé. */
     private fun chargeMapbox() {
-        val voulu = StylesCarte.mapbox(satellite)
+        // Au premier appel, l'écran de la maquette n'a peut-être pas encore pris place : on lui laisse le temps d'une image,
+        // plutôt que de charger un style pour rien.
+        if (maquette != null && styleMapbox == null && !attendu) { attendu = true; vue.post { if (!fermee) chargeMapbox() }; return }
+        val enBloc = maquette?.mene == true && !satellite && !noire && !sport
+        val voulu = if (enBloc) MAQUETTE else StylesCarte.mapbox(satellite)
         if (styleMapbox == voulu) { style?.let(::recolore); return }
         styleMapbox = voulu
-        charge(voulu)
+        enMaquette = enBloc
+        charge(if (enBloc) work.igor.commun.explorer.bloc.StyleBloc.JSON else voulu)
+    }
+    private var attendu = false
+    private var fermee = false
+
+    /** La maquette prend la carte, la rend, ou est refusée : son style, ses gestes, son point de position. */
+    private fun changeDeMaquette() {
+        if (fermee) return
+        val mene = maquette?.mene == true
+        if (mene) { suiviVoulu = suiviVoulu || suivi; if (confie) { suivi = false; vue.viewport.idle() } }
+        else {
+            carte.setCamera(CameraOptions.Builder().padding(EdgeInsets(0.0, 0.0, 0.0, 0.0)).build())
+            if (suiviVoulu && !suivi) { suivi = true; suiviVoulu = false; suis() }
+        }
+        regleLesGestes()
+        if (!secours && (styleMapbox != null || attendu)) chargeMapbox()
+        style?.let { s -> Couche.entries.forEach { remets(s, it) } }
+    }
+
+    /** Le guidage part (la caméra du suivi reprend, avec la place que l'écran lui laisse) ou finit (le bloc la reprend). */
+    private fun changeDeRoute() {
+        if (fermee) return
+        if (confie) { suiviVoulu = suivi; suivi = false; vue.viewport.idle(); if (jonction.actif) jonction.lache() }
+        else if (suivi || suiviVoulu) { suivi = true; suiviVoulu = false; suis() }
+        regleLesGestes()
+        remontrePoints()
+    }
+
+    private fun regleLesGestes() {
+        // Sur la maquette, l'inclinaison est celle du bloc ; la tourner à deux doigts est permis, comme sur le croquis.
+        vue.gestures.pitchEnabled = !confie
+        vue.gestures.rotateEnabled = confie || rotationVoulue
+        if (vue.location.enabled) vue.location.locationPuck = repere()
+    }
+
+    private fun remontrePoints() { style?.let { s -> for (c in points.keys.toList()) if (visibles(c) != poses[c]) runCatching { posePoints(s, c) } } }
+
+    /** Bloc fermé, ce qui n'est pas sur son carré ne flotte pas à côté ; le lieu choisi a sa pastille. */
+    private fun visibles(c: Couche): List<PointCarte> = points[c].orEmpty().let { l ->
+        if (!confie || !enMaquette) l else if (c == Couche.LIEU_CHOISI) emptyList() else l.filter { maquette!!.surLeCarre(it.position) }
+    }
+    private fun posePoints(s: Style, c: Couche) {
+        val l = visibles(c); poses[c] = l
+        s.getSourceAs<GeoJsonSource>(src(c, "points"))?.featureCollection(FeatureCollection.fromFeatures(l.map { pointEnFeature(s, it) }))
     }
 
     private fun passeAuSecours() {
         secours = true
         styleMapbox = null
+        enMaquette = false
+        maquette?.refuse()
         signe(true)
         secoursEclaire()
     }
@@ -340,6 +413,8 @@ class CarteMapbox(
 
     /** La carte s'en va (l'écran quitte) : sa signature est retirée, si c'est encore elle qui est posée. */
     fun ferme() {
+        fermee = true
+        maquette?.ferme()
         refletDeCarte.ferme()
         SignatureSite.retire(signature)
         signature = null
@@ -360,12 +435,15 @@ class CarteMapbox(
         carte.loadStyle(styleOuAdresse) { s ->
             style = s
             images.clear()
+            poses.clear()
             departs.nouveauStyle()
-            if (!secours) recolore(s)
+            if (!secours && !enMaquette) recolore(s)
             calquesDuMoteur(s)
             CoucheRandonnee.applique(s, randonnee, !secours, varianteClaire())
             fond(s)
             couches(s)
+            // La ville du croquis 200, sous tout ce qu'Igor pose ; en satellite ou sur la carte d'avant, rien.
+            if (enMaquette) maquette?.pose(s, src(Couche.entries.first(), "zone"))
             Couche.entries.forEach { remets(s, it) }
             // La carte Igor Sport reposée à chaque style (thème, satellite, carte de secours).
             departs.applique(s, departsEnAttente ?: departs.vue, geo?.base, animationsReduites)
@@ -378,6 +456,7 @@ class CarteMapbox(
      * est refusée sans dommage (une erreur rendue, ou levée : dans les deux cas les suivantes sont posées quand même).
      */
     private fun recolore(s: Style) {
+        if (enMaquette) { regleLeFond(s); return }
         // L'écran déporté en « Igor noir » l'emporte ; sinon le mode de la carte (Ville ou Sport).
         for ((nom, v) in if (noire) PaletteExplorer.configNoire() else ModeSport.config(sport, eclairage)) {
             runCatching {
@@ -407,7 +486,7 @@ class CarteMapbox(
     }
 
     /** Le sol est-il clair ? Le jour et l'aube, mais jamais sur les photos satellite, sombres à toute heure. */
-    private val clair get() = eclairage.clair && !(satellite && !secours)
+    private val clair get() = eclairage.clair && !enMaquette && !(satellite && !secours)
 
     /**
      * Les sources et les calques des lieux du fond, une fois par style, sous les couches d'Igor : les lieux de Mapbox
@@ -443,14 +522,16 @@ class CarteMapbox(
      * thème : les lieux sont les épingles d'Igor.
      */
     private fun regleLeFond(s: Style) {
+        // Sur la maquette, les lieux sont les pastilles et les lumières du bloc ; en route, les épingles de la voiture reviennent.
+        val montreEpingles = !enMaquette || enRoute
         fun visible(oui: Boolean) = Value.valueOf(if (oui) "visible" else "none")
-        if (!secours) {
+        if (!secours && !enMaquette) {
             runCatching { s.setStyleImportConfigProperty("basemap", "showPointOfInterestLabels", Value.valueOf(false)) }
             runCatching { s.setStyleImportConfigProperty("basemap", "showTransitLabels", Value.valueOf(false)) }
             // En route, la 3D allégée (arbres, façades), les bâtiments gardés : la flèche ne doit pas attendre la carte.
             for ((nom, oui) in PaletteExplorer.config3d(enRoute)) runCatching { s.setStyleImportConfigProperty("basemap", nom, Value.valueOf(oui as Boolean)) }
         }
-        regle(s, Epingles.CALQUE_LIEUX, "visibility", visible(Epingles.lieuxVisibles(eteintes)))
+        regle(s, Epingles.CALQUE_LIEUX, "visibility", visible(Epingles.lieuxVisibles(eteintes) && montreEpingles))
         // En route : les seuls lieux de la voiture (stations, bornes, parkings), dès le zoom 0, jamais cachés par une
         // collision ; sinon, les familles allumées dès le zoom 15, comme le site.
         val filtre = if (enRoute) "[\"all\",${Epingles.filtreMapbox(eteintes)},${LieuxEnRoute.filtreMapbox(eteintes)}]" else Epingles.filtreMapbox(eteintes).toString()
@@ -458,11 +539,11 @@ class CarteMapbox(
         regle(s, Epingles.CALQUE_LIEUX, "minzoom", Value.valueOf(LieuxEnRoute.zoomMapbox(enRoute)))
         regle(s, Epingles.CALQUE_LIEUX, "icon-allow-overlap", Value.valueOf(enRoute))
         regle(s, Epingles.CALQUE_LIEUX, "icon-size", valeur(Epingles.tailleMapbox(enVoiture).toString()))
-        regle(s, Epingles.CALQUE_ARRETS, "visibility", visible(Epingles.arretsVisibles(eteintes)))
+        regle(s, Epingles.CALQUE_ARRETS, "visibility", visible(Epingles.arretsVisibles(eteintes) && montreEpingles))
         regle(s, Epingles.CALQUE_ARRETS, "icon-image", valeur(Epingles.imageArrets().toString()))
         regle(s, Epingles.CALQUE_ARRETS, "filter", valeur(Epingles.filtreArrets(couverts).toString()))
-        regle(s, Epingles.CALQUE_VUES, "visibility", visible(Epingles.vuesVisibles(eteintes)))
-        regle(s, Epingles.CALQUE_SOMMETS, "visibility", visible(ModeSport.sommetsVisibles(eteintes, sport)))
+        regle(s, Epingles.CALQUE_VUES, "visibility", visible(Epingles.vuesVisibles(eteintes) && montreEpingles))
+        regle(s, Epingles.CALQUE_SOMMETS, "visibility", visible(ModeSport.sommetsVisibles(eteintes, sport) && montreEpingles))
         val (zoomSommets, tailleSommets) = ModeSport.sommets(sport)
         regle(s, Epingles.CALQUE_SOMMETS, "minzoom", Value.valueOf(zoomSommets))
         regle(s, Epingles.CALQUE_SOMMETS, "text-size", Value.valueOf(tailleSommets))
@@ -545,7 +626,8 @@ class CarteMapbox(
                     s.addSource(rasterDemSource(RELIEF) { url("mapbox://mapbox.mapbox-terrain-dem-v1"); tileSize(514) })
                     s.addLayer(hillshadeLayer(OMBRAGE, RELIEF) { hillshadeExaggeration(0.35) })
                 }
-                s.setTerrain(terrain(RELIEF) { exaggeration(1.3) })
+                // Sur la maquette, seulement l'ombrage : son sol est plat, le terrain soulevé avalerait ses bâtiments.
+                if (enMaquette) s.removeTerrain() else s.setTerrain(terrain(RELIEF) { exaggeration(1.3) })
             } else if (s.styleSourceExists(RELIEF)) {
                 s.removeTerrain()
                 if (s.styleLayerExists(OMBRAGE)) s.removeStyleLayer(OMBRAGE)
@@ -575,6 +657,7 @@ class CarteMapbox(
      * le dernier mot ([Inclinaison.bouton]).
      */
     override fun vue3d(oui: Boolean) {
+        if (confie) { maquette?.vue3d(oui); return }
         val v = inclinaison.bouton(oui, zoomCourant())
         if (suivi) suis() else carte.easeTo(CameraOptions.Builder().pitch(v).build(), mapAnimationOptions { duration(600L) })
     }
@@ -588,7 +671,7 @@ class CarteMapbox(
      * doigts penchent la carte, rien.
      */
     private fun suisLeZoom() {
-        if (enReglage || penchage || suivi) return
+        if (enReglage || penchage || suivi || confie) return
         val c = carte.cameraState
         if (!dernierZoom.isNaN() && Math.abs(c.zoom - dernierZoom) < 0.01) return
         dernierZoom = c.zoom
@@ -600,7 +683,7 @@ class CarteMapbox(
 
     private var pointBas = false
 
-    override fun rotationPermise(oui: Boolean) { vue.gestures.rotateEnabled = oui }
+    override fun rotationPermise(oui: Boolean) { rotationVoulue = oui; vue.gestures.rotateEnabled = confie || oui }
 
     override fun pointBas(oui: Boolean) {
         if (pointBas == oui) return
@@ -609,6 +692,8 @@ class CarteMapbox(
     }
 
     override fun suivi(actif: Boolean, orientation: Orientation) {
+        // Le bloc mène : c'est lui qui rejoint la position (PiloteBloc.suis) ; le guidage retrouvera ce suivi en partant.
+        if (confie) { suiviVoulu = actif; this.orientation = orientation; return }
         val suivait = suivi
         suivi = actif
         this.orientation = orientation
@@ -653,16 +738,20 @@ class CarteMapbox(
      * mais aux trois quarts de la hauteur, pour voir la route à venir. Sinon, au centre.
      */
     private fun margeSuivi(): EdgeInsets {
+        // Le téléphone du croquis 200 : la flèche dans la place que l'interface laisse, sous la consigne.
+        maquette?.takeIf { it.mene }?.enRoute?.let { m -> return EdgeInsets(m.haut * densite, m.gauche * densite, m.bas * densite, m.droite * densite) }
         val h = vue.height.toDouble()
         if (!pointBas || orientation != Orientation.ROUTE || h <= 0) return EdgeInsets(0.0, 0.0, 0.0, 0.0)
         return EdgeInsets(h * (2 * POINT_EN_ROUTE - 1), 0.0, 0.0, 0.0)
     }
 
     override fun nord() {
+        if (confie) { maquette?.nord(); return }
         carte.easeTo(CameraOptions.Builder().bearing(0.0).build(), mapAnimationOptions { duration(500L) })
     }
 
     override fun recentre(point: PointGeo, zoom: Double?) {
+        if (confie) { suiviVoulu = false; ecouteur?.suiviCoupe(); maquette?.va(point, zoom); return }
         suivi = false
         vue.viewport.idle()
         ecouteur?.suiviCoupe()
@@ -714,6 +803,7 @@ class CarteMapbox(
 
     override fun cadre(points: List<PointGeo>, margeDp: Int) {
         if (points.isEmpty()) return
+        if (confie) { suiviVoulu = false; ecouteur?.suiviCoupe(); maquette?.cadre(points); return }
         suivi = false
         vue.viewport.idle()
         ecouteur?.suiviCoupe()
@@ -733,6 +823,7 @@ class CarteMapbox(
     override fun cadreTrace(points: List<PointGeo>, marges: work.igor.commun.explorer.MargesCadre, en3d: Boolean) {
         val valides = points.filter(work.igor.commun.explorer.Cadrage::valide)
         if (valides.isEmpty()) return
+        if (confie) { suiviVoulu = false; ecouteur?.suiviCoupe(); maquette?.cadre(valides); return }
         val demande = ++demandeCadre
         suivi = false
         vue.viewport.idle()
@@ -799,6 +890,7 @@ class CarteMapbox(
     override fun cameraActuelle(): CameraCarte = camera()
 
     override fun vaVers(point: PointGeo, zoom: Double?, a: work.igor.commun.explorer.AnimationCarte) {
+        if (confie) { suiviVoulu = false; ecouteur?.suiviCoupe(); maquette?.va(point, zoom); return }
         ++demandeCadre // un cadrage qui attendait la mesure de la vue ne part plus
         suivi = false
         vue.viewport.idle()
@@ -826,7 +918,7 @@ class CarteMapbox(
         }
     }
 
-    override fun marges(hautDp: Int, basDp: Int) =
+    override fun marges(hautDp: Int, basDp: Int) = if (maquette?.mene == true) Unit else
         carte.setCamera(CameraOptions.Builder().padding(EdgeInsets((hautDp * densite).toDouble(), 0.0, (basDp * densite).toDouble(), 0.0)).build())
 
     /**
@@ -870,7 +962,7 @@ class CarteMapbox(
      * ([flecheDebout]) est dessinée par-dessus la carte, le repère ne sert plus qu'à la caméra qui le suit.
      */
     private fun repere(): LocationPuck2D =
-        LocationPuck2D(topImage = ImageHolder.from(if (fleche) transparent else PointPosition.image(densite)))
+        LocationPuck2D(topImage = ImageHolder.from(if (fleche || confie) transparent else PointPosition.image(densite)))
 
     private val transparent: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
@@ -1077,7 +1169,7 @@ class CarteMapbox(
             s.getSourceAs<GeoJsonSource>(src(c, "zone"))?.featureCollection(FeatureCollection.fromFeatures(listOfNotNull(zones[c]?.let(::zoneEnFeature))))
             s.getSourceAs<GeoJsonSource>(src(c, "lignes"))?.featureCollection(FeatureCollection.fromFeatures(lignes[c].orEmpty().map(::ligneEnFeature)))
             if (c.degradee) { degrade(s, src(c, "lignes"), degradeDe(c), degradeDe(c, halo = true), lignes[c]?.firstOrNull()?.lisere); rogne(s, c, force = true) }
-            s.getSourceAs<GeoJsonSource>(src(c, "points"))?.featureCollection(FeatureCollection.fromFeatures(points[c].orEmpty().map { pointEnFeature(s, it) }))
+            posePoints(s, c)
         }
     }
 
@@ -1292,6 +1384,8 @@ class CarteMapbox(
         /** Un écart plus grand entre le guidage et la flèche montrée : un saut, le guidage a raison. */
         const val SAUT_AVANCE_M = 100.0
         /** Le calque qui garde chargées les tuiles des lieux de Mapbox (il ne dessine rien), dès le zoom 14. */
+        /** Le nom du style de la maquette, à la place d'une adresse. */
+        private const val MAQUETTE = "igor-maquette"
         val VEILLE_JSON = """{"id":"igor-mbx-veille","type":"circle","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"poi_label","minzoom":14,"paint":{"circle-radius":1,"circle-opacity":0}}"""
     }
 }

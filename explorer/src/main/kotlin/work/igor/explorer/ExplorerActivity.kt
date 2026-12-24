@@ -149,7 +149,8 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         // ne baisse pas d'elle-même (pleine de jour, réglée la nuit) ; revue chaque minute.
         val socle by explorer.trajetEnCours.debut.collectAsState()
         val guidage by explorer.guidage.actif.collectAsState()
-        val allume = socle != null || guidage
+        val aLaMain by explorer.trajetEnCours.manuel.collectAsState()
+        val allume = socle != null || guidage || aLaMain != null
         // Croquis 144 : pendant tout guidage, la carte se montre par-dessus l'écran verrouillé (sans rallumer l'écran).
         LaunchedEffect(guidage) { montreSurVerrou(guidage) }
         LaunchedEffect(allume) {
@@ -181,7 +182,7 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
     @Composable
     private fun Carte(jeton: JetonCarte) {
         val scope = rememberCoroutineScope()
-        val carte = remember { CarteMapbox(this, geo, scope) }
+        val carte = remember { CarteMapbox(this, geo, scope, avecBloc = true) }
         // La carte quitte l'écran : sa signature (si elle l'a posée) est retirée, pas celle d'une autre.
         DisposableEffect(carte) { onDispose { carte.ferme() } }
         var permise by remember { mutableStateOf(positionPermise()) }
