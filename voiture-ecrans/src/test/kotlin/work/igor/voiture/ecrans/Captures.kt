@@ -56,7 +56,7 @@ class Releve(val cibles: List<String>, val tropPetites: List<String>, val textes
 abstract class CapturesAutoradio(config: DeviceConfig) {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
 
-    protected fun capture(portes: FaussesPortes, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false, lueursFigees: Boolean = false, palier: work.igor.commun.theme.PalierVerre? = null): Releve {
+    protected fun capture(portes: FaussesPortes, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false, lueursFigees: Boolean = true, palier: work.igor.commun.theme.PalierVerre? = null): Releve {
         if (courbes) remplit(etat, portes.voiture.value)
         var releve = Releve(emptyList(), emptyList(), emptyList())
         paparazzi.snapshot {
@@ -229,7 +229,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     private val micro = work.igor.voiture.ecrans.parler.LectureMicro(0.6f, 0.3f, false, true, work.igor.voiture.ecrans.parler.Verdict.Continue, 4)
     @Test fun parlerEcouteGuidee() {
         val r = parler(work.igor.voiture.ecrans.parler.EtatParler.Ecoute(micro, "mets la clim à vingt et un degrés s'il te plaît"))
-        assertTrue(r.cibles.contains("Arrêter")); assertTrue(r.cibles.contains("Envoyer"))
+        assertTrue(r.cibles.contains("Annuler")); assertTrue(r.cibles.contains("Envoyer"))
     }
     @Test fun parlerReflechit() { parler(work.igor.voiture.ecrans.parler.EtatParler.Reflechit(), o = Onglet.Telemetrie) }
     @Test fun parlerReponseEnRoulant() {
@@ -271,6 +271,11 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun diagnosticHorsLigne() { sansErreurBloquante(capture(FaussesPortes(Jeu.HORS_LIGNE, EtatLien.HorsLigne), sur(Onglet.Diagnostic))) }
     @Test fun diagnosticLiaisonCoupee() { capture(FaussesPortes(Jeu.COUPEE), sur(Onglet.Diagnostic)) }
     @Test fun diagnosticDefauts() { capture(FaussesPortes(Jeu.DEFAUTS), sur(Onglet.Diagnostic)) }
+    /** Quatre défauts : la colonne défile, rien ne rétrécit. */
+    @Test fun diagnosticNombreux() {
+        val d = Jeu.EN_DEFAUT.copy(codes = Jeu.EN_DEFAUT.codes + listOf(work.igor.voiture.CodeDefaut("P0420", "catalyseur : rendement insuffisant"), work.igor.voiture.CodeDefaut("U0100", "dialogue avec le calculateur du moteur perdu")))
+        capture(FaussesPortes(Jeu.DEFAUTS.copy(defauts = d)), sur(Onglet.Diagnostic))
+    }
     @Test fun diagnosticJamaisLu() { capture(FaussesPortes(Jeu.ARRET), sur(Onglet.Diagnostic)) }
     @Test fun effacementConfirmation() {
         val etat = sur(Onglet.Diagnostic)

@@ -165,8 +165,8 @@ fun Mot(t: AnnotatedString, taille: Float, couleur: Color = Tons.texte, modifier
 
 /** L'étiquette (« .cap ») : 13, capitales espacées de 11 %. */
 @Composable
-fun Cap(t: String, modifier: Modifier = Modifier, couleur: Color = Tons.gris) =
-    Text(t.uppercase(), modifier, maxLines = 1, overflow = TextOverflow.Ellipsis, style = lettres(13f, couleur, FontWeight.Medium).copy(letterSpacing = 1.43.sp))
+fun Cap(t: String, modifier: Modifier = Modifier, couleur: Color = Tons.gris, lignes: Int = 1) =
+    Text(t.uppercase(), modifier, maxLines = lignes, overflow = TextOverflow.Ellipsis, style = lettres(13f, couleur, FontWeight.Medium).copy(letterSpacing = 1.43.sp))
 
 /** Un chiffre (« .n ») et son unité (« .u ») sur la même ligne de base ; [interligne] : 1,185 (la hauteur naturelle de Rubik) sauf dit autrement. */
 @Composable

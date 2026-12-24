@@ -1,5 +1,15 @@
 package work.igor.voiture.ecrans
 
+import androidx.compose.foundation.layout.size
+import java.util.Calendar
+import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+import work.igor.commun.montre.Alerte
+import work.igor.voiture.CodeDefaut
 import work.igor.voiture.Defauts
 import work.igor.voiture.Effacement
 import work.igor.voiture.EtatFile
@@ -7,13 +17,9 @@ import work.igor.voiture.EtatLiaison
 import work.igor.voiture.EtatVoiture
 import work.igor.voiture.Mesure
 import work.igor.voiture.SourceGps
+import work.igor.voiture.Trajet
 import work.igor.voiture.derive.Derive
 import work.igor.voiture.envoi.ArretFile
-import java.util.Calendar
-import java.util.TimeZone
-import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 /*
  * Ce que les écrans disent d'un état : des fonctions pures, sans Compose ni Android, essayées dans ReglesTest.
@@ -81,6 +87,11 @@ object Textes {
         val m = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$").find(date) ?: return date
         return "${m.groupValues[3]}/${m.groupValues[2]}"
     }
+
+    private val MOIS_LONGS = listOf("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+
+    /** « en novembre », « en avril » ; mois illisible : « ce mois ». */
+    fun enMois(mois: String?): String = mois?.substringAfter('-', "")?.toIntOrNull()?.let { MOIS_LONGS.getOrNull(it - 1) }?.let { "en $it" } ?: "ce mois"
 
     private val MOIS = listOf("janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc")
 
@@ -235,6 +246,24 @@ object Regles {
         EtatLiaison.AttenteMoteur -> null
     }
 
+    /** Les défauts à voir (jamais les ignorés), les enregistrés d'abord ; vrai : enregistré, faux : en attente. */
+    fun nouveauxDefauts(d: Defauts?, ignores: Set<String>): List<Pair<CodeDefaut, Boolean>> {
+        val enregistres = d?.codes.orEmpty().filter { it.code !in ignores }
+        return enregistres.map { it to true } + d?.enAttente.orEmpty().filter { it.code !in ignores && enregistres.none { c -> c.code == it.code } }.map { it to false }
+    }
+
+    /**
+     * L'endroit de la voiture qu'un code désigne, d'après sa famille (la norme des codes) : le catalyseur, les sondes à
+     * oxygène et le filtre à particules à l'échappement, les vapeurs et la jauge au réservoir, les codes de caisse, de
+     * châssis et de réseau à la prise ; tout le reste au moteur.
+     */
+    fun zoneDuCode(code: String): ZoneVoiture = when {
+        !code.startsWith("P", ignoreCase = true) -> ZoneVoiture.Planche
+        Regex("P(01[3-6]|04[23]|24[56]|200|22[0-3])", RegexOption.IGNORE_CASE).matchesAt(code, 0) -> ZoneVoiture.Echappement
+        Regex("P04[4-6]", RegexOption.IGNORE_CASE).matchesAt(code, 0) -> ZoneVoiture.Reservoir
+        else -> ZoneVoiture.Moteur
+    }
+
     /** Le bilan du diagnostic : quatre points, comptés. Les codes [ignores] ne comptent pas comme nouveaux. */
     fun bilan(e: EtatVoiture, ignores: Set<String>, maintenant: Long): BilanVu {
         val d = e.defauts
@@ -285,16 +314,16 @@ object Regles {
         val m = d?.moniteurs.orEmpty()
         if (m.isEmpty()) return PointBilan("Antipollution", "non lue", Niveau.Inconnu, Textes.VIDE)
         val prets = m.count { it.complet }
-        return if (prets == m.size) PointBilan("Antipollution", "$prets/${m.size} prêts", Niveau.Ok, "OK")
-        else PointBilan("Antipollution", "$prets/${m.size} prêts", Niveau.Surveiller, "En cours")
+        return if (prets == m.size) PointBilan("Antipollution", "$prets prêt${if (prets > 1) "s" else ""} sur ${m.size}", Niveau.Ok, "OK")
+        else PointBilan("Antipollution", "$prets prêt${if (prets > 1) "s" else ""} sur ${m.size}", Niveau.Surveiller, "En cours")
     }
 
     private fun liaison(l: EtatLiaison): PointBilan = when (l) {
-        EtatLiaison.Lecture -> PointBilan("Liaison OBD", phraseLiaison(l), Niveau.Ok, "OK")
-        EtatLiaison.AttenteMoteur -> PointBilan("Liaison OBD", phraseLiaison(l), Niveau.Ok, "En veille")
-        EtatLiaison.Arret -> PointBilan("Liaison OBD", phraseLiaison(l), Niveau.Surveiller, "Arrêtée")
-        EtatLiaison.Coupee -> PointBilan("Liaison OBD", phraseLiaison(l), Niveau.Surveiller, "Coupée")
-        else -> PointBilan("Liaison OBD", phraseLiaison(l), Niveau.Surveiller, "En cours")
+        EtatLiaison.Lecture -> PointBilan("Prise de diagnostic", phraseLiaison(l), Niveau.Ok, "OK")
+        EtatLiaison.AttenteMoteur -> PointBilan("Prise de diagnostic", phraseLiaison(l), Niveau.Ok, "En veille")
+        EtatLiaison.Arret -> PointBilan("Prise de diagnostic", phraseLiaison(l), Niveau.Surveiller, "Arrêtée")
+        EtatLiaison.Coupee -> PointBilan("Prise de diagnostic", phraseLiaison(l), Niveau.Surveiller, "Coupée")
+        else -> PointBilan("Prise de diagnostic", phraseLiaison(l), Niveau.Surveiller, "En cours")
     }
 
     /** Le trajet en cours (mémoire de l'application), sinon le dernier : celui de l'application, complété par le coût du carnet. */
@@ -337,6 +366,26 @@ object Regles {
             j != null -> "dans ${Textes.entier(j)} j"
             e.etat == EtatEcheance.Depasse -> "dépassée"
             else -> Textes.VIDE
+        }
+    }
+
+    /** Le nom d'une échéance en toutes lettres (le site abrège : « CT », « Filtre gasoil »). */
+    fun nomEcheance(nom: String): String = when (nom.trim().lowercase()) {
+        "ct" -> "Contrôle technique"
+        "filtre gasoil", "filtre gazole", "filtre à gasoil" -> "Filtre à gazole"
+        else -> nom
+    }
+
+    /** Le geste du carnet qui remet une échéance à neuf, d'après son nom ; null : aucun ne correspond. */
+    fun gesteEcheance(nom: String): GesteCarnet? {
+        val n = nom.lowercase()
+        return when {
+            "vidange" in n || "huile" in n -> GesteCarnet.Vidange
+            n.trim() == "ct" || "contrôle" in n || "controle" in n -> GesteCarnet.Controle
+            "filtre" in n && Regex("\\bair\\b").containsMatchIn(n) -> GesteCarnet.FiltreAir
+            "filtre" in n && Regex("gas?oil|gazole").containsMatchIn(n) -> GesteCarnet.FiltreGasoil
+            "distribution" in n -> GesteCarnet.Distribution
+            else -> null
         }
     }
 

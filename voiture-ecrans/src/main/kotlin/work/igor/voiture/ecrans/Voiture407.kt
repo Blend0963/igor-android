@@ -176,7 +176,7 @@ internal fun DrawScope.imageVoiture(b: ImageBitmap, coin: Offset, l: Float, filt
 private val OMBRE = Brush.radialGradient(0.3f to Color(0xCC000000), 0.62f to Color(0x77000000), 1f to Color.Transparent, center = Offset.Zero, radius = 1f)
 
 /**
- * La voiture, au bas de sa place, avec son ombre au sol. [zone] : l'endroit allumé, à la couleur [couleur] ; quand il
+ * La voiture, au milieu de sa place, avec son ombre au sol. [zone] : l'endroit allumé, à la couleur [couleur] ; quand il
  * change, la voiture tourne pour le montrer. Une zone déjà choisie à l'ouverture se montre d'emblée.
  */
 @Composable
@@ -215,7 +215,7 @@ fun Voiture407(modifier: Modifier = Modifier, zone: ZoneVoiture? = null, couleur
         val teinte = remember(couleur) { ColorFilter.tint(couleur, BlendMode.SrcIn) }
         val i = image
         Box(Modifier.matchParentSize().drawBehind {
-            val a = px / 2; val cx = size.width / 2; val y = size.height - a
+            val a = px / 2; val cx = size.width / 2; val y = (size.height - a) / 2
             translate(cx, y + a * 0.60f) { scale(1f, 0.36f, Offset.Zero) { rotate(i * 360f / TourVoiture.IMAGES, Offset.Zero) { scale(px * 0.46f, px * 0.27f, Offset.Zero) { drawCircle(OMBRE, 1f, Offset.Zero) } } } }
             vue?.let { imageVoiture(it, Offset(cx - px / 2, y), px) }
             lueur?.let { imageVoiture(it, Offset(cx - px / 2, y), px, teinte, 0.85f, BlendMode.Plus) }
