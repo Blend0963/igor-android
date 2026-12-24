@@ -1,5 +1,7 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.explorer.ecrans.sport.reliefSport
+import work.igor.explorer.ecrans.sport.creuxDoux
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -109,7 +111,7 @@ internal fun PucesDuDomaine(s: EtatStationsSki) {
 internal fun BarreStation(st: StationSki, s: EtatStationsSki, modifier: Modifier = Modifier) {
     val domaine by s.domaine.collectAsState(); val couleurs by s.couleurs.collectAsState(); val muet by s.muet.collectAsState(); val mienne by s.mienne.collectAsState()
     val mot = when { domaine != null -> StationsSki.resume(domaine.orEmpty(), couleurs).substringBefore(" · "); muet -> "pistes illisibles"; else -> "lecture des pistes…" }
-    Row(modifier.padding(start = 16.dp, end = 16.dp, bottom = 22.dp).fillMaxWidth().height(56.dp).flottant(28.dp).padding(start = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().height(60.dp).reliefSport(20.dp).padding(start = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val amienne = mienne == st.id
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Checkbox) { s.etoile() }.semantics { contentDescription = if (amienne) "Ma station, l'enlever" else "En faire ma station"; selected = amienne }, contentAlignment = Alignment.Center) {
             PictoSport("star", if (amienne) TenueSport.ambre else TenueSport.sourd, 21.dp)
@@ -125,32 +127,28 @@ internal fun BarreStation(st: StationSki, s: EtatStationsSki, modifier: Modifier
     }
 }
 
-/** La légende du sport affiché : chaque tracé tel que la carte le dessine. */
+/** La légende du sport affiché : chaque tracé tel que la carte le dessine ; tous les sports, leurs pictogrammes (croquis 207). */
 @Composable
-internal fun FeuilleLegende(f: FamilleSport?, hauteurMax: Dp, modifier: Modifier, onFerme: () -> Unit) =
-    Feuille(onFerme = onFerme, hauteurMax = hauteurMax, modifier = modifier, fond = FOND_FEUILLE, filet = Color.Transparent,
-        marge = 20.dp, surPoignee = 10.dp, sousPoignee = 12.dp, rayon = 30.dp, ombre = 0.5f, ombreHaut = 24.dp, ombreFlou = 50.dp) {
-        Box(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth()) {
-                TitreSport("Légende", TenueSport.texte, 30.sp, lignes = 1, espace = 0.012.em)
-                Courant(LegendeSport.sousTitre(f), TenueSport.pale, 13.sp, Modifier.padding(top = 5.dp, end = 34.dp), lignes = 1)
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LegendeSport.lignes(f).forEach { l ->
-                        Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Canvas(Modifier.size(74.dp, 20.dp)) { if (l.remontee) traitRemontee() else traitLegende(l.trace, l.fait) }
-                            Courant(l.nom, TenueSport.texte, 15.sp, Modifier.padding(start = 14.dp).weight(1f), lignes = 1, poids = FontWeight.Medium)
-                            l.pastille?.let { PastillePiste(it, modifier = Modifier.padding(end = 6.dp)) }
-                            if (l.texte.isNotEmpty()) Courant(l.texte, TenueSport.pale, 13.sp, lignes = 1)
-                            l.marque?.let { m -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { m.bandes.forEach { b -> Box(Modifier.size(26.dp, 7.dp).clip(RoundedCornerShape(2.dp)).background(teinteDe(b))) } } }
-                        }
-                    }
-                    // Le crédit que demande OpenStreetMap, là où l'on lit ce que la carte montre.
-                    Courant("Tracés © OpenStreetMap", TenueSport.sourd, 11.sp, lignes = 1)
-                }
+internal fun FeuilleLegende(f: FamilleSport?, onFerme: () -> Unit) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    TeteDeFeuille("Légende", if (f == null) "" else LegendeSport.sousTitre(f), onFerme)
+    if (f == null) for (x in FamilleSport.entries) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).creuxDoux(13.dp), contentAlignment = Alignment.Center) { PictoSport(x.picto, teinteDe(x.couleur), 20.dp) }
+        Courant(x.nom, TenueSport.texte, 15.sp, lignes = 1)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LegendeSport.lignes(f).let { l -> if (f == null) l.drop(FamilleSport.entries.size) else l }.forEach { l ->
+            Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
+                Canvas(Modifier.size(74.dp, 20.dp)) { if (l.remontee) traitRemontee() else traitLegende(l.trace, l.fait) }
+                Courant(l.nom, TenueSport.texte, 15.sp, Modifier.padding(start = 14.dp).weight(1f), lignes = 1)
+                l.pastille?.let { PastillePiste(it, modifier = Modifier.padding(end = 6.dp)) }
+                if (l.texte.isNotEmpty()) Courant(l.texte, TenueSport.pale, 13.5.sp, lignes = 1)
+                l.marque?.let { m -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { m.bandes.forEach { b -> Box(Modifier.size(26.dp, 7.dp).clip(RoundedCornerShape(2.dp)).background(teinteDe(b))) } } }
             }
-            Croix(Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-14).dp), onFerme)
         }
     }
+    // Le crédit que demande OpenStreetMap, là où l'on lit ce que la carte montre.
+    Courant("Tracés © OpenStreetMap", TenueSport.sourd, 13.5.sp, lignes = 1)
+}
 
 private fun DrawScope.onde() = Path().apply {
     val k = 1.dp.toPx()

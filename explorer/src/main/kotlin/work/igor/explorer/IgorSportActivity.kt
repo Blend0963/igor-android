@@ -198,6 +198,12 @@ class IgorSportActivity : ComponentActivity(), ActionsExplorer {
         true
     }.getOrDefault(false)
 
+    override fun videoSurvolPossible(): Boolean = true
+    /** Le survol et sa vidéo restent à la carte d'une séance, qui sait déjà les faire. */
+    override fun videoDuSurvol(seance: String) {
+        runCatching { startActivity(Intent(this, SportCarteActivity::class.java).putExtra(work.igor.commun.sport.CarteSportNoms.EXTRA_SEANCE, seance)) }
+    }
+
     private fun ouvre(activite: String) {
         runCatching {
             startActivity(Intent().setClassName(packageName, activite).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))

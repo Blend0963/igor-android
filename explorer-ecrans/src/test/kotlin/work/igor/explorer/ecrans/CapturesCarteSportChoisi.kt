@@ -92,7 +92,7 @@ class CapturesCarteSportChoisi {
     }
 
     @Composable
-    private fun Ecran(e: ExplorerEtat, carte: DrawScope.() -> Unit) = EcranExplorer(e, ContexteExplorer(null, CarteFactice(), Actions, igor = null)) {
+    private fun Ecran(e: ExplorerEtat, regard: work.igor.explorer.ecrans.sport.appli.RegardSport = enGrand(), carte: DrawScope.() -> Unit) = CarteSportEnCadre(e, regard, Actions) {
         Canvas(Modifier.fillMaxSize()) { carte() }
     }
 
@@ -173,7 +173,7 @@ class CapturesCarteSportChoisi {
         e.sport.ouvreFiche()
         e.sport.ficheComplete.value = complete
         if (range) e.sport.reduis()
-        Ecran(e) {
+        Ecran(e, if (range) enGrand() else work.igor.explorer.ecrans.sport.appli.RegardSport().apply { if (complete) place = work.igor.explorer.ecrans.sport.appli.PlaceVolet.MONTE }) {
             fond()
             trace("M110 440c-40-60-20-140 40-170s130-30 160 30 10 130-50 160-110 20-150-20z", TracesSport.course(FamilleSport.COURSE, pts), 110f, 440f)
             epingle(110f, 440f, StyleDepartsSport.nomEpingleChoisie("course", false))

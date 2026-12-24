@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.explorer.ecrans.sport.SegmentsSport
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,55 +46,45 @@ import work.igor.theme.ListeSansCouper
 
 /* Croquis 189, planche B : les pistes qui partent du même endroit, et la liste de toutes les pistes d'une station. */
 
-@Composable
-private fun FeuilleSport(onFerme: () -> Unit, hauteurMax: Dp, modifier: Modifier, hauteurMin: Dp = 0.dp, titre: String, sous: String, pied: (@Composable () -> Unit)? = null, contenu: @Composable () -> Unit) =
-    Feuille(onFerme = onFerme, hauteurMax = hauteurMax, modifier = modifier, pied = pied, fond = FOND_FEUILLE, filet = Color.Transparent, hauteurMin = hauteurMin,
-        marge = 20.dp, surPoignee = 10.dp, sousPoignee = 12.dp, rayon = 30.dp, ombre = 0.5f, ombreHaut = 24.dp, ombreFlou = 50.dp) {
-        Box(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth()) {
-                TitreSport(titre, TenueSport.texte, 30.sp, Modifier.padding(end = 34.dp), lignes = 1, espace = 0.012.em)
-                if (sous.isNotEmpty()) Courant(sous, TenueSport.pale, 13.sp, Modifier.padding(top = 5.dp, end = 34.dp), lignes = 1)
-                contenu()
-            }
-            Croix(Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-14).dp), onFerme)
-        }
-    }
-
 /** « 3 pistes partent d'ici » : une par ligne ; les autres pâlissent sur la carte. Une ligne touchée ouvre sa fiche. */
 @Composable
-internal fun FeuilleDepartPistes(d: DepartPistes, s: EtatStationsSki, hauteurMax: Dp, modifier: Modifier, onPiste: (Piste) -> Unit) {
+internal fun FeuilleDepartPistes(d: DepartPistes, s: EtatStationsSki, onPiste: (Piste) -> Unit) {
     val z by s.altitudes.collectAsState(); val domaine by s.domaine.collectAsState()
     val lieu = remember(d, z, domaine) { DepartsPistes.lieu(d, domaine.orEmpty(), z) }
-    FeuilleSport({ s.fermeFeuille() }, hauteurMax, modifier, titre = "${d.pistes.size} pistes partent d'ici", sous = lieu) {
-        Column(Modifier.padding(top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            for (p in d.pistes) LignePiste(p, DepartsPistes.detail(p, z[p.id], pente = false)) { onPiste(p) }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TeteDeFeuille("${d.pistes.size} pistes partent d'ici", lieu) { s.fermeFeuille() }
+        for (p in d.pistes) LignePiste(p, DepartsPistes.detail(p, z[p.id], pente = false)) { onPiste(p) }
     }
 }
 
 /** « Les pistes » : toutes celles de la station, à trier par longueur, pente ou nom, et par couleur. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FeuilleListePistes(st: StationSki, s: EtatStationsSki, hauteurMax: Dp, modifier: Modifier, onPiste: (Piste) -> Unit) {
+internal fun FeuilleListePistes(st: StationSki, s: EtatStationsSki, onPiste: (Piste) -> Unit) {
     val z by s.altitudes.collectAsState(); val domaine by s.domaine.collectAsState()
     val couleurs by s.couleurs.collectAsState(); val tri by s.tri.collectAsState()
     val lignes = remember(domaine, couleurs, tri, z) { DepartsPistes.trie(DepartsPistes.pistes(domaine.orEmpty(), couleurs), tri, z) }
     val defile = androidx.compose.foundation.lazy.rememberLazyListState()
-    FeuilleSport({ s.fermeFeuille() }, hauteurMax, modifier, hauteurMin = hauteurMax, titre = "Les pistes",
-        sous = st.nom + " · " + StationsSki.resume(domaine.orEmpty(), couleurs).substringBefore(" · "),
-        // Une station en a parfois plus de cent : seules les lignes à l'écran sont dessinées. L'en-tête ne défile pas.
-        pied = {
-            ListeSansCouper(Modifier.fillMaxWidth().height((hauteurMax - EN_TETE).coerceAtLeast(150.dp)), defile, Arrangement.spacedBy(9.dp)) {
-                items(lignes, key = { it.id }) { p -> LignePiste(p, DepartsPistes.detail(p, z[p.id], pente = true)) { onPiste(p) } }
-            }
-        }) {
-        FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { PucesDuDomaine(s) }
-        TriEnCreux(TriPistes.entries.map { it.nom }, tri.ordinal, Modifier.padding(top = 14.dp)) { s.tri.value = TriPistes.entries[it] }
+    // Une station en a parfois plus de cent : seules les lignes à l'écran sont dessinées. L'en-tête ne défile pas.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TeteDeFeuille("Les pistes", st.nom + " · " + StationsSki.resume(domaine.orEmpty(), couleurs).substringBefore(" · ")) { s.fermeFeuille() }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { PucesDuDomaine(s) }
+        SegmentsSport(TriPistes.entries.map { it.nom }, tri.ordinal) { s.tri.value = TriPistes.entries[it] }
+        ListeSansCouper(Modifier.fillMaxWidth().weight(1f), defile, Arrangement.spacedBy(9.dp)) {
+            items(lignes, key = { it.id }) { p -> LignePiste(p, DepartsPistes.detail(p, z[p.id], pente = true)) { onPiste(p) } }
+        }
     }
 }
 
-/** Ce que prennent la poignée, le titre, deux rangs de couleurs, le tri et les marges, au-dessus de la liste. */
-private val EN_TETE = 256.dp
+/** L'en-tête d'une feuille d'Igor Sport : son titre, une phrase, la croix. */
+@Composable
+internal fun TeteDeFeuille(titre: String, sous: String = "", onFerme: () -> Unit) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+        TitreSport(titre, TenueSport.texte, 30.sp, lignes = 2, espace = 0.01.em)
+        if (sous.isNotEmpty()) Courant(sous, TenueSport.pale, 13.5.sp, lignes = 1)
+    }
+    work.igor.explorer.ecrans.sport.appli.BoutonMontagne("Fermer", "x", onClick = onFerme)
+}
 
 @Composable
 private fun LignePiste(p: Piste, detail: String, onClick: () -> Unit) {
@@ -115,14 +106,3 @@ private fun PastilleDepart(n: Piste.Niveau, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) { Image(image, null, Modifier.size(32.dp)) }
 }
 
-/** Des choix côte à côte dans un creux ; le choisi en relief, écrit en orange (croquis 189). */
-@Composable
-internal fun TriEnCreux(noms: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) =
-    Row(modifier.fillMaxWidth().creuxSport(20.dp).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        noms.forEachIndexed { i, n ->
-            val oui = i == choisi
-            Box(Modifier.weight(1f).height(34.dp).then(if (oui) Modifier.reliefSport(16.dp, doux = true) else Modifier).clickable(role = Role.Tab) { onChoix(i) }.semantics { selected = oui }, contentAlignment = Alignment.Center) {
-                TitreSport(n, if (oui) TenueSport.orangeClair else TenueSport.pale, 13.sp, lignes = 1, espace = 0.05.em)
-            }
-        }
-    }

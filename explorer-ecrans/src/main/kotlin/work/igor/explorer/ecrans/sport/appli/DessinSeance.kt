@@ -29,6 +29,20 @@ object DessinSeance {
         )
     }
 
+    /** Mes autres séances passées par là : au moins le tiers des points de leur aperçu à moins de [PRES_M] du tracé. */
+    fun passages(id: String, points: List<PointGeo>, seances: List<work.igor.commun.montre.SeanceResume>): List<work.igor.commun.montre.SeanceResume> {
+        if (points.size < 2) return emptyList()
+        val repere = points.filterIndexed { i, _ -> i % (points.size / 250).coerceAtLeast(1) == 0 }
+        return seances.asSequence().filter { it.id != id && it.apercu.size >= 2 }
+            .filter { s -> s.apercu.count { p -> repere.any { work.igor.commun.explorer.Sentiers.distanceM(it, p) < PRES_M } } * 3 >= s.apercu.size }.take(PASSAGES_MAX).toList()
+    }
+    private const val PRES_M = 200.0
+    private const val PASSAGES_MAX = 20
+
+    /** Les autres passages, fins et pâles, sous la séance. */
+    fun autres(l: List<work.igor.commun.montre.SeanceResume>): List<LigneCarte> = l.map { LigneCarte("passage-${it.id}", it.apercu, PASSAGE, 2.5f) }
+    const val PASSAGE = "#8FA3C8"
+
     /** Les bornes (une pastille numérotée chacune) et, pendant la relecture, son point. */
     fun points(bornes: List<Borne>, relecture: PointGeo?): List<PointCarte> =
         bornes.map { b -> PointCarte("$PREFIXE_BORNE${b.km}", PointGeo(b.lat, b.lon), BORNE, insigne = "${b.km}", rayonDp = 11f) } +

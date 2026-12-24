@@ -36,7 +36,10 @@ import work.igor.commun.sport.SportPourAppli
 import work.igor.explorer.ecrans.carte.CarteFactice
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.sport.appli.AppliIgorSport
+import work.igor.explorer.ecrans.sport.appli.DessusSport
 import work.igor.explorer.ecrans.sport.appli.EtatAppliSport
+import work.igor.explorer.ecrans.sport.appli.PlaceVolet
+import work.igor.explorer.ecrans.sport.appli.RegardSport
 import work.igor.explorer.ecrans.sport.appli.EtatSorties
 import work.igor.commun.sorties.AbriSortie
 import work.igor.commun.sorties.EtapeSortie
@@ -127,7 +130,7 @@ private fun explorer(): ExplorerEtat {
 }
 
 @Composable
-private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean = false, portions: Boolean = false, filtre: work.igor.commun.sport.FiltreSeance? = null, sorties: (EtatSorties.() -> Unit)? = null) {
+private fun Appli(onglet: OngletSport, regard: RegardSport = RegardSport(), ouverte: Boolean = false, pistes: Boolean = false, portions: Boolean = false, filtre: work.igor.commun.sport.FiltreSeance? = null, sorties: (EtatSorties.() -> Unit)? = null) {
     val a = EtatAppliSport { jour }
     filtre?.let { a.filtre.value = it }
     a.onglet.value = onglet
@@ -145,19 +148,21 @@ private fun Appli(onglet: OngletSport, ouverte: Boolean = false, pistes: Boolean
         val e = work.igor.explorer.ecrans.sport.EtatCarteSport(work.igor.commun.sport.SortieSport(d, null), work.igor.commun.sport.OptionsCarteSport())
         e.choisisPortion(e.kilometreDeBorne(3))
         a.carteSeance.value = e
-        a.cranSeance.value = work.igor.explorer.ecrans.sport.appli.CranFiche.HAUTE
     }
-    Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+    Box(Modifier.fillMaxSize().background(Couleurs.fond)) { MontagneDEssai.Avec {
         AppliIgorSport(explorer().also { e ->
             fun st(id: String, nom: String, lat: Double, alpin: Int, fond: Int) = work.igor.commun.explorer.StationSki(id, nom, PointGeo(lat, 5.56), alpin, fond, listOf(PointGeo(lat, 5.5), PointGeo(lat + 0.1, 5.6)))
             if (sorties != null) { e.sport.ski.liste.value = listOf(st("w1", "Val des Crêtes", 45.2, 82, 0), st("w2", "Les Trois Combes", 45.0, 31, 6), st("w3", "Plateau Blanc", 44.95, 0, 6)); e.sport.ski.mienne.value = "w1" }
-        }, a, ContexteExplorer(null, CarteFactice(), RienAppli, igor = IgorAppli())) { FondFactice(Eclairage.CREPUSCULE) }
-    }
+        }, a, ContexteExplorer(null, CarteFactice(), RienAppli, igor = IgorAppli()), regard = regard) { FondFactice(Eclairage.CREPUSCULE) }
+    } }
 }
+
+/** La taille de la planche du croquis 207 : 412 × 893. */
+internal val PLANCHE_207 = DeviceConfig.PIXEL_5.copy(screenWidth = 824, screenHeight = 1786, xdpi = 320, ydpi = 320, density = com.android.resources.Density.XHIGH, softButtons = false)
 
 /** Croquis 149 au téléphone : l'accueil, les séances, une séance ouverte, le casier, la collection. */
 class CapturesAppliSport {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = PLANCHE_207)
     @org.junit.Before fun heure() { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun accueil() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) }
@@ -175,6 +180,10 @@ class CapturesAppliSport {
     @Test fun seanceOuverte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true) }
     /** Croquis 164, planche C : les portions dans la fiche, la 3e allumée ; les boutons de la carte à droite. */
     @Test fun seancePortions() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true, portions = true) }
+    /** Le volet tiré vers le bas : la montagne en entier, ou la vraie carte sur une séance. */
+    @Test fun enGrand() = paparazzi.snapshot { Appli(OngletSport.SEANCES, RegardSport().apply { place = PlaceVolet.RABATTU }) }
+    @Test fun seanceSurLaCarte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, RegardSport().apply { place = PlaceVolet.RABATTU }, ouverte = true, portions = true) }
+    @Test fun seanceOptions() = paparazzi.snapshot { Appli(OngletSport.SEANCES, RegardSport().apply { dessus = DessusSport.OPTIONS }, ouverte = true, portions = true) }
     @Test fun casier() = paparazzi.snapshot { Appli(OngletSport.CASIER) }
     @Test fun collection() = paparazzi.snapshot { Appli(OngletSport.COLLECTION) }
     @Test fun pistes() = paparazzi.snapshot { Appli(OngletSport.COLLECTION, pistes = true) }
@@ -196,7 +205,7 @@ class CapturesAppliSportAutoradio {
 /** Croquis 149 sur le pliant ouvert : la séance à droite de la carte (planche D). */
 class CapturesAppliSportPliant {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(
-        screenWidth = 2152, screenHeight = 2076, xdpi = 480, ydpi = 480, density = com.android.resources.Density.XXHIGH,
+        screenWidth = 1700, screenHeight = 1764, xdpi = 320, ydpi = 320, density = com.android.resources.Density.XHIGH,
     ))
     @org.junit.Before fun heure() { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris")) }
 
@@ -225,7 +234,7 @@ private fun EtatSorties.liste(filtree: Boolean = true) {
 
 /** Croquis 145 D dans Igor Sport : la liste triée, la feuille des réglages (croquis 189), le lieu à choisir, les stations de ski. */
 class CapturesSortiesSport {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = PLANCHE_207)
 
     @Test fun sortiesListe() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { liste() } }
     @Test fun sortiesChoixDuLieu() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) {
@@ -233,6 +242,13 @@ class CapturesSortiesSport {
         choix.value = listOf(LieuSortie("Saint-Pierre-de-Chartreuse", "Isère, France", 45.34, 5.81), LieuSortie("Saint-Pierre", "La Réunion, France", -21.34, 55.48))
     } }
     @Test fun sortiesSansFiltre() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { liste(filtree = false) } }
-    @Test fun sortiesReglages() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { liste(); reglages.value = true } }
+    @Test fun sortiesReglages() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL, RegardSport().apply { dessus = DessusSport.FILTRES }) { liste() } }
     @Test fun sortiesStations() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) { liste(); sport.value = SportSortie.SKI_STATION } }
 }
+
+/** La carte d'Igor Sport dans son cadre, pour les captures : [vue] tient lieu de Mapbox. */
+@Composable
+internal fun CarteSportEnCadre(e: ExplorerEtat, regard: RegardSport = RegardSport(), actions: ActionsExplorer = RienAppli, vue: @Composable () -> Unit) = MontagneDEssai.Avec {
+    AppliIgorSport(e, EtatAppliSport { jour }.apply { onglet.value = OngletSport.CARTE }, ContexteExplorer(null, CarteFactice(), actions, igor = null), regard = regard, vueCarte = vue)
+}
+internal fun enGrand(d: DessusSport = DessusSport.RIEN) = RegardSport().apply { place = PlaceVolet.RABATTU; dessus = d }

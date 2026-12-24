@@ -60,6 +60,7 @@ private fun etatSport(fiche: Boolean = false, fin: Boolean = false, piste: Boole
     val onze = java.time.ZonedDateTime.of(2026, 12, 19, 11, 0, 0, 0, java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     val e = ExplorerEtat(ReglagesCarte(mode = ModeCarte.SPORT), horloge = { onze })
     e.carte.lumiereMontree(Eclairage.CREPUSCULE)
+    e.carte.recoitPosition(work.igor.explorer.ecrans.carte.PositionCarte(PointGeo(45.1, 5.8), null, null, 5.0, onze))
     val d = listOf(
         DepartCourse("osm-r12", "Les Crêtes", SportCourse.TRAIL, 14.2, 1120.0, false, true, PointGeo(45.1, 5.8), 4.2, 125, "Balisage jaune", "osm"),
         DepartCourse("osm-r13", "Tour du Lac", SportCourse.TRAIL, 9.4, 320.0, true, true, PointGeo(45.12, 5.81), 6.0, 70, null, "osm"),
@@ -91,21 +92,22 @@ private fun etatSport(fiche: Boolean = false, fin: Boolean = false, piste: Boole
         e.sentiers.pistes.value = l
         e.sport.choisis(work.igor.explorer.ecrans.etat.ChoixSport.UnePiste(l[0])); e.sport.ouvreFiche()
     }
-    if (fin) e.course.resultat.value = ResultatCourse(6531, 6723)
+    if (fin) e.course.resultat.value = ResultatCourse(6531, 6723, trace = (0..80).map { val a = 2 * Math.PI * it / 80; PointGeo(45.1 + 0.01 * kotlin.math.sin(a), 5.8 + 0.015 * kotlin.math.cos(a)) })
     return e
 }
 
 @Composable
-private fun EcranSport(e: ExplorerEtat) = Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
-    EcranExplorer(e, ContexteExplorer(null, CarteFactice(), RienSport, igor = null)) { FondFactice(Eclairage.CREPUSCULE) }
+private fun EcranSport(e: ExplorerEtat, regard: work.igor.explorer.ecrans.sport.appli.RegardSport = work.igor.explorer.ecrans.sport.appli.RegardSport()) = Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+    CarteSportEnCadre(e, regard, RienSport) { FondFactice(Eclairage.CREPUSCULE) }
 }
 
 /** Croquis 148 au téléphone : la carte Sport (B), la fiche d'une course (C), la course terminée (F). */
 class CapturesIgorSport {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = PLANCHE_207)
     @org.junit.Before fun heure() { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris")) }
 
     @Test fun carteSport() = paparazzi.snapshot { EcranSport(etatSport()) }
+    @Test fun carteEnGrand() = paparazzi.snapshot { EcranSport(etatSport(), enGrand()) }
     @Test fun ficheCourse() = paparazzi.snapshot { EcranSport(etatSport(fiche = true)) }
     @Test fun courseTerminee() = paparazzi.snapshot { EcranSport(etatSport(fin = true)) }
     @Test fun fichePiste() = paparazzi.snapshot { EcranSport(etatSport(piste = true)) }
@@ -113,7 +115,7 @@ class CapturesIgorSport {
 
 /** Les images des épingles de la carte, telles que la carte les reçoit : par famille, choisie, faite, neutre (croquis 175, planche G). */
 class CapturesEpinglesSport {
-    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = PLANCHE_207)
 
     @Test fun epingles() = paparazzi.snapshot {
         val densite = LocalDensity.current.density

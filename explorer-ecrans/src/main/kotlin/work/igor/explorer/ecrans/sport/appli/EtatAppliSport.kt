@@ -59,8 +59,6 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
     val bilanOuvert = MutableStateFlow(false)
     val filtre = MutableStateFlow(FiltreSeance.TOUT)
     val ouverte = MutableStateFlow<SeanceOuverte?>(null)
-    /** La hauteur du volet de la séance au téléphone : il s'ouvre bas, le tracé se voit d'abord (croquis 164, B). */
-    val cranSeance = MutableStateFlow(CranFiche.BASSE)
     /** La place libre de la carte quand une séance est ouverte (en dp) : l'écran la donne (la fiche couvre le bas). */
     val margesSeance = MutableStateFlow(work.igor.commun.explorer.MargesCadre(96))
     /**
@@ -97,7 +95,7 @@ class EtatAppliSport(private val horloge: () -> Long = System::currentTimeMillis
         return true
     }
 
-    fun ferme() { ouverte.value = null; carteSeance.value = null; cranSeance.value = CranFiche.BASSE; survol.value = false; vueSeance.value = VueSeance.FICHE }
+    fun ferme() { ouverte.value = null; carteSeance.value = null; survol.value = false; vueSeance.value = VueSeance.FICHE }
 
     companion object { const val SURVOL_REPOS_MS = 60_000L }
 }
@@ -144,7 +142,6 @@ class MoteurAppliSport(
         // La vue d'avant (seulement à la première séance ouverte : en passer d'une séance à l'autre ne la remplace pas).
         carte?.let { memoire.garde(it.cameraActuelle(), MouvementCarte.SEANCE) }
         etat.survol.value = false
-        etat.cranSeance.value = CranFiche.BASSE
         etat.ouverte.value = SeanceOuverte(r, null, r.apercu, emptyList())
         // L'aperçu d'abord : la carte part vers la séance sans attendre le détail.
         carte?.let { c -> pose(c, r, r.apercu) }
@@ -153,7 +150,7 @@ class MoteurAppliSport(
         if (etat.ouverte.value?.resume?.id != r.id) return@coroutineScope
         etat.ouverte.value = SeanceOuverte(r, d, pts, profil)
         // Les portions, les bornes et la relecture : l'état de l'ancienne carte Sport, sur cette carte-ci (planche C).
-        etat.carteSeance.value = d?.takeIf { pts.size >= 2 }?.let { EtatCarteSport(SortieSport(it, null), OptionsCarteSport()) }?.takeIf { it.profil != null }
+        etat.carteSeance.value = d?.takeIf { pts.size >= 2 }?.let { EtatCarteSport(SortieSport(it, null), options) }?.takeIf { it.profil != null }
         // Le mot et le territoire arrivent ensuite.
         if (sport != null) {
             val s = sport
@@ -172,12 +169,17 @@ class MoteurAppliSport(
      * Le tracé (entier, ou pâli sous la portion choisie), les bornes selon le [zoom] de la carte (Bornes.pasSelonZoom)
      * et le point de la relecture, redessinés dans la couche SEANCE.
      */
+    /** Les options de la séance, gardées pour les suivantes le temps de l'application. */
+    private var options = OptionsCarteSport()
+    fun options(o: OptionsCarteSport) { options = o; etat.carteSeance.value?.changeOptions(o); redessine(dernierZoom) }
+
     fun redessine(zoom: Double?) {
         val c = carte ?: return
         val o = etat.ouverte.value ?: return
         val e = etat.carteSeance.value
         dernierZoom = zoom
-        c.lignes(Couche.SEANCE, DessinSeance.lignes(o.resume.id, o.points, e?.pointsPortion.orEmpty()))
+        val autres = if (e?.options?.passages == true) DessinSeance.passages(o.resume.id, o.points, etat.seances.value.orEmpty()) else emptyList()
+        c.lignes(Couche.SEANCE, DessinSeance.autres(autres) + DessinSeance.lignes(o.resume.id, o.points, e?.pointsPortion.orEmpty()))
         dessinePoints()
     }
 
@@ -189,10 +191,10 @@ class MoteurAppliSport(
         val c = carte ?: return
         val e = etat.carteSeance.value
         val profil = e?.profil
-        val pas = Bornes.pasSelonZoom(dernierZoom)
+        val pas = if (e?.options?.bornesKm == 0) 0 else Bornes.pasSelonZoom(dernierZoom)
         val cle = profil to pas
         val bornes = pointsBornes?.takeIf { it.first == cle }?.second
-            ?: DessinSeance.points(profil?.let { Bornes.de(it, pas) }.orEmpty(), null).also { pointsBornes = cle to it }
+            ?: DessinSeance.points(profil?.takeIf { pas > 0 }?.let { Bornes.de(it, pas) }.orEmpty(), null).also { pointsBornes = cle to it }
         c.points(Couche.SEANCE, bornes + DessinSeance.points(emptyList(), e?.takeIf { it.survolActif }?.pointRepere))
     }
 

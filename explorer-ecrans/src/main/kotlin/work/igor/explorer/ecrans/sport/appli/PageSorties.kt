@@ -64,8 +64,6 @@ import work.igor.commun.explorer.StationSki
 import work.igor.commun.explorer.StationsSki
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.choixDeSortie
-import work.igor.explorer.ecrans.ui.Croix
-import work.igor.explorer.ecrans.ui.FOND_FEUILLE
 import work.igor.explorer.ecrans.ui.Feuille
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -115,8 +113,6 @@ class EtatSorties {
     val liste = MutableStateFlow<ListeSorties?>(null)
     val enCours = MutableStateFlow(false)
     val avis = MutableStateFlow<String?>(null)
-    /** « Trier et filtrer » est ouvert. */
-    val reglages = MutableStateFlow(false)
     /** Les stations de ski (« Ski en station ») : la plus grande d'abord, au lieu de la plus proche ; celles qui ont du fond. */
     val grandes = MutableStateFlow(false)
     val fond = MutableStateFlow(false)
@@ -225,10 +221,9 @@ class MoteurSorties(
     }
 }
 
-/** La page Sorties, ouverte depuis l'accueil d'Igor Sport ; [onFerme] revient à l'accueil. */
+/** La mémoire des lieux récents, sur le téléphone ; rien dans les captures. */
 @Composable
-fun PageSorties(appli: EtatAppliSport, ctx: ContexteExplorer, explorer: ExplorerEtat, onFerme: () -> Unit) {
-    val etat = appli.sortiesEtat
+internal fun moteurDesSorties(appli: EtatAppliSport, ctx: ContexteExplorer, explorer: ExplorerEtat): MoteurSorties {
     val apercu = LocalInspectionMode.current
     val android = LocalContext.current
     val memoire = remember(apercu) {
@@ -238,172 +233,175 @@ fun PageSorties(appli: EtatAppliSport, ctx: ContexteExplorer, explorer: Explorer
             override fun ecris(texte: String) { p.edit().putString("recents", texte).apply() }
         }
     }
-    val moteur = remember(etat, ctx) { MoteurSorties(etat, ctx.igor?.appliSport?.sorties, { appli.seances.value }, memoire, { explorer.carte.position.value?.point }) }
+    val moteur = remember(appli, ctx) { MoteurSorties(appli.sortiesEtat, ctx.igor?.appliSport?.sorties, { appli.seances.value }, memoire, { explorer.carte.position.value?.point }) }
     LaunchedEffect(moteur) { moteur.init() }
-    val reglages by etat.reglages.collectAsState()
-    BackHandler { if (etat.reglages.value) etat.reglages.value = false else onFerme() }
-    fun carte(id: String) { appli.sortieVue.value = id; appli.onglet.value = work.igor.commun.sport.OngletSport.CARTE }
-    val portee = rememberCoroutineScope()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        ListeSortiesVue(etat, moteur, explorer,
-            onSortie = { o ->
-                val c = choixDeSortie(o, etat.sport.value)
-                explorer.sport.allure.value = etat.allure.value
-                explorer.sport.montre(c); carte(c.id)
-            },
-            onStation = { st -> explorer.sport.filtre(FamilleSport.SKI); explorer.sport.ferme(); explorer.sport.ski.choisis(st); carte(st.id) })
-        val reduit = work.igor.theme.animationsReduites()
-        val ms = work.igor.commun.theme.Mouvement.duree(work.igor.commun.theme.Mouvement.FEUILLE_MS, reduit)
-        AnimatedVisibility(reglages, enter = fadeIn(tween(ms)), exit = fadeOut(tween(ms))) {
-            Box(Modifier.fillMaxSize().background(Color(0xAA0B1020)).clickable(interactionSource = null, indication = null) { etat.reglages.value = false })
-        }
-        AnimatedVisibility(reglages, Modifier.align(Alignment.BottomStart),
-            enter = if (reduit) fadeIn(tween(ms)) else slideInVertically(tween(ms, easing = work.igor.theme.CourbeIgor)) { it },
-            exit = if (reduit) fadeOut(tween(ms)) else slideOutVertically(tween(ms, easing = work.igor.theme.CourbeIgor)) { it }) {
-            FeuilleReglages(etat, this@BoxWithConstraints.maxHeight * 0.95f, { f -> portee.launch { moteur.filtre(f) } }) { etat.reglages.value = false }
-        }
+    return moteur
+}
+
+/** Les Sorties dans le cadre du croquis 207 : toucher une sortie fait voler la montagne à elle ; la toucher encore l'ouvre sur la carte. */
+@Composable
+internal fun pageSorties(k: OutilsSport, moteur: MoteurSorties, pays: PaysSport): PageSport {
+    val appli = k.appli; val etat = appli.sortiesEtat; val explorer = k.explorer; val g = k.regard
+    val sport by etat.sport.collectAsState(); val filtres by etat.filtres.collectAsState(); val liste by etat.liste.collectAsState(); val lieu by etat.lieu.collectAsState()
+    val l = liste
+    val gardees = remember(l, filtres) { filtres.applique(l?.sorties.orEmpty()) }
+    // « Ski en station » : la liste des stations de la carte, autour du lieu choisi (ou de vous).
+    val enStations = sport == SportSortie.SKI_STATION
+    val toutes by explorer.sport.ski.liste.collectAsState()
+    val grandes by etat.grandes.collectAsState(); val fond by etat.fond.collectAsState()
+    val position by explorer.carte.position.collectAsState()
+    val autour = lieu?.let { PointGeo(it.lat, it.lon) } ?: position?.point
+    val stations = remember(enStations, toutes, grandes, fond, autour) { if (enStations) StationsSki.autourDe(toutes, autour, grandes, fond) else emptyList() }
+    fun carte(id: String) { appli.sortieVue.value = id; k.regard.change(); appli.onglet.value = work.igor.commun.sport.OngletSport.CARTE }
+    fun ouvre(o: Sortie) { val c = choixDeSortie(o, sport); explorer.sport.allure.value = etat.allure.value; explorer.sport.montre(c); carte(c.id) }
+    fun ouvre(st: StationSki) { explorer.sport.filtre(FamilleSport.SKI); explorer.sport.ferme(); explorer.sport.ski.choisis(st); carte(st.id) }
+    val vue = gardees.firstOrNull { it.id == g.sortie } ?: gardees.firstOrNull().takeIf { !enStations }
+    val station = stations.firstOrNull { it.id == g.sortie } ?: stations.firstOrNull()
+    LaunchedEffect(vue?.id) { vue?.let { pays.fiche(it.id) } }
+    val fiche = vue?.let { pays.fiches[it.id] }
+    val scene = remember(vue?.id, fiche, station?.id, enStations) {
+        if (enStations) station?.let { work.igor.commun.sport.montagne.SceneSport(centre = it.point) }
+        else vue?.let { o -> fiche?.let { traceVue(o.id, it.points, teinteDe(choixDeSortie(o, sport).famille)) }?.let { work.igor.commun.sport.montagne.SceneSport(it) } ?: work.igor.commun.sport.montagne.SceneSport(centre = o.depart) }
     }
+    return PageSport("sorties", 330f, scene, liste = true, haut = { TitreAvecRetour("Sorties") { g.change(); appli.sortiesOuvertes.value = false } }, sur = when {
+        enStations && station != null -> ({ TitreDeScene(null, station.nom) { ouvre(station) }; BoutonDeScene("Sur la carte") { ouvre(station) } })
+        vue != null -> ({ TitreDeScene(null, vue.nom) { ouvre(vue) }; BoutonDeScene("Sur la carte") { ouvre(vue) } })
+        else -> null
+    }, reperes = if (enStations && station != null) listOf(Repere(station.id, station.point, 50.dp, 64.dp) { Epingle(FamilleSport.SKI.picto, teinteDe(FamilleSport.SKI), station.nom, true) { ouvre(station) } }) else emptyList(), corps = {
+        ListeSortiesVue(k, moteur, gardees, stations, autour, if (enStations) station?.id else vue?.id, { if (it.id == vue?.id) ouvre(it) else g.sortie = it.id }, { if (it.id == station?.id) ouvre(it) else g.sortie = it.id })
+    })
 }
 
 @Composable
-fun ListeSortiesVue(etat: EtatSorties, moteur: MoteurSorties, explorer: ExplorerEtat, onSortie: (Sortie) -> Unit = {}, onStation: (StationSki) -> Unit = {}) {
+private fun ListeSortiesVue(k: OutilsSport, moteur: MoteurSorties, gardees: List<Sortie>, stations: List<StationSki>, autour: PointGeo?, regardee: String?, onSortie: (Sortie) -> Unit, onStation: (StationSki) -> Unit) {
+    val etat = k.appli.sortiesEtat
     val texte by etat.texte.collectAsState()
     val choix by etat.choix.collectAsState()
     val recents by etat.recents.collectAsState()
     val sport by etat.sport.collectAsState()
     val filtres by etat.filtres.collectAsState()
-    val liste by etat.liste.collectAsState()
+    val l by etat.liste.collectAsState()
     val lieu by etat.lieu.collectAsState()
     val avis by etat.avis.collectAsState()
     val enCours by etat.enCours.collectAsState()
     val allure by etat.allure.collectAsState()
-    val portee = rememberCoroutineScope()
+    val portee = k.portee
     val foyer = LocalFocusManager.current
     var ecritIci by remember { mutableStateOf(false) }
-    val col = Modifier.padding(horizontal = 20.dp)
-    val l = liste
-    val gardees = remember(l, filtres) { filtres.applique(l?.sorties.orEmpty()) }
-    // « Ski en station » : la liste des stations de la carte, autour du lieu choisi (ou de vous).
     val enStations = sport == SportSortie.SKI_STATION
-    val ski = explorer.sport.ski
+    val ski = k.explorer.sport.ski
     val toutes by ski.liste.collectAsState(); val prepare by ski.attend.collectAsState(); val mienne by ski.mienne.collectAsState()
     val grandes by etat.grandes.collectAsState(); val fond by etat.fond.collectAsState()
-    val position by explorer.carte.position.collectAsState()
-    val autour = lieu?.let { PointGeo(it.lat, it.lon) } ?: position?.point
-    val stations = remember(enStations, toutes, grandes, fond, autour) { if (enStations) StationsSki.autourDe(toutes, autour, grandes, fond) else emptyList() }
     // Une liste paresseuse : seules les cartes à l'écran sont dessinées. Quarante cartes et leurs ombres d'un coup
     // chargeaient tant la puce graphique que des carrés de l'image s'abîmaient au défilement (retour du 23 décembre).
-    ListeSansCouper(Modifier.fillMaxSize(), etat.defile) {
-      item(key = "tete") { Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        TitrePage("Sorties")
-        // Le champ du lieu : une pilule en creux de 52 dp et sa loupe.
-        BasicTextField(texte, { etat.texte.value = it.take(80) }, Modifier.offset(y = (-2).dp).padding(horizontal = 20.dp).fillMaxWidth().height(52.dp).creuxSport(26.dp)
-            .onFocusChanged { ecritIci = it.isFocused }.padding(horizontal = 20.dp),
-            singleLine = true, cursorBrush = SolidColor(TeintesAppli.orange),
-            textStyle = TextStyle(fontFamily = work.igor.explorer.ecrans.ui.Barlow, fontSize = 16.sp, color = TeintesAppli.texte),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { foyer.clearFocus(); portee.launch { moteur.cherche() } }),
-            decorationBox = { champ ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PictoSport("magnify", TenueSport.sourd, 18.dp, Modifier.padding(end = 12.dp))
-                    Box(Modifier.weight(1f)) { if (texte.isEmpty()) Courant("Ville, pays, massif, parc…", TenueSport.sourd, 16.sp, lignes = 1); champ() }
-                }
-            })
-        // « Autour de moi » et les lieux récents : tant qu'aucun lieu n'est écrit, ou pendant que l'on écrit.
-        if (texte.isEmpty() || ecritIci || choix.isNotEmpty()) Row(Modifier.padding(top = 12.dp).coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            PuceSport(MoteurSorties.AUTOUR, lieu?.nom == MoteurSorties.AUTOUR) { foyer.clearFocus(); portee.launch { moteur.autourDeMoi() } }
-            for (r in recents) PuceSport(r.nom, lieu == r) { foyer.clearFocus(); portee.launch { moteur.choisis(r) } }
+    ListeSansCouper(Modifier.fillMaxSize(), etat.defile, Arrangement.spacedBy(14.dp)) {
+      item(key = "tete") { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
+        ChampLieu(texte, "Ville, pays, massif, parc…", Modifier.fillMaxWidth(), { etat.texte.value = it }, { ecritIci = it }, { foyer.clearFocus(); portee.launch { moteur.cherche() } }) {
+            Pilule(MoteurSorties.AUTOUR, choisie = lieu?.nom == MoteurSorties.AUTOUR, petite = true, onClick = { foyer.clearFocus(); portee.launch { moteur.autourDeMoi() } })
+        }
+        // Les lieux récents : tant qu'aucun lieu n'est écrit, ou pendant que l'on écrit.
+        if ((texte.isEmpty() || ecritIci || choix.isNotEmpty()) && recents.isNotEmpty()) Row(Modifier.debordeDuVolet().defilePilules(), Arrangement.spacedBy(9.dp)) {
+            for (r in recents) Pilule(r.nom, choisie = lieu == r, onClick = { foyer.clearFocus(); portee.launch { moteur.choisis(r) } })
         }
         if (choix.isNotEmpty()) {
-            Section("Quel lieu ?", col)
-            for (c in choix) Panneau(col.fillMaxWidth().padding(bottom = 8.dp), onClick = { portee.launch { moteur.choisis(c) } }) {
-                Column { TexteSport(c.nom.uppercase(), TeintesAppli.texte, 18.sp); if (c.detail.isNotEmpty()) TexteCourant(c.detail) }
-            }
+            Surtitre("Quel lieu ?")
+            for (c in choix) CarteMontagne(Modifier.fillMaxWidth(), serree = true, onClick = { portee.launch { moteur.choisis(c) } }) { Column { TitreSport(c.nom, TenueSport.texte, 20.sp); if (c.detail.isNotEmpty()) Courant(c.detail, TenueSport.pale, 13.5.sp) } }
         }
-        Row(Modifier.padding(top = 14.dp).coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
-            for (s in SportSortie.entries) PuceSport(s.nom, s == sport) { portee.launch { moteur.sport(s) } }
-        }
+        Row(Modifier.debordeDuVolet().defilePilules(), Arrangement.spacedBy(9.dp)) { for (s in SportSortie.entries) Pilule(s.nom, choisie = s == sport, onClick = { k.regard.sortie = null; portee.launch { moteur.sport(s) } }) }
         if (enStations) {
-            Row(Modifier.padding(top = 14.dp).coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
-                PuceSport("Plus proche", !grandes) { etat.grandes.value = false }
-                PuceSport("Plus de pistes", grandes) { etat.grandes.value = true }
-                PuceSport("Fond", fond) { etat.fond.value = !fond }
+            Row(Modifier.debordeDuVolet().defilePilules(), Arrangement.spacedBy(9.dp)) {
+                Pilule("Plus proche", choisie = !grandes, onClick = { etat.grandes.value = false })
+                Pilule("Plus de pistes", choisie = grandes, onClick = { etat.grandes.value = true })
+                Pilule("Fond", choisie = fond, onClick = { etat.fond.value = !fond })
             }
-            TexteCourant(when {
+            Courant(when {
                 stations.isNotEmpty() -> "${stations.size} station${if (stations.size > 1) "s" else ""} · " + if (grandes || autour == null) "de la plus grande à la plus petite" else "de la plus proche à la plus lointaine"
                 prepare -> StationsSki.CHARGEMENT
                 toutes.isEmpty() -> "Igor n'a pas pu lire les stations de ski."
                 else -> "Aucune station avec ce filtre."
-            }, TeintesAppli.pale, 13.5.sp, col.padding(top = 14.dp))
+            }, TenueSport.pale, 13.5.sp)
             return@Column
         }
         // Le tri et les filtres, dits en mots entiers ; les deux ouvrent la même feuille.
         val actifs = filtres.actifs()
-        Row(col.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BoutonBarre(Modifier.weight(1.5f), { etat.reglages.value = true }) {
-                Courant("Trier :", TenueSport.pale, 15.sp, lignes = 1, poids = FontWeight.Medium)
-                Courant(filtres.tri.nom.lowercase(), TenueSport.texte, 15.sp, lignes = 1, poids = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+            BoutonBarre(Modifier.weight(1f), { k.regard.dessus = DessusSport.FILTRES }) {
+                Courant("Trier :", TenueSport.pale, 15.sp, lignes = 1); Courant(filtres.tri.nom.lowercase(), TenueSport.texte, 15.sp, lignes = 1)
             }
-            BoutonBarre(Modifier.weight(1f), { etat.reglages.value = true }) {
-                Courant("Filtres", TenueSport.texte, 15.sp, lignes = 1, poids = FontWeight.Medium)
-                if (actifs.isNotEmpty()) Box(Modifier.size(20.dp).clip(CircleShape).background(TenueSport.orange), contentAlignment = Alignment.Center) { Chiffre("${actifs.size}", 12.sp, TenueSport.encre, poids = FontWeight.Medium) }
+            BoutonBarre(Modifier.weight(1f), { k.regard.dessus = DessusSport.FILTRES }) {
+                Courant("Filtres", TenueSport.texte, 15.sp, lignes = 1)
+                if (actifs.isNotEmpty()) Box(Modifier.height(21.dp).clip(RoundedCornerShape(11.dp)).background(TenueSport.orange).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) { Chiffre("${actifs.size}", 13.sp, TenueSport.encre) }
             }
         }
-        if (actifs.isNotEmpty()) Row(Modifier.padding(top = 14.dp).coupe().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 12.dp)) {
-            for ((nom, sans) in actifs) PuceSport("$nom ✕", true) { portee.launch { moteur.filtre(sans) } }
-        }
-        avis?.let { TexteCourant(it, TeintesAppli.or, 14.sp, col.padding(top = 12.dp)) }
-        if (enCours) TexteCourant("Recherche…", TeintesAppli.pale, 14.sp, col.padding(top = 12.dp))
-        if (lieu == null && l == null && choix.isEmpty()) TexteCourant("Cherchez un lieu, ou touchez « Autour de moi ».", TeintesAppli.pale, 14.sp, col.padding(top = 14.dp))
-        if (l != null) TexteCourant(when {
-            l.sorties.isEmpty() -> "Aucun parcours de ce sport par ici."
-            gardees.isEmpty() -> "Aucune des ${l.sorties.size} sorties avec ces filtres."
-            else -> nombre(gardees.size) + (if (gardees.size < l.sorties.size) " sur ${l.sorties.size}" else "") + if (gardees.size > 1) " · ${filtres.tri.phrase}" else ""
-        }, TeintesAppli.pale, 13.5.sp, col.padding(top = 14.dp))
+        if (actifs.isNotEmpty()) Row(Modifier.debordeDuVolet().defilePilules(), Arrangement.spacedBy(9.dp)) { for ((nom, sans) in actifs) Pilule("$nom ✕", choisie = true, onClick = { portee.launch { moteur.filtre(sans) } }) }
+        avis?.let { Courant(it, TenueSport.ambre, 14.sp) }
+        if (enCours) Courant("Recherche…", TenueSport.pale, 14.sp)
+        val r = l
+        if (lieu == null && r == null && choix.isEmpty()) Courant("Cherchez un lieu, ou touchez « Autour de moi ».", TenueSport.pale, 14.sp)
+        if (r != null) Courant(when {
+            r.sorties.isEmpty() -> "Aucun parcours de ce sport par ici."
+            gardees.isEmpty() -> "Aucune des ${r.sorties.size} sorties avec ces filtres."
+            else -> nombre(gardees.size) + (if (gardees.size < r.sorties.size) " sur ${r.sorties.size}" else "") + if (gardees.size > 1) " · ${filtres.tri.phrase}" else ""
+        }, TenueSport.pale, 13.5.sp)
       } }
-      if (enStations) items(stations, key = { it.id }) { st -> Box(col) { LigneStation(st, autour, st.id == mienne) { onStation(st) } } }
+      if (enStations) items(stations, key = { it.id }) { st -> LigneStation(st, autour, st.id == mienne, st.id == regardee) { onStation(st) } }
       else {
-        items(gardees, key = { it.id }) { s -> Box(col) { LigneSortie(s) { onSortie(s) } } }
-        if (l != null) item(key = "credits") { Column(col.padding(top = 4.dp, bottom = 16.dp)) {
-            TexteCourant(allure?.let { "Temps à votre rythme : ${LigneSeance.nombre(it)} min/km, d'après vos séances." } ?: "Temps à une allure moyenne : pas encore de séance de ce sport.", TeintesAppli.sourd, 12.sp)
-            TexteCourant(l.credits.joinToString(" · "), TeintesAppli.sourd, 12.sp, Modifier.padding(top = 4.dp))
-        } }
+        items(gardees, key = { it.id }) { s -> LigneSortie(s, s.id == regardee) { onSortie(s) } }
+        l?.let { r -> item(key = "credits") { Column(Modifier.padding(bottom = 26.dp)) {
+            Courant(allure?.let { "Temps à votre rythme : ${LigneSeance.nombre(it)} min/km, d'après vos séances." } ?: "Temps à une allure moyenne : pas encore de séance de ce sport.", TenueSport.sourd, 13.5.sp)
+            Courant(r.credits.joinToString(" · "), TenueSport.sourd, 13.5.sp)
+        } } }
       }
     }
 }
+
+/** Le champ d'un lieu (croquis 207) : 46 dp en creux, sa loupe, et [apres] au bout ; [leve] : posé sur la montagne. */
+@Composable
+internal fun ChampLieu(texte: String, indice: String, modifier: Modifier, onTexte: (String) -> Unit, onFoyer: (Boolean) -> Unit = {}, onCherche: () -> Unit, leve: Boolean = false, apres: (@Composable () -> Unit)? = null) =
+    BasicTextField(texte, { onTexte(it.take(80)) }, modifier.height(46.dp).then(if (leve) Modifier.leveSurMontagne(23.dp) else Modifier.creuxDoux(23.dp)).onFocusChanged { onFoyer(it.isFocused) }.padding(start = 16.dp, end = if (apres != null) 7.dp else 16.dp),
+        singleLine = true, cursorBrush = SolidColor(TenueSport.orange),
+        textStyle = TextStyle(fontFamily = work.igor.explorer.ecrans.ui.Barlow, fontSize = 15.sp, color = TenueSport.texte),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onCherche() }),
+        decorationBox = { champ ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PictoSport("magnify", TenueSport.sourd, 20.dp)
+                Box(Modifier.weight(1f)) { if (texte.isEmpty()) Courant(indice, TenueSport.sourd, 15.sp, lignes = 1); champ() }
+                apres?.invoke()
+            }
+        })
 
 private fun nombre(n: Int) = "$n sortie" + if (n > 1) "s" else ""
 
 @Composable
 private fun BoutonBarre(modifier: Modifier, onClick: () -> Unit, contenu: @Composable () -> Unit) =
-    Row(modifier.height(46.dp).reliefSport(23.dp, doux = true).clickable(role = Role.Button, onClick = onClick), horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) { contenu() }
+    Row(modifier.height(44.dp).reliefSport(22.dp, doux = true).clickable(role = Role.Button, onClick = onClick), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) { contenu() }
 
 /** Une carte de la liste : à gauche [avant] (la marque du balisage), le nom et son détail, à droite le grand nombre et sa distance. */
 @Composable
-private fun CarteSortie(nom: String, grand: String, unite: String, sous: String?, onClick: () -> Unit, avant: (@Composable () -> Unit)?, detail: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Row(Modifier.padding(bottom = 12.dp).fillMaxWidth().reliefSport(22.dp, doux = true).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+private fun CarteSortie(nom: String, grand: String, unite: String, sous: String?, choisie: Boolean, onClick: () -> Unit, avant: (@Composable () -> Unit)?, detail: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = CarteMontagne(Modifier.fillMaxWidth(), choisie, serree = true, onClick = onClick) {
+    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         avant?.invoke()
         Column(Modifier.weight(1f)) {
-            TitreSport(nom, TenueSport.texte, 17.5.sp, lignes = 2)
-            Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) { detail() }
+            TitreSport(nom, TenueSport.texte, 20.sp, lignes = 2)
+            Row(Modifier.padding(top = 1.dp), verticalAlignment = Alignment.CenterVertically) { detail() }
         }
         Column(horizontalAlignment = Alignment.End) {
-            Row(verticalAlignment = Alignment.Bottom) { Chiffre(grand, 24.sp, TenueSport.texte); Courant(unite, TenueSport.pale, 13.sp, Modifier.padding(start = 4.dp, bottom = 3.dp), lignes = 1) }
-            sous?.let { Courant(it, TenueSport.pale, 13.sp, Modifier.padding(top = 1.dp), lignes = 1) }
+            Row { Chiffre(grand, 21.sp, TenueSport.texte, Modifier.alignByBaseline()); Courant(unite, TenueSport.pale, 13.5.sp, Modifier.alignByBaseline().padding(start = 4.dp), lignes = 1) }
+            sous?.let { Courant(it, TenueSport.pale, 13.5.sp, lignes = 1) }
         }
     }
 }
 
 /** La marque d'un balisage, telle qu'elle est peinte sur le terrain. */
 @Composable
-private fun Marque(m: MarqueBalise, l: Dp = 26.dp, h: Dp = 7.dp) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun Marque(m: MarqueBalise, l: Dp = 26.dp, h: Dp = 6.dp) = Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
     for (b in m.bandes) Box(Modifier.size(l, h).clip(RoundedCornerShape(2.dp)).background(work.igor.explorer.ecrans.ui.teinteDe(b)))
 }
 
 @Composable
-private fun LigneSortie(s: Sortie, onClick: () -> Unit) {
+private fun LigneSortie(s: Sortie, choisie: Boolean, onClick: () -> Unit) {
     val type = s.type
-    CarteSortie(s.nom, LigneSeance.nombre(s.distanceKm), "km", s.eloignementKm?.let { "à ${LigneSeance.nombre(it)} km" }, onClick, type.marque?.let { m -> { Marque(m) } }) {
+    CarteSortie(s.nom, LigneSeance.nombre(s.distanceKm), "km", s.eloignementKm?.let { "à ${LigneSeance.nombre(it)} km" }, choisie, onClick, type.marque?.let { m -> { Marque(m) } }) {
         // Le type en clair, la montée (sa flèche au trait), le temps à votre rythme.
         val m = s.monteeM
         val apres = listOfNotNull(s.tempsMin?.let(::dureeSortie), if (!s.complet) "tracé incomplet" else null).joinToString(" · ")
@@ -414,9 +412,9 @@ private fun LigneSortie(s: Sortie, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LigneStation(s: StationSki, ici: PointGeo?, mienne: Boolean, onClick: () -> Unit) {
+private fun LigneStation(s: StationSki, ici: PointGeo?, mienne: Boolean, choisie: Boolean, onClick: () -> Unit) {
     val n = if (s.alpin > 0) s.alpin else s.fond
-    CarteSortie(s.nom, "$n", if (n > 1) "pistes" else "piste", ici?.let { "à ${LigneSeance.nombre(work.igor.commun.explorer.Sentiers.distanceM(it, s.point) / 1000)} km" }, onClick,
+    CarteSortie(s.nom, "$n", if (n > 1) "pistes" else "piste", ici?.let { "à ${LigneSeance.nombre(work.igor.commun.explorer.Sentiers.distanceM(it, s.point) / 1000)} km" }, choisie, onClick,
         if (mienne) ({ PictoSport("star", TenueSport.ambre, 21.dp) }) else null) {
         Courant(when { s.alpin == 0 -> "Ski de fond"; s.fond > 0 -> "Ski alpin · ${s.fond} de fond"; else -> "Ski alpin" }, TenueSport.pale, 13.sp, lignes = 1)
     }
@@ -425,54 +423,26 @@ private fun LigneStation(s: StationSki, ici: PointGeo?, mienne: Boolean, onClick
 /** « Trier et filtrer » (croquis 189, écran 5) : tout au même endroit, et le bouton dit combien de sorties restent. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FeuilleReglages(etat: EtatSorties, hauteur: Dp, onFiltre: (Filtres) -> Unit, onFerme: () -> Unit) {
+internal fun FeuilleReglages(etat: EtatSorties, onFiltre: (Filtres) -> Unit, onFerme: () -> Unit) {
     val f by etat.filtres.collectAsState(); val liste by etat.liste.collectAsState(); val sport by etat.sport.collectAsState(); val enCours by etat.enCours.collectAsState()
     val n = remember(f, liste) { liste?.sorties?.count(f::garde) }
     @Composable fun Groupe(titre: String, puces: @Composable () -> Unit) {
-        Courant(titre.uppercase(), TenueSport.pale, 11.5.sp, Modifier.padding(top = 15.dp, bottom = 8.dp), lignes = 1, poids = FontWeight.Medium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { puces() }
+        Surtitre(titre)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) { puces() }
     }
     @Composable fun Puce(t: String, oui: Boolean, vers: Filtres, marque: MarqueBalise? = null) =
         Pilule(t, choisie = oui, onClick = { onFiltre(vers) }, avant = marque?.let { m -> { Box(Modifier.padding(end = 8.dp)) { Marque(m, 17.dp, 5.dp) } } })
-    Feuille(onFerme = onFerme, hauteurMax = hauteur, hauteurMin = hauteur, fond = FOND_FEUILLE, filet = Color.Transparent,
-        marge = 20.dp, surPoignee = 10.dp, sousPoignee = 12.dp, rayon = 30.dp, ombre = 0.5f, ombreHaut = 24.dp, ombreFlou = 50.dp,
-        pied = {
-            Row(Modifier.padding(top = 8.dp, bottom = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BoutonTenue(when { n == null && enCours -> "Recherche…"; n == null -> "Fermer"; n == 0 -> "Aucune sortie"; else -> "Voir ${nombre(n)}" }, Modifier.weight(1.2f), principal = true, actif = !(n == null && enCours), onClick = onFerme)
-                BoutonTenue("Effacer", Modifier.weight(1f)) { onFiltre(f.efface()) }
-            }
-        }) {
-        Box(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth()) {
-                TitreSport("Trier et filtrer", TenueSport.texte, 30.sp, lignes = 1, espace = 0.012.em)
-                Groupe("Trier") { for (t in TriSorties.entries) Puce(t.nom, f.tri == t, f.copy(tri = t)) }
-                Groupe("Longueur du parcours") { Puce("Toutes", f.longueur == null, f.copy(longueur = null)); for (x in LongueurSortie.entries) Puce(x.nom, f.longueur == x, f.copy(longueur = x)) }
-                Groupe("Forme") { Puce("Toutes", f.boucle == null, f.copy(boucle = null)); Puce("Boucle", f.boucle == true, f.copy(boucle = true)); Puce("Aller simple", f.boucle == false, f.copy(boucle = false)) }
-                if (MoteurSorties.aDesTypes(sport)) Groupe("Type de randonnée") { Puce("Tous", f.type == null, f.copy(type = null)); for (x in TypeRando.entries) Puce(x.nom, f.type == x, f.copy(type = x), x.marque) }
-                Groupe("Durée") { Puce("Toutes", f.duree == null, f.copy(duree = null)); for (x in DureeSortie.entries) Puce(x.nom, f.duree == x, f.copy(duree = x)) }
-                Groupe("Départ à moins de") { for (k in Filtres.RAYONS) Puce("$k km", f.rayonKm == k, f.copy(rayonKm = k)) }
-            }
-            Croix(Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-14).dp), onFerme)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        work.igor.explorer.ecrans.ui.TeteDeFeuille("Trier et filtrer", onFerme = onFerme)
+        Groupe("Trier") { for (t in TriSorties.entries) Puce(t.nom, f.tri == t, f.copy(tri = t)) }
+        Groupe("Longueur du parcours") { Puce("Toutes", f.longueur == null, f.copy(longueur = null)); for (x in LongueurSortie.entries) Puce(x.nom, f.longueur == x, f.copy(longueur = x)) }
+        Groupe("Forme") { Puce("Toutes", f.boucle == null, f.copy(boucle = null)); Puce("Boucle", f.boucle == true, f.copy(boucle = true)); Puce("Aller simple", f.boucle == false, f.copy(boucle = false)) }
+        if (MoteurSorties.aDesTypes(sport)) Groupe("Type de randonnée") { Puce("Tous", f.type == null, f.copy(type = null)); for (x in TypeRando.entries) Puce(x.nom, f.type == x, f.copy(type = x), x.marque) }
+        Groupe("Durée") { Puce("Toutes", f.duree == null, f.copy(duree = null)); for (x in DureeSortie.entries) Puce(x.nom, f.duree == x, f.copy(duree = x)) }
+        Groupe("Départ à moins de") { for (k in Filtres.RAYONS) Puce("$k km", f.rayonKm == k, f.copy(rayonKm = k)) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+            BoutonTenue(when { n == null && enCours -> "Recherche…"; n == null -> "Voir les sorties"; n == 0 -> "Aucune sortie"; else -> "Voir ${nombre(n)}" }, Modifier.weight(1.6f), principal = true, actif = !(n == null && enCours), onClick = onFerme)
+            if (f.actifs().isNotEmpty()) BoutonTenue("Effacer", Modifier.weight(1f)) { onFiltre(f.efface()) }
         }
-    }
-}
-
-/** L'entrée des Sorties sur l'accueil : « Trouver une sortie », la seule carte qui porte l'orange. */
-@Composable
-fun EntreeSorties(modifier: Modifier, onClick: () -> Unit) {
-    // Le relief d'une carte (ses deux ombres), un fond plus sombre, l'orange qui part du coin haut gauche (20 %, puis 3 % partout), son liseré.
-    Row(modifier.verreSport(22.dp).background(Color(0xFF101829)).drawBehind {
-            scale(1f, (1.5f * size.height) / (1.3f * size.width), Offset.Zero) {
-                drawCircle(Brush.radialGradient(0f to TenueSport.orange.copy(alpha = 0.20f), 0.6f to TenueSport.orange.copy(alpha = 0.03f), 1f to TenueSport.orange.copy(alpha = 0.03f),
-                    center = Offset.Zero, radius = 1.3f * size.width), 4f * size.width, Offset.Zero)
-            }
-        }.border(1.dp, TenueSport.orange.copy(alpha = 0.42f), RoundedCornerShape(22.dp))
-        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(start = 19.dp, end = 19.dp, top = 16.dp, bottom = 19.5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            TitreSport("Trouver une sortie", TenueSport.texte, 21.sp)
-            androidx.compose.material3.Text("Un lieu, un sport : les parcours d'OpenStreetMap, à votre rythme.", Modifier.padding(top = 4.dp),
-                style = TextStyle(fontFamily = work.igor.explorer.ecrans.ui.Barlow, fontSize = 13.sp, color = TenueSport.pale, lineHeight = 17.sp))
-        }
-        PictoSport("chevron-right", TenueSport.orange, 22.dp, Modifier.padding(start = 14.dp).offset(y = 1.dp))
     }
 }

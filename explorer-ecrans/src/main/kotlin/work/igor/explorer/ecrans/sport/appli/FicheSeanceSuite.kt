@@ -90,7 +90,7 @@ internal fun SuiteFiche(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
 
 /** « Tous les chiffres », repliés d'abord : la fiche reste courte. */
 @Composable
-private fun TousLesChiffres(l: List<Pair<String, String>>) {
+internal fun TousLesChiffres(l: List<Pair<String, String>>) {
     var ouvert by remember { mutableStateOf(false) }
     Panneau(Modifier.fillMaxWidth().padding(top = 12.dp), onClick = { ouvert = !ouvert }) {
         Column {
@@ -108,7 +108,7 @@ private fun TousLesChiffres(l: List<Pair<String, String>>) {
 
 /** Effacer pour de bon : un premier appui arme, le second efface. */
 @Composable
-private fun Effacer(moteur: MoteurAppliSport, appli: EtatAppliSport) {
+internal fun Effacer(moteur: MoteurAppliSport, appli: EtatAppliSport) {
     var arme by remember { mutableStateOf(false) }
     var probleme by remember { mutableStateOf<String?>(null) }
     val portee = rememberCoroutineScope()
@@ -129,7 +129,7 @@ private fun Effacer(moteur: MoteurAppliSport, appli: EtatAppliSport) {
  * qui sait lire la galerie ; au retour, la liste se relit.
  */
 @Composable
-private fun PhotosSeance(moteur: MoteurAppliSport, ctx: ContexteExplorer?, o: SeanceOuverte) {
+internal fun PhotosSeance(moteur: MoteurAppliSport, ctx: ContexteExplorer?, o: SeanceOuverte) {
     val id = o.resume.id
     var relire by remember(id) { mutableIntStateOf(0) }
     val cycle = LocalLifecycleOwner.current.lifecycle

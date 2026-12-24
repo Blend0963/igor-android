@@ -81,8 +81,8 @@ fun Section(t: String, modifier: Modifier = Modifier) = Etiquette(t, modifier.pa
 /** Une carte d'Igor Sport : le relief bleu nuit (rayon 22, marges 16 et 18 de la planche, plus le dp de son bord) ; [bord] : un filet d'une autre couleur. */
 @Composable
 fun Panneau(modifier: Modifier = Modifier, bord: Color = TeintesAppli.trait, onClick: (() -> Unit)? = null, contenu: @Composable () -> Unit) {
-    Box(modifier.verreSport(22.dp, bord)
-        .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 19.dp, vertical = 17.dp)) { contenu() }
+    Box(modifier.verreSport(20.dp, bord)
+        .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 17.dp, vertical = 15.dp)) { contenu() }
 }
 
 /** Une puce de filtre : en verre orangé quand elle est choisie. */
@@ -142,22 +142,6 @@ fun Piece(taille: Dp, gagnee: Boolean, picto: String = "col") {
     }
 }
 
-/** La mini-trace d'une séance (planche C) : la ligne dans sa couleur, le départ en point blanc. */
-@Composable
-fun MiniTraceSport(points: List<PointGeo>, couleur: Color, modifier: Modifier = Modifier) {
-    val m = MiniTrace.de(points)
-    Box(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0x40000000)).border(1.dp, TenueSport.filet, RoundedCornerShape(16.dp)).padding(13.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(30.dp)) {
-            if (m.size < 2) return@Canvas
-            val c = minOf(size.width, size.height)
-            val ox = (size.width - c) / 2; val oy = (size.height - c) / 2
-            fun o(i: Int) = Offset(ox + m[i].first * c, oy + m[i].second * c)
-            val chemin = Path().apply { moveTo(o(0).x, o(0).y); for (i in 1 until m.size) lineTo(o(i).x, o(i).y) }
-            drawPath(chemin, couleur, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            drawCircle(TenueSport.texte, 2.6.dp.toPx(), o(0))
-        }
-    }
-}
 
 /** La couleur d'une séance selon son sport (planche C) : le trail orange, la rando or, le ski glace, la course rose, le VTT menthe. */
 fun couleurSeance(sport: String, activite: String?): Color = when {

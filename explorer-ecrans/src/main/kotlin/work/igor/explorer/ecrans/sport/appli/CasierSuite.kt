@@ -123,35 +123,16 @@ internal fun FicheObjet(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
     }
 }
 
-/** Les sets du casier, sous les cases ; un appui ouvre le set, « + Set » en fait un. */
-@Composable
-internal fun SetsDuCasier(appli: EtatAppliSport, onOuvre: (SetMateriel?) -> Unit) {
-    val sets by appli.sets.collectAsState()
-    val materiel by appli.materiel.collectAsState()
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        work.igor.explorer.ecrans.sport.Etiquette("SETS", Modifier.weight(1f))
-        if (sets.size < SetMateriel.MAX && materiel.any { !it.retire }) TexteSport("+ SET", TeintesAppli.orange, 15.sp, Modifier.clickable(role = Role.Button) { onOuvre(null) }.padding(6.dp))
-    }
-    if (sets.isEmpty()) TexteCourant("Un set réunit ce que vous portez ensemble (« Trail long » : chaussures, sac, bâtons). Sans set, Igor compte un objet par place, le plus récent du sport.", TeintesAppli.pale, 13.sp)
-    for (s in sets) Panneau(Modifier.fillMaxWidth().padding(bottom = 6.dp), bord = if (s.parDefaut) TeintesAppli.menthe else TeintesAppli.trait, onClick = { onOuvre(s) }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TexteSport(s.nom.uppercase(), TeintesAppli.texte, 16.sp, Modifier.weight(1f), lignes = 1)
-            TexteCourant(listOfNotNull(s.sport.nom, "${s.objets.size} objet${if (s.objets.size > 1) "s" else ""}", if (s.parDefaut) "par défaut" else null).joinToString(" · "),
-                if (s.parDefaut) TeintesAppli.menthe else TeintesAppli.pale, 13.sp, lignes = 1)
-        }
-    }
-}
-
-/** Les objets retirés, en bas : ils restent dans l'historique ; un appui ouvre leur fiche. */
+/** Les objets retirés, en bas, repliés sous leur nombre : ils restent dans l'historique ; un appui ouvre leur fiche. */
 @Composable
 internal fun RetiresDuCasier(appli: EtatAppliSport, onOuvre: (String) -> Unit) {
     val casier by appli.casier.collectAsState()
     val retires = casier.orEmpty().filter { it.retire }
     if (retires.isEmpty()) return
-    Section("Retirés")
-    for (o in retires) Row(Modifier.fillMaxWidth().clickable { onOuvre(o.id) }.padding(vertical = 8.dp)) {
-        TexteCourant(o.nom, TeintesAppli.texte, 15.sp, Modifier.weight(1f), lignes = 1)
-        TexteCourant(o.compteur(), TeintesAppli.pale, 13.sp)
+    var ouvert by remember { mutableStateOf(false) }
+    Column {
+        LigneSimple(derniere = !ouvert, onClick = { ouvert = !ouvert }) { Courant("Retirés", TenueSport.texte, 15.sp, Modifier.weight(1f)); Courant("${retires.size}", TenueSport.pale, 13.5.sp); PictoSport("chevron-right", TenueSport.sourd, 20.dp) }
+        if (ouvert) retires.forEachIndexed { i, o -> LigneSimple(i == retires.lastIndex, onClick = { onOuvre(o.id) }) { Courant(o.nom, TenueSport.texte, 15.sp, Modifier.weight(1f), lignes = 1); Courant(o.compteur(), TenueSport.pale, 13.5.sp, lignes = 1) } }
     }
 }
 

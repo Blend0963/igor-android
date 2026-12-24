@@ -1,5 +1,9 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.explorer.ecrans.sport.InterrupteurSport
+import work.igor.explorer.ecrans.sport.refletHaut
+import work.igor.explorer.ecrans.sport.ombreBoite
+import androidx.compose.ui.draw.drawBehind
 import work.igor.theme.defileSansCouper
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.zIndex
@@ -105,45 +109,46 @@ private fun teintePalier(p: Palier) = when (p) {
     Palier.LEGENDAIRE -> TenueSport.ambre
 }
 
+/** Ce qui est ouvert au casier, en pleine page. */
+private sealed interface OuvertCasier { data object Ajout : OuvertCasier; data class Objet(val id: String) : OuvertCasier; data class Set(val s: work.igor.commun.montre.SetMateriel?) : OuvertCasier }
+
 @Composable
-internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: ContexteExplorer) {
-    var ajout by remember { mutableStateOf(false) }
-    var fiche by remember { mutableStateOf<String?>(null) }
-    // Le set ouvert : null fermé ; un set sans id (« + Set ») pour en faire un.
-    var setOuvert by remember { mutableStateOf<work.igor.commun.montre.SetMateriel?>(null) }
-    var nouveauSet by remember { mutableStateOf(false) }
-    if (ajout) { NouvelObjet(appli, moteur, ctx) { ajout = false }; return }
-    fiche?.let { id -> FicheObjet(appli, moteur, ctx, id) { fiche = null }; return }
-    if (nouveauSet || setOuvert != null) { FicheSet(appli, moteur, setOuvert) { nouveauSet = false; setOuvert = null }; return }
-    val casier by appli.casier.collectAsState()
-    Column(Modifier.fillMaxSize()) {
-        // Le titre reste devant la liste, qui remonte sous lui pour ne pas couper le halo de ses premières plaques.
-        TitrePage("Casier", Modifier.zIndex(1f)) {
-            BoutonTenue("Ajouter", Modifier.offset(y = 0.5.dp), principal = true, hauteur = 40.dp, picto = "plus") { ajout = true }
+internal fun pageCasier(k: OutilsSport): PageSport {
+    val appli = k.appli; val moteur = k.moteur; val ctx = k.ctx
+    var ouvert by remember { mutableStateOf<OuvertCasier?>(null) }
+    androidx.activity.compose.BackHandler(enabled = ouvert != null) { ouvert = null }
+    val casier by appli.casier.collectAsState(); val sets by appli.sets.collectAsState(); val materiel by appli.materiel.collectAsState()
+    val o = ouvert
+    return PageSport("casier" + when (o) { null -> ""; OuvertCasier.Ajout -> "/ajout"; is OuvertCasier.Objet -> "/${o.id}"; is OuvertCasier.Set -> "/set/${o.s?.id}" }, 432f, null, sansMontagne = true, pleine = o?.let { {
+        when (o) {
+            OuvertCasier.Ajout -> NouvelObjet(appli, moteur, ctx) { ouvert = null }
+            is OuvertCasier.Objet -> FicheObjet(appli, moteur, ctx, o.id) { ouvert = null }
+            is OuvertCasier.Set -> FicheSet(appli, moteur, o.s) { ouvert = null }
         }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            // Écran ouvert (pliant) : trois cases par ligne.
-            val ouvert = maxWidth >= 600.dp
-            Row(Modifier.fillMaxSize()) {
-                val l = casier
-                Column(Modifier.weight(1f).fillMaxSize().defileSansCouper().padding(horizontal = 20.dp).padding(bottom = 6.dp)) {
-                    when {
-                        l == null -> TexteCourant("Le casier se lit au cœur d'Igor…")
-                        l.isEmpty() -> TexteCourant("Le casier est vide : ajoutez vos chaussures, votre sac, vos bâtons… Igor compte leurs kilomètres avec vos séances.")
-                        else -> {
-                            val n = if (ouvert) 3 else 2
-                            for (ligne in l.filter { !it.retire }.chunked(n)) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                for (o in ligne) CaseObjet(ctx, o, Modifier.weight(1f).fillMaxHeight()) { fiche = o.id }
-                                repeat(n - ligne.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                            SetsDuCasier(appli) { s -> if (s == null) nouveauSet = true else setOuvert = s }
-                            RetiresDuCasier(appli) { fiche = it }
-                        }
-                    }
+    } }, haut = {
+        TitreDePage("Casier") { BoutonTenue("Ajouter", principal = true, hauteur = 42.dp, picto = "plus") { ouvert = OuvertCasier.Ajout } }
+    }, corps = {
+        val l = casier
+        when {
+            l == null -> Courant("Le casier se lit au cœur d'Igor…", TenueSport.pale, 15.sp)
+            l.isEmpty() -> Courant("Le casier est vide : ajoutez vos chaussures, votre sac, vos bâtons… Igor compte leurs kilomètres avec vos séances.", TenueSport.pale, 15.sp)
+            else -> {
+                // Écran déplié : trois cases par ligne.
+                val n = if (LocalDeplie.current) 3 else 2
+                for (ligne in l.filter { !it.retire }.chunked(n)) Deux(ecart = if (n == 3) 11 else 13) {
+                    for (x in ligne) CaseObjet(ctx, x, Modifier.weight(1f).fillMaxHeight()) { ouvert = OuvertCasier.Objet(x.id) }
+                    repeat(n - ligne.size) { Spacer(Modifier.weight(1f)) }
                 }
+                Surtitre("Sets")
+                for (s in sets) CarteLien(s.nom, listOfNotNull(s.objets.mapNotNull { id -> materiel.firstOrNull { it.id == id }?.nom }.joinToString(" · ").ifEmpty { null }, (if (s.parDefaut) "Par défaut pour " else "Pour ") + s.sport.nom.lowercase()).joinToString("\n"), apres = {
+                    InterrupteurSport(s.parDefaut, "Par défaut pour ${s.sport.nom.lowercase()}", { v -> k.portee.launch { moteur.gardeSet(s.copy(parDefaut = v))?.let { k.regard.note = it } } })
+                }) { ouvert = OuvertCasier.Set(s) }
+                if (sets.size < work.igor.commun.montre.SetMateriel.MAX && materiel.any { !it.retire }) BoutonTenue("+ Nouveau set", Modifier.fillMaxWidth()) { ouvert = OuvertCasier.Set(null) }
+                Courant("Un set réunit ce que vous portez ensemble. Sans set, Igor compte un objet par place, le plus récent du sport.", TenueSport.sourd, 13.5.sp)
+                RetiresDuCasier(appli) { ouvert = OuvertCasier.Objet(it) }
             }
         }
-    }
+    })
 }
 
 /**
@@ -154,23 +159,22 @@ internal fun PageCasier(appli: EtatAppliSport, moteur: MoteurAppliSport, ctx: Co
 @Composable
 private fun CaseObjet(ctx: ContexteExplorer, o: ObjetCasier, modifier: Modifier, onClick: () -> Unit) {
     val c = teintePalier(o.palier)
-    val commun = o.palier == Palier.COMMUN
-    Box(modifier.plaqueSport(22.dp, c, forceHalo = if (commun) 0f else if (o.palier == Palier.LEGENDAIRE) 0.18f else 0.14f, filetHaut = if (commun) 0f else 0.9f)
-        .clickable(role = Role.Button, onClick = onClick).padding(start = 15.dp, end = 15.dp, top = 15.dp, bottom = 17.dp)) {
-        Column {
-            Etiquette(o.palier.nom, taillePicto = 16.dp, couleur = c, picto = o.place.picto.takeIf { Pictos.CHEMINS.containsKey(it) || PictosSportTrait.TRACES.containsKey(it) } ?: "tshirt-crew", teintePicto = c)
-            LogoMarque(ctx, o.marque, Modifier.padding(top = 11.dp, bottom = 11.dp).fillMaxWidth().height(44.dp))
-            TitreSport(o.nom, TenueSport.texte, 18.sp, lignes = 1)
-            Courant(listOfNotNull(o.marque, o.compteur()).joinToString(" · "), TenueSport.pale, 13.sp, Modifier.padding(top = 4.dp), lignes = 1)
-            o.usurePct?.let { u ->
-                JaugeFine((u / 100).toFloat(), Modifier.padding(top = 13.dp, bottom = 5.5.dp), if (u >= 80) TenueSport.ambre else TenueSport.texte)
-                val fin = when {
-                    u >= 80 -> "bientôt usé"
-                    u > 0 && o.place != PlaceCasier.MONTRE -> "sur ${(o.km * 100 / u).toInt()} km"
-                    else -> null
-                }
-                fin?.let { Courant(it, if (u >= 80) TenueSport.ambre else TenueSport.sourd, 12.sp) }
+    Column(modifier.drawBehind {
+        ombreBoite(Color(0xCC0C1220), 6.dp.toPx(), 7.dp.toPx(), 16.dp.toPx(), 0f, 20.dp.toPx()); ombreBoite(c.copy(alpha = .16f), 0f, 0f, 24.dp.toPx(), 0f, 20.dp.toPx())
+    }.clip(RoundedCornerShape(20.dp)).background(work.igor.theme.degradeEnBiais(145f, Color(0xFF2A3752), Color(0xFF1B2438))).drawBehind { refletHaut(c, 20.dp.toPx(), 0f) }
+        .clickable(role = Role.Button, onClick = onClick).padding(15.dp)) {
+        Etiquette(o.palier.nom, taillePicto = 20.dp, taille = 11.5.sp, espace = 0.14.em, couleur = c, picto = o.place.picto.takeIf { Pictos.CHEMINS.containsKey(it) || PictosSportTrait.TRACES.containsKey(it) } ?: "tshirt-crew", teintePicto = c)
+        LogoMarque(ctx, o.marque, Modifier.padding(top = 11.dp, bottom = 12.dp).fillMaxWidth().height(36.dp))
+        TitreSport(o.nom, TenueSport.texte, 20.sp, lignes = 2)
+        Courant(listOfNotNull(o.marque, o.compteur()).joinToString(" · "), TenueSport.pale, 13.5.sp, lignes = 1)
+        o.usurePct?.let { u ->
+            Jauge((u / 100).toFloat(), if (u >= 80) TenueSport.ambre else TenueSport.texte)
+            val fin = when {
+                u >= 80 -> "bientôt usé"
+                u > 0 && o.place != PlaceCasier.MONTRE -> "sur ${(o.km * 100 / u).toInt()} km"
+                else -> null
             }
+            fin?.let { Courant(it, if (u >= 80) TenueSport.ambre else TenueSport.sourd, 13.5.sp) }
         }
     }
 }
