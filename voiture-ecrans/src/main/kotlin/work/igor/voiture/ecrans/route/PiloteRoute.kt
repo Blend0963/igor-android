@@ -64,6 +64,8 @@ data class EntreeRoute(
     val telephonePresent: Boolean = true,
     /** Le dernier relevé du GPS de l'autoradio, pour le mode dégradé ; null : pas de GPS. */
     val releve: Releve? = null,
+    /** La vitesse que donne le GPS (km/h), la doublure du boîtier OBD ; null : pas de position fraîche. */
+    val vitesseGpsKmh: Double? = null,
     val adresse: AdresseVoiture? = null,
     /** La limitation lue par l'autoradio lui-même (igor-geo, car_limit), pour l'afficher même sans trajet ; celle du téléphone passe avant. */
     val limiteHorsTrajet: Int? = null,
@@ -190,14 +192,16 @@ class PiloteRoute(
     fun tour(e: EntreeRoute): TourRoute {
         val a = e.maintenant
         val v = e.voiture
+        // Celle du boîtier OBD ; s'il se tait, celle du GPS.
         val vitesse = Regles.valeur(v, Pids.VITESSE)
+        val allure = vitesse ?: e.vitesseGpsKmh
         val appaire = e.lien != EtatLien.NonAppaire
         val lien = if (e.lien == EtatLien.EnDirect) Lien.EnLigne else Lien.HorsLigne
         // Coupé mais encore « en direct » : le délai de grâce du lien (`GraceLien`) court.
         val coupe = coupeDepuis ?: e.horsLigneDepuis
         val lienCoupe = e.lien == EtatLien.EnDirect && coupe != null
         // La colonne garde la manœuvre en cours pendant que le milieu la dessine (croquis 206) : la jonction ne lui est pas dite.
-        fun ambiance() = Ambiance(a, lien, appaire, e.telephonePresent, e.adresse, null, relais, e.relaisPermis, lienCoupe, vitesseObdKmh = vitesse, gpsMuet = e.releve == null)
+        fun ambiance() = Ambiance(a, lien, appaire, e.telephonePresent, e.adresse, null, relais, e.relaisPermis, lienCoupe, vitesseObdKmh = vitesse, vitesseGpsKmh = e.vitesseGpsKmh, gpsMuet = e.releve == null)
 
         // Le mode dégradé suit ce que la colonne voudrait relayer.
         val voulu = guidage.vue(ambiance()).relaisVoulu
@@ -209,9 +213,9 @@ class PiloteRoute(
         val g = guidage.vue(ambiance()).let { x -> if (x.limite == null && e.limiteHorsTrajet != null) x.copy(limite = e.limiteHorsTrajet) else x }
         val estDegrade = relais is EtatRelais.Guide
         val m = milieu.vue(EntreeMilieu(a, g.trame, g.trameRecueA, estDegrade, Regles.enLecture(v), null, guidage.nomDestination(), e.croquisCarrefours))
-        val f = g.trame?.takeIf { g.frise }?.let { Frise.vue(it, g.trameRecueA, a, vitesse, fuseau, estDegrade, pisteDp = PlaceFrise.pisteDp(e.largeurPx), groupeDp = PlaceFrise.GROUPE_DP) }
+        val f = g.trame?.takeIf { g.frise }?.let { Frise.vue(it, g.trameRecueA, a, allure, fuseau, estDegrade, pisteDp = PlaceFrise.pisteDp(e.largeurPx), groupeDp = PlaceFrise.GROUPE_DP) }
         frise = f
-        val vignette = vignettes.vue(f, g.trame, vitesse, a, fuseau)
+        val vignette = vignettes.vue(f, g.trame, allure, a, fuseau)
         val guide = g.etat == EtatColonne.Guide || estDegrade || g.estimee
         val boutons = Boutons.vue(EntreeBoutons(g.etat, e.telephonePresent, guide, guidage.destination(), e.voix, e.maison, e.travail, e.wazeInstalle, e.largeurPx))
 

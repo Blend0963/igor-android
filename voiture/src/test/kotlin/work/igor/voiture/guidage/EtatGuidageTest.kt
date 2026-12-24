@@ -58,6 +58,16 @@ class EtatGuidageTest {
         assertNull(e.vue(Ambiance(t0 + 6000)).virage!!.metresVifs)
     }
 
+    @Test fun `without the OBD speed the GPS one moves the distance, but never the tunnel estimate`() {
+        val e = etat(); e.recoit(Trames.guidee(1).copy(a = 1_000), t0)
+        fun tour(t: Long, obd: Double?) = e.vue(Ambiance(t, vitesseObdKmh = obd, vitesseGpsKmh = 36.0)).virage!!
+        val m = tour(t0, null).metres!!.toDouble()
+        assertEquals(10.0, tour(t0, null).vitesse!!, 1e-6); assertEquals(m - 10, tour(t0 + 1000, null).metresVifs!!, 1e-6)
+        // Le boîtier revient : c'est lui qui compte.
+        assertEquals(20.0, tour(t0 + 1000, 72.0).vitesse!!, 1e-6); assertEquals(m - 30, tour(t0 + 2000, 72.0).metresVifs!!, 1e-6)
+        assertFalse(e.vue(Ambiance(t0 + 26_000, lien = Lien.HorsLigne, gpsMuet = true, vitesseGpsKmh = 36.0)).estimee)
+    }
+
     @Test fun `distances in words as the original`() {
         assertEquals("10 m", Mots.metres(4.0)); assertEquals("40 m", Mots.metres(44.0)); assertEquals("300 m", Mots.metres(320.0))
         assertEquals("1,2 km", Mots.metres(1230.0)); assertEquals("1 km", Mots.metres(1000.0)); assertEquals("14 km", Mots.metres(14_200.0))

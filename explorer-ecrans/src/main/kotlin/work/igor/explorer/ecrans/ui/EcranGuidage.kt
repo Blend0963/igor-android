@@ -87,6 +87,7 @@ import work.igor.fleches.ManoeuvreAnimee
 import work.igor.fleches.EnchaineManoeuvres
 import work.igor.fleches.PAS_AUTORADIO_MS
 import work.igor.fleches.DistanceQuiDecompte
+import work.igor.fleches.DistanceQuiReste
 import work.igor.commun.explorer.guidage.DistanceVive
 import work.igor.fleches.couleurDe
 import work.igor.commun.explorer.guidage.CouleursTrajet
@@ -203,7 +204,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
         if (large) {
             Column(Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(end = 12.dp, top = 8.dp).width(250.dp).masqueLaCarte(o, "arrivee"), horizontalAlignment = Alignment.End) {
                 Column(Modifier.fillMaxWidth().verreCarte(RoundedCornerShape(22.dp)).clickable(role = Role.Button) { etat.panneaux.ouvre(Panneau.GUIDAGE) }.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Arrivee(restant, enLigne = false)
+                    Arrivee(restant, vive?.vitesse, enLigne = false)
                 }
                 boutons(Modifier.padding(top = 18.dp))
             }
@@ -231,7 +232,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
                 .clickable(role = Role.Button) { etat.panneaux.ouvre(Panneau.GUIDAGE) }
                 .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 18.dp, end = 18.dp, top = 17.dp, bottom = 11.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Arrivee(restant) }
+                    Column(Modifier.weight(1f)) { Arrivee(restant, vive?.vitesse) }
                     BoutonsDuGuidage(etat, 52.dp)
                 }
                 if (trajet != null) {
@@ -250,7 +251,7 @@ fun EcranGuidage(etat: ExplorerEtat, large: Boolean, haut: Modifier, bas: Modifi
 
 /** « 18:42 arrivée », puis « 2 h 05 · 214 km » et les bouchons (croquis 172, « f-bas ») : les chiffres en Rubik. */
 @Composable
-private fun Arrivee(r: Restant?, enLigne: Boolean = true) {
+private fun Arrivee(r: Restant?, vitesse: Double?, enLigne: Boolean = true) {
     Row {
         // Croquis 175 (« f-bas .l1 ») : l'heure tient dans une ligne de 42 dp, la deuxième ligne 6 dp dessous ; l'autoradio garde les siennes.
         Chiffres(r?.let { Formats.heure(it.arriveeMs) } ?: "–", Couleurs.texte, 42.sp, Modifier.alignByBaseline().then(if (enLigne) Modifier.ligneDe(42.dp) else Modifier), FontWeight.Light)
@@ -258,7 +259,7 @@ private fun Arrivee(r: Restant?, enLigne: Boolean = true) {
     }
     Row(Modifier.padding(top = if (enLigne) 6.dp else 2.dp)) {
         Chiffres(r?.let { Formats.duree(it.secondes) } ?: "", Couleurs.texte, 19.sp, Modifier.alignByBaseline())
-        Chiffres(r?.let { Formats.distance(it.metres) } ?: "", Couleurs.pale, 14.sp, Modifier.alignByBaseline().padding(start = if (enLigne) 7.dp else 9.dp))
+        if (r != null) DistanceQuiReste("arrivée", r.metres, vitesse, Formats.distance(r.metres)) { Chiffres(it, Couleurs.pale, 14.sp, Modifier.alignByBaseline().padding(start = if (enLigne) 7.dp else 9.dp)) }
         // Mesuré contre le croquis 175 (« f-bas .l2 ») : les chiffres tabulaires portent déjà leur blanc.
         if (enLigne && (r?.bouchonsMin ?: 0) > 0) Bouchons(r!!.bouchonsMin, Modifier.alignByBaseline().padding(start = if (Couleurs.carteClaire) 12.dp else 10.dp))
     }

@@ -44,6 +44,9 @@ data class VueVignette(
     val barre: Double,
     /** Un groupe de points proches : ses points, du plus proche au plus loin (vide pour un point seul). */
     val membres: List<MembreGroupe> = emptyList(),
+    /** Un point seul, devant : ses mètres et la vitesse (m/s ; null : inconnue), pour que [distance] décompte au mètre sur la fin. */
+    val metres: Double? = null,
+    val vitesse: Double? = null,
 )
 
 /** Une station comme la donne igor-geo (`car_fuel`) : ses prix par carburant (clé de [Vignettes.CARBURANTS]) et ses ruptures. */
@@ -158,7 +161,7 @@ class Vignettes {
             }
             SorteFrise.Suite -> { ferme(); return null }
         }
-        return VueVignette(id, p.sorte, p.icone, p.teinte, titre, sous, distance, quand, lignes, attente, barre)
+        return VueVignette(id, p.sorte, p.icone, p.teinte, titre, sous, distance, quand, lignes, attente, barre, metres = p.m.takeIf { it > 0 }, vitesse = vitesseKmh?.let { it / 3.6 })
     }
 
     /** La vignette d'un groupe : « 3 radars, 1 station », « entre 2,6 et 3,3 km · vers 17:03 », puis une ligne par point. */

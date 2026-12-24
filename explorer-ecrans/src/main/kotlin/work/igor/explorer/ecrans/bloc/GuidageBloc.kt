@@ -64,6 +64,7 @@ import work.igor.fleches.BarreDeVoies
 import work.igor.commun.guidage.CodeVoies
 import work.igor.commun.guidage.frise.SorteFrise
 import work.igor.fleches.DistanceQuiDecompte
+import work.igor.fleches.DistanceQuiReste
 import work.igor.commun.explorer.guidage.DistanceVive
 import work.igor.fleches.EnchaineManoeuvres
 import work.igor.fleches.Manoeuvre
@@ -116,14 +117,14 @@ internal fun BoxScope.GuidageBloc(etat: ExplorerEtat, ctx: ContexteExplorer, pil
     val frise = rememberFriseTrajet(etat, geo)
     val onPoint = touchePoint(etat, frise)
     Column((if (pl.d) Modifier.align(Alignment.BottomStart).offset(x, -16.dp - pl.bas) else Modifier.align(Alignment.BottomStart).offset(8.dp, -8.dp - pl.bas)).width(large).masqueLaCarte(o, "bas")) {
-        if (pl.d && !parTransports) { val nom by g.nomDestination.collectAsState(); SurLeTrajet(frise, nom.orEmpty(), onPoint) }
+        if (pl.d && !parTransports) { val nom by g.nomDestination.collectAsState(); SurLeTrajet(frise, nom.orEmpty(), vive?.vitesse, onPoint) }
         frise?.let { VignetteBloc(etat, it, onPoint) }
         Column(Modifier.fillMaxWidth().verreBloc(30.dp).clickable(role = Role.Button, onClickLabel = "Le détail du guidage") { etat.panneaux.ouvre(Panneau.GUIDAGE) }
             .padding(start = marge, end = marge, top = if (pl.d) 14.dp else 13.dp, bottom = if (pl.d) 9.dp else 8.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     if (parTransports) Arrivee(enTransports?.arrivee?.ifBlank { null } ?: "–", enTransports?.let { restant(it) }.orEmpty(), "", null, null)
-                    else { val r by g.restant.collectAsState(); Arrivee(r) }
+                    else { val r by g.restant.collectAsState(); Arrivee(r, vive?.vitesse) }
                 }
                 Commandes(etat)
             }
@@ -249,18 +250,19 @@ private fun PuceDeuxD(etat: ExplorerEtat, modifier: Modifier) {
 }
 
 @Composable
-private fun Arrivee(r: Restant?) = Arrivee(r?.let { Formats.heure(it.arriveeMs) } ?: "–", r?.let { Formats.duree(it.secondes) }.orEmpty(), r?.let { Formats.distance(it.metres) }.orEmpty(),
-    r?.bouchonsMin?.takeIf { it > 0 }, r?.etape?.let { (nom, a) -> "étape $nom · ${Formats.heure(a)}" })
+private fun Arrivee(r: Restant?, vitesse: Double?) = Arrivee(r?.let { Formats.heure(it.arriveeMs) } ?: "–", r?.let { Formats.duree(it.secondes) }.orEmpty(), r?.let { Formats.distance(it.metres) }.orEmpty(),
+    r?.bouchonsMin?.takeIf { it > 0 }, r?.etape?.let { (nom, a) -> "étape $nom · ${Formats.heure(a)}" }, r?.metres, vitesse)
 
 @Composable
-private fun Arrivee(heure: String, duree: String, distance: String, bouchons: Int?, etape: String?) = Column {
+private fun Arrivee(heure: String, duree: String, distance: String, bouchons: Int?, etape: String?, metres: Double? = null, vitesse: Double? = null) = Column {
     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         Leger(heure, 33.sp, Modifier.alignByBaseline(), hauteur = 33.sp)
         Texte("arrivée", DOUX, 13.sp, Modifier.alignByBaseline(), lignes = 1, hauteurLigne = 13.sp)
     }
     Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(9.dp)) {
         Leger(duree, 15.sp, Modifier.alignByBaseline(), hauteur = 18.sp, poids = FontWeight.Medium)
-        if (distance.isNotEmpty()) Leger(distance, 15.sp, Modifier.alignByBaseline(), DOUX, hauteur = 18.sp, poids = FontWeight.Normal)
+        // Sur le dernier kilomètre, elle décompte au mètre, comme la manœuvre.
+        if (distance.isNotEmpty()) DistanceQuiReste("arrivée", metres ?: Double.NaN, vitesse, distance) { Leger(it, 15.sp, Modifier.alignByBaseline(), DOUX, hauteur = 18.sp, poids = FontWeight.Normal) }
         if (bouchons != null) Texte("+$bouchons min", ROUGE_PUCE, 13.sp, Modifier.alignByBaseline().semantics { contentDescription = "+$bouchons min de bouchons" }, FontWeight.Medium, lignes = 1)
     }
     if (etape != null) Texte(etape, DOUX, 12.5.sp, lignes = 1)
@@ -294,7 +296,7 @@ private fun VignetteBloc(etat: ExplorerEtat, f: FriseTrajet, onPoint: (String) -
 
 /** Déplié : les prochains points du trajet, en clair ; un toucher ouvre leur vignette. */
 @Composable
-private fun SurLeTrajet(f: FriseTrajet?, destination: String, onPoint: (String) -> Unit) {
+private fun SurLeTrajet(f: FriseTrajet?, destination: String, vitesse: Double?, onPoint: (String) -> Unit) {
     val vus = f?.frise?.groupes?.filter { !it.passe }?.take(4).orEmpty()
     if (vus.isEmpty()) return
     Column(Modifier.padding(bottom = 10.dp).fillMaxWidth().verreBloc().padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -307,7 +309,7 @@ private fun SurLeTrajet(f: FriseTrajet?, destination: String, onPoint: (String) 
                 Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { IconeAuTrait(g.principal, 22.dp) }
                 Column(Modifier.weight(1f)) {
                     Texte(nom, CLAIR, 16.sp, lignes = 1, hauteurLigne = 19.sp)
-                    Texte(listOf(if (arrive) "Arrivée" else "", "dans ${Formats.distance(g.m.coerceAtLeast(0.0))}", g.points.first().quand).filter { it.isNotEmpty() }.joinToString(" · "), DOUX, 13.sp, Modifier.padding(top = 1.dp), lignes = 1, hauteurLigne = 15.6.sp)
+                    DistanceQuiReste(g.id, g.m, vitesse, Formats.distance(g.m)) { loin -> Texte(listOf(if (arrive) "Arrivée" else "", "dans $loin", g.points.first().quand).filter { it.isNotEmpty() }.joinToString(" · "), DOUX, 13.sp, Modifier.padding(top = 1.dp), lignes = 1, hauteurLigne = 15.6.sp) }
                 }
             }
         }

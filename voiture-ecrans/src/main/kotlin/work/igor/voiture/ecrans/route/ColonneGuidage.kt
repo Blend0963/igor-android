@@ -148,7 +148,7 @@ internal fun distanceVive(v: VueVirage?): DistanceVive? = v?.metres?.takeIf { v.
 
 /** La colonne entière. Rien n'est dessiné hors guidage (ni virage ni arrivée). [tenue] : le décompte, partagé avec le virage du milieu. */
 @Composable
-fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier, tenue: DistanceTenue = remember { DistanceTenue(distanceVive(vue.virage), souple = true) }, rueIci: Boolean = true) {
+fun ColonneGuidage(vue: VueGuidage, modifier: Modifier = Modifier, tenue: DistanceTenue = remember { DistanceTenue(distanceVive(vue.virage)) }, rueIci: Boolean = true) {
     val virage = vue.virage
     if (vue.etat != EtatColonne.Arrivee && virage == null) return
     val degrade = vue.degrade != null
