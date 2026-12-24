@@ -378,7 +378,8 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
             val c = choisi
             noms = ReperesBloc.lieux(toutLieux, famille, c, v) { camera.montre(v, it, if (it == c?.position) 1.0 else .94) }.map { NomPose(it.nom, it.position, it) }
             couleur = Triple(famille.rouge, famille.vert, famille.bleu)
-            proches = ReperesBloc.proches(toutLieux, famille, v.centre, 8, c)
+            // Ceux d'où l'on regarde, rangés comme la distance écrite à côté : depuis soi.
+            proches = ReperesBloc.proches(toutLieux, famille, v.centre, 8, c).let { l -> position?.let { p -> l.sortedBy { Distance.metres(it.position, p) } } ?: l }
         }
         eclaires = noms.map { it.position }
         boites.keys.retainAll(noms.toSet())

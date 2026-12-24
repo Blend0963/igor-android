@@ -153,4 +153,11 @@ class PiloteBlocTest {
         val b = banc(); b.p.scene(SceneBloc.GUIDAGE); b.p.eclaireRoute(ici, musee.position)
         assertEquals(listOf(ici, musee.position), b.m.aspects.last().lieux)
     }
+
+    /** La carte regarde ailleurs (une fiche ouverte) : la liste reste rangée comme les distances écrites, depuis soi. */
+    @Test fun `les plus proches sont ranges depuis soi`() = runTest {
+        val a = musee.copy(id = "a", nom = "Loin", position = PointGeo(48.8590, 2.3520)); val c = musee.copy(id = "c", nom = "Près", position = PointGeo(48.8569, 2.3481))
+        val b = banc(FauxMoteurBloc(tousLieux = listOf(a, c))); b.p.position(ici); b.p.va(a.position, null); passe(3_000)
+        assertEquals(listOf("Près", "Loin"), b.p.proches.map { it.nom })
+    }
 }
