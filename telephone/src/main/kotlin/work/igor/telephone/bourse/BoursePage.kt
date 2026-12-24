@@ -154,6 +154,27 @@ fun BoursePage(onRetour: () -> Unit) {
         val nom = choisi ?: return@LaunchedEffect
         actus = appelCoeur(ctx) { c -> ClientBourse(c.porte()).actus(nom) }.getOrDefault(emptyList())
     }
+    // Le téléphone (croquis 205) : le portefeuille d'abord, et sa courbe (vos parts, aux cours de chaque instant).
+    val socle = work.igor.telephone.page205.dansLeSocle
+    var enTout by remember { mutableStateOf(true) }
+    var voirActus by remember { mutableStateOf(false) }
+    var courbeTout by remember { mutableStateOf<Pair<String, List<work.igor.commun.bourse.PointBourse>>?>(null) }
+    var courbeToutErreur by remember { mutableStateOf<String?>(null) }
+    val surTout = socle && enTout && portefeuille?.total != null
+    if (socle) {
+        LaunchedEffect(Unit) { periode = "mois" }
+        LaunchedEffect(surTout, periode, portefeuille) {
+            val p = portefeuille
+            if (!surTout || p == null) return@LaunchedEffect
+            courbeToutErreur = null
+            val series = mutableMapOf<String, SerieBourse>()
+            work.igor.telephone.page205.CourbePortefeuille.valeurs(p).forEach { l -> appelCoeur(ctx) { c -> ClientBourse(c.porte()).serie(l.valeur, periode) }.getOrNull()?.let { series[l.valeur] = it } }
+            val pts = work.igor.telephone.page205.CourbePortefeuille.calcule(p, series)
+            courbeTout = pts?.let { periode to it }
+            if (pts == null) courbeToutErreur = "Touchez une valeur pour voir sa courbe."
+        }
+        BackHandler(enabled = voirActus || (!enTout && portefeuille?.total != null && edition == null && saisies == null)) { if (voirActus) voirActus = false else enTout = true }
+    }
     // Dans un onglet du tableau, le retour ferme seulement « Mes valeurs » (sinon il revient à l'accueil).
     BackHandler(enabled = edition != null || saisies != null || !work.igor.telephone.coeur.LocalPageTableau.current) {
         when { saisies != null -> saisies = null; edition != null -> edition = null; else -> onRetour() }
@@ -161,9 +182,27 @@ fun BoursePage(onRetour: () -> Unit) {
 
     // Les marges du système (16 décembre : « ← Igor » et « Mes valeurs » passaient sous la barre d'Android).
     // Dans un onglet du tableau, c'est le tableau qui porte ces marges.
-    val marges = if (work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas().imePadding()
-    Box(Modifier.fillMaxSize().fondDePage().then(marges)) {
-        Column(Modifier.fillMaxSize()) {
+    val marges = if (socle || work.igor.telephone.coeur.LocalPageTableau.current) Modifier else Modifier.margeHaut().margeBas().imePadding()
+    Box(Modifier.fillMaxSize().then(if (socle) Modifier else Modifier.fondDePage()).then(marges)) {
+        if (socle) {
+            val l = (etat as? Etat.Pret)?.l
+            val valeur = if (surTout) null else choisi
+            val points = if (surTout) courbeTout?.takeIf { it.first == periode }?.second else serie?.takeIf { it.nom == choisi && it.periode == periode }?.points
+            work.igor.telephone.page205.PageBourse(
+                work.igor.telephone.page205.EtatPageBourse(l, (etat as? Etat.Erreur)?.raison, portefeuille, valeur, periode, points.orEmpty(), if (surTout) courbeToutErreur else serieErreur, bougies, masque, actus.size, message),
+                work.igor.telephone.page205.GestesBourse(
+                    onValeur = { if (it == null) enTout = portefeuille?.total != null else { choisi = it; enTout = false } },
+                    onPeriode = { periode = it }, onBougies = { bougies = it },
+                    onMasque = { masque = it; work.igor.telephone.widgets.DonneesBourse.masque(ctx, it); redessineWidget() },
+                    onSuivre = { edition = Edition(l?.favoris.orEmpty()) }, onParts = { saisieErreur = null; saisies = SaisiePortefeuille.depuis(portefeuille) },
+                    onActus = { voirActus = true }, onReessayer = { scope.launch { etat = Etat.Chargement; relis() } },
+                ),
+            )
+            if (voirActus) Feuille({ voirActus = false }) {
+                TitreFeuille("Actualités", choisi)
+                actus.forEach { a -> LigneActu(a) }
+            }
+        } else Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Bourse", onRetour) {
                 Text("Mes valeurs", style = txt.copy(fontSize = 14.sp, color = IgorColors.texte), maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, IgorColors.trait, RoundedCornerShape(16.dp))
@@ -199,22 +238,14 @@ fun BoursePage(onRetour: () -> Unit) {
                     }
                     if (actus.isNotEmpty()) Section("Actualités · ${choisi ?: ""}") {
                         actus.forEach { a ->
-                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).verre(12.dp)
-                                .clickable(role = Role.Button) {
-                                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.lien)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                                }.padding(12.dp)) {
-                                Text(a.titre, style = txt.copy(fontSize = 15.sp))
-                                val quand = work.igor.commun.bourse.QuandActu.texte(a.quand, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
-                                val sous = listOfNotNull(a.source.takeIf { it.isNotEmpty() }, quand).joinToString(" · ")
-                                if (sous.isNotEmpty()) Text(sous, style = txt.copy(fontSize = 12.sp, color = IgorColors.pale))
-                            }
+                            LigneActu(a)
                         }
                     }
                     Text(e.l.note.ifEmpty { "Cours indicatifs, en différé ; pas un conseil." }, style = txt.copy(fontSize = 12.sp, color = IgorColors.sourd), modifier = Modifier.widthIn(max = READING).fillMaxWidth().padding(top = 12.dp))
                 }
             }
         }
-        message?.let { Text(it, style = txt.copy(fontSize = 13.sp), modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).verre(12.dp).padding(12.dp)) }
+        if (!socle) message?.let { Text(it, style = txt.copy(fontSize = 13.sp), modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).verre(12.dp).padding(12.dp)) }
         saisies?.let { sa ->
             val favoris = (etat as? Etat.Pret)?.l?.favoris.orEmpty()
             FeuillePortefeuille(favoris, sa, saisieEnCours, saisieErreur, { saisies = it; saisieErreur = null }, {
@@ -264,6 +295,21 @@ fun BoursePage(onRetour: () -> Unit) {
                 onFerme = { edition = null },
             )
         }
+    }
+}
+
+/** Un titre de presse sur une valeur : le toucher l'ouvre dans le navigateur. */
+@Composable
+private fun LigneActu(a: ActuBourse) {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).verre(12.dp)
+        .clickable(role = Role.Button) {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.lien)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }.padding(12.dp)) {
+        Text(a.titre, style = txt.copy(fontSize = 15.sp))
+        val quand = work.igor.commun.bourse.QuandActu.texte(a.quand, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+        val sous = listOfNotNull(a.source.takeIf { it.isNotEmpty() }, quand).joinToString(" · ")
+        if (sous.isNotEmpty()) Text(sous, style = txt.copy(fontSize = 12.sp, color = IgorColors.pale))
     }
 }
 
