@@ -12,6 +12,16 @@ enum class FormeTelephone {
     companion object {
         /** Une largeur de téléphone tenu droit ; au-delà, l'écran se partage en deux colonnes. */
         fun de(largeurDp: Double): FormeTelephone = if (largeurDp > 600) DEPLIE else PLIE
+
+        /**
+         * La forme de cet écran, ou null quand la maquette n'y tient pas (un téléphone couché, un partage d'écran, une grande
+         * tablette, l'autoradio) : l'écran plein d'avant reste.
+         */
+        fun pour(largeurDp: Double, hauteurDp: Double): FormeTelephone? = when {
+            largeurDp in 340.0..600.0 && hauteurDp >= 640 -> PLIE
+            min(largeurDp, hauteurDp) >= 740 && max(largeurDp, hauteurDp) <= 1000 -> DEPLIE
+            else -> null
+        }
     }
 }
 
@@ -66,6 +76,9 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
     var hauteur = 914.0
     /** Le bas de l'itinéraire proposé (dp) : la feuille mesurée par l'écran. */
     var basItineraire = 425.0
+    /** Ce que le système prend de plus que sur le croquis : en haut (l'heure, la caméra), en bas (la barre de navigation). */
+    var encartHaut = 0.0
+    var encartBas = 0.0
 
     private var plat = 0.0
     private var guide = 0.0
@@ -99,6 +112,9 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
         val enRoute = if (deuxD) 0.0 else 0.5 * (penteVue / PENTE_GUIDAGE).coerceIn(0.0, 1.0)
         return FormeBloc(max(doux(plat), g), doux(p), (1 - plat) + (enRoute - (1 - plat)) * g)
     }
+
+    /** La brume du haut de l'écran, qui cache le bord des bâtiments quand la vue est penchée et ouverte. */
+    val voile: Double get() = max(doux(guide), 0.75 * doux(p) * (1 - doux(plat)))
 
     private fun reste(z: Double): Boolean = buts(z).let { abs(it.plat - plat) > 0.002 || abs(it.guide - guide) > 0.002 || abs(it.p - p) > 0.002 }
 
@@ -155,7 +171,9 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
     fun pose(zoom: Double) { zoomAvant = zoom; recule = 0.0; val b = buts(zoom); plat = b.plat; guide = b.guide; p = b.p; pAvant = p }
 
     /** La place de l'interface autour de la carte, entre le volet sorti et rangé. */
-    fun marges(part: Double = doux(p)): MargesVue {
+    fun marges(part: Double = doux(p)): MargesVue = margesNues(part).let { it.copy(haut = it.haut + encartHaut, bas = it.bas + encartBas) }
+
+    private fun margesNues(part: Double): MargesVue {
         val d = forme == FormeTelephone.DEPLIE
         if (scene == SceneBloc.ITINERAIRE && !d) return MargesVue(130.0, basItineraire, 0.0, 0.0)
         val a = if (d) MargesVue(40.0, 130.0, 0.0, COLONNE) else MargesVue(84.0, 402.0, 0.0, 0.0)
@@ -168,7 +186,7 @@ class CameraBloc(private val animer: () -> Boolean = { true }) {
     /** Où les noms peuvent se poser (gauche, haut, droite, bas), en dp. */
     fun zone(): DoubleArray {
         val m = marges(if (ville) 1.0 else 0.0); val d = forme == FormeTelephone.DEPLIE
-        if (scene == SceneBloc.EXPLORER && ville) return doubleArrayOf(m.gauche + 8, 64.0, largeur - m.droite - 8, hauteur - if (fiche && !d) 262 else 90)
+        if (scene == SceneBloc.EXPLORER && ville) return doubleArrayOf(m.gauche + 8, 64.0 + encartHaut, largeur - m.droite - 8, hauteur - encartBas - if (fiche && !d) 262 else 90)
         return doubleArrayOf(m.gauche + 8, m.haut - 10, largeur - m.droite - if (!d && scene == SceneBloc.EXPLORER) 68 else 8, hauteur - m.bas + 6)
     }
 

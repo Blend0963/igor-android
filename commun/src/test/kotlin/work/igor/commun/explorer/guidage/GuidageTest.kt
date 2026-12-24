@@ -54,6 +54,15 @@ class GuidageTest {
         assertEquals(170.0, Geodesie.ecart(10.0, 200.0), 1e-9)
     }
 
+    /** Le nom de la rue où l'on roule (croquis 200), sous la flèche : celle de la dernière manœuvre passée, jamais devinée. */
+    @Test fun `la rue ou l'on roule est celle du dernier virage passe`() {
+        val p = Parcours(route())
+        assertEquals("", p.rue(500.0))
+        assertEquals("Rue de Paris", p.rue(p.virages[0].a + 1))
+        // La manœuvre suivante mène à une rue sans nom : rien, plutôt que l'ancienne.
+        assertEquals("", p.rue(p.virages[1].a + 1))
+    }
+
     // --- textes ---
     @Test fun `guidance distances round as the site's`() {
         assertEquals("10 m", Manoeuvres.metres(3.0))

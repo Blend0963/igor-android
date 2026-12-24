@@ -224,4 +224,21 @@ class BlocTest {
     }
 
     @Test fun `un nom long se coupe comme au croquis`() { assertEquals("Cathédrale Notre-Dame d…", ReperesBloc.court("Cathédrale Notre-Dame de Paris")) }
+
+    /** La maquette se montre sur le téléphone plié et déplié ; ailleurs, l'écran plein d'avant. */
+    @Test fun laFormeDeLEcran() {
+        assertEquals(FormeTelephone.PLIE, FormeTelephone.pour(411.0, 914.0))
+        assertEquals(FormeTelephone.DEPLIE, FormeTelephone.pour(790.0, 819.0))
+        assertEquals(FormeTelephone.DEPLIE, FormeTelephone.pour(883.0, 851.0))
+        for ((l, h) in listOf(1024.0 to 600.0, 1280.0 to 720.0, 914.0 to 411.0, 411.0 to 420.0, 1280.0 to 800.0)) assertEquals(null, FormeTelephone.pour(l, h))
+    }
+
+    /** L'heure et la barre de navigation repoussent la carte et les noms d'autant. */
+    @Test fun lesEncartsDuSysteme() {
+        val nue = CameraBloc { false }.apply { pose(14.85) }
+        val c = CameraBloc { false }.apply { pose(14.85); encartHaut = 12.0; encartBas = 24.0 }
+        assertEquals(nue.marges().haut + 12, c.marges().haut, 1e-9); assertEquals(nue.marges().bas + 24, c.marges().bas, 1e-9)
+        nue.ville = true; c.ville = true
+        assertEquals(nue.zone()[1] + 12, c.zone()[1], 1e-9); assertEquals(nue.zone()[3] - 24, c.zone()[3], 1e-9)
+    }
 }
