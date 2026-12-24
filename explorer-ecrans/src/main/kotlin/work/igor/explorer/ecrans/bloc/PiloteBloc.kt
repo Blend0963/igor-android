@@ -1,0 +1,328 @@
+package work.igor.explorer.ecrans.bloc
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import work.igor.commun.explorer.Distance
+import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.bloc.CameraBloc
+import work.igor.commun.explorer.bloc.FamilleBloc
+import work.igor.commun.explorer.bloc.FormeBloc
+import work.igor.commun.explorer.bloc.FormeTelephone
+import work.igor.commun.explorer.bloc.MargesVue
+import work.igor.commun.explorer.bloc.OuRegarde
+import work.igor.commun.explorer.bloc.ReperesBloc
+import work.igor.commun.explorer.bloc.SceneBloc
+import work.igor.commun.explorer.bloc.VolBloc
+
+/** Un nom posé sur la carte : un lieu ([lieu]), ou un quartier, une ville où descendre ([descend] : le zoom). */
+data class NomPose(val nom: String, val position: PointGeo, val lieu: Lieu? = null, val descend: Double? = null)
+
+/**
+ * Le bloc de ville en marche (croquis 200) : il avance [CameraBloc] image par image tant que quelque chose bouge, vole où
+ * on le lui demande, et choisit au repos les lieux et les noms à montrer. Rien ne bouge : aucune image n'est demandée.
+ *
+ * [vis] tourne tant que l'écran est là, avec les images de Compose ; les essais appellent [image] eux-mêmes.
+ */
+class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boolean = { true }) : EcouteurBloc {
+    val camera = CameraBloc(animer)
+
+    // --- ce que l'écran lit ---
+    /** De 0 (volet sorti) à 1 (rangé), en marche. */
+    var part by mutableDoubleStateOf(0.0); private set
+    var forme by mutableStateOf(FormeBloc(0.0, 0.0, 1.0)); private set
+    /** Le volet est rangé (ou s'y rend). */
+    var ville by mutableStateOf(false); private set
+    var deuxD by mutableStateOf(false); private set
+    var scene by mutableStateOf(SceneBloc.EXPLORER); private set
+    var famille by mutableStateOf(FamilleBloc.A_VOIR); private set
+    var choisi by mutableStateOf<Lieu?>(null); private set
+    var noms by mutableStateOf<List<NomPose>>(emptyList()); private set
+    /** Faux pendant qu'on change nettement de hauteur : les noms s'effacent avant de changer. */
+    var nomsVisibles by mutableStateOf(true); private set
+    var ou by mutableStateOf<OuRegarde?>(null); private set
+    var proches by mutableStateOf<List<Lieu>>(emptyList()); private set
+    /** On regarde de trop haut pour montrer des lieux. */
+    var deHaut by mutableStateOf(false); private set
+    val vue get() = moteur.vue
+
+    /** Un panneau occupe le volet : pincer ne le range pas. */
+    var volet = false
+    /** Le bloc range ou sort son volet de lui-même (le doigt, un pincement) : l'écran ferme alors ce qu'il montre. */
+    var surRange: (Boolean) -> Unit = {}
+    /** Le lieu ou le nom touché emmène la carte : elle ne suit plus la position. */
+    var surDepart: () -> Unit = {}
+    /** Des lieux en plus de ceux de la carte (igor-geo), quand il en manque. */
+    var complement: (suspend (FamilleBloc, PointGeo) -> List<Lieu>)? = null
+
+    private var position: PointGeo? = null
+    private var suivi = false
+    private var cadreVoulu: List<PointGeo>? = null
+    private var bouts: List<NomPose> = emptyList()
+
+    private class Vol(val v: VolBloc) { var debut = -1L }
+    private var vol: Vol? = null
+    /** Reculer au-delà du seuil : le bloc s'ouvre d'abord, puis la carte part. */
+    private var attend: Pair<Long, () -> Unit>? = null
+    private var doigts = false
+    private var autreA = -1000L
+    private var maintenant = 0L
+    private var zoomNoms = 0.0
+    private var place = false
+    private var dernier: AspectBloc? = null
+    private var eclaires: List<PointGeo> = emptyList()
+    private var couleur = Triple(0, 0, 0)
+    private var toutLieux: List<Lieu> = emptyList()
+
+    private val reveils = Channel<Unit>(Channel.CONFLATED)
+    private var portee: CoroutineScope? = null
+    private var repos: Job? = null
+    private fun reveille() { reveils.trySend(Unit) }
+
+    /** Tourne tant que l'écran est là. [prochaine] attend l'image suivante et donne son heure (ms). */
+    suspend fun vis(prochaine: suspend () -> Long) = coroutineScope {
+        portee = this
+        moteur.ecouteur(this@PiloteBloc)
+        try {
+            reveille()
+            for (u in reveils) { while (image(prochaine())) { /* une image de plus */ }; repos() }
+        } finally { moteur.ecouteur(null); portee = null }
+    }
+
+    /** Une image à l'heure [t]. Vrai : une autre est utile. */
+    fun image(t: Long): Boolean {
+        maintenant = t
+        val v = moteur.lis() ?: return false
+        if (!place) { place = true; camera.pose(v.zoom); if (!enRoute) moteur.pose(pente = camera.pente, marges = camera.marges()) }
+        camera.largeur = v.largeur; camera.hauteur = v.hauteur
+        attend?.let { (a, f) -> if (t >= a) { attend = null; f() } }
+        var encore: Boolean
+        val enVol = vol
+        if (enVol != null) {
+            if (enVol.debut < 0) enVol.debut = t
+            val p = enVol.v.a(if (animer()) t - enVol.debut else enVol.v.dureeMs)
+            val r = camera.corrige(p.zoom, p.cap, t)
+            moteur.pose(p.centre, r.zoom ?: p.zoom, r.cap ?: p.cap, r.pente, p.marges)
+            encore = true
+            if (!animer() || t - enVol.debut >= enVol.v.dureeMs) vol = null
+        } else if (enRoute) {
+            encore = camera.pas(v.zoom, t, false).encore
+        } else if (doigts || t - autreA < 120) {
+            val r = camera.corrige(v.zoom, v.cap, t)
+            if (abs(r.pente - v.pente) > 0.02 || r.zoom != null || r.cap != null) moteur.pose(zoom = r.zoom, cap = r.cap, pente = r.pente)
+            encore = true
+        } else {
+            val avant = camera.part
+            val p = camera.pas(v.zoom, t, true)
+            val bouge = abs(camera.part - avant) > 1e-4
+            if (bouge || abs(p.pente - v.pente) > 0.02) moteur.pose(zoom = if (p.plusZoom != 0.0) v.zoom + p.plusZoom else null, pente = p.pente, marges = if (bouge) p.marges else null)
+            encore = p.encore
+        }
+        if (abs(part - camera.part) > 1e-5) part = camera.part
+        forme = camera.formeBloc(if (scene == SceneBloc.GUIDAGE) v.pente else CameraBloc.PENTE_GUIDAGE)
+        if (scene == SceneBloc.EXPLORER && nomsVisibles && abs(v.zoom - zoomNoms) > 0.9) { nomsVisibles = false; eclaires = emptyList() }
+        eclaire()
+        return encore || attend != null
+    }
+
+    private val enRoute get() = scene == SceneBloc.GUIDAGE
+
+    private fun eclaire() {
+        val a = AspectBloc(forme, eclaires, couleur.first, couleur.second, couleur.third)
+        if (a != dernier) { dernier = a; moteur.aspect(a) }
+    }
+
+    // --- les ordres de l'écran ---
+
+    fun telephone(f: FormeTelephone) { if (camera.forme != f) { camera.forme = f; recadre(); reveille() } }
+    fun basItineraire(dp: Double) { if (abs(camera.basItineraire - dp) > 1) { camera.basItineraire = dp; cadreVoulu?.let { cadre(it) } } }
+
+    fun scene(s: SceneBloc) {
+        if (s == scene) return
+        val avant = scene
+        scene = s; camera.scene = s; vol = null; attend = null
+        eclaires = emptyList(); noms = emptyList(); nomsVisibles = true
+        moteur.margesEnRoute(if (s == SceneBloc.GUIDAGE) margesGuidage() else null)
+        if (s == SceneBloc.EXPLORER) {
+            cadreVoulu = null; bouts = emptyList()
+            // Retour au bloc : la carte se redresse autour du lieu choisi, ou de vous.
+            (choisi?.position ?: position ?: moteur.lis()?.centre)?.let { vole(it, CameraBloc.ZOOMS[0] + rab, if (deuxD) 0.0 else CameraBloc.CAP, 1800) }
+        } else if (avant == SceneBloc.EXPLORER && s == SceneBloc.ITINERAIRE) cadreVoulu?.let { cadre(it) }
+        reveille()
+    }
+
+    private fun margesGuidage() = if (camera.forme == FormeTelephone.DEPLIE) MargesVue(300.0, 0.0, 0.0, CameraBloc.COLONNE) else MargesVue(330.0, 40.0, 0.0, 0.0)
+    private val rab get() = if (ville) CameraBloc.PLUS_PRES else 0.0
+
+    /** Le volet se range ([oui]) ou se sort ; le bloc s'ouvre et se referme avec lui. */
+    fun range(oui: Boolean) {
+        camera.tirage = null
+        if (ville != oui) { ville = oui; camera.ville = oui; surRange(oui) }
+        reveille()
+    }
+
+    /** Le doigt tient le volet, [p] de 0 (sorti) à 1 (rangé). */
+    fun tire(p: Double) { vol = null; camera.tirage = p.coerceIn(0.0, 1.0); reveille() }
+    /** Le doigt le lâche, à [vitesse] part par milliseconde. */
+    fun lache(vitesse: Double) { val p = camera.tirage ?: return; range(CameraBloc.lache(p, vitesse)) }
+
+    fun famille(f: FamilleBloc) { famille = f; nomme(); reveille() }
+
+    /** Le lieu dont la fiche est ouverte ; null : fermée. */
+    fun choisit(l: Lieu?) {
+        if (l == choisi) return
+        val avant = choisi
+        choisi = l; camera.fiche = l != null
+        if (scene != SceneBloc.EXPLORER) return
+        if (l != null) {
+            FamilleBloc.de(l)?.let { famille = it }
+            surDepart()
+            vole(l.position, maxOf(CameraBloc.ZOOM_LIEU + rab, moteur.lis()?.zoom ?: 0.0), null, 1300)
+        } else if (avant != null) { nomme(); recadre() }
+    }
+
+    fun position(p: PointGeo?) {
+        val avant = position
+        position = p
+        if (p == null || scene != SceneBloc.EXPLORER) return
+        if (suivi && avant == null) { vol = null; moteur.pose(centre = p, zoom = CameraBloc.ZOOMS[0] + rab, cap = CameraBloc.CAP); reveille() }
+        else if (suivi && vol == null && !doigts && moteur.lis()?.let { Distance.metres(it.centre, p) > 12 } == true) vole(p, moteur.lis()!!.zoom, null, 900, saute = false)
+    }
+
+    /** « Quartier », « Ville », « Pays », « La Terre ». */
+    fun echelle(i: Int) {
+        val v = moteur.lis() ?: return
+        val p = position
+        val centre = if (i == 0 && p != null && Distance.metres(v.centre, p) > 2300 && v.zoom < ReperesBloc.ZOOM_LIEUX) p else v.centre
+        surDepart()
+        vole(centre, CameraBloc.ZOOMS[i], if (deuxD || i > 1) 0.0 else CameraBloc.CAP, if (i > 2) 3800 else 2400)
+    }
+
+    fun touche(n: NomPose) {
+        surDepart()
+        n.descend?.let { vole(n.position, it, null, 2400) }
+    }
+
+    /** Le départ et l'arrivée de l'itinéraire, nommés sur la carte. */
+    fun bouts(l: List<NomPose>) { bouts = l; if (scene == SceneBloc.ITINERAIRE) { nomme(); reveille() } }
+
+    /** En route : la flèche et la prochaine manœuvre éclairent un peu la rue. */
+    fun eclaireRoute(ici: PointGeo?, prochaine: PointGeo?) { if (enRoute) { couleur = Triple(10, 48, 64); eclaires = listOfNotNull(ici, prochaine); eclaire() } }
+
+    fun bascule2D() = vue3d(deuxD)
+
+    fun recadre(ms: Long = 500) {
+        if (scene == SceneBloc.ITINERAIRE) { cadreVoulu?.let { cadre(it) }; return }
+        if (enRoute) { moteur.margesEnRoute(margesGuidage()); return }
+        val v = moteur.lis() ?: return
+        if (vol == null && camera.tirage == null && v.marges != but()) vole(v.centre, v.zoom, v.cap, ms, saute = false)
+    }
+
+    private fun but() = camera.marges(if (ville) 1.0 else 0.0)
+
+    private fun vole(centre: PointGeo, zoom: Double, cap: Double?, ms: Long, saute: Boolean = true) {
+        val v = moteur.lis() ?: return
+        val dirige = cap ?: if (deuxD || zoom < 6) 0.0 else v.cap.takeIf { abs(it) > 0.01 } ?: CameraBloc.CAP
+        fun part() { moteur.lis()?.let { vol = Vol(VolBloc(it, centre, zoom, dirige, but(), ms, saute)) } }
+        if (camera.part(zoom, v.zoom)) {
+            camera.mode2D(true)
+            attend = maintenant + CameraBloc.OUVRE_MS + 30 to { camera.mode2D(deuxD); camera.part(zoom, v.zoom); part() }
+        } else part()
+        reveille()
+    }
+
+    // --- ce que la carte raconte ---
+
+    override fun cameraBougee() { if (vol == null) { autreA = maintenant; reveille() } }
+
+    override fun doigt(d: DoigtBloc) {
+        when (d) {
+            DoigtBloc.GLISSE -> { doigts = true; vol = null; camera.glisse() }
+            DoigtBloc.PINCE -> { doigts = true; vol = null; camera.pince() }
+            DoigtBloc.LACHE -> { doigts = false; autreA = maintenant; moteur.lis()?.let { v -> camera.apresPincement(v.zoom, volet)?.let { range(it) } } }
+        }
+        if (attend != null) { attend = null; camera.mode2D(deuxD) }
+        reveille()
+    }
+
+    override fun suis() {
+        suivi = true
+        val p = position ?: return
+        if (scene == SceneBloc.EXPLORER) vole(p, CameraBloc.ZOOMS[0] + rab, if (deuxD) 0.0 else CameraBloc.CAP, 1600)
+        else if (scene == SceneBloc.ITINERAIRE) cadreVoulu?.let { cadre(it) }
+    }
+    /** La carte ne suit plus la position. */
+    fun lacheSuivi() { suivi = false }
+
+    override fun nord() { val v = moteur.lis() ?: return; if (!enRoute) vole(v.centre, v.zoom, 0.0, 500, saute = false) }
+
+    override fun vue3d(oui: Boolean) {
+        deuxD = !oui; camera.mode2D(!oui)
+        val v = moteur.lis()
+        if (scene == SceneBloc.EXPLORER && v != null && v.zoom > 6.2) vole(v.centre, v.zoom, if (oui) CameraBloc.CAP else 0.0, 800, saute = false)
+        reveille()
+    }
+
+    override fun va(point: PointGeo, zoom: Double?) { if (!enRoute) { suivi = false; vole(point, zoom ?: maxOf(CameraBloc.ZOOM_LIEU + rab, moteur.lis()?.zoom ?: 0.0), null, 1300) } }
+
+    override fun cadre(points: List<PointGeo>) {
+        cadreVoulu = points
+        if (enRoute) return
+        val (c, z) = CameraBloc.cadre(points, camera.zone()) ?: return
+        suivi = false
+        vole(c, z, 0.0, 1300, saute = false)
+    }
+
+    override fun repos() {
+        repos?.cancel()
+        repos = portee?.launch {
+            delay(60)
+            if (vol != null || doigts || scene == SceneBloc.GUIDAGE) return@launch
+            toutLieux = moteur.lieux()
+            val lus = moteur.noms()
+            nomme(lus)
+            val v = moteur.lis() ?: return@launch
+            if (!deHaut && scene == SceneBloc.EXPLORER && ReperesBloc.proches(toutLieux, famille, v.centre, 8).size < 8) complement?.let { c ->
+                val plus = c(famille, v.centre)
+                if (plus.isNotEmpty()) { toutLieux = (toutLieux + plus).distinctBy { it.id }; nomme(lus) }
+            }
+        }
+    }
+
+    private var nomsCarte: List<work.igor.commun.explorer.bloc.NomCarte> = emptyList()
+
+    private fun nomme(lus: List<work.igor.commun.explorer.bloc.NomCarte> = nomsCarte) {
+        val v = moteur.lis() ?: return
+        nomsCarte = lus; zoomNoms = v.zoom; nomsVisibles = true
+        if (scene == SceneBloc.ITINERAIRE) { noms = bouts; couleur = CYAN; eclaires = bouts.map { it.position }; eclaire(); return }
+        if (scene != SceneBloc.EXPLORER) return
+        ou = ReperesBloc.ou(v.zoom, v.centre, lus)
+        deHaut = v.zoom < ReperesBloc.ZOOM_LIEUX
+        if (deHaut) {
+            val z = if (v.zoom > 10) CameraBloc.ZOOMS[0] else CameraBloc.ZOOMS[1]
+            noms = ReperesBloc.deHaut(lus, v) { camera.montre(v, it, .9) }.map { NomPose(it.nom, it.position, descend = z) }
+            couleur = DE_HAUT; proches = emptyList()
+        } else {
+            val c = choisi
+            noms = ReperesBloc.lieux(toutLieux, famille, c, v) { camera.montre(v, it, if (it == c?.position) 1.0 else .94) }.map { NomPose(it.nom, it.position, it) }
+            couleur = Triple(famille.rouge, famille.vert, famille.bleu)
+            proches = ReperesBloc.proches(toutLieux, famille, v.centre, 8, c)
+        }
+        eclaires = noms.map { it.position }
+        eclaire()
+    }
+
+    companion object {
+        val CYAN = Triple(37, 169, 220)
+        val DE_HAUT = Triple(255, 190, 110)
+    }
+}
