@@ -315,6 +315,8 @@ class EtatGuidage {
     /** La distance exacte de la manœuvre du bandeau et la vitesse, à chaque position : le bandeau décompte au mètre (croquis 176). */
     /** La rue où l'on roule (croquis 200) ; vide : inconnue, rien ne s'affiche. */
     val rue = MutableStateFlow("")
+    /** Où est la prochaine manœuvre : sa rue s'éclaire un peu (croquis 200) ; null : inconnue. */
+    val manoeuvre = MutableStateFlow<PointGeo?>(null)
     val distance = MutableStateFlow<work.igor.commun.explorer.guidage.DistanceVive?>(null)
     val restant = MutableStateFlow<Restant?>(null)
     val vitesseKmh = MutableStateFlow<Int?>(null)

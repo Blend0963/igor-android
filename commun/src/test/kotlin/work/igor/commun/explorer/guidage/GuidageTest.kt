@@ -58,6 +58,7 @@ class GuidageTest {
     @Test fun `la rue ou l'on roule est celle du dernier virage passe`() {
         val p = Parcours(route())
         assertEquals("", p.rue(500.0))
+        assertEquals(trace[10], p.prochain(500.0)?.position)
         assertEquals("Rue de Paris", p.rue(p.virages[0].a + 1))
         // La manœuvre suivante mène à une rue sans nom : rien, plutôt que l'ancienne.
         assertEquals("", p.rue(p.virages[1].a + 1))

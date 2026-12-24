@@ -673,7 +673,7 @@ class Navigation(
         estime.oublie()
         gu.actif.value = false
         jonctions.oublie(); gu.jonction.value = null; etat.carte.poseZoomJonction(null)
-        gu.bandeau.value = null; gu.distance.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList(); gu.rue.value = ""
+        gu.bandeau.value = null; gu.distance.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList(); gu.rue.value = ""; gu.manoeuvre.value = null
         gu.vignettes.trajet.value = null; gu.vignettes.ferme(); trajetA = Long.MIN_VALUE / 2
         gu.limitation.value = null; gu.vitesseKmh.value = null; gu.parkings.value = emptyList(); gu.pause.value = null
         if (!silencieux) it_.destination.value = null
@@ -738,6 +738,7 @@ class Navigation(
         gu.distance.value = tour.bandeau?.takeIf { it.distance.isNotEmpty() && it.cle.isNotEmpty() }?.let { b -> tour.metresBandeau?.let { DistanceVive(b.cle, it, vitesse) } }
         tour.restant?.let { gu.restant.value = it }
         gu.rue.value = tour.rue
+        gu.manoeuvre.value = tour.manoeuvre
         // Les jonctions (croquis 86 et 88) : une seule fenêtre, pour la trame de l'autoradio et le zoom de la carte.
         val j = jonctions.avance(g.parcours, a, vitesse, tour.place != null && tour.surLaRoute && option?.route?.mode == "car",
             g.parcours.voies(a, vitesse)?.let(ConversionGuidage::codeVoies), p.point, etat.carte.reglages.value.zoomCarrefour, etat.carte.jonctionRefusee, maintenant)

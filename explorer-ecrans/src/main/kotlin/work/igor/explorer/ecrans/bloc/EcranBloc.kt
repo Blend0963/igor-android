@@ -217,6 +217,7 @@ internal fun BoxScope.EcranBloc(etat: ExplorerEtat, ctx: ContexteExplorer, moteu
     val suivi by etat.carte.suivi.collectAsState()
     val it = etat.itineraires
     val destination by it.destination.collectAsState()
+    val manoeuvre by etat.guidage.manoeuvre.collectAsState()
     val depart by it.depart.collectAsState()
     val fini = arrivee.takeIf { !guidage }
     val scene = remember(ouvert, guidage) {
@@ -230,7 +231,9 @@ internal fun BoxScope.EcranBloc(etat: ExplorerEtat, ctx: ContexteExplorer, moteu
             pilote.vis { withFrameMillis { t -> t } }
         }
         LaunchedEffect(pilote, place) { pilote.telephone(place.forme); pilote.encarts(place.haut.value.toDouble(), place.bas.value.toDouble()) }
-        LaunchedEffect(pilote, position) { pilote.position(position?.point); if (guidage) pilote.eclaireRoute(position?.point, null) }
+        LaunchedEffect(pilote, position) { pilote.position(position?.point) }
+        // Au guidage, la flèche et la prochaine manœuvre (à la fin, l'arrivée) éclairent un peu la rue.
+        LaunchedEffect(pilote, scene, position, manoeuvre, destination) { if (scene == SceneBloc.GUIDAGE) pilote.eclaireRoute(position?.point, manoeuvre ?: destination?.position) }
         LaunchedEffect(pilote, scene, fini) { pilote.arrive(fini?.let { a -> NomPose(a.nom, a.position, but = true) }); pilote.scene(scene) }
         LaunchedEffect(pilote, suivi) { if (suivi) pilote.suis() else pilote.lacheSuivi() }
         LaunchedEffect(pilote, choisi, scene) { pilote.choisit(choisi) }
