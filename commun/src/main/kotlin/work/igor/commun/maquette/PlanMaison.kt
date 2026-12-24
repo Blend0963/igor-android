@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 
@@ -26,9 +27,13 @@ data class Rectangle(val x0: Float, val y0: Float, val x1: Float, val y1: Float)
 /** La place d'un appareil sur le plan. */
 data class Place3(val x: Float, val y: Float, val z: Float)
 
+/** Un meuble du plan : ses boîtes sont [de] à [de] + [nombre] dans [PlanMaison.meubles]. [fixe] : la cuisine, la salle de bain ; il ne bouge pas. */
+data class Meuble(val nom: String, val fixe: Boolean, val de: Int, val nombre: Int)
+
 data class PlanMaison(
     val cadre: Rectangle, val hauteur: Float, val murs: List<Rectangle>, val ombres: List<Rectangle> = emptyList(), val fenetre: Rectangle? = null,
     val plante: Pair<Float, Float>? = null, val meubles: List<Boite> = emptyList(), val places: Map<String, Place3> = emptyMap(),
+    val groupes: List<Meuble> = emptyList(), val pieces: List<Pair<String, Rectangle>> = emptyList(),
 ) {
     companion object {
         const val VOIX = "igor.voix"
@@ -36,19 +41,23 @@ data class PlanMaison(
         const val TAILLE_MAX = 256 * 1024
         private val ENTITE = Regex("^(?:(?:light|switch|fan|cover|media_player|climate|humidifier|vacuum)\\.[a-z0-9_]+|igor\\.voix)$")
 
+        fun sePlace(id: String) = id.length <= 120 && ENTITE.matches(id)
+
         /** La réponse du site : [plan] null : il n'y en a pas. [Lecture] null : la réponse n'en est pas une. */
-        data class Lecture(val plan: PlanMaison?, val rev: String)
+        data class Lecture(val plan: PlanMaison?, val rev: String, val modifiable: Boolean = false)
 
         fun lis(texte: String): Lecture? {
             if (texte.length > TAILLE_MAX) return null
             val o = runCatching { Json.parseToJsonElement(texte) as? JsonObject }.getOrNull() ?: return null
             val p = o["plan"] ?: return null
             if (p is JsonNull) return Lecture(null, "")
-            return Lecture(runCatching { plan(p as JsonObject) }.getOrNull() ?: return null, (o["rev"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.take(64) ?: "")
+            return Lecture(runCatching { plan(p as JsonObject) }.getOrNull() ?: return null, (o["rev"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.take(64) ?: "",
+                (o["modifiable"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true)
         }
 
         private fun nombre(e: JsonElement?, min: Float, max: Float): Float =
             ((e as? JsonPrimitive)?.takeIf { !it.isString }?.floatOrNull ?: error("nombre")).also { require(it.isFinite() && it in min..max) }
+        private fun nom(e: JsonElement?): String = (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.take(40) ?: ""
         private fun rect(e: JsonElement): Rectangle {
             val a = e as JsonArray; require(a.size == 4)
             val (x0, y0, x1, y1) = a.map { nombre(it, -50f, 4000f) }
@@ -64,8 +73,10 @@ data class PlanMaison(
             val murs = liste(o, "murs", 80).map(::rect); val ombres = liste(o, "ombres", 20).map(::rect)
             val fenetre = o["fenetre"]?.let(::rect)
             require(fenetre == null || fenetre.x0 == cadre.x0 || fenetre.y0 == cadre.y0 || fenetre.x1 == cadre.x1 || fenetre.y1 == cadre.y1)
+            val groupes = ArrayList<Meuble>()
             val meubles = liste(o, "meubles", 60).flatMap { m ->
                 val b = (m as JsonObject).getValue("boites") as JsonArray; require(b.size in 1..20)
+                groupes += Meuble(nom(m["nom"]), (m["fixe"] as? JsonPrimitive)?.booleanOrNull == true, groupes.sumOf { it.nombre }, b.size)
                 b.map { x ->
                     val a = x as JsonArray; require(a.size == 7)
                     val r = rect(JsonArray(a.take(4)))
@@ -78,10 +89,11 @@ data class PlanMaison(
                 val e = v as JsonObject
                 id to Place3(nombre(e["x"], -50f, 4000f), nombre(e["y"], -50f, 4000f), nombre(e["z"], 0f, 400f))
             }.toMap()
+            val pieces = liste(o, "pieces", 30).map { val p = it as JsonObject; nom(p["nom"]) to rect(p.getValue("boite")) }
             require((murs + ombres + listOfNotNull(fenetre) + meubles.map { Rectangle(it.x0, it.y0, it.x1, it.y1) }).all(cadre::contient))
             require(plante == null || cadre.contient(plante.first, plante.second))
             require(places.values.all { cadre.contient(it.x, it.y) })
-            return PlanMaison(cadre, nombre(o["hauteur"], 40f, 300f), murs, ombres, fenetre, plante, meubles, places)
+            return PlanMaison(cadre, nombre(o["hauteur"], 40f, 300f), murs, ombres, fenetre, plante, meubles, places, groupes, pieces)
         }
     }
 }

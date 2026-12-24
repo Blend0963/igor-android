@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -22,6 +25,8 @@ import work.igor.commun.rangeParFamille
 import work.igor.commun.tileLook
 import work.igor.telephone.Haptics
 import work.igor.telephone.cards.CardEnv
+import work.igor.telephone.maquette.LocalPlacables
+import work.igor.telephone.maquette.PlanMaquette
 import work.igor.telephone.maquette.TrouMaquette
 import work.igor.telephone.maquette.maquetteIci
 import work.igor.theme.AppuiIgor
@@ -39,11 +44,20 @@ internal fun PageMaison(vue: View, env: CardEnv, visible: Boolean) {
         s to rangeParFamille(a).flatMap { it.tuiles }.ifEmpty { a }
     }
     val maquette = maquetteIci(visible)
-    PageObjet(if (maquette == null) null else ({ TrouMaquette(maquette, PageMaquette.MAISON, env, 610, visible, tuiles = tuilesDuTableau()) })) {
+    // « Placer » (croquis 208) : ce qui est ouvert, tant qu'on n'a pas terminé ou annulé.
+    var placer by remember { mutableStateOf<EtatPlacer?>(null) }
+    val modifiable = PlanMaquette.modifiable || LocalPlacables.current != null
+    PageObjet(if (maquette == null) null else ({
+        Box {
+            TrouMaquette(maquette, PageMaquette.MAISON, env, 610, visible, tuiles = tuilesDuTableau())
+            if (modifiable) Pilule("Placer", Modifier.align(Alignment.TopEnd).padding(top = 4.u), trait = Traits205.reglages, hauteur = 80) { placer = EtatPlacer(maquette, PlanMaquette.rev) }
+        }
+    })) {
         if (appareils.isNotEmpty()) Grille(3, appareils.map { t -> { m: Modifier -> TuileMaison(t, env, m) } })
         if (scenes.isNotEmpty()) Carte("Scènes") { Pilules { scenes.forEach { Scene(it, env) } } }
         AutresCartes(vue, cartes, env)
     }
+    placer?.let { p -> ParDessus(plein = true) { EcranPlacer(p, env) { placer = null } } }
 }
 
 /** Une scène : touchée, elle se joue ; tenue, ses options. */

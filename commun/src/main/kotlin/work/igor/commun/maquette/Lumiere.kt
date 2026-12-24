@@ -34,19 +34,24 @@ class Lumiere(val g: Geometrie, private val portee: Float = 250f) {
     /** Rien n'arrête la lumière entre ces deux points. */
     fun libre(ax: Float, ay: Float, bx: Float, by: Float): Boolean { for (r in bouche) if (coupe(ax, ay, bx, by, r)) return false; return true }
 
-    /** Le plan de lumière d'une lampe posée en ([lx], [ly]) : LX × LY octets. [arrete] : le calcul n'est plus voulu. */
-    fun lampe(lx: Float, ly: Float, arrete: () -> Boolean = { false }): ByteArray {
+    /**
+     * Le plan de lumière d'une lampe posée en ([lx], [ly]) : LX × LY octets. [arrete] : le calcul n'est plus voulu. [vite] : pendant
+     * que la lampe suit le doigt, un point sur trois et moins de rayons ; le vrai calcul se fait quand on la lâche.
+     */
+    fun lampe(lx: Float, ly: Float, vite: Boolean = false, arrete: () -> Boolean = { false }): ByteArray {
         val sortie = ByteArray(LX * LY); val p2 = portee * portee
-        val sx = FloatArray(NS) { val a = it * 2.4f; lx + cos(a) * 26 * sqrt((it + .5f) / NS) }
-        val sy = FloatArray(NS) { val a = it * 2.4f; ly + sin(a) * 26 * sqrt((it + .5f) / NS) }
-        for (j in 0 until LY) {
+        val ns = if (vite) 4 else NS; val pas = if (vite) 3 else 1
+        val sx = FloatArray(ns) { val a = it * 2.4f; lx + cos(a) * 26 * sqrt((it + .5f) / ns) }
+        val sy = FloatArray(ns) { val a = it * 2.4f; ly + sin(a) * 26 * sqrt((it + .5f) / ns) }
+        for (j in 0 until LY step pas) {
             if (arrete()) return sortie
-            for (i in 0 until LX) {
-                val x = x(i); val y = y(j); val f = 1 / (1 + ((x - lx) * (x - lx) + (y - ly) * (y - ly)) / p2)
+            for (i in 0 until LX step pas) {
+                val x = x(min(LX - 1, i + pas / 2)); val y = y(min(LY - 1, j + pas / 2)); val f = 1 / (1 + ((x - lx) * (x - lx) + (y - ly) * (y - ly)) / p2)
                 if (f < .06f) continue
                 var v = 0
-                for (q in 0 until NS) if (libre(x, y, sx[q], sy[q])) v++
-                sortie[j * LX + i] = (255f * v / NS * f).toInt().toByte()
+                for (q in 0 until ns) if (libre(x, y, sx[q], sy[q])) v++
+                val o = (255f * v / ns * f).toInt().toByte()
+                for (b in j until min(LY, j + pas)) for (a in i until min(LX, i + pas)) sortie[b * LX + a] = o
             }
         }
         return sortie
@@ -81,9 +86,9 @@ class Lumiere(val g: Geometrie, private val portee: Float = 250f) {
     }
 
     /** L'ombre de contact au pied des murs et des meubles posés au sol. */
-    fun contact(): ByteArray {
+    fun contact(meubles: List<Boite> = g.plan.meubles): ByteArray {
         val occ = FloatArray(LX * LY)
-        (g.plan.meubles.filter { it.b < 20 && it.genre == Geometrie.MEUBLE }.map { Rectangle(it.x0, it.y0, it.x1, it.y1) } + g.plan.murs).forEach { m ->
+        (meubles.filter { it.b < 20 && it.genre == Geometrie.MEUBLE }.map { Rectangle(it.x0, it.y0, it.x1, it.y1) } + g.plan.murs).forEach { m ->
             var j = max(0, ceil((m.y0 - gy) * LY / gh - .5f).toInt())
             while (j < LY && y(j) < m.y1) { var i = max(0, ceil((m.x0 - gx) * LX / gl - .5f).toInt()); while (i < LX && x(i) < m.x1) { occ[j * LX + i] = 1f; i++ }; j++ }
         }

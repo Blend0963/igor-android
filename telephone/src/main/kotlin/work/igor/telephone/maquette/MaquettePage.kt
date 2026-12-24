@@ -91,7 +91,7 @@ internal fun Modifier.bordABord(marge: Dp): Modifier = layout { m, c ->
 }
 private fun Modifier.hauteurFixe(h: Dp): Modifier = layout { m, c -> val v = h.roundToPx(); val p = m.measure(c.copy(minHeight = v, maxHeight = v)); layout(p.width, v) { p.place(0, 0) } }
 
-private fun trait(s: SignePastille) = when (s) {
+internal fun trait(s: SignePastille) = when (s) {
     SignePastille.LAMPE -> Traits205.lampe
     SignePastille.VENTILO -> Traits205.ventilo
     SignePastille.VOLET -> Traits205.volet
@@ -103,32 +103,40 @@ private fun trait(s: SignePastille) = when (s) {
     SignePastille.IGOR -> Traits205.micro
 }
 
-/** Un appareil sur la maquette : un rond de verre ; allumé, il prend sa couleur et luit. Le doigt a 14 de plus tout autour. */
+/** Un appareil sur la maquette. Le doigt a 14 de plus tout autour. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PastilleVue(p: Pastille, place: Modifier, attente: Boolean, onClick: () -> Unit, onLong: (() -> Unit)?) {
     val vue = LocalView.current
-    val d = if (p.grande) 58.u else 48.u; val air = maxOf(14.u, (48.dp - d) / 2)
-    val c = Color(p.couleur.first, p.couleur.second, p.couleur.third)
-    val part = work.igor.theme.partGlissante(if (p.allumee) 1f else 0f, 400)
-    val portee = 38.u
+    val d = tailleDe(p).u
     Box(
-        // Posée par son milieu.
-        place.layout { m, k -> val x = m.measure(k); layout(0, 0) { x.place(-x.width / 2, -x.height / 2) } }
-            .size(d + air * 2).semantics { contentDescription = p.nom; stateDescription = p.detail }
+        place.parSonMilieu().size(d + airPastille(d) * 2).semantics { contentDescription = p.nom; stateDescription = p.detail }
             .combinedClickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick, hapticFeedbackEnabled = false,
                 onLongClick = onLong?.let { f -> { Haptics.long(vue); f() } }),
         contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(d).alpha(if (attente) .8f else 1f).drawBehind {
-            val r = size.minDimension / 2; val x = part.value
-            // Éteinte, son ombre ; allumée, sa lueur.
-            if (x < 1f) drawCircle(Brush.radialGradient(.45f to Color.Black.copy(alpha = .42f * (1 - x)), 1f to Color.Transparent, center = center + Offset(0f, r * .35f), radius = r * 1.75f), r * 1.75f, center + Offset(0f, r * .35f))
-            if (x > 0f) { val g = r + portee.toPx(); drawCircle(Brush.radialGradient(r / g * .9f to c.copy(alpha = .55f * x), (r / g + 1) / 2 to c.copy(alpha = .17f * x), 1f to c.copy(alpha = 0f), center = center, radius = g), g) }
-        }.clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xE0464646), Color(0xE81E1E1E)))).drawBehind {
-            if (part.value > 0f) drawRect(Brush.radialGradient(listOf(Color(0xFFFFF3D8), c), center = Offset(size.width * .4f, size.height * .3f), radius = size.width * .92f), alpha = part.value)
-        }.border(1.dp, Color.White.copy(alpha = if (p.allumee) 0f else .14f), CircleShape), contentAlignment = Alignment.Center) {
-            Picto(trait(p.signe), if (p.allumee) Color(0xFF1A1408) else Color(0xFFD8D2C8), 26.u)
-        }
+    ) { RondPastille(p, d, Modifier.alpha(if (attente) .8f else 1f)) }
+}
+
+internal fun tailleDe(p: Pastille): Int = if (p.grande) 58 else 48
+/** Ce que le doigt a de plus, tout autour d'une pastille de [d]. */
+@Composable internal fun airPastille(d: Dp): Dp = maxOf(14.u, (48.dp - d) / 2)
+/** Posée par son milieu, et non par son coin. */
+internal fun Modifier.parSonMilieu(): Modifier = layout { m, k -> val x = m.measure(k); layout(0, 0) { x.place(-x.width / 2, -x.height / 2) } }
+
+/** Le rond de verre d'un appareil ; allumé, il prend sa couleur et luit. */
+@Composable
+internal fun RondPastille(p: Pastille, d: Dp, modifier: Modifier = Modifier) {
+    val c = Color(p.couleur.first, p.couleur.second, p.couleur.third)
+    val part = work.igor.theme.partGlissante(if (p.allumee) 1f else 0f, 400)
+    val portee = 38.u
+    Box(modifier.size(d).drawBehind {
+        val r = size.minDimension / 2; val x = part.value
+        // Éteinte, son ombre ; allumée, sa lueur.
+        if (x < 1f) drawCircle(Brush.radialGradient(.45f to Color.Black.copy(alpha = .42f * (1 - x)), 1f to Color.Transparent, center = center + Offset(0f, r * .35f), radius = r * 1.75f), r * 1.75f, center + Offset(0f, r * .35f))
+        if (x > 0f) { val g = r + portee.toPx(); drawCircle(Brush.radialGradient(r / g * .9f to c.copy(alpha = .55f * x), (r / g + 1) / 2 to c.copy(alpha = .17f * x), 1f to c.copy(alpha = 0f), center = center, radius = g), g) }
+    }.clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xE0464646), Color(0xE81E1E1E)))).drawBehind {
+        if (part.value > 0f) drawRect(Brush.radialGradient(listOf(Color(0xFFFFF3D8), c), center = Offset(size.width * .4f, size.height * .3f), radius = size.width * .92f), alpha = part.value)
+    }.border(1.dp, Color.White.copy(alpha = if (p.allumee) 0f else .14f), CircleShape), contentAlignment = Alignment.Center) {
+        Picto(trait(p.signe), if (p.allumee) Color(0xFF1A1408) else Color(0xFFD8D2C8), 26.u)
     }
 }
