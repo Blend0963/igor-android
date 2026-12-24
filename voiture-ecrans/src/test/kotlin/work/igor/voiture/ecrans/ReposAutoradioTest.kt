@@ -24,7 +24,7 @@ abstract class ReposAutoradio(config: DeviceConfig) {
     /** La voiture arrêtée : en roulant, la distance avance encore trois secondes (vraies) sans nouvelle position, ce n'est pas un repos. */
     private val arretee = Jeu.LECTURE.copy(mesures = Jeu.LECTURE.mesures.let { it + (Pids.VITESSE to it.getValue(Pids.VITESSE).copy(valeur = 0.0)) })
 
-    private fun tel(r: RouteVue) = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, route = r)
+    private fun tel(r: RouteVue) = FaussesPortes(arretee, telephone = Jeu.TELEPHONE, route = r)
 
     @Test fun sansTrajet() = repos("sans trajet", tel(JeuRoute.route(voiture = arretee)), EtatEcrans())
     @Test fun guidage() = repos("guidage", tel(JeuRoute.route(JeuRoute.LOIN, voiture = arretee)), EtatEcrans())

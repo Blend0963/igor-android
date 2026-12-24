@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,11 +37,14 @@ import work.igor.theme.CourbeIgor
 /** L'horloge du décompte : des millisecondes qui ne reculent pas. */
 private fun horloge(): Long = System.nanoTime() / 1_000_000
 
+/** L'horloge que les écrans donnent au décompte ; une image d'essai la fige, sinon le mètre montré dépendrait de la vitesse du banc. */
+val LocalHorlogeDecompte = staticCompositionLocalOf<() -> Long> { ::horloge }
+
 /**
  * Le décompte d'une distance à l'écran : le calcul ([Decompte]), la dernière position donnée et le texte montré. Un dessin
  * peut le partager avec le texte (le virage de l'autoradio) : le chiffre et le dessin avancent alors ensemble.
  */
-class DistanceTenue(depart: DistanceVive?) {
+class DistanceTenue(depart: DistanceVive?, private val horloge: () -> Long = ::horloge) {
     internal val decompte = Decompte()
     /** Le texte montré : il n'est réécrit que quand le mètre montré change. */
     internal val texte = mutableStateOf("")
@@ -89,13 +93,13 @@ class DistanceTenue(depart: DistanceVive?) {
  * après un décompte (la consigne qui sort), le dernier mètre montré reste.
  */
 @Composable
-fun DistanceQuiDecompte(vive: DistanceVive?, repli: String, pasMs: Long = 0L, tenue: DistanceTenue = remember { DistanceTenue(vive) }, contenu: @Composable (String) -> Unit) {
+fun DistanceQuiDecompte(vive: DistanceVive?, repli: String, pasMs: Long = 0L, tenue: DistanceTenue = LocalHorlogeDecompte.current.let { h -> remember { DistanceTenue(vive, h) } }, contenu: @Composable (String) -> Unit) {
     // Chaque position recale le décompte, hors de la composition.
     LaunchedEffect(tenue, vive) { if (vive != null) tenue.recoit(vive) }
     LaunchedEffect(tenue, pasMs) {
         while (true) {
             // Arrêtée, ou sans position : rien ne bouge, on ne réveille pas l'écran à chaque image.
-            if (tenue.decompte.fige(horloge())) delay(200) else if (pasMs > 0) delay(pasMs) else withFrameMillis { }
+            if (tenue.figee()) delay(200) else if (pasMs > 0) delay(pasMs) else withFrameMillis { }
             tenue.lis()
         }
     }

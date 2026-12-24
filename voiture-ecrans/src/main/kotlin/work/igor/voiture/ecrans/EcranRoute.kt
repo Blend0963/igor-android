@@ -106,7 +106,8 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
     val horsLigne = r.horsLigne ?: if (v.lien != EtatLien.EnDirect) VueHorsLigne(appaire = v.lien != EtatLien.NonAppaire) else null
     val g = r.guidage
     // Un seul décompte pour le chiffre de la colonne et la route du milieu : ils avancent ensemble.
-    val tenue = remember { DistanceTenue(distanceVive(g.virage)) }
+    val horloge = work.igor.fleches.LocalHorlogeDecompte.current
+    val tenue = remember { DistanceTenue(distanceVive(g.virage), horloge) }
     // La vitesse réelle, à chaque mesure du boîtier (le pilote, lui, ne passe qu'une fois par seconde). Sans boîtier : celle du GPS, avec la distance.
     val compteur = Regles.valeur(v.voiture, Pids.VITESSE)?.let { it / 3.6 }
     LaunchedEffect(tenue, compteur) { tenue.allure(compteur) }
