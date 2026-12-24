@@ -234,6 +234,8 @@ class MoteurChercher(
     }
 
     private fun vaA(x: ResultatRecherche, m: work.igor.commun.explorer.MargesCadre) {
+        // Le bloc de ville tient lui-même la place de sa fiche (croquis 200) : le point tel quel.
+        if (carte.bloc?.mene == true) { carte.recentre(x.position, x.nature.zoom); return }
         val (w, h) = taille()
         val cam = RechercheSurCarte.camera(x.position, x.nature.zoom, w, h, m, etat.carte.camera.value?.cap ?: 0.0)
         carte.recentre(cam.centre, cam.zoom)
@@ -246,7 +248,7 @@ class MoteurChercher(
      */
     private fun fichePosee(hauteur: Int?) {
         val p = pose ?: return
-        if (hauteur == null || etat.guidage.actif.value || etat.carte.gestes != p.gestes) return
+        if (hauteur == null || carte.bloc?.mene == true || etat.guidage.actif.value || etat.carte.gestes != p.gestes) return
         if (etat.recherche.montre.value != p.x || etat.panneaux.ouvert.value != Panneau.LIEU || etat.lieu.lieu.value?.id != lieuDe(p.x).id) return
         val (w, h) = taille()
         val m = RechercheSurCarte.marges(w, h, RechercheSurCarte.Dessous.FICHE, feuilleDp = hauteur)
@@ -667,6 +669,9 @@ class MoteurChercher(
         // En route : les lieux de la voiture et ce qui est dans une aire d'autoroute seulement (LieuxEnRoute).
         val montres = CoucheLieux.choisis(tous, zoom, eteintes).let { if (enRoute) LieuxEnRoute.lieux(it, LieuxEnRoute.aires(pois, tous), eteintes) else it }
         etat.chercher.couche.montres.value = montres
+        etat.chercher.couche.alentour.value = if (enRoute || vues.isEmpty()) emptyList() else tous + pois.mapNotNull { p ->
+            p.nom.ifBlank { p.marque }.takeIf { it.isNotBlank() }?.let { Lieu("poi:${p.id}", p.position, "", Alertes.SORTES_POI[p.sorte]?.second ?: p.sorte, it, 3) }
+        }
         montres.forEach { lieuxTouchables[it.id] = it }
         val noms = montres.map { norme(it.nom) to it.position }
         val zMin = LieuxEnRoute.zoomMin(enRoute)

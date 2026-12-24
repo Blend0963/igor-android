@@ -26,6 +26,10 @@ import work.igor.explorer.ecrans.etat.MemoirePreferences
 import work.igor.explorer.ecrans.etat.MoteurChercher
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import work.igor.explorer.ecrans.bloc.EcranBloc
+import work.igor.explorer.ecrans.bloc.PlaceBloc
+import work.igor.commun.explorer.bloc.FormeTelephone
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -93,6 +97,10 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     // Les volets et la barre du bas : un verre fumé qui suit le fond de carte (croquis 179). (Igor Sport a sa matière et ses icônes.)
     val teinte = LocalTeinte.current.copy(verre = verreDuFond(fondCarte))
     if (etat.carte.mode.collectAsState().value != work.igor.commun.explorer.ModeCarte.SPORT) IconesDuSysteme(carteClaire)
+    val sport = etat.carte.mode.collectAsState().value == work.igor.commun.explorer.ModeCarte.SPORT
+    val etatMaquette = ctx.carte.bloc?.etat?.value
+    // L'écran du croquis 200 demande lui-même, à la place de ses boutons, avant d'arrêter.
+    var parBloc by remember { androidx.compose.runtime.mutableStateOf(false) }
     // Le reflet de la carte (le flou derrière le verre, croquis 175) : posé une fois ici pour tout ce qui flotte.
     val pose = remember(ctx.carte) { PoseReflet(ctx.carte.reflet) }
     androidx.compose.runtime.CompositionLocalProvider(
@@ -116,6 +124,14 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
         if (mode == ModeExplorer.TRAJET) {
             EnTeteTrajet(etat, haut.widthIn(max = largeurMax))
             BarreTrajet(etat, ctx, Modifier.align(Alignment.BottomStart).widthIn(max = largeurPanneau))
+            return@BoxWithConstraints
+        }
+        // Le téléphone (croquis 200) : la maquette de la ville, si la carte sait la dessiner et que l'écran s'y prête. Sinon, ou
+        // si elle a refusé, l'écran plein d'aujourd'hui, juste dessous.
+        val moteur = ctx.carte.bloc
+        if (moteur != null && !sport && etatMaquette != work.igor.explorer.ecrans.bloc.EtatMaquette.REFUSEE) placeBloc(maxWidth, maxHeight)?.let { p ->
+            androidx.compose.runtime.DisposableEffect(Unit) { parBloc = true; onDispose { parBloc = false } }
+            EcranBloc(etat, ctx, moteur, p, positionPermise)
             return@BoxWithConstraints
         }
         // Le guidage (équipe itinéraires, guidage : EcranGuidage.kt) ; un panneau ouvert passe par-dessus.
@@ -168,10 +184,19 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     RepriseSurLaCarte()
     }
     // « Arrêter le guidage ? » (Retour pendant le guidage), par-dessus tout, écran déporté compris.
-    if (confirme && guidage) androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides teinte.opaque()) {
+    if (confirme && guidage && !parBloc) androidx.compose.runtime.CompositionLocalProvider(LocalTeinte provides teinte.opaque()) {
         ConfirmeArret(onContinuer = etat.guidage::continueLeGuidage, onArreter = etat::arreteLeGuidage)
     }
     }
+}
+
+/** La place du croquis 200 dans cet écran : ses mesures commencent sous la barre d'état et finissent sur celle de navigation. */
+@Composable
+private fun placeBloc(largeur: Dp, hauteur: Dp): PlaceBloc? {
+    val forme = FormeTelephone.pour(largeur.value.toDouble(), hauteur.value.toDouble()) ?: return null
+    val etatSysteme = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bas = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return PlaceBloc(forme, largeur, hauteur - bas, (etatSysteme - if (forme == FormeTelephone.DEPLIE) 20.dp else 34.dp).coerceAtLeast(0.dp), bas)
 }
 
 /** Les boutons ronds à droite (croquis 59) : Nord (boussole), 3D / 2D, position. */

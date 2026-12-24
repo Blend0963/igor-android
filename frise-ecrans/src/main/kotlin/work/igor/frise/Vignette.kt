@@ -57,15 +57,12 @@ val LARGEUR_VIGNETTE: Dp = 262.dp
 fun Vignette(
     vue: VueVignette, h: HabillageFrise, modifier: Modifier = Modifier, flecheX: Float = 0.5f, largeur: Dp = LARGEUR_VIGNETTE,
     onToucher: () -> Unit, onAjouterEtape: (() -> Unit)? = null, onLigne: (String) -> Unit = {},
+    /** La plaque qui la porte (croquis 200 : le verre d'Explorer, sur toute la largeur) ; nulle : la carte cerclée et sa pointe. */
+    plaque: (@Composable (@Composable () -> Unit) -> Unit)? = null,
 ) {
     val k = teinteIgor(vue.teinte)
     val forme = RoundedCornerShape(14.dp)
-    Column(modifier.width(largeur)) {
-        Column(
-            Modifier.fillMaxWidth().clip(forme).background(CouleursFrise.carte2).border(1.dp, k.copy(alpha = 0.53f), forme)
-                .cibleFrise(h, "Garder la vignette", onClick = onToucher).padding(start = 13.dp, end = 13.dp, top = 10.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+    val corps: @Composable () -> Unit = {
             // Un nom long (une station) passe sur deux lignes plutôt que d'être coupé.
             Row(verticalAlignment = Alignment.Top) {
                 IconeDessinee(vue.icone, k, 26.dp)
@@ -95,7 +92,17 @@ fun Vignette(
                 }
             }
             h.barre(vue.barre.toFloat(), k, Modifier.padding(top = 8.dp).fillMaxWidth().height(3.dp))
-        }
+    }
+    if (plaque != null) {
+        plaque { Column(Modifier.fillMaxWidth().cibleFrise(h, "Garder la vignette", onClick = onToucher), verticalArrangement = Arrangement.spacedBy(2.dp)) { corps() } }
+        return
+    }
+    Column(modifier.width(largeur)) {
+        Column(
+            Modifier.fillMaxWidth().clip(forme).background(CouleursFrise.carte2).border(1.dp, k.copy(alpha = 0.53f), forme)
+                .cibleFrise(h, "Garder la vignette", onClick = onToucher).padding(start = 13.dp, end = 13.dp, top = 10.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) { corps() }
         // La pointe, vers le point de la frise.
         Canvas(Modifier.fillMaxWidth().height(8.dp)) {
             val x = size.width * flecheX.coerceIn(0.1f, 0.9f)

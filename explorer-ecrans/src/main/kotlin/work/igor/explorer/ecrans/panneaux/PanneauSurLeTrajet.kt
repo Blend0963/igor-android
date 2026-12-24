@@ -97,6 +97,7 @@ fun PanneauSurLeTrajet(etat: ExplorerEtat, ctx: ContexteExplorer) {
             delay(2_000)
         }
     }
+    androidx.compose.runtime.DisposableEffect(s) { onDispose { s.ferme() } }
     LaunchedEffect(genre, carburant) { etat.carte.leLong(genre.cle, carburant) }
     choisi?.let { FicheLeLong(etat, it); return }
     TitrePanneau("Sur le trajet", dessous = 12.dp, surLaLigne = true) { Texte("les 150 prochains km", Couleurs.pale, 13.sp, lignes = 1) }

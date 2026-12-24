@@ -180,7 +180,11 @@ fun DrawScope.peinsManoeuvre(
 ) = peinsDessin(d, x, y, cote / 48f, chemin, fond, trace, halo, 1f, mesure, police, plein)
 
 /** Les couleurs neutres de la barre des voies : sombres par défaut ; Explorer prend aussi les sombres (croquis 119). */
-data class TeintesVoies(val fond: Color, val gris: Color, val trait: Color, val pale: Color) {
+data class TeintesVoies(
+    val fond: Color, val gris: Color, val trait: Color, val pale: Color,
+    /** Des tuiles unies (croquis 200) : la voie à prendre de cette couleur, les autres de [fond] ; nulle : les gorges du croquis 175. */
+    val prise: Color? = null,
+) {
     companion object {
         val SOMBRE = TeintesVoies(CouleursFleches.fondVoies, CouleursFleches.grisVoie, CouleursFleches.trait, CouleursFleches.pale)
     }
@@ -276,8 +280,8 @@ private fun DrawScope.peinsVoiesEnTuiles(
     val w = b.case.toFloat() * k
     val h = b.hauteur.toFloat() * k
     val cpt = CodeVoies.COMPTEUR.toFloat() * k
-    val jeu = 2 * k
-    val rayon = CornerRadius(minOf(10 * k, (w - 2 * jeu) / 3))
+    val jeu = (if (teintes.prise != null) 2.5f else 2f) * k
+    val rayon = CornerRadius(minOf((if (teintes.prise != null) 9 else 10) * k, (w - 2 * jeu) / 3))
     var cx = x
     fun compteur(t: String) {
         if (mesure != null) {
@@ -292,10 +296,12 @@ private fun DrawScope.peinsVoiesEnTuiles(
         val taille = Size(w - 2 * jeu, h)
         // Croquis 175 (« f-voies ») : chaque voie est une gorge creusée dans le verre ; celle à prendre s'éclaire
         // (ivoire à 16 %, filet à 30 %), les autres gardent le fond sombre du creux.
-        drawRoundRect(if (l.conseillee) couleur.copy(alpha = 0.16f) else Matiere.Igor.creux, coin, taille, rayon)
+        val prise = teintes.prise
+        if (prise != null) drawRoundRect(if (l.conseillee) prise else teintes.fond, coin, taille, rayon)
+        else drawRoundRect(if (l.conseillee) couleur.copy(alpha = 0.16f) else Matiere.Igor.creux, coin, taille, rayon)
         // Comme en CSS, la gorge reste en dedans du liseré de la voie à prendre (elle ne l'assombrit pas).
-        if (l.conseillee) gorge(Offset(coin.x + k, coin.y + k), Size(taille.width - 2 * k, taille.height - 2 * k), rayon.x - k) else gorge(coin, taille, rayon.x)
-        if (l.conseillee) drawRoundRect(couleur.copy(alpha = 0.30f), Offset(coin.x + k / 2, coin.y + k / 2), Size(taille.width - k, taille.height - k), rayon, style = Stroke(k))
+        if (prise == null) if (l.conseillee) gorge(Offset(coin.x + k, coin.y + k), Size(taille.width - 2 * k, taille.height - 2 * k), rayon.x - k) else gorge(coin, taille, rayon.x)
+        if (l.conseillee && prise == null) drawRoundRect(couleur.copy(alpha = 0.30f), Offset(coin.x + k / 2, coin.y + k / 2), Size(taille.width - k, taille.height - k), rayon, style = Stroke(k))
         // La flèche, fine, dans les deux tiers de la tuile (croquis 172 : 25 dp dans 36 × 38), centrée.
         val fw = b.case * PART_FLECHE; val fh = b.hauteur * PART_FLECHE
         for ((s, d) in CaseVoie.fleches(l.dessus, fw, fh)) {

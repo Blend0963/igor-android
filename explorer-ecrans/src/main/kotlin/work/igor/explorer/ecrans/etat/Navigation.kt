@@ -324,6 +324,8 @@ class Navigation(
     private fun majRepere() = carte.repere(flecheGuidage || surLeSocle)
 
     private fun reprendsLesReglages() {
+        if (principal) it_.dernier.value = ItineraireGarde.lis(memoire.lis(ItineraireGarde.CLE_DERNIER), horloge(), gardeMs = DERNIER_MS)?.let { d ->
+            d to (ModeTrajet.entries.firstOrNull { it.cle == memoire.lis(ItineraireGarde.CLE_DERNIER + "_mode") } ?: ModeTrajet.VOITURE) }
         etat.voix.choisis(ModeVoix.lis(memoire.lis(VOIX)))
         etat.voix.choix.value = work.igor.commun.explorer.guidage.ChoixVoix.lis(memoire.lis(QUI_PARLE))
         st.carburant.value = Carburant.lis(memoire.lis(CARBURANT))
@@ -544,6 +546,13 @@ class Navigation(
         // Loin du départ choisi, aucun guidage, d'où que vienne la demande (l'écran, l'autoradio, un tracé touché).
         if (!DepartTrajet.peutPartir(it_.place())) return
         it_.depart.value = null; it_.regarde.value = false
+        gu.arrivee.value = null; parcouruM = 0.0
+        if (principal) {
+            // « Reprendre le dernier guidage » (croquis 200) : gardé sur l'appareil, comme l'historique des recherches.
+            it_.dernier.value = d to it_.mode.value
+            memoire.ecris(ItineraireGarde.CLE_DERNIER, ItineraireGarde.ecris(d, horloge()))
+            memoire.ecris(ItineraireGarde.CLE_DERNIER + "_mode", it_.mode.value.cle)
+        }
         o.route.transports?.let { tr -> parsEnTransports(o, d, tr); return }
         arreteDepart()
         option = o
@@ -634,6 +643,8 @@ class Navigation(
     /** La part du téléphone du trajet guidé en cours (carnet des trajets) ; null : pas en voiture. */
     private var partTelephone: work.igor.commun.voiture.PartGuidee? = null
     private var arriveeVue = false
+    /** Ce qui a été parcouru depuis le départ du guidage (m), pour l'arrivée. */
+    private var parcouruM = 0.0
     /** Le suivi des trajets du téléphone tient ce trajet guidé. */
     private var suiviTenu = false
 
@@ -662,7 +673,7 @@ class Navigation(
         estime.oublie()
         gu.actif.value = false
         jonctions.oublie(); gu.jonction.value = null; etat.carte.poseZoomJonction(null)
-        gu.bandeau.value = null; gu.distance.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList()
+        gu.bandeau.value = null; gu.distance.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList(); gu.rue.value = ""; gu.manoeuvre.value = null
         gu.vignettes.trajet.value = null; gu.vignettes.ferme(); trajetA = Long.MIN_VALUE / 2
         gu.limitation.value = null; gu.vitesseKmh.value = null; gu.parkings.value = emptyList(); gu.pause.value = null
         if (!silencieux) it_.destination.value = null
@@ -713,6 +724,7 @@ class Navigation(
         if (!estimee && !jete) partTelephone?.position(p.point, p.instant)
         if (transports.actif) { if (!estimee) enTransports(p, portee); return }
         val g = guide ?: return
+        if (!jete && avant != null && vitesse > 0.4) parcouruM += Geodesie.distance(avant.point, p.point)
         val maintenant = horloge()
         // Arrêtée, le guidage (et le tracé pâli sous la flèche) part de la position tenue, pas du bruit du GPS.
         val ou = if (cale?.sorte == SorteGarde.TENUE) Releve(cale.point, cale.cap ?: p.cap, vitesse, p.precision, maintenant)
@@ -725,6 +737,8 @@ class Navigation(
         // Le décompte au mètre du bandeau : la distance exacte de la manœuvre qu'il montre, et la vitesse.
         gu.distance.value = tour.bandeau?.takeIf { it.distance.isNotEmpty() && it.cle.isNotEmpty() }?.let { b -> tour.metresBandeau?.let { DistanceVive(b.cle, it, vitesse) } }
         tour.restant?.let { gu.restant.value = it }
+        gu.rue.value = tour.rue
+        gu.manoeuvre.value = tour.manoeuvre
         // Les jonctions (croquis 86 et 88) : une seule fenêtre, pour la trame de l'autoradio et le zoom de la carte.
         val j = jonctions.avance(g.parcours, a, vitesse, tour.place != null && tour.surLaRoute && option?.route?.mode == "car",
             g.parcours.voies(a, vitesse)?.let(ConversionGuidage::codeVoies), p.point, etat.carte.reglages.value.zoomCarrefour, etat.carte.jonctionRefusee, maintenant)
@@ -780,7 +794,7 @@ class Navigation(
                 aEcrire = it_.destination.value?.let { d -> DestinationTexte.ecris(d.copy(eviter = option?.evite.orEmpty().filter { it in setOf("motorways", "tollRoads", "ferries") })) }
                 recalcule(portee, p.point, quiet = true)
             }
-            Evenement.ARRIVEE -> { arriveeVue = true; if (suiviTenu) runCatching { SourceGuidage.suivi?.arrivee() }; portee.launch { delay(4000); if (guide === g) arrete() } }
+            Evenement.ARRIVEE -> { arriveeVue = true; gu.arrivee.value = ArriveeVue(g.destination.nom, g.destination.position, parcouruM); if (suiviTenu) runCatching { SourceGuidage.suivi?.arrivee() }; portee.launch { delay(4000); if (guide === g) arrete() } }
             Evenement.PARKINGS -> portee.launch { parkings(g.destination) }
             Evenement.PAUSE -> {
                 gu.pause.value = "Vous roulez depuis près de 2 heures · une pause ?"
@@ -1132,6 +1146,8 @@ class Navigation(
         const val MODE = "mode"
         const val EVITES = "evites"
         const val GARDE_REECRIT_MS = 5 * 60_000L
+        /** Le dernier guidage se propose pendant 30 jours. */
+        const val DERNIER_MS = 30L * 24 * 3_600_000
         /** Le tracé parcouru : le turquoise de la route, éteint (croquis 116). */
         const val BLEU_PALI = "#3A7298"
     }

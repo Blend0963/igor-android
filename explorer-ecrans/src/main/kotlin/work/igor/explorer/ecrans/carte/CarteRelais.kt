@@ -19,6 +19,7 @@ class CarteRelais : Carte {
     // La carte attachée, vue par Compose : le reflet suit celle de l'écran.
     private val versVue = androidx.compose.runtime.mutableStateOf<Carte?>(null)
     override val reflet: androidx.compose.runtime.State<RefletCarte?> = androidx.compose.runtime.derivedStateOf { versVue.value?.reflet?.value }
+    override val bloc: work.igor.explorer.ecrans.bloc.MoteurBloc? get() = versVue.value?.bloc
     private val points = mutableMapOf<Couche, List<PointCarte>>()
     private val lignes = mutableMapOf<Couche, List<LigneCarte>>()
     private val zones = mutableMapOf<Couche, ZoneCarte?>()
