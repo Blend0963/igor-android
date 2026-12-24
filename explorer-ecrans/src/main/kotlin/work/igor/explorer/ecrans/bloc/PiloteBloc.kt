@@ -139,7 +139,7 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
             val avant = camera.part
             val p = camera.pas(v.zoom, t, true)
             val bouge = abs(camera.part - avant) > 1e-4
-            if (bouge || abs(p.pente - v.pente) > 0.02) moteur.pose(zoom = if (p.plusZoom != 0.0) v.zoom + p.plusZoom else null, pente = p.pente, marges = if (bouge) p.marges else null)
+            if (bouge || p.plusZoom != 0.0 || abs(p.pente - v.pente) > 0.02) moteur.pose(zoom = if (p.plusZoom != 0.0) v.zoom + p.plusZoom else null, pente = p.pente, marges = if (bouge) p.marges else null)
             encore = p.encore
         }
         if (abs(part - camera.part) > 1e-5) part = camera.part
@@ -299,7 +299,9 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
         val v = moteur.lis() ?: return
         visee = centre to zoom
         val dirige = cap ?: if (deuxD || zoom < 6) 0.0 else v.cap.takeIf { abs(it) > 0.01 } ?: CameraBloc.CAP
-        fun part() { moteur.lis()?.let { vol = Vol(VolBloc(it, centre, zoom, dirige, but(), ms, saute)) } }
+        // Un vol arrive déjà à la bonne taille quand les hauteurs de là-bas sont connues ; sinon le repos s'en charge.
+        val juste = if (saute && !ville) zoom + kotlin.math.log2(camera.mesure(v.copy(centre = centre, zoom = zoom, cap = dirige, pente = if (deuxD) 0.0 else CameraBloc.PENTE, marges = but()), hauts, nue = true)) else zoom
+        fun part() { moteur.lis()?.let { vol = Vol(VolBloc(it, centre, juste, dirige, but(), ms, saute)) } }
         if (camera.part(zoom, v.zoom)) {
             camera.mode2D(true)
             attend = maintenant + CameraBloc.OUVRE_MS + 30 to { camera.mode2D(deuxD); camera.part(zoom, v.zoom); part() }
@@ -356,9 +358,15 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
             if (vol != null || doigts || scene == SceneBloc.GUIDAGE) return@launch
             deLaCarte = moteur.lieux(); reunis()
             nomme(moteur.noms())
+            // Un monument plus haut que la place libre : le bloc recule juste assez, une fois la carte posée.
+            if (scene == SceneBloc.EXPLORER && !ville) {
+                hauts = moteur.hauts()
+                if (vol == null && !doigts && !ville && scene == SceneBloc.EXPLORER) moteur.lis()?.let { val avant = camera.tailleVoulue; if (camera.mesure(it, hauts) != avant) reveille() }
+            }
         }
     }
 
+    private var hauts: List<work.igor.commun.explorer.bloc.HautBloc> = emptyList()
     private var nomsCarte: List<work.igor.commun.explorer.bloc.NomCarte> = emptyList()
 
     private fun nomme(lus: List<work.igor.commun.explorer.bloc.NomCarte> = nomsCarte) {

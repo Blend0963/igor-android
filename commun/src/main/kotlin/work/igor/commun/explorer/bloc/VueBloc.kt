@@ -42,8 +42,8 @@ data class VueBloc(
 ) {
     val milieu: PointEcran get() = PointEcran((marges.gauche + largeur - marges.droite) / 2, (marges.haut + hauteur - marges.bas) / 2)
 
-    /** Où [p] tombe à l'écran (dp) ; null derrière la caméra. */
-    fun ecran(p: PointGeo): PointEcran? {
+    /** Où [p], à [metres] au-dessus du sol, tombe à l'écran (dp) ; null derrière la caméra. */
+    fun ecran(p: PointGeo, metres: Double = 0.0): PointEcran? {
         val u = Mercator.point(zoom)
         var tour = Mercator.x(p.lon) - Mercator.x(centre.lon)
         if (tour > 0.5) tour -= 1 else if (tour < -0.5) tour += 1
@@ -52,9 +52,10 @@ data class VueBloc(
         val cote = dx * cos(c) + dy * sin(c)
         val devant = dx * sin(c) - dy * cos(c)
         val recul = RECUL * hauteur
-        val loin = recul + devant * sin(i)
+        val haut = metres * Mercator.metre(centre.lat) / u
+        val loin = recul + devant * sin(i) - haut * cos(i)
         if (loin < recul * 0.02) return null
-        return milieu.let { PointEcran(it.x + cote * recul / loin, it.y - devant * cos(i) * recul / loin) }
+        return milieu.let { PointEcran(it.x + cote * recul / loin, it.y - (devant * cos(i) + haut * sin(i)) * recul / loin) }
     }
 
     /** L'écart de [p] au centre, en mètres du sol (est, nord). */

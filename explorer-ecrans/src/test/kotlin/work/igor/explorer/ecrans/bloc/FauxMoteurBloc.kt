@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.bloc.CameraBloc
+import work.igor.commun.explorer.bloc.HautBloc
 import work.igor.commun.explorer.bloc.MargesVue
 import work.igor.commun.explorer.bloc.NomCarte
 import work.igor.commun.explorer.bloc.VueBloc
@@ -32,5 +33,7 @@ class FauxMoteurBloc(
     override fun ecouteur(e: EcouteurBloc?) { ecoute = e }
     override suspend fun lieux() = tousLieux
     override suspend fun noms() = tousNoms
+    var tousHauts: List<HautBloc> = emptyList()
+    override suspend fun hauts() = tousHauts
     override fun mini(contexte: Context) = faitMini(contexte)
 }

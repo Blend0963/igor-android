@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.runtime.State
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.bloc.HautBloc
 import work.igor.commun.explorer.bloc.MargesVue
 import work.igor.commun.explorer.bloc.NomCarte
 import work.igor.commun.explorer.bloc.VueBloc
@@ -36,6 +37,8 @@ interface MoteurBloc {
     /** Les lieux et les noms des tuiles chargées, autour de ce que l'on regarde. */
     suspend fun lieux(): List<Lieu>
     suspend fun noms(): List<NomCarte>
+    /** Les tours et les monuments des tuiles chargées ([CameraBloc.mesure]). */
+    suspend fun hauts(): List<HautBloc>
     /** Le petit bloc d'une fiche ; null : pas ici. */
     fun mini(contexte: Context): MiniBloc?
 }

@@ -30,6 +30,14 @@ class GlEnregistre(private val refuse: Boolean = false, private val vers: java.i
     override fun matrice(u: Int, m: FloatArray) = note("matrice", u, m)
     override fun active(quoi: Int, oui: Boolean) = note("active", quoi, oui)
     override fun melange(source: Int, dest: Int) = note("melange", source, dest)
+    override fun profondeur(compare: Int, ecrit: Boolean) = note("profondeur", compare, ecrit)
+    /** Ce que la carte graphique répondra à chaque question, dans l'ordre où elles sont créées ; null : pas encore. */
+    var reponses: List<Boolean?> = listOf(null, null)
+    private var questions = 0
+    override fun question() = questions++
+    override fun demande(question: Int, dessine: () -> Unit) { note("demande", question); dessine() }
+    override fun reponse(question: Int) = reponses[question % 2]
+    override fun oublieQuestion(question: Int) = note("oublieQuestion", question)
     override fun ecritCouleur(oui: Boolean) = note("ecritCouleur", oui)
     override fun faces(avant: Int, cachees: Int) = note("faces", avant, cachees)
     override fun dessine(s: Gl.Sommets, nombre: Int) = note("dessine", s.tableau, nombre)

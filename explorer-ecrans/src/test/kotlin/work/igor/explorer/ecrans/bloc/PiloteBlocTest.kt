@@ -19,6 +19,7 @@ import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.bloc.CameraBloc
 import work.igor.commun.explorer.bloc.FamilleBloc
 import work.igor.commun.explorer.bloc.FormeTelephone
+import work.igor.commun.explorer.bloc.HautBloc
 import work.igor.commun.explorer.bloc.NomCarte
 import work.igor.commun.explorer.bloc.SceneBloc
 
@@ -40,6 +41,17 @@ class PiloteBlocTest {
         val b = banc(); val n = b.images
         passe(5_000); assertEquals(n, b.images)
         assertEquals(CameraBloc.PENTE, b.m.v.pente, 1e-6); assertEquals(402.0, b.m.v.marges.bas, 0.0)
+    }
+
+    @Test fun `un monument trop haut recule le bloc une fois la carte posee, la ville plein ecran l'oublie`() = runTest {
+        val m = FauxMoteurBloc(tousLieux = listOf(musee)); val b = banc(m); m.tousHauts = listOf(HautBloc(PointGeo(48.8582, 2.3465), 330.0))
+        b.p.doigt(DoigtBloc.GLISSE); b.p.cameraBougee(); passe(400); assertEquals(1.0, b.p.forme.taille, 0.0)
+        b.p.doigt(DoigtBloc.LACHE); passe(200); b.p.repos(); passe(4_000)
+        val s = b.p.forme.taille; assertTrue("$s", s in .5..0.95); assertEquals(14.85 + kotlin.math.log2(s), b.m.v.zoom, 2e-3)
+        val n = b.images; b.p.repos(); passe(3_000); assertEquals(s, b.p.forme.taille, 2e-3); assertTrue(b.images - n < 20)
+        // Un lieu choisi tout près : le vol arrive à la bonne taille, sans second mouvement.
+        b.p.choisit(musee); passe(2_500); val z = b.m.v.zoom; b.p.repos(); passe(2_000); assertEquals(z, b.m.v.zoom, 5e-3); b.p.choisit(null); passe(1_000)
+        b.p.range(true); passe(3_000); assertEquals(1.0, b.p.forme.taille, 0.0)
     }
 
     @Test fun `le volet range ouvre la ville sans a-coup, puis se repose`() = runTest {

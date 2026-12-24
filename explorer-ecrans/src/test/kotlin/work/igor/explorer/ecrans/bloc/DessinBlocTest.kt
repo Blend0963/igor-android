@@ -56,8 +56,28 @@ class DessinBlocTest {
     @Test fun `le bloc ferme pose sa lumiere, le fond autour puis ses tranches`() {
         val gl = GlEnregistre(); val d = DessinBloc(gl); d.prepare()
         val noms = gl.apres { d.dessine(camera(vue), AspectBloc(ferme, listOf(paris), 176, 144, 232)) }
-        assertEquals("lueur, dehors, tranches", 3, noms.count { it == "dessine" }); assertEquals("rends", noms.last())
-        assertEquals(2, gl.apres { d.dessine(camera(vue), AspectBloc(ferme)) }.count { it == "dessine" })
+        assertEquals("deux questions, lueur, dehors, tranches", 5, noms.count { it == "dessine" }); assertEquals("rends", noms.last())
+        assertEquals("sans réponse, on ne redemande pas", 2, gl.apres { d.dessine(camera(vue), AspectBloc(ferme)) }.count { it == "dessine" })
+    }
+
+    /** La hauteur laissée au-dessus du bord : 0 quand la coupe suit la profondeur de la ville. */
+    private fun GlEnregistre.toit(): Double { val u = uniformes.indexOf("toit"); return Json.parseToJsonElement(ordres.last { it.startsWith("[\"reels\",$u,") }).jsonArray[2].jsonArray[0].jsonPrimitive.content.toDouble() }
+
+    @Test fun `la coupe suit la profondeur de la ville seulement quand l'appareil la donne`() {
+        for ((batie, vide, sure) in listOf(Triple(true, false, true), Triple(false, false, false), Triple(true, true, false))) {
+            val gl = GlEnregistre(); val d = DessinBloc(gl); d.prepare(); val c = camera(vue)
+            gl.apres { d.dessine(c, AspectBloc(ferme)) }; assertTrue(gl.toit() > 10); gl.reponses = listOf(batie, vide)
+            val noms = gl.apres { d.dessine(c, AspectBloc(ferme)) }; assertEquals("$batie $vide", sure, gl.toit() == 0.0); assertEquals(!sure, d.incertain); assertEquals(if (sure) 0 else 2, noms.count { it == "demande" })
+            assertTrue("la profondeur de Mapbox lui est rendue", gl.ordres.last { it.startsWith("[\"profondeur\"") }.endsWith("true]"))
+            assertEquals(sure, gl.ordres.any { it == "[\"active\",${Gl.PROFONDEUR},true]" && !noms.contains("demande") })
+        }
+    }
+
+    @Test fun `le bloc rapetisse d'un seul tenant`() {
+        val gl = GlEnregistre(); val d = DessinBloc(gl); d.prepare()
+        fun lu(nom: String, a: AspectBloc): Double { gl.apres { d.dessine(camera(vue), a) }; val u = gl.uniformes.indexOf(nom); return Json.parseToJsonElement(gl.ordres.last { it.startsWith("[\"reels\",$u,") }).jsonArray[2].jsonArray.last().jsonPrimitive.content.toDouble() }
+        val petit = AspectBloc(FormeBloc(0.0, 0.0, .8))
+        assertEquals(142.5 * .8, lu("c", petit), 1e-3); assertEquals(48.0, lu("ep", petit), 1e-3); assertEquals(.8, lu("sc", petit), 1e-5); assertEquals(142.5, lu("c", AspectBloc(ferme)), 1e-3)
     }
 
     @Test fun `plein ecran la ville de Mapbox reste seule, a la lumiere des lieux pres`() {
