@@ -64,8 +64,10 @@ class CoutsActions(
 
 @Composable
 fun CoutsVue(e: CoutsEtat, a: CoutsActions, maintenant: Long, zone: ZoneId, onglets: @Composable () -> Unit = {}) {
+    // Le téléphone (croquis 205) : la page du socle, les mêmes feuilles.
+    val socle = work.igor.telephone.page205.dansLeSocle
     Box(Modifier.fillMaxSize()) {
-        PageCoeur {
+        if (socle) work.igor.telephone.page205.PageCouts(e, a, maintenant, zone) else PageCoeur {
             EnteteCoeur("Coûts", a.onRetour) {
                 Text("Tarifs", style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), modifier = Modifier.clickable(role = Role.Button, onClick = a.onTarifs).padding(8.dp))
             }
@@ -161,7 +163,7 @@ private fun Mois(d: CoutsMois, e: CoutsEtat, a: CoutsActions, maintenant: Long, 
         style = txt.copy(fontSize = 11.sp, color = IgorColors.sourd), modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
 }
 
-private fun jetons(n: Long): String = when {
+internal fun jetons(n: Long): String = when {
     n >= 1_000_000 -> "%.1f M".format(java.util.Locale.FRENCH, n / 1_000_000.0)
     n >= 1_000 -> "${n / 1000} k"
     else -> "$n"

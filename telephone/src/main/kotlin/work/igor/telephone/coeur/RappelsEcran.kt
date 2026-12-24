@@ -56,6 +56,10 @@ class RappelsActions(
     val onSuspendre: (String, Boolean) -> Unit = { _, _ -> },
     val onSupprimer: () -> Unit = {},
     val onActualiser: () -> Unit = {},
+    /** « C'est fait » : un rappel d'une seule fois, fini avant l'heure. */
+    val onFait: (String) -> Unit = {},
+    /** « Plus tard » : le même rappel, à un autre instant. */
+    val onRepousser: (String, Long) -> Unit = { _, _ -> },
     /** La note attachée à un rappel : l'ouvrir. */
     val onNote: (String) -> Unit = {},
 )
@@ -64,6 +68,12 @@ private val JOURS_COURTS = listOf("L", "M", "M", "J", "V", "S", "D")
 
 @Composable
 fun RappelsVue(e: RappelsEtat, a: RappelsActions, maintenant: Long, zone: ZoneId, proprietaire: Boolean, onglets: @Composable () -> Unit = {}) {
+    // Le téléphone (croquis 205) : la page du socle, les mêmes feuilles.
+    if (work.igor.telephone.page205.dansLeSocle) {
+        work.igor.telephone.page205.PageRappels(e, a, maintenant, zone)
+        e.feuille?.let { FeuilleDesRappels(it, e, a, maintenant, zone, proprietaire) }
+        return
+    }
     Box(Modifier.fillMaxSize()) {
         PageCoeur {
             EnteteCoeur("Rappels", a.onRetour)
@@ -173,6 +183,14 @@ private fun FeuilleDesRappels(f: FeuilleRappel, e: RappelsEtat, a: RappelsAction
                 if (r?.etat == EtatRappel.SUSPENDU) LigneMenu("Reprendre") { a.onSuspendre(f.id, false) }
                 LigneMenu("Supprimer…", danger = true) { a.onFeuille(FeuilleRappel.Supprimer(f.id)) }
             }
+            is FeuilleRappel.PlusTard -> {
+                TitreFeuille("Plus tard", e.rappel(f.id)?.texte)
+                Spacer(Modifier.height(6.dp))
+                RappelDeNote.choix(maintenant, zone).forEach { c ->
+                    if (c == QuandNote.DATE) LigneMenu(c.titre) { a.onModifier(f.id) }
+                    else RappelDeNote.quand(c, maintenant, zone)?.let { t -> LigneMenu(c.titre, sous = java.time.Instant.ofEpochMilli(t).atZone(zone).let { z -> "%02d:%02d".format(z.hour, z.minute) }) { a.onRepousser(f.id, t) } }
+                }
+            }
             is FeuilleRappel.Supprimer -> {
                 val r = e.rappel(f.id)
                 TitreFeuille("Supprimer ce rappel ?", "« ${r?.texte ?: ""} » ne sonnera plus." + if (r?.repete != null) " Vous pouvez aussi le suspendre." else "")
@@ -222,6 +240,8 @@ fun RappelsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composabl
             if (id == null) geste("Rappel créé.") { it.cree(n) }
             else geste("Rappel modifié.") { it.modifie(id, n.texte, n.quand, n.repete, sansRepete = n.repete == null, ou = n.ou) }
         },
+        onFait = { id -> geste("C'est noté : il ne sonnera plus.") { it.supprime(id) } },
+        onRepousser = { id, t -> e.rappel(id)?.let { r -> geste("Repoussé.") { it.modifie(id, r.texte, t, null, sansRepete = true, ou = r.ou) } } },
         onEssai = { id -> geste("Il sonne là où il est réglé.") { it.essai(id) } },
         onSuspendre = { id, oui -> geste(if (oui) "Rappel suspendu." else "Rappel repris.") { it.etat(id, if (oui) EtatRappel.SUSPENDU else EtatRappel.ACTIF) } },
         onSupprimer = {

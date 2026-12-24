@@ -85,7 +85,8 @@ fun newsLook(result: JsonElement?, now: Long, zone: ZoneId): NewsLook {
 
 // ----- The notifications sent -----
 
-data class SentRow(val time: String, val title: String, val message: String, val channel: String)
+/** [at] : son instant (null : le site ne le dit pas). */
+data class SentRow(val time: String, val title: String, val message: String, val channel: String, val at: Long? = null)
 
 fun notificationsLook(result: JsonElement?, now: Long, zone: ZoneId): List<SentRow> = result.asObject().objects("entries").take(200).map { e ->
     val at = instantOf(e["at"], zone)
@@ -97,7 +98,7 @@ fun notificationsLook(result: JsonElement?, now: Long, zone: ZoneId): List<SentR
         else -> target.ifBlank { service }.removePrefix("notify.")
     }
     SentRow(if (at == null) "" else if (sameDay(at, now, zone)) hhmm(at, zone) else "${dayMonth(at, zone)} ${hhmm(at, zone)}",
-        e.textOr("title", 300), e.textOr("message", 4000), channel)
+        e.textOr("title", 300), e.textOr("message", 4000), channel, at)
 }
 
 // ----- The alarm clock (Alarm Clocks), found by its device -----

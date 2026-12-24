@@ -56,8 +56,8 @@ class WallLooksTest {
             {"at":"2026-12-02T09:30:00+01:00","service":"telegram_bot.send_message","target":"","title":"","message":"Bonjour"},
             {"at":"2026-12-02T09:00:00+01:00","service":"notify.persistent_notification","title":"Mise à jour"}]}""")
         val rows = notificationsLook(r, ms, paris)
-        assertEquals(SentRow("09:30", "Porte", "**ouverte**", "téléphone"), rows[0])
-        assertEquals(SentRow("02/12 09:30", "", "Bonjour", "telegram"), rows[1])
+        assertEquals(SentRow("09:30", "Porte", "**ouverte**", "téléphone", java.time.Instant.parse("2026-12-03T08:30:00Z").toEpochMilli()), rows[0])
+        assertEquals(SentRow("02/12 09:30", "", "Bonjour", "telegram", java.time.Instant.parse("2026-12-02T08:30:00Z").toEpochMilli()), rows[1])
         assertEquals("ha", rows[2].channel)
     }
 
