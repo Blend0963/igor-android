@@ -3,21 +3,42 @@ package work.igor.commun.explorer.bloc
 import java.util.Locale
 import kotlin.math.abs
 import work.igor.commun.explorer.Distance
+import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.FiltreTransports
+import work.igor.commun.explorer.Genres
 import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.ModeTransport
 import work.igor.commun.explorer.PointGeo
+import work.igor.commun.explorer.ZoneRecherche
 
-/** Les six familles du volet (croquis 200) : leur nom, leur couleur, les sortes de lieux d'Igor qu'elles éclairent. */
-enum class FamilleBloc(val nom: String, val rouge: Int, val vert: Int, val bleu: Int, val sortes: List<String>) {
+/**
+ * Les familles du volet : leur nom, leur couleur, les sortes de lieux d'Igor qu'elles éclairent. Les six premières sont
+ * celles du croquis 200 ; les suivantes, en faisant défiler la rangée, prennent le reste de leur famille d'Igor ([reste]) :
+ * tout ce que les cases de « Lieux » allument se retrouve quelque part.
+ */
+enum class FamilleBloc(val nom: String, val rouge: Int, val vert: Int, val bleu: Int, val sortes: List<String>, val reste: Famille? = null) {
     A_VOIR("À voir", 176, 144, 232, listOf("museum", "attraction", "theatre", "cinema", "art_gallery", "castle", "zoo", "aquarium", "theme_park", "monument", "viewpoint")),
     TRANSPORTS("Transports", 240, 189, 99, listOf("station", "subway", "tram_stop", "bus_station", "ferry_terminal", "airport")),
     MANGER("Manger", 236, 140, 104, listOf("restaurant", "fast_food", "cafe", "bar", "pub", "bakery", "ice_cream")),
     STATIONS("Stations", 37, 169, 220, listOf("fuel", "charging_station")),
     PARKINGS("Parkings", 110, 170, 235, listOf("parking")),
-    PARCS("Parcs", 130, 196, 146, listOf("park", "garden", "playground"));
+    PARCS("Parcs", 130, 196, 146, listOf("park", "garden", "playground")),
+    COMMERCES("Commerces", 104, 190, 200, emptyList(), Famille.COURSES),
+    SANTE("Santé", 120, 200, 160, emptyList(), Famille.SANTE),
+    HOTELS("Hôtels", 190, 150, 220, emptyList(), Famille.HEBERGEMENT),
+    LOISIRS("Loisirs", 150, 200, 120, emptyList(), Famille.NATURE),
+    SERVICES("Services", 150, 176, 196, emptyList(), Famille.SERVICES),
+    AUTO("Auto", 110, 160, 225, emptyList(), Famille.VOITURE);
 
-    fun contient(l: Lieu): Boolean = l.sousClasse in sortes
+    fun contient(l: Lieu): Boolean = if (reste == null) l.sousClasse in sortes else l.sousClasse !in PRISES && Genres.de(l).famille == reste
 
-    companion object { fun de(l: Lieu): FamilleBloc? = entries.firstOrNull { it.contient(l) } }
+    /** Il en reste quelque chose à montrer, ces familles éteintes ? */
+    fun allumee(eteintes: Set<Famille>): Boolean = if (reste != null) reste !in eteintes else sortes.any { Genres.de(it).famille !in eteintes }
+
+    companion object {
+        private val PRISES: Set<String> by lazy { entries.flatMap { it.sortes }.toSet() }
+        fun de(l: Lieu): FamilleBloc? = entries.firstOrNull { it.contient(l) }
+    }
 }
 
 /** Un nom lu dans la carte (« place_label ») : un quartier, une ville, un pays. */
@@ -36,6 +57,28 @@ object ReperesBloc {
     const val ZOOM_LIEUX = 13.4
     private const val LIEUX_MAX = 5
     private const val NOMS_MAX = 7
+    /** Deux lieux du même nom, plus près que cela : le même (deux sources ne le posent pas au même endroit). */
+    private const val MEME_NOM_M = 120.0
+
+    /** Les cases de « Lieux » : les familles éteintes et les modes de transport montrés. */
+    fun allume(l: Lieu, eteintes: Set<Famille>, modes: Set<ModeTransport> = FiltreTransports.TOUT): Boolean {
+        val f = Genres.de(l).famille
+        if (f in eteintes) return false
+        if (f != Famille.TRANSPORT || FiltreTransports.toutMontre(modes)) return true
+        return when (l.sousClasse) { "subway" -> ModeTransport.METRO; "station", "railway", "halt" -> ModeTransport.RER_TRAIN; "tram_stop" -> ModeTransport.TRAM; "bus_station", "bus_stop", "bus" -> ModeTransport.BUS; else -> ModeTransport.AUTRES } in modes
+    }
+
+    /** Les lieux de la carte, puis ceux d'igor-geo qu'elle n'a pas : jamais deux fois le même. */
+    fun reunis(carte: List<Lieu>, geo: List<Lieu>): List<Lieu> {
+        if (geo.isEmpty()) return carte
+        val vus = HashMap<String, MutableList<PointGeo>>(); val ids = HashSet<String>()
+        fun note(l: Lieu) { ids += l.id; vus.getOrPut(ZoneRecherche.norme(l.nom.trim())) { ArrayList() } += l.position }
+        carte.forEach(::note)
+        return carte + geo.filter { l ->
+            val neuf = l.nom.isNotBlank() && l.id !in ids && vus[ZoneRecherche.norme(l.nom.trim())]?.any { Distance.metres(it, l.position) < MEME_NOM_M } != true
+            if (neuf) note(l); neuf
+        }
+    }
 
     /**
      * Les lieux éclairés : [choisi] d'abord, puis ceux de la [famille], les plus connus puis les plus proches du centre,

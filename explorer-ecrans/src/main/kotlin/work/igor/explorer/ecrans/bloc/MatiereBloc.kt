@@ -242,6 +242,8 @@ internal fun Trait(nom: String, couleur: Color, taille: Dp = 21.dp, modifier: Mo
 internal fun pictoDe(f: FamilleBloc) = when (f) {
     FamilleBloc.A_VOIR -> "etincelle"; FamilleBloc.TRANSPORTS -> "bus"; FamilleBloc.MANGER -> "table"
     FamilleBloc.STATIONS -> "pompe"; FamilleBloc.PARKINGS -> "P"; FamilleBloc.PARCS -> "soleil"
+    FamilleBloc.COMMERCES -> "cart"; FamilleBloc.SANTE -> "pill"; FamilleBloc.HOTELS -> "bed"
+    FamilleBloc.LOISIRS -> "hiking"; FamilleBloc.SERVICES -> "bank"; FamilleBloc.AUTO -> "voiture"
 }
 
 private val FINS = setOf("etincelle", "bus", "soleil", "maison", "coeur", "agenda", "epingle", "couches", "son", "croix", "journal", "recents")

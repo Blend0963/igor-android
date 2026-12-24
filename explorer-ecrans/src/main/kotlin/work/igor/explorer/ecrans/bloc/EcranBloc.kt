@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.flow.combine
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -227,6 +228,7 @@ internal fun BoxScope.EcranBloc(etat: ExplorerEtat, ctx: ContexteExplorer, moteu
     if (pose == null) {
         LaunchedEffect(pilote) {
             pilote.surDepart = etat.carte::arreteSuivi
+            pilote.surNom = { n -> n.lieu?.let(etat::choisisLieu) ?: pilote.touche(n) }
             pilote.surRange = { oui -> if (oui && etat.panneaux.ouvert.value.let { p -> p != null && p != Panneau.LIEU }) etat.fermePanneaux() }
             pilote.vis { withFrameMillis { t -> t } }
         }
@@ -234,6 +236,9 @@ internal fun BoxScope.EcranBloc(etat: ExplorerEtat, ctx: ContexteExplorer, moteu
         LaunchedEffect(pilote, position) { pilote.position(position?.point) }
         // Au guidage, la flèche et la prochaine manœuvre (à la fin, l'arrivée) éclairent un peu la rue.
         LaunchedEffect(pilote, scene, position, manoeuvre, destination) { if (scene == SceneBloc.GUIDAGE) pilote.eclaireRoute(position?.point, manoeuvre ?: destination?.position) }
+        // Les lieux d'igor-geo, et les cases de « Lieux » : ils valent ici comme en route.
+        LaunchedEffect(pilote) { etat.chercher.couche.alentour.collect { pilote.complete(it) } }
+        LaunchedEffect(pilote) { etat.chercher.couche.let { c -> combine(c.eteintes, c.modesTransport) { e, m -> e to m } }.collect { (e, m) -> pilote.allume(e, m) } }
         LaunchedEffect(pilote, scene, fini) { pilote.arrive(fini?.let { a -> NomPose(a.nom, a.position, but = true) }); pilote.scene(scene) }
         LaunchedEffect(pilote, suivi) { if (suivi) pilote.suis() else pilote.lacheSuivi() }
         LaunchedEffect(pilote, choisi, scene) { pilote.choisit(choisi) }
@@ -442,7 +447,7 @@ private fun Echelles(etat: ExplorerEtat, pilote: PiloteBloc) = Column {
 /** Les six familles, d'un bord à l'autre du volet. */
 @Composable
 internal fun Puces(etat: ExplorerEtat, pilote: PiloteBloc) = RangDefilant(5.dp, 9.dp) {
-    for (f in FamilleBloc.entries) Pilule(f.nom, pictoDe(f), if (f == pilote.famille) f.couleur else null, Modifier.semantics { selected = f == pilote.famille }) {
+    for (f in pilote.familles) Pilule(f.nom, pictoDe(f), if (f == pilote.famille) f.couleur else null, Modifier.semantics { selected = f == pilote.famille }) {
         if (etat.panneaux.ouvert.value == Panneau.LIEU) etat.panneaux.fermeTout()
         pilote.famille(f)
     }

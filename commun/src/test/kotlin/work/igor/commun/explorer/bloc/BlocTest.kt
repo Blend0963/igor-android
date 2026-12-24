@@ -241,4 +241,15 @@ class BlocTest {
         nue.ville = true; c.ville = true
         assertEquals(nue.zone()[1] + 12, c.zone()[1], 1e-9); assertEquals(nue.zone()[3] - 24, c.zone()[3], 1e-9)
     }
+
+    /** Les cases de « Lieux » : toute famille d'Igor a sa puce, et tout lieu connu n'en a qu'une. */
+    @Test fun `chaque famille de Lieux a de quoi se montrer`() {
+        for (f in work.igor.commun.explorer.Famille.entries) {
+            val seule = work.igor.commun.explorer.Famille.entries.toSet() - f
+            assertTrue(f.nom, FamilleBloc.entries.any { it.allumee(seule) })
+        }
+        fun lieu(s: String) = Lieu(s, paris, "", s, s, 3)
+        assertEquals(FamilleBloc.COMMERCES, FamilleBloc.de(lieu("supermarket"))); assertEquals(FamilleBloc.STATIONS, FamilleBloc.de(lieu("fuel"))); assertEquals(FamilleBloc.AUTO, FamilleBloc.de(lieu("car_repair")))
+        assertEquals(FamilleBloc.PARCS, FamilleBloc.de(lieu("park"))); assertEquals(FamilleBloc.LOISIRS, FamilleBloc.de(lieu("beach")))
+    }
 }

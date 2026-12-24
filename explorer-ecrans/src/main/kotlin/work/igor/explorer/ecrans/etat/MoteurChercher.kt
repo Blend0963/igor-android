@@ -669,6 +669,9 @@ class MoteurChercher(
         // En route : les lieux de la voiture et ce qui est dans une aire d'autoroute seulement (LieuxEnRoute).
         val montres = CoucheLieux.choisis(tous, zoom, eteintes).let { if (enRoute) LieuxEnRoute.lieux(it, LieuxEnRoute.aires(pois, tous), eteintes) else it }
         etat.chercher.couche.montres.value = montres
+        etat.chercher.couche.alentour.value = if (enRoute || vues.isEmpty()) emptyList() else tous + pois.mapNotNull { p ->
+            p.nom.ifBlank { p.marque }.takeIf { it.isNotBlank() }?.let { Lieu("poi:${p.id}", p.position, "", Alertes.SORTES_POI[p.sorte]?.second ?: p.sorte, it, 3) }
+        }
         montres.forEach { lieuxTouchables[it.id] = it }
         val noms = montres.map { norme(it.nom) to it.position }
         val zMin = LieuxEnRoute.zoomMin(enRoute)

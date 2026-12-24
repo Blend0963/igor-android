@@ -16,6 +16,7 @@ import com.mapbox.maps.CustomLayerRenderParameters
 import com.mapbox.maps.EdgeInsets
 import com.mapbox.maps.MapInitOptions
 import com.mapbox.maps.MapView
+import com.mapbox.maps.ScreenCoordinate
 import com.mapbox.maps.SourceQueryOptions
 import com.mapbox.maps.Style
 import com.mapbox.maps.extension.style.expressions.generated.Expression
@@ -156,6 +157,8 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     fun repos() { if (confie) { ecouteur?.repos(); hote.carreChange() } }
     fun nord() { ecouteur?.nord() }
     fun vue3d(oui: Boolean) { ecouteur?.vue3d(oui) }
+    /** Un toucher sur la carte ; vrai : un nom du bloc était dessous. */
+    fun touche(p: ScreenCoordinate) = confie && ecouteur?.touche(p.x / densite, p.y / densite) == true
     fun va(p: PointGeo, zoom: Double?) { ecouteur?.va(p, zoom) }
     fun cadre(l: List<PointGeo>) { ecouteur?.cadre(l) }
     /** Ce point d'Igor est-il sur le bloc ? Toujours vrai quand le carré dépasse de l'écran. */

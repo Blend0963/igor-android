@@ -364,9 +364,9 @@ class CarteMapbox(
 
     private fun remontrePoints() { style?.let { s -> for (c in points.keys.toList()) if (visibles(c) != poses[c]) runCatching { posePoints(s, c) } } }
 
-    /** Bloc fermé, ce qui n'est pas sur son carré ne flotte pas à côté ; le lieu choisi a sa pastille. */
+    /** Bloc fermé, ce qui n'est pas sur son carré ne flotte pas à côté ; le lieu choisi et ceux d'igor-geo ont leur pastille. */
     private fun visibles(c: Couche): List<PointCarte> = points[c].orEmpty().let { l ->
-        if (!confie || !enMaquette) l else if (c == Couche.LIEU_CHOISI) emptyList() else l.filter { maquette!!.surLeCarre(it.position) }
+        if (!confie || !enMaquette) l else if (c == Couche.LIEU_CHOISI || c == Couche.LIEUX) emptyList() else l.filter { maquette!!.surLeCarre(it.position) }
     }
     private fun posePoints(s: Style, c: Couche) {
         val l = visibles(c); poses[c] = l
@@ -1325,7 +1325,10 @@ class CarteMapbox(
         }
     }
 
-    private fun touche(p: Point, long: Boolean) = resous(carte.pixelForCoordinate(p), PointGeo(p.latitude(), p.longitude()), long, null)
+    private fun touche(p: Point, long: Boolean) {
+        val pixel = carte.pixelForCoordinate(p)
+        if (long || maquette?.touche(pixel) != true) resous(pixel, PointGeo(p.latitude(), p.longitude()), long, null)
+    }
 
     /**
      * Ce que le doigt a touché, dans l'ordre : un point d'Igor, sinon le lieu de Mapbox (son épingle d'Igor, un point

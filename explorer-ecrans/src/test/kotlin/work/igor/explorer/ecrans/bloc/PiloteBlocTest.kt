@@ -125,4 +125,32 @@ class PiloteBlocTest {
     @Test fun `animations reduites, tout est en place tout de suite`() = runTest {
         val b = banc(animer = false); b.p.range(true); passe(60); assertEquals(1.0, b.p.part, 1e-6); b.p.echelle(3); passe(120); assertEquals(.75, b.m.v.zoom, 1e-6)
     }
+
+    /** En campagne, la carte n'a presque rien : les lieux d'igor-geo comblent, sans jamais doubler les siens. */
+    @Test fun `les lieux d'igor-geo completent ceux de la carte`() = runTest {
+        val b = banc(FauxMoteurBloc(tousLieux = listOf(musee))); assertEquals(listOf("Musée"), b.p.proches.map { it.nom })
+        b.p.complete(listOf(musee.copy(id = "geo:1", position = PointGeo(48.8584, 2.3500), nom = "musee"), Lieu("geo:2", PointGeo(48.8560, 2.3460), "", "castle", "Château", 2)))
+        passe(200); assertEquals(setOf("Musée", "Château"), b.p.proches.map { it.nom }.toSet()); assertEquals(setOf("Musée", "Château"), b.p.noms.map { it.nom }.toSet())
+    }
+
+    @Test fun `une famille eteinte dans Lieux disparait du bloc, et revient`() = runTest {
+        val b = banc(); val tout = work.igor.commun.explorer.FiltreTransports.TOUT
+        assertEquals(FamilleBloc.A_VOIR, b.p.famille); assertEquals(listOf("Musée"), b.p.noms.map { it.nom })
+        b.p.allume(setOf(work.igor.commun.explorer.Famille.TOURISME), tout); passe(200)
+        assertFalse(FamilleBloc.A_VOIR in b.p.familles); assertEquals(FamilleBloc.TRANSPORTS, b.p.famille); assertEquals(listOf("Gare"), b.p.noms.map { it.nom })
+        b.p.allume(setOf(work.igor.commun.explorer.Famille.TOURISME), setOf(work.igor.commun.explorer.ModeTransport.METRO)); passe(200); assertTrue(b.p.noms.isEmpty()); assertTrue(b.p.proches.isEmpty())
+        b.p.allume(emptySet(), tout); passe(200); b.p.famille(FamilleBloc.A_VOIR); assertEquals(listOf("Musée"), b.p.noms.map { it.nom })
+    }
+
+    /** Les noms ne prennent pas le doigt : la carte le garde, et rend le toucher ici. */
+    @Test fun `toucher un nom passe par la carte`() = runTest {
+        val b = banc(); val touches = ArrayList<String>(); b.p.surNom = { touches += it.nom }
+        val n = b.p.noms.single(); b.p.boite(n, 100.0, 200.0, 180.0, 242.0)
+        assertTrue(b.p.touche(140.0, 210.0)); assertTrue(b.p.touche(97.0, 200.0)); assertFalse(b.p.touche(80.0, 210.0)); assertEquals(listOf("Musée", "Musée"), touches)
+    }
+
+    @Test fun `au guidage, la fleche et la prochaine manoeuvre s'eclairent`() = runTest {
+        val b = banc(); b.p.scene(SceneBloc.GUIDAGE); b.p.eclaireRoute(ici, musee.position)
+        assertEquals(listOf(ici, musee.position), b.m.aspects.last().lieux)
+    }
 }

@@ -48,6 +48,8 @@ interface EcouteurBloc {
     fun nord()
     fun vue3d(oui: Boolean)
     fun va(point: PointGeo, zoom: Double?)
+    /** Un doigt a touché la carte là (dp) ; vrai : c'était un nom, il a répondu. */
+    fun touche(x: Double, y: Double): Boolean
     fun cadre(points: List<PointGeo>)
     /** Des tuiles sont arrivées, la carte est au repos. */
     fun repos()

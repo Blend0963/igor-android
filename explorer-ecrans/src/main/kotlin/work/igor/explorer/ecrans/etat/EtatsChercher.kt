@@ -107,6 +107,8 @@ class EtatCoucheLieux {
     /** Les modes de transport montrés (croquis 162) : stations (Lieux) et lignes (Calques) ensemble. */
     val modesTransport = MutableStateFlow(work.igor.commun.explorer.FiltreTransports.TOUT)
     val montres = MutableStateFlow<List<Lieu>>(emptyList())
+    /** Tous les lieux d'igor-geo autour de la vue, sans filtre : la maquette (croquis 200) y complète ceux de sa carte. */
+    val alentour = MutableStateFlow<List<Lieu>>(emptyList())
 }
 
 class EtatAlertes {

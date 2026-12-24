@@ -5,8 +5,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +30,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -98,7 +99,9 @@ internal fun NomsSurCarte(pilote: PiloteBloc, onNom: (NomPose) -> Unit) {
                 val l = p.width / 2f; val gauche = g.dp.toPx() + l; val droite = d.dp.toPx() - l
                 val x = e.x.dp.toPx().let { if (droite > gauche) it.coerceIn(gauche, droite) else it }
                 // La boîte du nom porte sa tige (11 dp) sous elle ; le point est 1 dp plus bas.
-                p.placeWithLayer((x - l).roundToInt(), (e.y.dp.toPx() - 42.dp.toPx()).roundToInt(), zIndex = e.y.toFloat())
+                val haut = e.y.dp.toPx() - 42.dp.toPx()
+                pilote.boite(noms[i], (x - l).toDp().value.toDouble(), haut.toDp().value.toDouble(), (x + l).toDp().value.toDouble(), e.y)
+                p.placeWithLayer((x - l).roundToInt(), haut.roundToInt(), zIndex = e.y.toFloat())
             }
         }
     }
@@ -119,7 +122,8 @@ private fun Nom(n: NomPose, pilote: PiloteBloc, onNom: (NomPose) -> Unit) {
                 drawRoundRect(NOM, cornerRadius = CornerRadius(size.height / 2))
             }
             .then(if (choisi) Modifier.contour() else Modifier)
-            .clickable(remember { MutableInteractionSource() }, null, enabled = la, role = Role.Button) { onNom(n) }
+            // Pas de geste ici : le doigt va à la carte, qui glisse depuis un nom comme ailleurs et rend le toucher (PiloteBloc.touche).
+            .semantics(mergeDescendants = true) { if (la) { role = Role.Button; onClick { onNom(n); true } } }
             .padding(start = 8.dp, end = 11.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -12,7 +12,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.igor.commun.explorer.Distance
+import work.igor.commun.explorer.Famille
+import work.igor.commun.explorer.FiltreTransports
 import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.ModeTransport
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.bloc.CameraBloc
 import work.igor.commun.explorer.bloc.FamilleBloc
@@ -62,8 +65,10 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
     var surRange: (Boolean) -> Unit = {}
     /** Le lieu ou le nom touché emmène la carte : elle ne suit plus la position. */
     var surDepart: () -> Unit = {}
-    /** Des lieux en plus de ceux de la carte (igor-geo), quand il en manque. */
-    var complement: (suspend (FamilleBloc, PointGeo) -> List<Lieu>)? = null
+    /** Un nom posé sur la carte est touché. */
+    var surNom: (NomPose) -> Unit = {}
+    /** Les familles qui ont quelque chose à montrer (les cases de « Lieux »). */
+    var familles by mutableStateOf(FamilleBloc.entries.toList()); private set
 
     private var arrivee: NomPose? = null
     private var position: PointGeo? = null
@@ -86,6 +91,12 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
     private var eclaires: List<PointGeo> = emptyList()
     private var couleur = Triple(0, 0, 0)
     private var toutLieux: List<Lieu> = emptyList()
+    private var deLaCarte: List<Lieu> = emptyList()
+    private var deGeo: List<Lieu> = emptyList()
+    private var eteintes: Set<Famille> = emptySet()
+    private var modes: Set<ModeTransport> = FiltreTransports.TOUT
+    /** Où sont les noms à l'écran (dp : gauche, haut, droite, bas), notés quand ils se placent. */
+    private val boites = HashMap<NomPose, DoubleArray>()
 
     private val reveils = Channel<Unit>(Channel.CONFLATED)
     private var portee: CoroutineScope? = null
@@ -197,6 +208,33 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
     fun tire(p: Double) { vol = null; camera.tirage = p.coerceIn(0.0, 1.0); reveille() }
     /** Le doigt le lâche, à [vitesse] part par milliseconde. */
     fun lache(vitesse: Double) { val p = camera.tirage ?: return; range(CameraBloc.lache(p, vitesse)) }
+
+    /** Les lieux d'igor-geo autour de la vue : ils complètent ceux de la carte, sans doublon. */
+    fun complete(l: List<Lieu>) { if (l != deGeo) { deGeo = l; relit() } }
+
+    /** Les cases de « Lieux » : une famille éteinte n'a plus ni puce, ni nom, ni lumière, ni ligne. */
+    fun allume(eteintes: Set<Famille>, modes: Set<ModeTransport>) {
+        if (eteintes == this.eteintes && modes == this.modes) return
+        this.eteintes = eteintes; this.modes = modes
+        familles = FamilleBloc.entries.filter { it.allumee(eteintes) }
+        if (famille !in familles) familles.firstOrNull()?.let { famille = it }
+        relit()
+    }
+
+    private fun relit() {
+        reunis()
+        // Pendant un vol ou un geste, le repos les nommera.
+        if (scene == SceneBloc.EXPLORER && vol == null && !doigts) { nomme(); reveille() }
+    }
+    private fun reunis() { toutLieux = ReperesBloc.reunis(deLaCarte, deGeo).filter { ReperesBloc.allume(it, eteintes, modes) } }
+
+    fun boite(n: NomPose, gauche: Double, haut: Double, droite: Double, bas: Double) { boites[n] = doubleArrayOf(gauche, haut, droite, bas) }
+
+    /** Le nom touché, celui de devant s'ils se chevauchent. La carte garde le doigt : on peut la glisser depuis un nom. */
+    override fun touche(x: Double, y: Double): Boolean {
+        val n = noms.filter { n -> montre(n) && boites[n]?.let { b -> x >= b[0] - MARGE_NOM && x <= b[2] + MARGE_NOM && y >= b[1] - MARGE_NOM && y <= b[3] + MARGE_NOM } == true }.maxByOrNull { boites[it]!![3] } ?: return false
+        surNom(n); return true
+    }
 
     fun famille(f: FamilleBloc) { famille = f; nomme(); reveille() }
 
@@ -316,14 +354,8 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
         repos = portee?.launch {
             delay(60)
             if (vol != null || doigts || scene == SceneBloc.GUIDAGE) return@launch
-            toutLieux = moteur.lieux()
-            val lus = moteur.noms()
-            nomme(lus)
-            val v = moteur.lis() ?: return@launch
-            if (!deHaut && scene == SceneBloc.EXPLORER && ReperesBloc.proches(toutLieux, famille, v.centre, 8).size < 8) complement?.let { c ->
-                val plus = c(famille, v.centre)
-                if (plus.isNotEmpty()) { toutLieux = (toutLieux + plus).distinctBy { it.id }; nomme(lus) }
-            }
+            deLaCarte = moteur.lieux(); reunis()
+            nomme(moteur.noms())
         }
     }
 
@@ -349,11 +381,14 @@ class PiloteBloc(private val moteur: MoteurBloc, private val animer: () -> Boole
             proches = ReperesBloc.proches(toutLieux, famille, v.centre, 8, c)
         }
         eclaires = noms.map { it.position }
+        boites.keys.retainAll(noms.toSet())
         eclaire()
     }
 
     companion object {
         val CYAN = Triple(37, 169, 220)
         val DE_HAUT = Triple(255, 190, 110)
+        /** Un doigt est moins précis qu'un nom de 30 dp de haut. */
+        private const val MARGE_NOM = 6.0
     }
 }
