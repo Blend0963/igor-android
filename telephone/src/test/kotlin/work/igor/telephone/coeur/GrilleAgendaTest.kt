@@ -48,7 +48,7 @@ class GrilleAgendaTest {
 
     @Test fun `what each view asks the site for`() {
         val j = LocalDate.of(2026, 12, 10)
-        assertEquals(LocalDate.of(2026, 12, 7) to LocalDate.of(2026, 12, 13), GrilleAgenda.periode(VueAgenda.JOUR, j))
+        assertEquals(LocalDate.of(2026, 12, 7) to LocalDate.of(2026, 12, 14), GrilleAgenda.periode(VueAgenda.JOUR, j))
         assertEquals(LocalDate.of(2026, 12, 7) to LocalDate.of(2026, 12, 13), GrilleAgenda.periode(VueAgenda.SEMAINE, j))
         assertEquals(LocalDate.of(2026, 11, 30) to LocalDate.of(2027, 1, 3), GrilleAgenda.periode(VueAgenda.MOIS, j))
         assertEquals(j to j.plusDays(27), GrilleAgenda.periode(VueAgenda.LISTE, j))

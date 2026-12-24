@@ -54,10 +54,10 @@ data class NotesEtat(
     }
 
     /**
-     * La dictée est finie (demande 13) : le texte s'ajoute à la saisie si la note [id] est toujours ouverte ; rien
+     * La dictée est finie (demande 13) : le texte s'ajoute à la saisie si la note [id] est toujours ouverte (null : la liste des notes) ; rien
      * n'est ajouté à la liste sans le bouton « Ajouter ».
      */
-    fun dicte(texte: String, id: String): NotesEtat {
+    fun dicte(texte: String, id: String?): NotesEtat {
         val t = texte.trim()
         if (t.isEmpty() || ouverte != id) return copy(dictee = false)
         return copy(saisie = (saisie.trimEnd() + " " + t).trim().take(SAISIE_MAX), dictee = false)

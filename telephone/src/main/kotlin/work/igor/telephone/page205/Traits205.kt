@@ -52,6 +52,7 @@ object Traits205 {
     val film = Trait205("M5.5 5H18.5A2 2 0 0 1 20.5 7V17A2 2 0 0 1 18.5 19H5.5A2 2 0 0 1 3.5 17V7A2 2 0 0 1 5.5 5ZM10 9.5v5l4.5-2.5z")
     val pause = Trait205("M8.5 5.5v13M15.5 5.5v13")
     val chevron = Trait205("M9 5.5l6.5 6.5L9 18.5")
+    val chevronGauche = Trait205("M15 5.5L8.5 12l6.5 6.5")
     val lune2 = Trait205("M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2zM16 4.5v3M14.5 6h3")
     val son = Trait205("M4 9.5h3l4.5-4v13l-4.5-4H4zM15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11")
     val boussole = Trait205("M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12ZM15.5 8.5l-2 5-5 2 2-5z")

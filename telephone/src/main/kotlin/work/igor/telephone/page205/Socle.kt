@@ -104,6 +104,7 @@ import work.igor.theme.fonduBas
  * - [PageExistante] accueille telle quelle une page d'avant le croquis (elle garde sa mise en page et son défilement) entre
  *   les onglets et la barre, dans ses propres dp.
  * - `horsOnglets = true` : la page n'est pas dans la rangée ; son titre s'affiche seul, « ‹ » ramène à « Tout ».
+ * - Une feuille ou un écran entier qu'ouvre une page : [ParDessus] (ParDessus.kt), jamais dans la page elle-même.
  * - `visible` : la page est celle qu'on regarde (pour ne lire et n'animer que là). [LocalCardsShown] le dit aussi aux cartes.
  */
 
@@ -163,7 +164,8 @@ fun Socle(
         LaunchedEffect(pager, enRang.map { it.cle }) {
             snapshotFlow { pager.settledPage }.collect { p -> val c = enRang.getOrNull(p)?.cle; if (c != null && c != montree && enRang.any { it.cle == montree }) change(c) }
         }
-        CompositionLocalProvider(LocalMargesSocle provides marges) {
+        val enHaut = remember { DessusSocle() }
+        CompositionLocalProvider(LocalMargesSocle provides marges, LocalDessusSocle provides enHaut) { HoteDessus(enHaut) {
             val fige = LocalInspectionMode.current || animationsReduites()
             val pas = with(LocalDensity.current) { 60.u.roundToPx() }
             AnimatedContent(
@@ -189,7 +191,7 @@ fun Socle(
             if (!avis.isNullOrBlank()) Text(avis, style = mots(21, Tons.ambre), modifier = Modifier.padding(top = marges.haut - 34.u, start = if (LocalForme.current.deplie) 44.u else 28.u, end = 28.u))
             BarreDuSocle(barre, courante, barreVisible, onPage, Modifier.align(Alignment.BottomCenter).padding(bottom = barreBas))
             dessus?.invoke(this@BoxWithConstraints)
-        }
+        } }
     }
 }
 

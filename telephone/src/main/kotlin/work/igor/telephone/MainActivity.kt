@@ -527,21 +527,21 @@ class MainActivity : FragmentActivity() {
         val igorSport = remember { IgorSport.presente(applicationContext) }
         val ongletsMontre = remember(carnet) {
             listOf(
-                ExtraPage(ONGLET_SANTE, "Santé") { visible -> work.igor.telephone.montre.SanteOnglet(carnet, visible) },
+                ExtraPage(ONGLET_SANTE, "Santé", redessinee = true) { visible -> work.igor.telephone.montre.SanteOnglet(carnet, visible) },
                 ExtraPage(ONGLET_SPORT, "Sport") { visible -> work.igor.telephone.montre.SportOnglet(carnet, visible) },
             )
         }
         // Agenda et Notes, juste après Sport (chantier « agenda et notes », PagesTableau.kt).
         val ongletsCoeur = remember {
             listOf(
-                ExtraPage(ONGLET_AGENDA, "Agenda") { visible ->
+                ExtraPage(ONGLET_AGENDA, "Agenda", redessinee = true) { visible ->
                     work.igor.telephone.coeur.AgendaOnglet(visible, demandesCoeur.enAttente?.takeIf { it.ouverture.agenda }, demandesCoeur::servie)
                 },
-                ExtraPage(ONGLET_NOTES, "Notes") { visible ->
+                ExtraPage(ONGLET_NOTES, "Notes", redessinee = true) { visible ->
                     work.igor.telephone.coeur.NotesOnglet(visible, demandesCoeur.enAttente?.takeIf { it.ouverture.ouvre is work.igor.commun.Ouvre.Note }, demandesCoeur::servie)
                 },
-                ExtraPage(ONGLET_BOURSE, "Bourse") { visible -> work.igor.telephone.coeur.BourseOnglet(visible) },
-                ExtraPage(ONGLET_ACTUALITES, "Actualités") { visible -> work.igor.telephone.coeur.ActualitesOnglet(visible) },
+                ExtraPage(ONGLET_BOURSE, "Bourse", redessinee = true) { visible -> work.igor.telephone.coeur.BourseOnglet(visible) },
+                ExtraPage(ONGLET_ACTUALITES, "Actualités", redessinee = true) { visible -> work.igor.telephone.coeur.ActualitesOnglet(visible) },
             )
         }
         val lines by House.talk.lines.collectAsState()
