@@ -14,18 +14,21 @@ abstract class ReposAutoradio(config: DeviceConfig) {
 
     private fun repos(nom: String, portes: FaussesPortes, etat: EtatEcrans) {
         garde.vide()
-        paparazzi.joue(garde, 6000, fps = 20) { HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE) }
+        paparazzi.joue(garde, 4000, fps = 20) { HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE) }
         val fin = 20
         assertTrue("$nom : le banc n'a rien joué", garde.demandes.last() > 5)
         assertEquals("$nom : images demandées au repos", garde.demandes[garde.demandes.size - fin], garde.demandes.last())
         assertTrue("$nom : l'image change au repos", garde.empreintes.takeLast(fin).toSet().size == 1)
     }
 
+    /** La voiture arrêtée : en roulant, la distance avance encore trois secondes (vraies) sans nouvelle position, ce n'est pas un repos. */
+    private val arretee = Jeu.LECTURE.copy(mesures = Jeu.LECTURE.mesures.let { it + (Pids.VITESSE to it.getValue(Pids.VITESSE).copy(valeur = 0.0)) })
+
     private fun tel(r: RouteVue) = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, route = r)
 
-    @Test fun sansTrajet() = repos("sans trajet", tel(JeuRoute.route()), EtatEcrans())
-    @Test fun guidage() = repos("guidage", tel(JeuRoute.route(JeuRoute.LOIN)), EtatEcrans())
-    @Test fun virage() = repos("virage", tel(JeuRoute.route(JeuRoute.JONCTION)), EtatEcrans())
+    @Test fun sansTrajet() = repos("sans trajet", tel(JeuRoute.route(voiture = arretee)), EtatEcrans())
+    @Test fun guidage() = repos("guidage", tel(JeuRoute.route(JeuRoute.LOIN, voiture = arretee)), EtatEcrans())
+    @Test fun virage() = repos("virage", tel(JeuRoute.route(JeuRoute.JONCTION, voiture = arretee)), EtatEcrans())
     @Test fun telemetrie() = repos("télémétrie", FaussesPortes(Jeu.LECTURE), EtatEcrans(Onglet.Telemetrie))
     @Test fun diagnostic() = repos("diagnostic", FaussesPortes(Jeu.DEFAUTS), EtatEcrans(Onglet.Diagnostic))
     @Test fun carnet() = repos("carnet", FaussesPortes(Jeu.CONTACT), EtatEcrans(Onglet.Carnet))
