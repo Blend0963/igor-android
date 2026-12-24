@@ -207,7 +207,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     /** À l'approche d'un radar : le rouge derrière la vitesse s'ajoute à la lueur du trajet. */
     @Test fun lueurRadar() {
-        val r = JeuRoute.route(simple.copy(radar = work.igor.commun.guidage.RadarTrame(400, "Radar fixe")))
+        val r = JeuRoute.route(simple.copy(radar = work.igor.commun.guidage.RadarTrame(400, "Radar fixe", 90)))
         assertTrue("le jeu d'essai n'annonce pas le radar au milieu", r.milieu.milieu is work.igor.voiture.guidage.Milieu.Radar)
         capture(tel(r), lueursFigees = true)
     }
