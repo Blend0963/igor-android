@@ -48,6 +48,8 @@ sealed interface FeuilleRappel {
         }
     }
     data class Menu(val id: String) : FeuilleRappel
+    /** « Plus tard » (croquis 205) : le repousser d'une heure, à ce soir, à demain. */
+    data class PlusTard(val id: String) : FeuilleRappel
     data class Supprimer(val id: String) : FeuilleRappel
 }
 

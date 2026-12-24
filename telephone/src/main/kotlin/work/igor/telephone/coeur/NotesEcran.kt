@@ -75,12 +75,21 @@ class NotesActions(
     /** La dictée (demande 13) : « Fini » et « Annuler ». */
     val onFiniDictee: () -> Unit = {},
     val onAnnulerDictee: () -> Unit = {},
+    /** Cocher une case d'une note qui n'est pas ouverte (la note en grand du téléphone). */
+    val onCaseDe: (String, Int) -> Unit = { _, _ -> },
     /** « Me le rappeler » : le rappel part (feuille [FeuilleNote.Rappel]). */
     val onRappeler: () -> Unit = {},
 )
 
 @Composable
 fun NotesVue(e: NotesEtat, a: NotesActions, maintenant: Long, zone: ZoneId, lecture: Boolean = false, onglets: @Composable () -> Unit = {}, dictee: VueDictee? = null) {
+    // Le téléphone (croquis 205) : la page du socle, et la note ouverte en entier par-dessus.
+    if (work.igor.telephone.page205.dansLeSocle) {
+        work.igor.telephone.page205.PageNotes(e, a, maintenant, zone, dictee)
+        e.courante?.let { n -> work.igor.telephone.page205.ParDessus(plein = true) { work.igor.telephone.page205.EcranEntier { UneNote(n, e, a, lecture, dictee) } } }
+        e.feuille?.let { FeuilleDesNotes(it, e, a, maintenant, zone) }
+        return
+    }
     Box(Modifier.fillMaxSize()) {
         val n = e.courante
         if (n == null) ListeDesNotes(e, a, maintenant, zone, onglets) else UneNote(n, e, a, lecture, dictee)

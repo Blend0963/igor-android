@@ -244,7 +244,7 @@ internal val feuilleMilieu = Color(work.igor.commun.theme.ThemeIgor.MATIERE)
 
 /** Une feuille qui monte du bas, sur un voile ; toucher le voile ferme. */
 @Composable
-internal fun Feuille(onFerme: () -> Unit, contenu: @Composable ColumnScope.() -> Unit) {
+internal fun Feuille(onFerme: () -> Unit, contenu: @Composable ColumnScope.() -> Unit) = work.igor.telephone.page205.ParDessus {
     Box(Modifier.fillMaxSize().background(work.igor.theme.Teintes.voile).clickable(remember { MutableInteractionSource() }, null, onClick = onFerme), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier.widthIn(max = READING).fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(fondFeuille)

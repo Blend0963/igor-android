@@ -34,7 +34,7 @@ class EtatAgendaTest {
     @Test fun `the week runs from Monday, the list four weeks from the chosen day`() {
         assertEquals(LocalDate.of(2026, 12, 7), e.semaine().first())
         assertEquals(LocalDate.of(2026, 12, 13), e.semaine().last())
-        assertEquals(LocalDate.of(2026, 12, 7) to LocalDate.of(2026, 12, 13), e.periode())
+        assertEquals(LocalDate.of(2026, 12, 7) to LocalDate.of(2026, 12, 14), e.periode())
         assertEquals(jeudi to jeudi.plusDays(27), e.copy(vue = VueAgenda.LISTE).periode())
     }
 

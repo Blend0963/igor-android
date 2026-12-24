@@ -59,6 +59,11 @@ class Store(context: Context) {
         set(v) { p.edit().putBoolean("accueil", v).apply() }
 
     /** « Musique entendue » (croquis 83) : le petit modèle local pendant l'écoute ; en essai au départ. */
+    /** « Vibrations » (croquis 205) : le retour tactile de l'application, sur ce téléphone ; allumé au départ. */
+    var vibrations: Boolean
+        get() = p.getBoolean("vibrations", true)
+        set(v) { p.edit().putBoolean("vibrations", v).apply(); work.igor.theme.Retour.muet = !v }
+
     var detectionMusique: work.igor.voiture.ecrans.parler.DetectionMusique
         get() = work.igor.voiture.ecrans.parler.DetectionMusique.lit(p.getString("musique-entendue", null))
         set(v) { p.edit().putString("musique-entendue", v.name).apply() }

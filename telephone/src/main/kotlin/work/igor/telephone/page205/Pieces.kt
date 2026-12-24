@@ -168,7 +168,7 @@ fun Tuile(
         if (alerte) Box(Modifier.align(Alignment.TopEnd).padding(24.u).size(13.u).clip(CircleShape).background(Tons.rouge))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.u, end = 10.u, bottom = 16.u)) {
             Text(nom, style = mots(25, Tons.clair, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail.ifBlank { " " }, style = mots(21, if (alerte) Tons.rouge else couleur ?: Tons.clair), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotBlank()) Text(detail, style = mots(21, if (alerte) Tons.rouge else couleur ?: Tons.clair), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -176,15 +176,17 @@ fun Tuile(
 /** Des boutons côte à côte, qui passent à la ligne. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Pilules(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) =
-    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.u), verticalArrangement = Arrangement.spacedBy(14.u)) { contenu() }
+fun Pilules(modifier: Modifier = Modifier, ecart: Number = 14, contenu: @Composable () -> Unit) =
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ecart.u), verticalArrangement = Arrangement.spacedBy(ecart.u)) { contenu() }
 
 /** Ce que dit une pilule : un bouton ordinaire, l'action conseillée (l'or), un choix allumé (le bleu). */
 enum class TonPilule { ORDINAIRE, FORT, CHOISI }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Pilule(texte: String, modifier: Modifier = Modifier, ton: TonPilule = TonPilule.ORDINAIRE, trait: Trait205? = null, actif: Boolean = true, onClick: () -> Unit) {
+fun Pilule(texte: String, modifier: Modifier = Modifier, ton: TonPilule = TonPilule.ORDINAIRE, trait: Trait205? = null, actif: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val rayon = 36.u
+    val vue = LocalView.current
     val encre = if (ton == TonPilule.FORT) Color(0xFF1A1408) else Tons.clair
     Row(
         modifier.height(72.u).then(when (ton) {
@@ -192,7 +194,7 @@ fun Pilule(texte: String, modifier: Modifier = Modifier, ton: TonPilule = TonPil
             TonPilule.FORT -> Modifier.plein(rayon, Brush.verticalGradient(listOf(Color(0xFFF0BD63), Color(0xFFCF9434))))
             TonPilule.CHOISI -> Modifier.choisi(rayon, Tons.bleu)
         }).alpha(if (actif) 1f else .45f).semantics { if (ton == TonPilule.CHOISI) selected = true }
-            .clickable(enabled = actif, role = Role.Button, onClick = onClick).padding(horizontal = 30.u),
+            .combinedClickable(enabled = actif, role = Role.Button, onLongClick = onLong?.let { f -> { Haptics.long(vue); f() } }, hapticFeedbackEnabled = false, onClick = onClick).padding(horizontal = 30.u),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.u, Alignment.CenterHorizontally),
     ) {
         if (trait != null) Picto(trait, encre, 28.u)

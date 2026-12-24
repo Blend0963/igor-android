@@ -538,21 +538,21 @@ class MainActivity : FragmentActivity() {
         val igorSport = remember { IgorSport.presente(applicationContext) }
         val ongletsMontre = remember(carnet) {
             listOf(
-                ExtraPage(ONGLET_SANTE, "Santé") { visible -> work.igor.telephone.montre.SanteOnglet(carnet, visible) },
+                ExtraPage(ONGLET_SANTE, "Santé", redessinee = true) { visible -> work.igor.telephone.montre.SanteOnglet(carnet, visible) },
                 ExtraPage(ONGLET_SPORT, "Sport") { visible -> work.igor.telephone.montre.SportOnglet(carnet, visible) },
             )
         }
         // Agenda et Notes, juste après Sport (chantier « agenda et notes », PagesTableau.kt).
         val ongletsCoeur = remember {
             listOf(
-                ExtraPage(ONGLET_AGENDA, "Agenda") { visible ->
+                ExtraPage(ONGLET_AGENDA, "Agenda", redessinee = true) { visible ->
                     work.igor.telephone.coeur.AgendaOnglet(visible, demandesCoeur.enAttente?.takeIf { it.ouverture.agenda }, demandesCoeur::servie)
                 },
-                ExtraPage(ONGLET_NOTES, "Notes") { visible ->
+                ExtraPage(ONGLET_NOTES, "Notes", redessinee = true) { visible ->
                     work.igor.telephone.coeur.NotesOnglet(visible, demandesCoeur.enAttente?.takeIf { it.ouverture.ouvre is work.igor.commun.Ouvre.Note }, demandesCoeur::servie)
                 },
-                ExtraPage(ONGLET_BOURSE, "Bourse") { visible -> work.igor.telephone.coeur.BourseOnglet(visible) },
-                ExtraPage(ONGLET_ACTUALITES, "Actualités") { visible -> work.igor.telephone.coeur.ActualitesOnglet(visible) },
+                ExtraPage(ONGLET_BOURSE, "Bourse", redessinee = true) { visible -> work.igor.telephone.coeur.BourseOnglet(visible) },
+                ExtraPage(ONGLET_ACTUALITES, "Actualités", redessinee = true) { visible -> work.igor.telephone.coeur.ActualitesOnglet(visible) },
             )
         }
         val lines by House.talk.lines.collectAsState()
@@ -766,6 +766,129 @@ class MainActivity : FragmentActivity() {
                 banque = board?.views.orEmpty().flatMap { work.igor.commun.ecran.OngletsTelephone.cartes(it) }.filterIsInstance<work.igor.commun.BankCard>().firstOrNull()?.links?.firstOrNull()?.let { l -> { go(l.go) } },
             )
         }
+        // Les réglages : une page du socle au téléphone (croquis 205), un écran ailleurs.
+        val reglages: @Composable () -> Unit = {
+            val montre by work.igor.telephone.montre.Montre.etat.collectAsState()
+            val etatMontre = montre.nom?.let { n -> listOfNotNull(n, montre.batterie?.let { "$it %" }).joinToString(" · ") }
+            @Suppress("UNUSED_EXPRESSION") settingsTick
+            val ctx = this@MainActivity
+            val st = Store(applicationContext)
+            val info = SettingsInfo(
+                site = st.saved?.host, device = me?.name, role = me?.role ?: st.role,
+                version = packageManager.getPackageInfo(packageName, 0).versionName ?: "",
+                lock = AppLock.mode(ctx), biometric = AppLock.biometricAvailable(ctx),
+                connection = st.connection, connectionStatus = linkStatus.text,
+                notifications = Notices.allowed(ctx), fullScreen = Notices.fullScreenAllowed(ctx),
+                admin = IgorAdmin.active(ctx),
+                // La section « Tablette » (l'écran d'accueil) : dès le mode tablette (rôle, rôle de l'appairage ou vues).
+                tablet = DeviceRules.modeTablette(roleMode, tablet), home = st.homeWanted && Kiosk.homeEnabled(ctx),
+                followBrightness = followBrightness, brightness = brightness,
+                assistantReminder = if (AssistantRegles.concerne(me?.role ?: st.role)) AssistantRappel.previent(ctx) else null,
+                musique = if (kiosk) null else st.detectionMusique,
+                resumeMessages = if (!kiosk && DeviceRules.healthTab(me?.role ?: st.role, wall)) work.igor.telephone.resume.ResumePrefs.messages(ctx) else null,
+                accesNotifications = work.igor.telephone.actions.Abilities.listenerGranted(ctx),
+                accueil = if (DeviceRules.modeTablette(roleMode, tablet)) Kiosk.etat(ctx) else null,
+                // « Assistant prêt / pas prêt » : relu à chaque retour devant (onResume relance settingsTick).
+                assistant = if (AssistantRegles.concerne(me?.role ?: st.role)) AssistantRappel.diagnostic(ctx) else null,
+                vibrations = if (telephone) st.vibrations else null, montre = etatMontre,
+            )
+            SettingsView(info, SettingsActions(
+                onLock = { m ->
+                    when (m) {
+                        LockMode.None -> if (!work.igor.commun.EcranAccueil.verrouRetirable(DeviceRules.modeTablette(roleMode, tablet), st.homeWanted)) say("Écran d'accueil allumé : la tablette garde un verrou. Éteignez d'abord l'écran d'accueil.") else { AppLock.setNone(ctx); settingsTick++; redessineAgendaWidget() }
+                        LockMode.Code -> screen = Screen.NewCode
+                        LockMode.Biometric -> AppLock.askBiometric(ctx, { AppLock.setBiometric(ctx); screen = Screen.Settings; settingsTick++; redessineAgendaWidget() }) { say(it) }
+                    }
+                },
+                onConnection = { on ->
+                    Connection.setEnabled(ctx, on)
+                    if (on && !Notices.allowed(ctx)) askNotifications()
+                    settingsTick++
+                },
+                onNotifications = { askNotifications() },
+                onFullScreen = {
+                    if (android.os.Build.VERSION.SDK_INT >= 34) open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+                },
+                onAdmin = { if (IgorAdmin.active(ctx)) { IgorAdmin.remove(ctx); settingsTick++ } else open(IgorAdmin.ask(ctx)) },
+                onHome = { on ->
+                    // Sans verrou, n'importe quel passant sortirait de la tablette : le choix du code s'ouvre d'abord,
+                    // puis l'écran d'accueil s'allume (NewCode).
+                    when (work.igor.commun.EcranAccueil.geste(on, verrou = AppLock.mode(ctx) != LockMode.None)) {
+                        work.igor.commun.GesteAccueil.ChoisirCode -> { accueilApresCode = true; screen = Screen.NewCode }
+                        work.igor.commun.GesteAccueil.Allumer -> { Kiosk.setWanted(ctx, true); settingsTick++ }
+                        work.igor.commun.GesteAccueil.Eteindre -> { Kiosk.setWanted(ctx, false); settingsTick++ }
+                    }
+                },
+                // « En faire l'écran d'accueil » : Igor se propose à Android (l'alias « Accueil »), puis le réglage
+                // d'Android où on le choisit ; sans verrou, le choix du code d'abord (NewCode reprend ensuite).
+                onHomeChoice = {
+                    when (work.igor.commun.EcranAccueil.geste(true, verrou = AppLock.mode(ctx) != LockMode.None)) {
+                        work.igor.commun.GesteAccueil.ChoisirCode -> { accueilApresCode = true; screen = Screen.NewCode }
+                        else -> { Kiosk.setWanted(ctx, true); settingsTick++; if (!Kiosk.ouvreReglage(ctx)) say("Ouvrez les réglages d'Android, « Applications par défaut », puis « Application d'accueil ».") }
+                    }
+                },
+                onAndroid = { open(Intent(Settings.ACTION_SETTINGS)) },
+                onFollowBrightness = { on -> Orders.setFollowBrightness(ctx, on) },
+                onDisarm = if (me?.disarm == true) ({ startActivity(Intent(ctx, DisarmActivity::class.java)) }) else null,
+                onAssistant = { open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                onAssistantReminder = { on -> AssistantRappel.previent(ctx, on); settingsTick++ },
+                onMusique = { d -> st.detectionMusique = d; settingsTick++ },
+                onResumeMessages = { on ->
+                    work.igor.telephone.resume.ResumePrefs.setMessages(ctx, on)
+                    // Allumé sans l'accès : la page d'Android qui le donne (l'écouteur est celui d'Igor, déjà déclaré).
+                    if (on && !work.igor.telephone.actions.Abilities.listenerGranted(ctx)) runCatching {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    }
+                    settingsTick++
+                },
+                onForget = onForget,
+                onVibrations = { v -> st.vibrations = v; settingsTick++ },
+                onBack = { screen = Screen.Board },
+                onBoards = if (tablet) null else ({ screen = Screen.Boards }),
+                onDevices = if (me?.admin == true && !wall) ({ screen = Screen.Devices }) else null,
+                // Réglages d'Igor : le téléphone administrateur seulement, jamais la tablette ni l'autoradio.
+                onReglages = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Reglages }) else null,
+                // Réglages du cœur : la même règle (administrateur, ni tablette ni autoradio).
+                onReglagesCoeur = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.ReglagesCoeur }) else null,
+                onModelesIa = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.ModelesIa }) else null,
+                // Mises à jour : le téléphone administrateur seulement, et seulement si le site les a (un site ancien ne dit rien).
+                onMaj = if (DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall) ({ majDepuis = Screen.Settings; screen = Screen.Maj }) else null,
+                // La montre (Igor Connect : installer, appairer, réglages) : le téléphone seulement, comme les onglets Santé et Sport.
+                onMontre = if (DeviceRules.healthTab(info.role, wall)) ({ screen = Screen.Montre }) else null,
+                onTrajets = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ trajetsPlein = false; screen = Screen.Trajets }) else null,
+                onApis = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Apis }) else null,
+                onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
+            ), positionAndCar = {
+                val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
+                val relayStatus by PositionLink.relayStatus.collectAsState(GpsRelay.Status.Off)
+                PositionAndCarSection(
+                    role = info.role, connection = info.connection,
+                    position = { PositionSettings(senderStatus, onChange = { PositionLink.refresh() }) },
+                    relay = { RelaySettings(relayStatus, onChange = { PositionLink.refresh() }) },
+                )
+            }, modeDegrade = { work.igor.telephone.horsligne.CleDegradeeSection(me?.role, me?.admin == true && !wall) },
+                transportsFavoris = { if (!wall) TransportsFavorisSection(work.igor.telephone.widgets.MagasinFavorisApp.de(this@MainActivity)) },
+                position = if (DeviceRules.sendsOwnPosition(info.role)) ({
+                    val etat by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
+                    PositionSettings(etat, onChange = { PositionLink.refresh() })
+                }) else null)
+        }
+        // Les écrans à part du croquis 205 : ils s'ouvrent dans le socle, leur case de « Tout » est leur sortie.
+        val part: work.igor.telephone.page205.PageSocle? = if (!telephone) null else {
+            val t = work.igor.telephone.page205.Traits205; val ferme = { screen = Screen.Board }
+            fun page(cle: String, titre: String, trait: work.igor.telephone.page205.Trait205, lueur: androidx.compose.ui.graphics.Color? = null, contenu: @Composable () -> Unit) =
+                work.igor.telephone.page205.PageSocle("igor:part:$cle", titre, trait, lueurs.urgence ?: lueur, horsOnglets = true, retour = ferme) { contenu() }
+            when (screen) {
+                Screen.Meteo -> page("meteo", "Météo", t.nuage, androidx.compose.ui.graphics.Color(58, 96, 132)) { key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = ferme) } }
+                Screen.Settings -> page("reglages", "Réglages", t.reglages) { reglages() }
+                Screen.Coeur -> {
+                    val o = if (coeurDepart in OngletCoeur.visibles(me?.admin == true)) coeurDepart else OngletCoeur.FILS
+                    val (titre, trait) = when (o) { OngletCoeur.FILS -> "Conversations" to t.bulle; OngletCoeur.MEMOIRE -> "Mémoire" to t.couches; OngletCoeur.RAPPELS -> "Rappels" to t.cloche; OngletCoeur.COUTS -> "Coûts" to t.depenses }
+                    page("coeur:$o", titre, trait) { key(o) { CoeurPage(o, admin = me?.admin == true, onRetour = ferme, onNote = { id -> demandesCoeur.demander(OuvertureDemandee(Ouverture(work.igor.commun.Ouvre.Note(id), false))) }) } }
+                }
+                else -> null
+            }
+        }
         val ecranTelephone: @Composable (work.igor.commun.Board?) -> Unit = { b ->
             // Tant que le tableau n'est pas lu, sa page attend parmi celles de l'application.
             val attente = if (b != null) emptyList() else listOf(ExtraPage(ONGLET_MAISON, "Maison") { Waiting(problem) { House.reload(this@MainActivity) } })
@@ -775,13 +898,16 @@ class MainActivity : FragmentActivity() {
                     work.igor.telephone.page205.PageReveil(suivi, envCourant, visible) { s -> work.igor.telephone.page205.lanceMinuteur(this@MainActivity, s)?.let(::dire) }
                 })
             }
-            val ailleurs = here != null && landing != null && here.board != landing?.board
+            val ailleurs = part == null && here != null && landing != null && here.board != landing?.board
             work.igor.telephone.page205.EcranTelephone(
-                board = b, autre = if (ailleurs) shownBoard else null, courante = if (b == null) pageAttente else here?.view ?: b.tabs.firstOrNull()?.path ?: "",
-                onPage = { p -> if (b == null) pageAttente = p else trail = way?.at(p) }, retour = { trail = way?.back() }, env = env, fraicheur = if (b == null) work.igor.commun.Freshness.Live else freshness, avis = notice,
+                board = b, autre = if (ailleurs) shownBoard else null, courante = part?.cle ?: if (b == null) pageAttente else here?.view ?: b.tabs.firstOrNull()?.path ?: "",
+                onPage = { p ->
+                    if (part != null) { screen = Screen.Board; if (b == null) pageAttente = p else trail = landing?.let { Trail.of(Place(it.board, p)) } }
+                    else if (b == null) pageAttente = p else trail = way?.at(p)
+                }, retour = { trail = way?.back() }, env = env, fraicheur = if (b == null) work.igor.commun.Freshness.Live else freshness, avis = notice,
                 appli = attente + pagesAppli, sorties = sorties, lueurs = lueurs, onDemander = { voletOuvert = true; startActivity(Intent(this@MainActivity, AskActivity::class.java)) }, barreVisible = !voletOuvert, retourActif = screen == Screen.Board && sheet == null,
-                onAccueil = { p -> landing?.let { trail = Trail.of(Place(it.board, p)) } ?: run { pageAttente = p } },
-                aPart = reveils,
+                onAccueil = { p -> if (part != null) screen = Screen.Board; landing?.let { trail = Trail.of(Place(it.board, p)) } ?: run { pageAttente = p } },
+                aPart = reveils + listOfNotNull(part),
                 dessus = {
                     val lampe = sheet?.takeIf { !toutRegler && work.igor.telephone.page205.aSaFiche(states[it.entity]) }
                     FicheLampe(lampe, states[lampe?.entity], env.onCall, onTout = { toutRegler = true }, onFermer = { sheet = null })
@@ -799,7 +925,7 @@ class MainActivity : FragmentActivity() {
             val recul = work.igor.theme.partGlissante(if (enMouvement && !aCoteTot && sheet?.entity?.let(states::get)?.let { !telephone || toutRegler || !work.igor.telephone.page205.aSaFiche(it) } == true) 1f else 0f, work.igor.commun.theme.Mouvement.FEUILLE_MS)
             // La tablette : l'écran se floute sous la feuille ouverte à droite.
             val flou = work.igor.theme.partGlissante(if (aCoteTot && sheet?.entity?.let(states::get) != null) 1f else 0f, work.igor.commun.theme.Mouvement.ETAT_MS)
-            PageQuiGlisse(screen, profondeur(screen), actif = enMouvement, Modifier.fillMaxSize().then(if (aCoteTot) Modifier.floueSousFeuille { flou.value } else Modifier).graphicsLayer {
+            PageQuiGlisse(if (part != null) Screen.Board else screen, if (part != null) 0 else profondeur(screen), actif = enMouvement, Modifier.fillMaxSize().then(if (aCoteTot) Modifier.floueSousFeuille { flou.value } else Modifier).graphicsLayer {
                 val r = work.igor.commun.theme.Mouvement.echelleSousFeuille(recul.value)
                 if (r != 1f) { scaleX = r; scaleY = r; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.3f) }
             }) { androidx.compose.runtime.CompositionLocalProvider(work.igor.theme.LocalFondPose provides true, work.igor.telephone.page205.LocalLueurSocle provides lueurSocle) {
@@ -808,7 +934,7 @@ class MainActivity : FragmentActivity() {
                 autoradio != null && screen == Screen.Board -> work.igor.telephone.voiture.DemarrageAutoradioEcran(autoradio)
                 // La tablette et le mur : l'attente d'avant (rien d'autre à y montrer).
                 b == null && screen == Screen.Board && wall -> Waiting(problem) { House.reload(this@MainActivity) }
-                b == null && screen == Screen.Board && telephone -> ecranTelephone(null)
+                b == null && (screen == Screen.Board || part != null) && telephone -> ecranTelephone(null)
                 b == null && screen == Screen.Board -> BoardView(
                     // Aucun état montré ici : rien à dire de leur fraîcheur (la page Maison dit ce qui se passe).
                     SANS_TABLEAU, pageAttente, { pageAttente = it }, env, work.igor.commun.Freshness.Live, notice,
@@ -826,104 +952,7 @@ class MainActivity : FragmentActivity() {
                     extras = rememberExtrasConversation(::dire),
                     pieces = remember { work.igor.telephone.coeur.pieces.PiecesTelephone.actions(this@MainActivity) { t -> scope.launch { House.talk.say(t) } } },
                 )
-                screen == Screen.Settings -> {
-                    @Suppress("UNUSED_EXPRESSION") settingsTick
-                    val ctx = this@MainActivity
-                    val st = Store(applicationContext)
-                    val info = SettingsInfo(
-                        site = st.saved?.host, device = me?.name, role = me?.role ?: st.role,
-                        version = packageManager.getPackageInfo(packageName, 0).versionName ?: "",
-                        lock = AppLock.mode(ctx), biometric = AppLock.biometricAvailable(ctx),
-                        connection = st.connection, connectionStatus = linkStatus.text,
-                        notifications = Notices.allowed(ctx), fullScreen = Notices.fullScreenAllowed(ctx),
-                        admin = IgorAdmin.active(ctx),
-                        // La section « Tablette » (l'écran d'accueil) : dès le mode tablette (rôle, rôle de l'appairage ou vues).
-                        tablet = DeviceRules.modeTablette(roleMode, tablet), home = st.homeWanted && Kiosk.homeEnabled(ctx),
-                        followBrightness = followBrightness, brightness = brightness,
-                        assistantReminder = if (AssistantRegles.concerne(me?.role ?: st.role)) AssistantRappel.previent(ctx) else null,
-                        musique = if (kiosk) null else st.detectionMusique,
-                        resumeMessages = if (!kiosk && DeviceRules.healthTab(me?.role ?: st.role, wall)) work.igor.telephone.resume.ResumePrefs.messages(ctx) else null,
-                        accesNotifications = work.igor.telephone.actions.Abilities.listenerGranted(ctx),
-                        accueil = if (DeviceRules.modeTablette(roleMode, tablet)) Kiosk.etat(ctx) else null,
-                        // « Assistant prêt / pas prêt » : relu à chaque retour devant (onResume relance settingsTick).
-                        assistant = if (AssistantRegles.concerne(me?.role ?: st.role)) AssistantRappel.diagnostic(ctx) else null,
-                    )
-                    SettingsView(info, SettingsActions(
-                        onLock = { m ->
-                            when (m) {
-                                LockMode.None -> if (!work.igor.commun.EcranAccueil.verrouRetirable(DeviceRules.modeTablette(roleMode, tablet), st.homeWanted)) say("Écran d'accueil allumé : la tablette garde un verrou. Éteignez d'abord l'écran d'accueil.") else { AppLock.setNone(ctx); settingsTick++; redessineAgendaWidget() }
-                                LockMode.Code -> screen = Screen.NewCode
-                                LockMode.Biometric -> AppLock.askBiometric(ctx, { AppLock.setBiometric(ctx); screen = Screen.Settings; settingsTick++; redessineAgendaWidget() }) { say(it) }
-                            }
-                        },
-                        onConnection = { on ->
-                            Connection.setEnabled(ctx, on)
-                            if (on && !Notices.allowed(ctx)) askNotifications()
-                            settingsTick++
-                        },
-                        onNotifications = { askNotifications() },
-                        onFullScreen = {
-                            if (android.os.Build.VERSION.SDK_INT >= 34) open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
-                        },
-                        onAdmin = { if (IgorAdmin.active(ctx)) { IgorAdmin.remove(ctx); settingsTick++ } else open(IgorAdmin.ask(ctx)) },
-                        onHome = { on ->
-                            // Sans verrou, n'importe quel passant sortirait de la tablette : le choix du code s'ouvre d'abord,
-                            // puis l'écran d'accueil s'allume (NewCode).
-                            when (work.igor.commun.EcranAccueil.geste(on, verrou = AppLock.mode(ctx) != LockMode.None)) {
-                                work.igor.commun.GesteAccueil.ChoisirCode -> { accueilApresCode = true; screen = Screen.NewCode }
-                                work.igor.commun.GesteAccueil.Allumer -> { Kiosk.setWanted(ctx, true); settingsTick++ }
-                                work.igor.commun.GesteAccueil.Eteindre -> { Kiosk.setWanted(ctx, false); settingsTick++ }
-                            }
-                        },
-                        // « En faire l'écran d'accueil » : Igor se propose à Android (l'alias « Accueil »), puis le réglage
-                        // d'Android où on le choisit ; sans verrou, le choix du code d'abord (NewCode reprend ensuite).
-                        onHomeChoice = {
-                            when (work.igor.commun.EcranAccueil.geste(true, verrou = AppLock.mode(ctx) != LockMode.None)) {
-                                work.igor.commun.GesteAccueil.ChoisirCode -> { accueilApresCode = true; screen = Screen.NewCode }
-                                else -> { Kiosk.setWanted(ctx, true); settingsTick++; if (!Kiosk.ouvreReglage(ctx)) say("Ouvrez les réglages d'Android, « Applications par défaut », puis « Application d'accueil ».") }
-                            }
-                        },
-                        onAndroid = { open(Intent(Settings.ACTION_SETTINGS)) },
-                        onFollowBrightness = { on -> Orders.setFollowBrightness(ctx, on) },
-                        onDisarm = if (me?.disarm == true) ({ startActivity(Intent(ctx, DisarmActivity::class.java)) }) else null,
-                        onAssistant = { open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-                        onAssistantReminder = { on -> AssistantRappel.previent(ctx, on); settingsTick++ },
-                        onMusique = { d -> st.detectionMusique = d; settingsTick++ },
-                        onResumeMessages = { on ->
-                            work.igor.telephone.resume.ResumePrefs.setMessages(ctx, on)
-                            // Allumé sans l'accès : la page d'Android qui le donne (l'écouteur est celui d'Igor, déjà déclaré).
-                            if (on && !work.igor.telephone.actions.Abilities.listenerGranted(ctx)) runCatching {
-                                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                            }
-                            settingsTick++
-                        },
-                        onForget = onForget,
-                        onBack = { screen = Screen.Board },
-                        onBoards = if (tablet) null else ({ screen = Screen.Boards }),
-                        onDevices = if (me?.admin == true && !wall) ({ screen = Screen.Devices }) else null,
-                        // Réglages d'Igor : le téléphone administrateur seulement, jamais la tablette ni l'autoradio.
-                        onReglages = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Reglages }) else null,
-                        // Réglages du cœur : la même règle (administrateur, ni tablette ni autoradio).
-                        onReglagesCoeur = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.ReglagesCoeur }) else null,
-                        onModelesIa = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.ModelesIa }) else null,
-                        // Mises à jour : le téléphone administrateur seulement, et seulement si le site les a (un site ancien ne dit rien).
-                        onMaj = if (DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall) ({ majDepuis = Screen.Settings; screen = Screen.Maj }) else null,
-                        // La montre (Igor Connect : installer, appairer, réglages) : le téléphone seulement, comme les onglets Santé et Sport.
-                        onMontre = if (DeviceRules.healthTab(info.role, wall)) ({ screen = Screen.Montre }) else null,
-                        onTrajets = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ trajetsPlein = false; screen = Screen.Trajets }) else null,
-                        onApis = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Apis }) else null,
-                        onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
-                    ), positionAndCar = {
-                        val senderStatus by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
-                        val relayStatus by PositionLink.relayStatus.collectAsState(GpsRelay.Status.Off)
-                        PositionAndCarSection(
-                            role = info.role, connection = info.connection,
-                            position = { PositionSettings(senderStatus, onChange = { PositionLink.refresh() }) },
-                            relay = { RelaySettings(relayStatus, onChange = { PositionLink.refresh() }) },
-                        )
-                    }, modeDegrade = { work.igor.telephone.horsligne.CleDegradeeSection(me?.role, me?.admin == true && !wall) },
-                        transportsFavoris = { if (!wall) TransportsFavorisSection(work.igor.telephone.widgets.MagasinFavorisApp.de(this@MainActivity)) })
-                }
+                screen == Screen.Settings && !telephone -> reglages()
                 screen == Screen.Boards -> BoardsView(boardList, boardsProblem, here?.board, onOpen = { go(Go.Board(it.urlPath, null)) }, onBack = { screen = Screen.Settings })
                 screen == Screen.NewCode -> NewCode(onDone = { choisi ->
                     if (work.igor.commun.EcranAccueil.allumerApresCode(accueilApresCode, choisi)) {
@@ -937,7 +966,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Devices -> DevicesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Reglages -> ReglagesPage(this@MainActivity, onBack = { screen = Screen.Settings }, onChooseLock = { screen = Screen.Settings })
                 screen == Screen.Maj -> MajPage(this@MainActivity, onBack = { screen = majDepuis }, onChooseLock = { screen = Screen.Settings })
-                screen == Screen.Coeur -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board },
+                screen == Screen.Coeur && !telephone -> CoeurPage(coeurDepart, admin = me?.admin == true, onRetour = { screen = Screen.Board },
                     onNote = { id -> demandesCoeur.demander(OuvertureDemandee(Ouverture(work.igor.commun.Ouvre.Note(id), false))) })
                 screen == Screen.Reveil -> ReveilPage(onRetour = { screen = Screen.Board })
                 screen == Screen.ReglagesCoeur -> ReglagesCoeurPage(this@MainActivity, onRetour = { screen = Screen.Settings })
@@ -947,7 +976,7 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Bourse -> work.igor.telephone.bourse.BoursePage(onRetour = { screen = Screen.Board })
                 screen == Screen.Trajets -> key(trajetsPlein, trajetsFin) { work.igor.telephone.voiture.TrajetsPage(trajetsPlein, onRetour = { screen = Screen.Settings }, finA = trajetsFin) }
                 screen == Screen.Apis -> work.igor.telephone.coeur.ApisPage(onRetour = { screen = Screen.Settings })
-                screen == Screen.Meteo -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
+                screen == Screen.Meteo && !telephone -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
                 telephone && b != null -> ecranTelephone(b)
                 else -> (shownBoard ?: b)?.let { vu -> key(here?.board) { BoardView(
                     vu, here?.view ?: vu.tabs.firstOrNull()?.path ?: "", { v -> trail = way?.at(v) }, env, freshness, notice,

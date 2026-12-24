@@ -48,14 +48,23 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
 
     val id = ouvert
     if (id != null) {
-        FilPage(id, proprietaire = proprietaire, onRetour = { ouvert = null; relis() }, onSupprime = { ouvert = null; relis() })
-        return
+        // Le téléphone (croquis 205) : le fil s'ouvre en entier par-dessus la page.
+        if (work.igor.telephone.page205.dansLeSocle) work.igor.telephone.page205.ParDessus(plein = true) {
+            work.igor.telephone.page205.EcranEntier { FilPage(id, proprietaire = proprietaire, onRetour = { ouvert = null; relis() }, onSupprime = { ouvert = null; relis() }) }
+        } else {
+            FilPage(id, proprietaire = proprietaire, onRetour = { ouvert = null; relis() }, onSupprime = { ouvert = null; relis() })
+            return
+        }
     }
     LaunchedEffect(e.recherche) { delay(if (e.recherche.isEmpty()) 0 else 350); relis() }
     LaunchedEffect(e.fils?.any { it.enCours } == true) {
         while (e.fils?.any { it.enCours } == true) { delay(15_000); relis() }
     }
     BackHandler(enabled = e.feuille != null) { e = e.copy(feuille = null) }
+    // La dernière conversation, lue pour ses derniers mots (croquis 205).
+    var dernier by remember { mutableStateOf<work.igor.commun.coeur.Fil?>(null) }
+    val une = e.fils?.maxByOrNull { it.maj }?.takeIf { work.igor.telephone.page205.dansLeSocle && e.recherche.isBlank() }
+    LaunchedEffect(une?.id, une?.maj, une?.enCours) { if (une != null && !une.enCours) appelCoeur(ctx) { ClientFilsDe(it).lit(une.id) }.onSuccess { dernier = it } }
 
     FilsListeVue(e, FilsActions(
         onRetour = onRetour,
@@ -66,6 +75,15 @@ fun FilsPage(onRetour: () -> Unit, proprietaire: Boolean, onglets: @Composable (
         onCreer = { e = e.creer() },
         onFeuille = { e = e.copy(feuille = it) },
         onActualiser = { relis() },
+        onRappeler = if (proprietaire) ({ f -> e = e.copy(feuille = FeuilleFils.Rappel(f.id), dit = null) }) else null,
+        onRappel = { fil, quand ->
+            val texte = "Reprendre « ${e.fil(fil)?.titre ?: "la conversation"} »".take(work.igor.commun.coeur.ClientRappels.TEXTE_MAX)
+            e = e.copy(occupe = true, feuille = null)
+            scope.launch {
+                appelCoeur(ctx) { work.igor.commun.coeur.ClientRappels(it.porte()).cree(work.igor.commun.coeur.NouveauRappel(texte, quand)) }
+                    .fold({ e = e.copy(occupe = false, dit = "Rappel créé.") }, { e = e.copy(occupe = false, dit = it.enMots()) })
+            }
+        },
         onCommencer = {
             val f = e.feuille as? FeuilleFils.Creer ?: return@FilsActions
             e = e.copy(occupe = true)

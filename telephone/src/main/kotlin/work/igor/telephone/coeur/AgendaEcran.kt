@@ -218,7 +218,7 @@ private fun LigneAgenda(o: OccurrenceAgenda, e: AgendaEtat, zone: ZoneId, hauteu
 }
 
 @Composable
-private fun FeuilleDeLAgenda(f: FeuilleAgenda, e: AgendaEtat, a: AgendaActions, zone: ZoneId) {
+internal fun FeuilleDeLAgenda(f: FeuilleAgenda, e: AgendaEtat, a: AgendaActions, zone: ZoneId) {
     val ferme = { a.onFeuille(null) }
     Feuille(ferme) {
         when (f) {
@@ -419,7 +419,7 @@ fun AgendaPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visib
     // La maison revenue (application sans la maison) : l'agenda se relit.
     LaunchedEffect(Unit) { work.igor.telephone.House.retours.collect { relis() } }
 
-    AgendaVue(e, AgendaActions(
+    val gestes = AgendaActions(
         onRetour = onRetour,
         onVue = { v ->
             PrefsAgenda.garde(ctx, v, e.masques)
@@ -450,7 +450,12 @@ fun AgendaPage(onRetour: () -> Unit, onglets: @Composable () -> Unit = {}, visib
             val serie = e.occurrence(f.id)?.recurrent == true
             geste("Supprimé.") { it.supprime(f.id, if (serie) f.portee else Portee.SERIE) }
         },
-    ), LocalDate.now(e.zone()), onglets)
+    )
+    // Le téléphone (croquis 205), sinon la vue d'avant.
+    if (work.igor.telephone.page205.dansLeSocle) {
+        work.igor.telephone.page205.PageAgenda(e, gestes, LocalDate.now(e.zone()))
+        e.feuille?.let { FeuilleDeLAgenda(it, e, gestes, e.zone()) }
+    } else AgendaVue(e, gestes, LocalDate.now(e.zone()), onglets)
 }
 
 private const val INTROUVABLE = "Cet événement n'est plus dans l'agenda."

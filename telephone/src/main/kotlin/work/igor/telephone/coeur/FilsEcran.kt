@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.commun.coeur.ChoixModele
 import work.igor.commun.coeur.EffortFil
+import work.igor.commun.coeur.Fil
 import work.igor.commun.coeur.FilResume
 import work.igor.commun.coeur.LibelleModele
 import work.igor.commun.coeur.MemoireFil
@@ -81,6 +82,9 @@ class FilsActions(
     val onRenommer: () -> Unit = {},
     val onSupprimer: () -> Unit = {},
     val onActualiser: () -> Unit = {},
+    /** « Me le rappeler » : null si cet appareil n'a pas les rappels. */
+    val onRappeler: ((FilResume) -> Unit)? = null,
+    val onRappel: (String, Long) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -89,7 +93,15 @@ fun FilsListeVue(
     /** Le propriétaire : Igor Code se propose. */
     proprietaire: Boolean,
     onglets: @Composable () -> Unit = {},
+    /** Le dernier fil, ses messages lus (croquis 205) ; null : pas encore. */
+    dernier: Fil? = null,
 ) {
+    // Le téléphone (croquis 205) : la page du socle, les mêmes feuilles.
+    if (work.igor.telephone.page205.dansLeSocle) {
+        work.igor.telephone.page205.PageConversations(e, dernier, a, maintenant, zone)
+        e.feuille?.let { FeuilleDesFils(it, e, a, proprietaire) }
+        return
+    }
     Box(Modifier.fillMaxSize()) {
         PageCoeur {
             EnteteCoeur("Fils", a.onRetour)
@@ -168,6 +180,14 @@ private fun FeuilleDesFils(f: FeuilleFils, e: FilsEtat, a: FilsActions, propriet
                 Spacer(Modifier.height(8.dp))
                 LigneMenu("Renommer") { a.onFeuille(FeuilleFils.Renommer(f.id, fil?.titre ?: "")) }
                 LigneMenu("Supprimer le fil…", danger = true) { a.onFeuille(FeuilleFils.Supprimer(f.id)) }
+            }
+            is FeuilleFils.Rappel -> {
+                val maintenant = System.currentTimeMillis(); val zone = ZoneId.systemDefault()
+                TitreFeuille("Me le rappeler", "« ${e.fil(f.id)?.titre ?: "Cette conversation"} » : vos téléphones sonneront.")
+                Spacer(Modifier.height(6.dp))
+                RappelDeNote.choix(maintenant, zone).forEach { c ->
+                    RappelDeNote.quand(c, maintenant, zone)?.let { t -> LigneMenu(c.titre, sous = java.time.Instant.ofEpochMilli(t).atZone(zone).let { z -> "%02d:%02d".format(z.hour, z.minute) }) { a.onRappel(f.id, t) } }
+                }
             }
             is FeuilleFils.Renommer -> {
                 TitreFeuille("Renommer", "Le nom se voit dans la liste, ici et sur vos autres écrans. Laissez vide : Igor le choisit.")

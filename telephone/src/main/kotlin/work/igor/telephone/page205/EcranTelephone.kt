@@ -143,6 +143,7 @@ fun EcranTelephone(
     // Une sous-vue du tableau (le schéma du réseau…), ou un autre tableau : seule, avec son retour.
     val sousVue: View? = if (autre == null) board?.view(courante)?.takeIf { v -> pages.none { it.second.cle == v.path } } else null
     val seule = when {
+        autre != null && autre.estLaBanque() -> PageSocle(AUTRE_TABLEAU, "Banque", Traits205.depenses, lueurs.urgence ?: lueurDe(RolePage.BANQUE), horsOnglets = true, retour = retour) { PageBanque(autre, courante, onPage, env) }
         autre != null -> PageSocle(AUTRE_TABLEAU, autre.title, Traits205.grille, lueurs.urgence, horsOnglets = true, retour = retour) {
             PageExistante { BoardView(autre, courante, onPage, env, Freshness.Live, showTabs = autre.tabs.size > 1) }
         }

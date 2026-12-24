@@ -29,9 +29,10 @@ object GrilleAgenda {
         return generateSequence(premier) { it.plusDays(7) }.takeWhile { it <= dernier }.map(::semaine).toList()
     }
 
-    /** Ce qui est demandé au site pour une vue (le Jour lit sa semaine, pour le bandeau des sept jours). */
+    /** Ce qui est demandé au site pour une vue (le Jour lit sa semaine, pour le bandeau des sept jours, et le lendemain du dimanche). */
     fun periode(vue: VueAgenda, jour: LocalDate): Pair<LocalDate, LocalDate> = when (vue) {
-        VueAgenda.JOUR, VueAgenda.SEMAINE -> semaine(jour).let { it.first() to it.last() }
+        VueAgenda.JOUR -> semaine(jour).let { it.first() to it.last().plusDays(1) }
+        VueAgenda.SEMAINE -> semaine(jour).let { it.first() to it.last() }
         VueAgenda.MOIS -> mois(jour).let { it.first().first() to it.last().last() }
         VueAgenda.LISTE -> jour to jour.plusDays(27)
     }
