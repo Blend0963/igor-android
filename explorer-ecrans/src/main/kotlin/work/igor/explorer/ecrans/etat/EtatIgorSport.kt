@@ -97,6 +97,8 @@ class EtatIgorSport(
 
     /** Chercher un lieu (« Où courir ? ») : les réponses d'igor-geo. */
     val recherche = MutableStateFlow<List<Pair<String, PointGeo>>>(emptyList())
+    /** Chercher un lieu de sport : posé par l'écran de la carte, qui tient le moteur ; null : pas encore là. */
+    internal var chercheur: (suspend (String) -> Unit)? = null
     /** Le centre demandé à la main (un lieu cherché) ; sinon le centre de la caméra. */
     internal val centreDemande = MutableStateFlow<PointGeo?>(null)
     /** La vue reste où elle est quand le choix se ferme (la séance s'ouvre : c'est elle qui prend la caméra). */

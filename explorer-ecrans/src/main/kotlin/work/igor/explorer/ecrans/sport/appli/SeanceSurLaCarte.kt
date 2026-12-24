@@ -49,7 +49,7 @@ import work.igor.explorer.ecrans.ui.Texte
 internal fun SuiviSeanceSurCarte(explorer: ExplorerEtat, moteur: MoteurAppliSport, e: EtatCarteSport) {
     val camera by explorer.carte.camera.collectAsState()
     val pas = Bornes.pasSelonZoom(camera?.zoom)
-    LaunchedEffect(e, pas) { moteur.redessine(camera?.zoom) }
+    LaunchedEffect(e, pas, e.options) { moteur.redessine(camera?.zoom) }
     // Toucher une borne ou la carte ailleurs (le reste des touches va à la carte Sport, comme avant).
     LaunchedEffect(e) { explorer.touches.collect { t -> moteur.touche(t) } }
     // La relecture avance avec les images de l'écran.
@@ -58,48 +58,6 @@ internal fun SuiviSeanceSurCarte(explorer: ExplorerEtat, moteur: MoteurAppliSpor
         var avant = withFrameMillis { it }
         while (e.survolActif && !e.survolPause) {
             withFrameMillis { t -> moteur.avanceRelecture(t - avant); avant = t }
-        }
-    }
-}
-
-/** Les boutons de la carte pendant une séance : satellite, 3D, recadrer sur le tracé, relecture (▶ / ■). */
-@Composable
-internal fun BoutonsSeance(explorer: ExplorerEtat, moteur: MoteurAppliSport, e: EtatCarteSport?, modifier: Modifier = Modifier) {
-    val reglages by explorer.carte.reglages.collectAsState()
-    val en3d by explorer.carte.en3d.collectAsState()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Le satellite est celui de la carte (gardé, aussi dans Calques) : le retour au fond Standard garde les calques.
-        BoutonCarte(if (reglages.satellite) "Revenir au fond Mapbox" else "Vue satellite", reglages.satellite, onClick = { explorer.carte.satellite(!reglages.satellite) }) {
-            Picto("earth", if (reglages.satellite) Couleurs.texte else Couleurs.pale, 20.dp)
-        }
-        BoutonCarte(if (en3d) "Passer en 2D" else "Passer en 3D", en3d, onClick = explorer.carte::basculeVue3d) {
-            Texte(if (en3d) "3D" else "2D", taille = 14.sp, poids = FontWeight.Medium)
-        }
-        BoutonCarte("Recadrer sur le tracé", onClick = moteur::recentreTrace) {
-            val encre = Couleurs.texte
-            Canvas(Modifier.size(18.dp)) {
-                drawCircle(encre, radius = size.minDimension / 2.4f, style = Stroke(1.6.dp.toPx()))
-                drawCircle(encre, radius = size.minDimension / 9f)
-            }
-        }
-        if (e?.survol != null) BoutonCarte(if (e.survolActif) "Arrêter la relecture" else "Revoir la séance", e.survolActif, onClick = {
-            if (e.survolActif) moteur.arreteRelecture() else moteur.lanceRelecture()
-        }) { if (e.survolActif) Carre() else Triangle() }
-    }
-}
-
-/** Dans la fiche : la couleur du profil (Allure, Pouls, Altitude, Vitesse, Pente), le profil relié et les portions. */
-@Composable
-internal fun PortionsSeance(e: EtatCarteSport, moteur: MoteurAppliSport, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth()) {
-        if (e.disponibles.size > 1) Segments(e.disponibles.map { it.titre }, e.disponibles.indexOf(e.mesure), Modifier.padding(top = 12.dp)) { i ->
-            e.choisisMesure(e.disponibles[i])
-        }
-        ProfilRelie(e, Modifier.fillMaxWidth().padding(top = 8.dp).height(84.dp), onTouche = moteur::toucheProfil)
-        if (e.portions.isNotEmpty()) {
-            Section("Portions")
-            // Toucher la portion allumée l'éteint (le tracé entier revient).
-            for (q in e.portions) LignePortion(q, q == e.portionChoisie, TeintesAppli.orange) { moteur.choisisPortion(if (q == e.portionChoisie) null else q) }
         }
     }
 }

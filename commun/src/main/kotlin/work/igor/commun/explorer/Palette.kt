@@ -74,19 +74,4 @@ object PaletteExplorer {
         "showPointOfInterestLabels" to false,
         "showTransitLabels" to false,
     )
-
-    /**
-     * « Igor noir » : le thème d'origine d'Igor (avant le croquis 107), tout noir, de jour comme de nuit. Seulement sur
-     * l'écran déporté (réglage de l'autoradio « Carte de l'écran déporté »), jamais dans Explorer. Le thème
-     * « monochrome » de Mapbox, la lumière de nuit, et les couleurs de la colonne nuit d'Igor.
-     */
-    fun configNoire(): List<Pair<String, Any>> {
-        val p = NUIT
-        return listOf(
-            "lightPreset" to "night", "theme" to "monochrome", "showPointOfInterestLabels" to false, "showTransitLabels" to false,
-            "colorLand" to p.sol, "colorWater" to p.eau, "colorGreenspace" to p.vegetation, "colorRoads" to p.rue,
-            "colorTrunks" to p.grandAxe, "colorMotorways" to p.autoroute, "colorBuildings" to p.batimentHaut,
-            "colorPlaceLabels" to p.nom, "colorRoadLabels" to p.nom,
-        )
-    }
 }

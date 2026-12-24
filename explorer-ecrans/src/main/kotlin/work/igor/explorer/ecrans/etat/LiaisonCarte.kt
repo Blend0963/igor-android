@@ -10,7 +10,6 @@ import work.igor.commun.explorer.Calque
 import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.ModeSport
 import work.igor.commun.explorer.Eclairage
-import work.igor.commun.guidage.PontGuidage
 import work.igor.commun.explorer.Famille
 import work.igor.commun.explorer.Lieu
 import work.igor.commun.explorer.LieuxEnRoute
@@ -42,19 +41,17 @@ class LiaisonCarte(
         val ec = etat.carte
         // La vue satellite (gardée) : avant la lumière, pour que le premier style chargé soit déjà le bon.
         launch { ec.reglages.map { it.satellite }.distinctUntilChanged().collect { carte.vueSatellite(it) } }
-        // La lumière selon le soleil (croquis 119 : Mapbox seul, sans choix) : à la carte, et aux teintes du tracé. Sur
-        // l'écran déporté, l'autoradio peut demander « Igor noir » (PontGuidage.carteNoire) : la nuit, tout noir.
+        // La lumière selon le soleil (croquis 119 : Mapbox seul, sans choix) : à la carte, et aux teintes du tracé. L'écran
+        // déporté montre la même carte qu'Explorer, sans réglage à lui.
         launch {
             val minute = kotlinx.coroutines.flow.flow { while (true) { emit(horloge()); delay(60_000) } }
             val ici = ec.position.map { it?.point?.arrondi() }.distinctUntilChanged()
             val soleil = combine(ici, minute) { p, t -> Eclairage.AUTO.resolu(t, p, heureLocale()) }
-            val deporte = etat.trajetEnCours.debut.map { it != null }
-            val noire = combine(PontGuidage.carteNoire, deporte) { n, d -> n && d }
             // Croquis 200 : sur le téléphone, Explorer est à la nuit, à toute heure (la carte Sport garde le soleil).
             val nuitSeule = combine(androidx.compose.runtime.snapshotFlow { carte.bloc != null }, ec.mode) { b, m -> b && m != ModeCarte.SPORT }
-            combine(soleil, noire, nuitSeule) { e, n, b -> (if (n || b) Eclairage.NUIT else e) to n }
+            combine(soleil, nuitSeule) { e, b -> if (b) Eclairage.NUIT else e }
                 .distinctUntilChanged()
-                .collect { (e, n) -> carte.carteNoire(n); carte.lumiere(e); ec.lumiereMontree(e) }
+                .collect { e -> carte.lumiere(e); ec.lumiereMontree(e) }
         }
         // Les calques, le relief compris (un interrupteur, coupé à chaque ouverture).
         // Ville ou Sport (croquis 148) : avant les calques, pour que la carte règle son style d'abord.

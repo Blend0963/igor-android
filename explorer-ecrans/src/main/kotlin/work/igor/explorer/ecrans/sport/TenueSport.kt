@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -253,14 +255,15 @@ private fun Modifier.reliefSport(rayon: Dp, doux: Boolean, appui: PartAppui): Mo
     // Croquis 176 : sous le doigt, les ombres du dehors s'effacent et la pièce se creuse.
     val f = 1f - appui.part
     if (f <= 0f) return@drawBehind
-    val sombre = Color(0x85000000).let { if (f == 1f) it else it.copy(alpha = it.alpha * f) }
-    val claire = Matiere.Sport.lumiere.let { if (f == 1f) it else it.copy(alpha = it.alpha * f) }
+    // Croquis 207 : l'ombre est de la nuit d'Igor Sport, pas du noir ; la lumière vient de l'ardoise.
+    val sombre = (if (doux) Color(0xBB0C1220) else Color(0xCC0C1220)).let { if (f == 1f) it else it.copy(alpha = it.alpha * f) }
+    val claire = (if (doux) Color(0x4424304A) else Color(0x5524304A)).let { if (f == 1f) it else it.copy(alpha = it.alpha * f) }
     if (doux) {
-        ombreBoite(sombre, 4.dp.toPx(), 4.dp.toPx(), 9.dp.toPx(), 0f, r)
-        ombreBoite(claire, -3.dp.toPx(), -3.dp.toPx(), 8.dp.toPx(), 0f, r)
+        ombreBoite(sombre, 4.dp.toPx(), 5.dp.toPx(), 11.dp.toPx(), 0f, r)
+        ombreBoite(claire, -2.dp.toPx(), -2.dp.toPx(), 7.dp.toPx(), 0f, r)
     } else {
-        ombreBoite(sombre, 6.dp.toPx(), 6.dp.toPx(), 14.dp.toPx(), 0f, r)
-        ombreBoite(claire, -5.dp.toPx(), -5.dp.toPx(), 12.dp.toPx(), 0f, r)
+        ombreBoite(sombre, 6.dp.toPx(), 7.dp.toPx(), 16.dp.toPx(), 0f, r)
+        ombreBoite(claire, -3.dp.toPx(), -3.dp.toPx(), 10.dp.toPx(), 0f, r)
     }
 }.clip(RoundedCornerShape(rayon)).background(Matiere.Sport.bosse).creuxSousLeDoigt(rayon, appui, Matiere.Sport)
     .then(if (doux) Modifier else Modifier.drawBehind { lisereDeCarte(rayon.toPx().coerceAtMost(size.minDimension / 2)) })
@@ -317,10 +320,7 @@ fun Modifier.coupe(): Modifier = drawWithContent { clipRect(top = -size.width, b
 fun Modifier.pleinSport(rayon: Dp): Modifier = pleinSport(rayon, PartAppui())
 private fun Modifier.pleinSport(rayon: Dp, appui: PartAppui): Modifier = piece(appui) { enfoncee ->
     // Croquis 176 : le bouton plein s'enfonce d'un seul tenant et sa lueur s'éteint un instant sous le doigt ([enfoncee]).
-    // Un bouton bas (40 : « Ajouter », 48 : « Montre ») perd de la lueur dans le calcul du flou : elle est remise à la
-    // force mesurée sur la planche (celle du grand bouton de 52).
-    val force = (1f + (52f - size.height / density) / 12f * 0.29f).coerceIn(1f, 1.29f)
-    ombreBoite(Teintes.orange.copy(alpha = (0.78f * force).coerceAtMost(1f) * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)), 0f, 12.dp.toPx(), 24.dp.toPx(), -10.dp.toPx(), rayon.toPx().coerceAtMost(size.minDimension / 2))
+    ombreBoite(Teintes.orange.copy(alpha = 0.27f * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)), 0f, 8.dp.toPx(), 22.dp.toPx(), 0f, rayon.toPx().coerceAtMost(size.minDimension / 2))
 }.clip(RoundedCornerShape(rayon)).drawBehind {
     val un = 1.dp.toPx()
     drawRect(Brush.verticalGradient(listOf(Color(0xFFFF7A40), Color(0xFFF25A1C)), startY = un, endY = size.height - un))
@@ -328,7 +328,7 @@ private fun Modifier.pleinSport(rayon: Dp, appui: PartAppui): Modifier = piece(a
     drawRect(Color(0xFFFF7A40), Offset(0f, size.height - un), Size(size.width, un))
 }.creuxSousLeDoigt(rayon, appui, Matiere.Sport, plein = true).drawWithContent {
     drawContent()
-    refletHaut(Color(0x4DFFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2), 1.dp.toPx())
+    refletHaut(Color(0xFFFFB48E), rayon.toPx().coerceAtMost(size.minDimension / 2), 1.dp.toPx())
 }
 
 /** La discipline choisie sur le rail de la carte : un rond orange uni et sa lueur diffuse dessous. */
@@ -337,59 +337,8 @@ private fun Modifier.rondActif(appui: PartAppui): Modifier = piece(appui) { enfo
     ombreBoite(Teintes.orange.copy(alpha = 0.7f * work.igor.commun.theme.Mouvement.lueurSousLeDoigt(enfoncee)), 0f, 8.dp.toPx(), 18.dp.toPx(), -6.dp.toPx(), size.minDimension / 2)
 }.clip(CircleShape).background(TenueSport.orange).creuxSousLeDoigt(100.dp, appui, Matiere.Sport, plein = true)
 
-/** Le verre clair (« --verre-b ») : du blanc à 15 % en haut à gauche, à 4 % en bas à droite, à 160°. */
-private fun DrawScope.verreClair() {
-    val a = Math.toRadians(160.0); val dx = kotlin.math.sin(a).toFloat(); val dy = -kotlin.math.cos(a).toFloat()
-    val demi = (kotlin.math.abs(size.width * dx) + kotlin.math.abs(size.height * dy)) / 2
-    val c = Offset(size.width / 2, size.height / 2)
-    drawRect(Brush.linearGradient(listOf(Color(0x26FFFFFF), Color(0x0AFFFFFF)), Offset(c.x - dx * demi, c.y - dy * demi), Offset(c.x + dx * demi, c.y + dy * demi)))
-}
 
-/**
- * Une plaque de VERRE d'Igor Sport (un objet du casier) : le fond de la page se voit au travers, éclairci et bleuté
- * (verre clair, voile bleu, et le bleu que le verre de la planche ravive), la couleur [c] du palier part du coin haut
- * gauche ([forceHalo]) et luit autour, diffuse ; un filet, un reflet blanc qui suit le haut du contour, une ombre
- * dessous. [filetHaut] : la force du trait de couleur posé sur le bord du haut (0 : aucun).
- */
-fun Modifier.plaqueSport(rayon: Dp = 22.dp, c: Color = Color(0xFF9A948A), forceHalo: Float = 0.14f, filetHaut: Float = 0f): Modifier {
-    val forme = RoundedCornerShape(rayon)
-    return drawBehind {
-        val r = rayon.toPx().coerceAtMost(size.minDimension / 2)
-        // L'ordre de la planche : l'ombre noire passe DEVANT le halo de couleur (elle est citée la première).
-        ombreBoite(c.copy(alpha = 0.55f), 0f, 0f, 26.dp.toPx(), -8.dp.toPx(), r)
-        ombreBoite(Color(0xD1000000), 0f, 16.dp.toPx(), 30.dp.toPx(), -14.dp.toPx(), r)
-    }.drawWithContent {
-        drawContent()
-        // Le trait de couleur : à cheval sur le bord du haut, entre les deux arrondis, éteint aux deux bouts.
-        if (filetHaut > 0f) {
-            val r = rayon.toPx()
-            drawRoundRect(Brush.horizontalGradient(listOf(Color.Transparent, c.copy(alpha = filetHaut), Color.Transparent), r, size.width - r),
-                Offset(r, -1.dp.toPx()), Size((size.width - 2 * r).coerceAtLeast(0f), 1.5.dp.toPx()), CornerRadius(1.dp.toPx()))
-        }
-    }.clip(forme).drawBehind {
-        verreClair()
-        drawRect(Brush.verticalGradient(listOf(Color(0x1796B2FF), Color(0x0896B2FF))))
-        drawRect(Brush.verticalGradient(0f to Color(0x144B50AA), 0.45f to Color(0x141432A0), 1f to Color(0x141432A0)))
-        if (forceHalo > 0f) scale(1f, (0.7f * size.height) / (1.3f * size.width), Offset.Zero) {
-            drawCircle(Brush.radialGradient(0f to c.copy(alpha = forceHalo), 0.58f to Color.Transparent, center = Offset.Zero, radius = 1.3f * size.width), 1.3f * size.width, Offset.Zero)
-        }
-    }.border(1.dp, TenueSport.filet, forme).drawWithContent {
-        drawContent()
-        refletHaut(Color(0x42FFFFFF), rayon.toPx().coerceAtMost(size.minDimension / 2), 0.5.dp.toPx())
-    }
-}
 
-/**
- * La barre d'onglets : une plaque de verre qui prend le fond de la page (plus claire à gauche, plus bleue à droite, où
- * est la lueur), son filet et son reflet en haut. Elle passe aussi devant la carte du monde : elle est donc opaque, aux
- * teintes relevées sur la planche G.
- */
-fun Modifier.barreDeVerre(): Modifier = drawBehind {
-    drawRect(Brush.horizontalGradient(listOf(Color(0xFF383E4A), Color(0xFF303644), Color(0xFF2A3549))))
-    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x21000000))))
-    drawRect(Brush.horizontalGradient(listOf(Color(0xFF3E4558), Color(0xFF373E51), Color(0xFF313C5A))), Offset.Zero, Size(size.width, 1.dp.toPx()))
-    drawRect(Brush.horizontalGradient(listOf(Color(0xFF697080), Color(0xFF626A77), Color(0xFF5E697F))), Offset(0f, 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
-}
 
 /**
  * Une carte d'Igor Sport : un RELIEF bleu nuit, sans filet (deux ombres). [halo] : la couleur qui part du coin haut
@@ -433,14 +382,14 @@ private fun DrawScope.fondFlottant() {
 @Composable
 fun TitreSport(t: String, couleur: Color = TenueSport.texte, taille: TextUnit = 19.sp, modifier: Modifier = Modifier, lignes: Int = Int.MAX_VALUE, espace: TextUnit = 0.02.em) =
     Text(t.uppercase(), modifier, style = TextStyle(fontFamily = BarlowSport, fontWeight = FontWeight.SemiBold, fontStyle = FontStyle.Italic, fontSize = taille,
-        color = couleur, letterSpacing = espace, lineHeight = taille * 1.1f), maxLines = lignes, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        color = couleur, letterSpacing = espace, lineHeight = taille * if (taille.value >= 34f) 1f else if (taille.value >= 30f) 1.05f else 1.15f), maxLines = lignes, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 
 /** Une étiquette de structure : petites capitales espacées, avec son pictogramme. */
 @Composable
-fun Etiquette(t: String, modifier: Modifier = Modifier, couleur: Color = TenueSport.pale, picto: String? = null, teintePicto: Color = TenueSport.sourd, taillePicto: Dp = 15.dp, taille: TextUnit = 11.sp, espace: TextUnit = 0.18.em) =
+fun Etiquette(t: String, modifier: Modifier = Modifier, couleur: Color = TenueSport.pale, picto: String? = null, teintePicto: Color = TenueSport.sourd, taillePicto: Dp = 15.dp, taille: TextUnit = 11.sp, espace: TextUnit = 0.18.em, ligne: Float = 1.4f) =
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         picto?.let { PictoSport(it, teintePicto, taillePicto, Modifier.padding(end = 7.dp)) }
-        Text(t.uppercase(), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = taille, color = couleur, letterSpacing = espace, lineHeight = taille * 1.2f),
+        Text(t.uppercase(), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Normal, fontSize = taille, color = couleur, letterSpacing = espace, lineHeight = taille * ligne),
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 
@@ -457,13 +406,23 @@ fun Chiffre(t: String, taille: TextUnit, couleur: Color = TenueSport.texte, modi
 /** Le texte courant d'Igor Sport : Barlow. */
 @Composable
 fun Courant(t: String, couleur: Color = TenueSport.pale, taille: TextUnit = 13.sp, modifier: Modifier = Modifier, lignes: Int = Int.MAX_VALUE, poids: FontWeight = FontWeight.Normal) =
-    Text(t, modifier, style = TextStyle(fontFamily = Barlow, fontWeight = poids, fontSize = taille, color = couleur, lineHeight = taille * 1.36f), maxLines = lignes,
+    Text(t, modifier, style = TextStyle(fontFamily = Barlow, fontWeight = poids, fontSize = taille, color = couleur, lineHeight = taille * 1.4f), maxLines = lignes,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+
+/** Les pictogrammes ajoutés par le croquis 207 (le fichier des autres est fabriqué par un outil). */
+private val PICTOS_207 = mapOf(
+    "cible" to "M6 12a6 6 0 1 1 12 0a6 6 0 1 1 -12 0M10.5 12a1.5 1.5 0 1 1 3 0a1.5 1.5 0 1 1 -3 0M12 3v3M12 18v3M3 12h3M18 12h3",
+    "points" to "M5.4 12a0.6 0.6 0 1 1 1.2 0a0.6 0.6 0 1 1 -1.2 0M11.4 12a0.6 0.6 0 1 1 1.2 0a0.6 0.6 0 1 1 -1.2 0M17.4 12a0.6 0.6 0 1 1 1.2 0a0.6 0.6 0 1 1 -1.2 0",
+    "terre" to "M20.500 12A8.500 8.500 0 1 1 3.500 12A8.500 8.500 0 1 1 20.500 12M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17",
+    "etend" to "M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5",
+    "maison" to "M3.500 11.500L12 5l8.500 6.500M6 10v9h12v-9M10.500 19v-5h3v5",
+    "recents" to "M4 12a8 8 0 1 0 2.600-5.900L4 8.500M4 4v4.500h4.500M12 8v4.500l3 1.800",
+)
 
 /** Un pictogramme au trait d'Igor Sport (PictosSportTrait) ; un nom absent garde le dessin d'Explorer. */
 @Composable
 fun PictoSport(nom: String, teinte: Color, taille: Dp = 22.dp, modifier: Modifier = Modifier, largeur: Float = PictosSportTrait.LARGEUR) {
-    val trait = remember(nom) { PictosSportTrait.TRACES[nom]?.let { PathParser().parsePathString(it).toPath() } }
+    val trait = remember(nom) { (PictosSportTrait.TRACES[nom] ?: PICTOS_207[nom])?.let { PathParser().parsePathString(it).toPath() } }
     if (trait == null) { Picto(nom, teinte, taille, modifier); return }
     Canvas(modifier.size(taille)) {
         scale(size.minDimension / 24f, pivot = Offset.Zero) { drawPath(trait, teinte, style = Stroke(largeur, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
@@ -481,12 +440,25 @@ fun OeilSport(taille: Dp = 22.dp, modifier: Modifier = Modifier, pupille: Float 
     }
 }
 
-/** Une jauge fine (4 dp) : la part faite dans [couleur], le reste à peine visible. */
+/** Une jauge fine (5 dp) : la part faite dans [couleur], avec sa lueur, dans sa gorge de nuit. */
 @Composable
-fun JaugeFine(part: Float, modifier: Modifier = Modifier, couleur: Color = TenueSport.orange, hauteur: Dp = 4.dp) {
-    Box(modifier.fillMaxWidth().height(hauteur).clip(RoundedCornerShape(2.dp)).background(TenueSport.gorge)) {
-        Box(Modifier.fillMaxWidth(part.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(couleur))
-    }
+fun JaugeFine(part: Float, modifier: Modifier = Modifier, couleur: Color = TenueSport.orange, hauteur: Dp = 5.dp) {
+    val f = part.coerceIn(0f, 1f)
+    Box(modifier.fillMaxWidth().height(hauteur).drawBehind {
+        val r = 3.dp.toPx()
+        drawRoundRect(Color(0xFF0C1220), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r))
+        if (f <= 0f) return@drawBehind
+        val l = Size((size.width * f).coerceAtLeast(size.height), size.height)
+        inset(0f, 0f, size.width - l.width, 0f) { ombreBoite(couleur.copy(alpha = 0.4f), 0f, 0f, 10.dp.toPx(), 0f, r) }
+        drawRoundRect(couleur, size = l, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r))
+    })
+}
+
+/** Une pastille choisie (croquis 207) : un verre chaud, son anneau orange et sa lueur. */
+fun Modifier.pastilleChoisie(rayon: Dp): Modifier {
+    val forme = RoundedCornerShape(rayon)
+    return drawBehind { ombreBoite(Color(0x33FF6B2C), 0f, 0f, 18.dp.toPx(), 0f, rayon.toPx().coerceAtMost(size.minDimension / 2)) }
+        .clip(forme).background(work.igor.theme.degradeEnBiais(145f, Color(0xFF38242A), Color(0xFF241A22))).border(1.3.dp, Color(0x99FF6B2C), forme)
 }
 
 /**
@@ -497,15 +469,15 @@ fun JaugeFine(part: Float, modifier: Modifier = Modifier, couleur: Color = Tenue
 @Composable
 fun Pilule(
     t: String, modifier: Modifier = Modifier, choisie: Boolean = false, petite: Boolean = false, plein: Color? = null, picto: String? = null,
-    onClick: (() -> Unit)? = null, avant: (@Composable () -> Unit)? = null,
+    teintePicto: Color? = null, onClick: (() -> Unit)? = null, avant: (@Composable () -> Unit)? = null,
 ) {
-    val h = if (petite) 26.dp else 34.dp
+    val h = if (petite) 26.dp else 36.dp
     val forme = RoundedCornerShape(h / 2)
     val encre = when { plein == TenueSport.orange -> TenueSport.encre; plein != null -> Color(0xFF141516); choisie -> TenueSport.orangeClair; else -> TenueSport.pale }
     val corps = Modifier.height(h)
         .then(when {
             plein != null -> Modifier.ombresDouces(h / 2).clip(forme).background(plein)
-            choisie -> Modifier.ombresDouces(h / 2).clip(forme).background(TenueSport.orange.copy(alpha = 0.15f)).border(1.dp, TenueSport.orange.copy(alpha = 0.55f), forme)
+            choisie -> Modifier.pastilleChoisie(h / 2)
             else -> Modifier.reliefSport(h / 2, doux = true)
         })
         // La planche : 14 de marge (10 pour une petite) PLUS le filet d'1 dp de chaque côté, que le relief ne dessine pas.
@@ -513,13 +485,17 @@ fun Pilule(
     val contenu: @Composable () -> Unit = {
         Row(corps, verticalAlignment = Alignment.CenterVertically) {
             avant?.invoke()
-            picto?.let { PictoSport(it, encre, 13.dp, Modifier.padding(end = 6.dp)) }
-            TitreSport(t, encre, if (petite) 12.5.sp else 14.sp, lignes = 1, espace = 0.05.em)
+            picto?.let { PictoSport(it, if (choisie || plein != null) encre else teintePicto ?: encre, if (petite) 13.dp else 18.dp, Modifier.padding(end = if (petite) 6.dp else 8.dp)) }
+            TitreSport(t, encre, if (petite) 13.5.sp else 15.sp, lignes = 1, espace = 0.02.em)
         }
     }
     if (onClick == null) Box(modifier) { contenu() }
     else Box(modifier.cibleDebordante(h).clickable(role = Role.Tab, onClick = onClick).semantics { selected = choisie }, contentAlignment = Alignment.Center) { contenu() }
 }
+
+/** Un creux dans le volet (croquis 207) : une mesure, un champ. */
+fun Modifier.creuxDoux(rayon: Dp): Modifier = creux(rayon, CREUX_SPORT)
+private val CREUX_SPORT = Matiere(Color(0xFF182033), Color(0xFF1E2940), Color(0xFF141B2C), Color(0xFF131A2A), Color(0x4026314A), Color.Transparent, Color.Transparent)
 
 /**
  * Une case de mesure (« DISTANCE 14,2 km ») : l'intitulé en petites capitales, la valeur en Rubik, l'unité en petit.
@@ -527,9 +503,9 @@ fun Pilule(
  */
 @Composable
 fun CaseMesure(titre: String, valeur: String, modifier: Modifier = Modifier, unite: String? = null, couleur: Color = TenueSport.texte, sport: Boolean = false, marge: Dp = 11.dp) {
-    Column(modifier.reliefSport(14.dp, doux = true).padding(start = marge + 1.dp, end = 4.dp, top = 9.5.dp, bottom = 12.dp)) {
+    Column(modifier.creuxDoux(15.dp).padding(start = marge + 1.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)) {
         // L'intitulé ne se coupe pas (« À votre rythme » sur un écran de 393 dp) : il déborde au besoin sur la marge.
-        Text(titre.uppercase(), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 10.sp, color = TenueSport.pale, letterSpacing = 0.14.em, lineHeight = 12.sp),
+        Text(titre.uppercase(), style = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 10.sp, color = TenueSport.pale, letterSpacing = 0.1.em, lineHeight = 13.sp),
             maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
         Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.Bottom) {
             if (sport) TitreSport(valeur, couleur, 17.sp, Modifier.offset(y = 1.dp), lignes = 1) else Chiffre(valeur, 18.sp, couleur, aligne = true)
@@ -579,7 +555,7 @@ fun BoutonTenue(t: String, modifier: Modifier = Modifier, principal: Boolean = f
             val bouts = t.split("→").map { it.trim() }
             bouts.forEachIndexed { i, b ->
                 if (i > 0) PictoSport("fleche", encre, 18.dp, Modifier.padding(horizontal = if (b.isEmpty() || bouts[i - 1].isEmpty()) 0.dp else 9.dp).padding(end = if (bouts[i - 1].isEmpty()) 9.dp else 0.dp))
-                if (b.isNotEmpty()) TitreSport(b, encre, if (court) 14.sp else 16.sp, lignes = 1, espace = 0.07.em)
+                if (b.isNotEmpty()) TitreSport(b, encre, if (principal) if (court) 17.sp else 18.sp else if (court) 15.sp else 17.sp, lignes = 1, espace = 0.02.em)
             }
         }
     }
@@ -588,13 +564,13 @@ fun BoutonTenue(t: String, modifier: Modifier = Modifier, principal: Boolean = f
 /** L'interrupteur d'Igor Sport (50 × 30) : allumé, un verre orangé, son liseré et la bille orange ; éteint, une gorge en creux et une bille grise. */
 @Composable
 fun InterrupteurSport(allume: Boolean, nom: String, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val forme = RoundedCornerShape(15.dp)
+    val forme = RoundedCornerShape(14.dp)
     Box(modifier.size(58.dp, 48.dp).interrupteur(allume) { onChange(!allume) }
         .semantics { contentDescription = nom; stateDescription = if (allume) "allumé" else "éteint" }, contentAlignment = Alignment.CenterEnd) {
-        Box(Modifier.size(50.dp, 30.dp)
-            .then(if (allume) Modifier.clip(forme).background(TenueSport.orange.copy(alpha = 0.24f)).border(1.dp, TenueSport.orange.copy(alpha = 0.6f), forme) else Modifier.creux(15.dp, Matiere.Sport))) {
+        Box(Modifier.size(50.dp, 28.dp)
+            .then(if (allume) Modifier.clip(forme).background(Color(0xFF5A2F1C)) else Modifier.creuxDoux(14.dp))) {
             Box(Modifier.align(if (allume) Alignment.CenterEnd else Alignment.CenterStart).offset(x = if (allume) (-4).dp else 4.dp).billeQuiRoule(allume, 20.dp)
-                .size(22.dp).clip(CircleShape).background(if (allume) TenueSport.orange else TenueSport.sourd))
+                .size(20.dp).then(if (allume) Modifier.drawBehind { ombreBoite(Color(0x88FF6B2C), 0f, 0f, 10.dp.toPx(), 0f, size.minDimension / 2) } else Modifier).clip(CircleShape).background(if (allume) Color(0xFFFF7A40) else TenueSport.sourd))
         }
     }
 }
@@ -612,17 +588,17 @@ fun SegmentsSport(noms: List<String>, choisi: Int, modifier: Modifier = Modifier
     val bande = Modifier.layout { m, c ->
         val p = m.measure(c); val un = 1.dp.roundToPx()
         layout(p.width, (p.height - 2 * un).coerceAtLeast(0)) { p.place(0, -un) }
-    }.clip(forme).background(Color(0x38000000)).border(1.dp, TenueSport.filet, forme).padding(5.dp)
+    }.creuxDoux(17.dp).padding(4.dp)
     // Croquis 176 : la case claire glisse d'un choix à l'autre (220 ms) et prend la largeur du mot.
     val places = remember { work.igor.theme.PlacesChoix() }
     val pastille = Modifier.pastilleSuivie(places, choisi, noms.size) { x, l ->
-        drawRoundRect(Color(0x1CFFFFFF), Offset(x, 0f), Size(l, size.height), androidx.compose.ui.geometry.CornerRadius(11.dp.toPx()))
+        translate(x, 0f) { drawRoundRect(Brush.linearGradient(listOf(Color(0xFF2A3752), Color(0xFF1E2940)), Offset.Zero, Offset(l * 0.7f, size.height)), size = Size(l, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(13.dp.toPx())) }
     }
     @Composable fun RowScope.cases() = noms.forEachIndexed { i, n ->
         val oui = i == choisi
-        Box((if (etendu) Modifier.weight(1f) else Modifier).placeDeChoix(places, i).height(34.dp).clip(RoundedCornerShape(11.dp))
-            .clickable(role = Role.Tab) { onChoix(i) }.semantics { selected = oui }.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
-            Courant(n, if (oui) TenueSport.texte else TenueSport.pale, 14.sp, lignes = 1, poids = FontWeight.Medium)
+        Box((if (etendu) Modifier.weight(1f) else Modifier).placeDeChoix(places, i).height(33.dp).clip(RoundedCornerShape(13.dp))
+            .clickable(role = Role.Tab) { onChoix(i) }.semantics { selected = oui }.padding(horizontal = if (etendu) 0.dp else 13.dp), contentAlignment = Alignment.Center) {
+            Courant(n, if (oui) TenueSport.texte else TenueSport.pale, 14.sp, lignes = 1)
         }
     }
     if (etendu) { Row(modifier.fillMaxWidth().then(bande).then(pastille), horizontalArrangement = Arrangement.spacedBy(2.dp)) { cases() }; return }

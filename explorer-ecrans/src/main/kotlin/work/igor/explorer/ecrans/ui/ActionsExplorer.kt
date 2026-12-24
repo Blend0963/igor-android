@@ -36,6 +36,9 @@ interface ActionsExplorer {
     fun envoieGpx(): Boolean = false
     /** « Ajouter les photos de la sortie » (l'écran de l'application Igor : la galerie du téléphone) ; false : pas là. */
     fun ajoutePhotos(seance: String, debut: Long, dureeS: Int, deja: List<String>): Boolean = false
+    /** La vidéo du survol d'une séance, fabriquée sur le téléphone (l'écran de la carte Sport) ; faux : pas là (captures, essais). */
+    fun videoSurvolPossible(): Boolean = false
+    fun videoDuSurvol(seance: String) {}
     /** Lit un code-barres (Google Play services) ; null : annulé, ou pas de lecteur. Seul le numéro sort. */
     suspend fun scanne(): String? = null
 }

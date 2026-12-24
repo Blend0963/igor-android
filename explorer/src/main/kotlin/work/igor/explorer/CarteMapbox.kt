@@ -196,8 +196,6 @@ class CarteMapbox(
     private var secours = false
     private var secoursClair: Boolean? = null
     private var eclairage: Eclairage = Eclairage.NUIT
-    /** « Igor noir » sur l'écran déporté (Carte.carteNoire). */
-    private var noire = false
     private var calques: Set<Calque> = emptySet()
     /** 2D ou 3D selon le zoom, et ce que l'utilisateur tient lui-même (le bouton, deux doigts). */
     private val inclinaison = Inclinaison()
@@ -296,16 +294,6 @@ class CarteMapbox(
     }
 
     /**
-     * « Igor noir » (l'écran déporté, réglage de l'autoradio) : posé avant la lumière, que [lumiere] applique. En le
-     * quittant, le style est rechargé : les couleurs posées (colorLand…) n'ont pas de « retour à la valeur de Mapbox ».
-     */
-    override fun carteNoire(oui: Boolean) {
-        if (oui == noire) return
-        noire = oui
-        if (!oui) styleMapbox = null
-    }
-
-    /**
      * La vue satellite : Mapbox Standard Satellite à la place de Mapbox Standard, comme la carte Sport bascule de fond
      * (un nouveau style chargé, ce qu'Igor a posé remis par [charge]). Avant la première lumière, rien : le premier
      * chargement prendra le bon style. Sur la carte de secours : rien (elle n'a pas de photos).
@@ -322,7 +310,7 @@ class CarteMapbox(
         // Au premier appel, l'écran de la maquette n'a peut-être pas encore pris place : on lui laisse le temps d'une image,
         // plutôt que de charger un style pour rien.
         if (maquette != null && styleMapbox == null && !attendu) { attendu = true; vue.post { if (!fermee) chargeMapbox() }; return }
-        val enBloc = maquette?.mene == true && !satellite && !noire && !sport
+        val enBloc = maquette?.mene == true && !satellite && !sport
         val voulu = if (enBloc) MAQUETTE else StylesCarte.mapbox(satellite)
         if (styleMapbox == voulu) { style?.let(::recolore); return }
         styleMapbox = voulu
@@ -458,8 +446,8 @@ class CarteMapbox(
      */
     private fun recolore(s: Style) {
         if (enMaquette) { regleLeFond(s); return }
-        // L'écran déporté en « Igor noir » l'emporte ; sinon le mode de la carte (Ville ou Sport).
-        for ((nom, v) in if (noire) PaletteExplorer.configNoire() else ModeSport.config(sport, eclairage)) {
+        // Le mode de la carte (Ville ou Sport).
+        for ((nom, v) in ModeSport.config(sport, eclairage)) {
             runCatching {
                 val valeur = when (v) { is Boolean -> Value.valueOf(v); else -> Value.valueOf(v.toString()) }
                 s.setStyleImportConfigProperty("basemap", nom, valeur)

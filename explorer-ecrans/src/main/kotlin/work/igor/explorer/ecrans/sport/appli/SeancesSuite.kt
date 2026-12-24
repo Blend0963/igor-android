@@ -32,49 +32,8 @@ import java.util.Locale
  * 20 décembre 2026) : la semaine en cours, « Plus anciennes › », « Détecté par la montre ».
  */
 
-/** « Cette semaine » : km, temps, D+ et les km de chaque jour, du lundi au dimanche (aujourd'hui en orange). */
-@Composable
-internal fun PanneauSemaine(s: SemaineSport, aujourdhui: Int, modifier: Modifier = Modifier) {
-    Panneau(modifier.fillMaxWidth()) {
-        Column {
-            work.igor.explorer.ecrans.sport.Etiquette("CETTE SEMAINE")
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    TexteSport(LigneSeance.nombre(s.km), TeintesAppli.or, 34.sp)
-                    TexteSport(" KM", TeintesAppli.texte, 16.sp, Modifier.padding(bottom = 5.dp))
-                }
-                TexteSport(LigneSeance.duree(s.dureeS), TeintesAppli.texte, 26.sp, Modifier.padding(bottom = 2.dp))
-                if (s.dPlus >= 1) TexteSport("+${LigneSeance.milliers(s.dPlus.toInt())} M", TeintesAppli.menthe, 22.sp, Modifier.padding(bottom = 3.dp))
-            }
-            BarresSemaine(s.kmParJour, aujourdhui, Modifier.fillMaxWidth().height(46.dp).padding(top = 8.dp))
-            Row(Modifier.fillMaxWidth()) {
-                for ((i, j) in listOf("L", "M", "M", "J", "V", "S", "D").withIndex())
-                    TexteSport(j, if (i == aujourdhui) TeintesAppli.orange else TeintesAppli.sourd, 12.sp, Modifier.weight(1f).padding(top = 2.dp))
-            }
-        }
-    }
-}
 
-@Composable
-private fun BarresSemaine(km: List<Double>, aujourdhui: Int, modifier: Modifier) {
-    Canvas(modifier) {
-        val max = km.maxOrNull()?.takeIf { it > 0 } ?: 1.0
-        val pas = size.width / 7
-        val l = pas * 0.55f
-        km.forEachIndexed { i, v ->
-            val h = if (v <= 0) 3.dp.toPx() else (size.height * (v / max)).toFloat().coerceAtLeast(4.dp.toPx())
-            val c = when { v <= 0 -> TeintesAppli.trait; i == aujourdhui -> TeintesAppli.orange; else -> TeintesAppli.or }
-            drawRoundRect(c, Offset(i * pas, size.height - h), Size(l, h), CornerRadius(3.dp.toPx()))
-        }
-    }
-}
 
-/** « Plus anciennes › » : la suite de la liste (le cœur la donne par pages). */
-@Composable
-internal fun PlusAnciennes(onClick: () -> Unit) {
-    TexteSport("PLUS ANCIENNES ›", TeintesAppli.orange, 17.sp,
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp))
-}
 
 /**
  * « Détecté par la montre » : ce qu'elle a remarqué seule, sans séance lancée. Plus discret que les séances, et on ne

@@ -98,7 +98,7 @@ class CapturesStationSki {
     }
 
     @Composable
-    private fun Ecran(e: ExplorerEtat, carte: DrawScope.() -> Unit) = EcranExplorer(e, ContexteExplorer(null, CarteFactice(), Actions, igor = null)) { Canvas(Modifier.fillMaxSize()) { carte() } }
+    private fun Ecran(e: ExplorerEtat, regard: work.igor.explorer.ecrans.sport.appli.RegardSport = enGrand(), carte: DrawScope.() -> Unit) = CarteSportEnCadre(e, regard, Actions) { Canvas(Modifier.fillMaxSize()) { carte() } }
 
     @Test fun choisirLaStation() = paparazzi.snapshot {
         Ecran(etat(FamilleSport.SKI, false)) { fond(loin = true); listOf(165f to 272f, 111f to 376f, 229f to 556f, 135f to 726f).zip(liste).forEach { (p, s) -> station(p.first, p.second, s) } }
@@ -139,8 +139,8 @@ class CapturesStationSki {
     }
     @Test fun legendeSki() = legende(FamilleSport.SKI)
     @Test fun legendeRando() = legende(FamilleSport.RANDO)
-    @Test fun legendeTout() = paparazzi.snapshot { val e = etat(FamilleSport.RANDO, false); e.sport.filtre(null); e.sport.legende.value = true; Ecran(e) { fond(loin = true) } }
-    private fun legende(f: FamilleSport) = paparazzi.snapshot { val e = etat(f, false); e.sport.legende.value = true; Ecran(e) { fond(loin = true) } }
+    @Test fun legendeTout() = paparazzi.snapshot { val e = etat(FamilleSport.RANDO, false); e.sport.filtre(null); Ecran(e, enGrand(work.igor.explorer.ecrans.sport.appli.DessusSport.LEGENDE)) { fond(loin = true) } }
+    private fun legende(f: FamilleSport) = paparazzi.snapshot { val e = etat(f, false); Ecran(e, enGrand(work.igor.explorer.ecrans.sport.appli.DessusSport.LEGENDE)) { fond(loin = true) } }
 
     /* ----- le domaine du croquis, aux couleurs et largeurs de `commun` ----- */
     private val PISTES = listOf(Piste.Niveau.VERT to "M96 372c40 40 60 90 104 130s20 60 26 92", Piste.Niveau.VERT to "M300 420c-20 40-50 60-56 100s-10 50-14 74",
