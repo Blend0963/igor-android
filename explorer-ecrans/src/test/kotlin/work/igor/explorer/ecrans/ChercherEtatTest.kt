@@ -703,6 +703,11 @@ class ChercherEtatTest {
         // Vue large (zoom 9), la caméra suit : en route, les lieux de la voiture et le restaurant de l'aire, rien d'autre.
         b.e.carte.cameraBougee(CameraCarte(paris, 9.0, 0.0, 0.0), parLeDoigt = false); advanceTimeBy(400); runCurrent()
         assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe", "poi:parc"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
+        // L'écran de l'autoradio, sans guidage, la carte déplacée, des familles décochées : les mêmes lieux de la voiture.
+        b.e.guidage.actif.value = false; b.e.carte.arreteSuivi(); b.e.trajetEnCours.debut.value = 1L
+        b.e.chercher.couche.eteintes.value = setOf(Famille.VOITURE, Famille.NATURE); advanceTimeBy(400); runCurrent()
+        assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe", "poi:parc"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())
+        b.e.trajetEnCours.debut.value = null; b.e.chercher.couche.eteintes.value = emptySet(); b.e.carte.suivre(); b.e.guidage.actif.value = true; runCurrent()
         // De près, toujours en route : le restaurant de la bibliothèque, en ville, ne vient pas.
         b.e.carte.cameraBougee(CameraCarte(paris, 15.0, 0.0, 0.0), parLeDoigt = false); advanceTimeBy(400); runCurrent()
         assertEquals(setOf("poi:aire", "poi:resto-aire", "poi:pompe", "poi:parc"), b.carte.points[Couche.LIEUX]!!.map { it.id }.toSet())

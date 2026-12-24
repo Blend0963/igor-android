@@ -86,6 +86,8 @@ private fun CorpsExplorer(etat: ExplorerEtat, ctx: ContexteExplorer, margeCoins:
     val taille by androidx.compose.runtime.rememberUpdatedState(ecran.screenWidthDp to ecran.screenHeightDp)
     // Ville ou Sport : en Sport, la carte ne montre que les lieux du sport (CarteSportive).
     LaunchedEffect(ctx) { etat.carte.mode.collect { ctx.carte.sport(it == work.igor.commun.explorer.ModeCarte.SPORT) } }
+    // L'écran de l'autoradio : la route seule, rien de ce qui est choisi dans Explorer.
+    LaunchedEffect(ctx) { etat.deporte.collect { ctx.carte.deporte(it) } }
     LaunchedEffect(ctx) { ctx.geo?.let { MoteurChercher(etat, it, ctx.carte, ctx.igor, MemoirePreferences(contexte), taille = { taille }).suis() } }
     Box(Modifier.fillMaxSize()) {
     // La carte est-elle claire (le jour ou l'aube du fond, hors satellite) ? Ce qui flotte dessus y passe son écriture

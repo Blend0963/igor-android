@@ -13,6 +13,9 @@ import work.igor.commun.Porte
 import work.igor.commun.SiteException
 import work.igor.commun.meteo.ClientMeteo
 import work.igor.commun.montre.ClientMontre
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /*
  * La bourse d'Igor pour l'application et le widget (croquis 138, site 0.95.0), par la porte signée :
@@ -24,7 +27,14 @@ import work.igor.commun.montre.ClientMontre
 data class LigneBourse(
     val nom: String, val symbole: String, val cours: Double, val devise: String,
     val variation: Double?, val ouvert: Boolean, val mini: List<Double>,
-)
+    /** Un fonds non coté : le jour de sa dernière valeur (site 0.107.1) ; null pour une valeur cotée. */
+    val valeurDu: LocalDate? = null,
+) {
+    /** « marché ouvert », « marché fermé », ou « valeur du 30 juin 2026 ». */
+    val etat: String get() = valeurDu?.let { "valeur du " + it.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH)) } ?: if (ouvert) "marché ouvert" else "marché fermé"
+    /** Cette ligne est-elle la valeur gardée [valeur] (son nom, son symbole ou son code) ? */
+    fun est(valeur: String): Boolean = valeur == nom || (symbole.isNotEmpty() && valeur == symbole)
+}
 
 data class ListeBourse(
     val valeurs: List<LigneBourse>, val favoris: List<String>, val periodes: List<Pair<String, String>>,
@@ -71,6 +81,7 @@ object LectureBourse {
             nom, texte(o["symbole"], 20) ?: "", nombre(o["cours"]) ?: return null, texte(o["devise"], 8) ?: "",
             nombre(o["variation_pct"]), (o["ouvert"] as? JsonPrimitive)?.booleanOrNull == true,
             liste(o["mini"]).mapNotNull { nombre(it) }.take(48),
+            texte(o["valeur_du"], 10)?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull() },
         )
     }
 

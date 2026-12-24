@@ -152,7 +152,7 @@ private fun Objet(e: EtatPageBourse, l: ListeBourse, g: GestesBourse, zone: Zone
     val devise = v?.devise ?: e.portefeuille?.devise ?: "EUR"
     // Ce que la page regarde : le portefeuille, ou une valeur (la toucher ramène au portefeuille).
     Text(
-        if (v != null) v.nom + if (v.ouvert) " · marché ouvert" else " · marché fermé" else "Mon portefeuille" + (e.portefeuille?.manquantes ?: 0).let { if (it > 0) " · sans $it valeur" + if (it > 1) "s" else "" else "" },
+        if (v != null) "${v.nom} · ${v.etat}" else "Mon portefeuille" + (e.portefeuille?.manquantes ?: 0).let { if (it > 0) " · sans $it valeur" + if (it > 1) "s" else "" else "" },
         style = mots(25, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = if (v != null && t != null) Modifier.clickable(role = Role.Button) { g.onValeur(null) } else Modifier,
     )
@@ -219,7 +219,7 @@ private fun Courbe205(pts: List<PointBourse>, bougies: Boolean, couleur: Color, 
 
 @Composable
 private fun LigneValeur205(v: LigneBourse, p: Portefeuille?, choisie: Boolean, onClick: () -> Unit) {
-    val mienne = p?.lignes?.firstOrNull { it.valeur == v.nom }
+    val mienne = p?.lignes?.firstOrNull { v.est(it.valeur) }
     val teinte = teinteBourse(v.variation)
     Row(
         Modifier.fillMaxWidth().then(if (choisie) Modifier.debord(16.u).clip(RoundedCornerShape(26.u)).background(Color.White.copy(alpha = .06f)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.u) else Modifier.clickable(role = Role.Button, onClick = onClick)).heightIn(min = 92.u),
@@ -227,7 +227,7 @@ private fun LigneValeur205(v: LigneBourse, p: Portefeuille?, choisie: Boolean, o
     ) {
         Column(Modifier.weight(1f)) {
             Text(v.nom, style = mots(27, Tons.clair, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sous = mienne?.let { SaisiePortefeuille.texte(it.parts) + (if (it.parts > 1) " parts" else " part") + (it.plusValuePct?.let { x -> " · " + pourcent(x) } ?: "") } ?: if (v.ouvert) "marché ouvert" else "marché fermé"
+            val sous = mienne?.let { SaisiePortefeuille.texte(it.parts) + (if (it.parts > 1) " parts" else " part") + (it.plusValuePct?.let { x -> " · " + pourcent(x) } ?: "") } ?: v.etat
             Text(sous, style = mots(21, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.u))
         }
         if (v.mini.size >= 2) Canvas(Modifier.size(110.u, 34.u)) {

@@ -34,6 +34,16 @@ class ClientBourseTest {
         assertEquals("Cours indicatifs.", l.note)
     }
 
+    /** Un fonds non coté (site 0.107.1) : le jour de sa valeur au lieu du marché ; la ligne du portefeuille gardée par son code lui revient. */
+    @Test fun fondsNonCote() {
+        fun lis(du: String) = LectureBourse.liste("""{"valeurs":[{"nom":"Fonds d'essai A1","symbole":"FR0000000010","cours":120.5,"devise":"EUR","variation_pct":0,"ouvert":false,"mini":[120.5,120.5]$du}]}""")!!.valeurs.single()
+        val f = lis(""","valeur_du":"2026-06-30"""")
+        assertEquals("valeur du 30 juin 2026", f.etat)
+        assertTrue(f.est("FR0000000010") && f.est("Fonds d'essai A1") && !f.est("AI.PA"))
+        assertEquals("marché fermé", lis("").etat)
+        assertEquals("marché fermé", lis(""","valeur_du":"hier"""").etat)
+    }
+
     @Test fun periodesParDefautEtIllisible() {
         assertEquals(LectureBourse.PERIODES, LectureBourse.liste("{}")!!.periodes)
         assertNull(LectureBourse.liste("pas du json"))

@@ -1,11 +1,15 @@
 package work.igor.explorer.ecrans.etat
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import work.igor.commun.explorer.Lieu
+import work.igor.commun.explorer.ModeCarte
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.ReglagesCarte
 import work.igor.explorer.ecrans.carte.Couche
@@ -77,6 +81,12 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
     val trajetEnCours = EtatTrajetEnCours()
     private val _mode = MutableStateFlow(ModeExplorer.EXPLORATION)
     val mode: StateFlow<ModeExplorer> = _mode.asStateFlow()
+
+    /**
+     * Le téléphone sert d'écran à l'autoradio : relié à la voiture (un trajet s'enregistre, voir EcranDeporte.kt). La carte
+     * ne montre alors que la route. Jamais dans Igor Sport.
+     */
+    val deporte: Flow<Boolean> = combine(trajetEnCours.debut, carte.mode) { t, m -> t != null && m != ModeCarte.SPORT }.distinctUntilChanged()
 
     private val _touches = MutableSharedFlow<Touche>(extraBufferCapacity = 16)
     val touches: SharedFlow<Touche> = _touches

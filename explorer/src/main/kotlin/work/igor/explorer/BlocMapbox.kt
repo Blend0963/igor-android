@@ -169,7 +169,7 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     }
 
     /** Un autre style se charge : la couche part avec l'ancien, et le sol du nouveau n'est pas à nous. */
-    fun stylePart() { couche = null; sol = null }
+    fun stylePart() { couche = null; sol = null; rues = false }
 
     /** Le style de la maquette est chargé : la couche qui découpe le bloc, sous tout ce qu'Igor pose. */
     fun pose(s: Style, sous: String?) {
@@ -182,6 +182,9 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
             val l = CustomLayer(COUCHE, c)
             if (sous != null && s.styleLayerExists(sous)) s.addLayerBelow(l, sous) else s.addLayer(l)
             couche = c
+            // Les noms des rues, au-dessus de la ville et sous tout ce qu'Igor pose.
+            com.mapbox.bindgen.Value.fromJson(StyleBloc.NOMS_RUES).value?.let { v -> s.addStyleLayer(v, com.mapbox.maps.LayerPosition(COUCHE, null, null)) }
+            rues = false; nommeRues()
             etat.value = EtatMaquette.PRETE
         } catch (_: Exception) { carteVue.post { refuse() } }
     }
@@ -209,6 +212,7 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
     override fun aspect(a: AspectBloc) {
         val avant = aspect.forme.part > .5
         aspect = a; couche?.aspect = a
+        nommeRues()
         redessine()
         if (avant != (a.forme.part > .5)) hote.carreChange()
     }
@@ -222,7 +226,17 @@ internal class BlocMapbox(private val carteVue: MapView, private val densite: Fl
         try { carte.setCamera(o.build()) } finally { enPose = false }
     }
 
-    override fun margesEnRoute(m: MargesVue?) { if (enRoute != m) { enRoute = m; hote.enRouteChange() } }
+    override fun margesEnRoute(m: MargesVue?) { if (enRoute != m) { enRoute = m; nommeRues(); hote.enRouteChange() } }
+
+    /** Les noms des rues suivent l'écran : allumés en plein écran et en guidage, éteints sinon. */
+    private var rues = false
+    private fun nommeRues() {
+        val s = carte.style?.takeIf { couche != null } ?: return
+        val voulu = StyleBloc.nomsRues(aspect.forme, enRoute != null)
+        if (voulu == rues) return
+        rues = voulu
+        runCatching { s.setStyleLayerProperty(StyleBloc.CALQUE_RUES, "visibility", com.mapbox.bindgen.Value.valueOf(if (voulu) "visible" else "none")) }
+    }
 
     override fun ecouteur(e: EcouteurBloc?) {
         ecouteur = e

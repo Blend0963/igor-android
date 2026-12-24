@@ -1,6 +1,7 @@
 package work.igor.commun.explorer.bloc
 
 import kotlin.math.roundToInt
+import work.igor.commun.explorer.Epingles
 import work.igor.commun.explorer.StylesCarte
 
 /**
@@ -12,7 +13,7 @@ import work.igor.commun.explorer.StylesCarte
  * - une lumière blanche qui rend au sol exactement la couleur demandée ([LUMIERES]) et ombre un peu les murs ;
  * - un ciel de la couleur du fond, et un sol plat : le carré du bloc est posé à zéro.
  *
- * Aucun nom écrit par la carte : ce sont des pastilles.
+ * Aucun nom écrit par la carte : ce sont des pastilles. Seule exception, les noms des rues, en plein écran ([NOMS_RUES]).
  */
 object StyleBloc {
     /** Le fond de l'écran autour du bloc : le même partout, sous les barres aussi. */
@@ -55,7 +56,21 @@ object StyleBloc {
     private const val LUMIERES = """[{"id":"bloc-ambiance","type":"ambient","properties":{"color":"#ffffff","color-use-theme":"none","intensity":0.25}},
 {"id":"bloc-soleil","type":"directional","properties":{"color":"#ffffff","color-use-theme":"none","intensity":0.9375,"direction":[232.6,36.87],"cast-shadows":true,"shadow-intensity":0.45}}]"""
 
-    val JSON: String = """{"version":8,"name":"Igor, bloc de ville","projection":{"name":"globe"},
+    const val CALQUE_RUES = "bloc-rues"
+
+    /** Les noms des rues : la ville plein écran ou le guidage, jamais le bloc ni la carte derrière un volet (24 décembre 2026). */
+    fun nomsRues(forme: FormeBloc, guidage: Boolean): Boolean = guidage || forme.plein > 0.995
+
+    /**
+     * Le calque des noms de rues, éteint au départ. À nous plutôt qu'à Mapbox Standard : la table de teintes en ferait des
+     * gris de toit, illisibles sur les rues. Les rues d'un quartier ne viennent que de près.
+     */
+    const val NOMS_RUES = """{"id":"$CALQUE_RUES","type":"symbol","source":"${Epingles.SOURCE_MAPBOX}","source-layer":"road","minzoom":12,
+"filter":["all",["has","name"],["any",["match",["get","class"],["motorway","trunk","primary","secondary"],true,false],["all",[">=",["zoom"],14],["match",["get","class"],["tertiary","street","street_limited","pedestrian"],true,false]]]],
+"layout":{"visibility":"none","symbol-placement":"line","symbol-spacing":320,"text-field":["get","name"],"text-font":["DIN Pro Medium","Arial Unicode MS Regular"],"text-size":["interpolate",["linear"],["zoom"],12,10,15,12,18,15],"text-max-angle":30,"text-padding":6},
+"paint":{"text-color":"#d8d2c6","text-color-use-theme":"none","text-halo-color":"#1c1b1a","text-halo-color-use-theme":"none","text-halo-width":1.5,"text-emissive-strength":1}}"""
+
+    val JSON: String = """{"version":8,"name":"Igor, bloc de ville","glyphs":"mapbox://fonts/mapbox/{fontstack}/{range}.pbf","projection":{"name":"globe"},
 "imports":[{"id":"$IMPORT","url":"${StylesCarte.MAPBOX_STANDARD}","config":{${REGLAGES.joinToString(",") { (n, v) -> "\"$n\":" + if (v is Boolean) "$v" else "\"$v\"" }}}}],
 "lights":$LUMIERES,
 "fog":{"range":[18,20],"color":"$FOND","high-color":"$FOND","space-color":"$FOND","horizon-blend":0,"star-intensity":0,"color-use-theme":"none","high-color-use-theme":"none","space-color-use-theme":"none"},

@@ -195,6 +195,27 @@ class EtatTest {
         assertTrue(e.carte.reglages.value.satellite)
     }
 
+    @Test fun `on the car screen the background shows the places of the car alone, whatever was ticked, guided or not`() = runTest {
+        val e = ExplorerEtat(ReglagesCarte(calques = ReglagesCarte.PAR_DEFAUT + work.igor.commun.explorer.Calque.RELIEF))
+        val c = CarteFactice()
+        backgroundScope.launch { LiaisonCarte(e, c).suis() }
+        runCurrent()
+        assertEquals(true, c.randonnee?.courbes)
+        e.chercher.couche.eteintes.value = setOf(work.igor.commun.explorer.Famille.VOITURE); runCurrent()
+        e.trajetEnCours.debut.value = 1L; runCurrent()
+        assertEquals(work.igor.commun.explorer.Famille.entries.toSet() - work.igor.commun.explorer.Famille.VOITURE, c.lieuxDuFond!!.first)
+        assertTrue(c.enRoute); assertTrue(c.lieuxDuFond!!.second)
+        assertEquals(false, c.randonnee?.courbes)
+        // La carte déplacée au doigt : toujours la route seule.
+        e.carte.arreteSuivi(); runCurrent()
+        assertTrue(c.enRoute)
+        // Hors de la voiture : ce que l'on avait choisi.
+        e.trajetEnCours.debut.value = null; runCurrent()
+        assertFalse(c.enRoute)
+        assertEquals(setOf(work.igor.commun.explorer.Famille.VOITURE), c.lieuxDuFond!!.first)
+        assertEquals(true, c.randonnee?.courbes)
+    }
+
     @Test fun `the background places go into road mode during a car trip followed by the camera, not after a finger move`() = runTest {
         val e = ExplorerEtat()
         val c = CarteFactice()

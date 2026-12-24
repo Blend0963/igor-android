@@ -144,7 +144,8 @@ class MoteurChercher(
             val enRoute = combine(etat.guidage.actif, etat.itineraires.mode, etat.carte.suivi) { g, m, s ->
                 LieuxEnRoute.actif(g && m == work.igor.commun.explorer.guidage.ModeTrajet.VOITURE, s)
             }
-            combine(etat.carte.camera, etat.chercher.couche.eteintes, enRoute) { c, e, r -> Triple(c, e, r) }.collectLatest { (c, e, r) ->
+            // Sur l'écran de l'autoradio, toujours, et sans tenir compte des familles cochées dans Explorer.
+            combine(etat.carte.camera, etat.chercher.couche.eteintes, enRoute, etat.deporte) { c, e, r, d -> if (d) Triple(c, emptySet<Famille>(), true) else Triple(c, e, r) }.collectLatest { (c, e, r) ->
                 if (c == null) return@collectLatest
                 delay(300)
                 coucheLieux(c.centre, c.zoom, e, r)
