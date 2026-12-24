@@ -1,5 +1,6 @@
 package work.igor.telephone.cards
 
+import work.igor.commun.son.SourceSon
 import work.igor.theme.interrupteur
 import work.igor.telephone.coeur.rail
 import work.igor.theme.verre
@@ -66,12 +67,20 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun SoundView(card: SoundCard, env: CardEnv) {
-    val son = env.son
-    if (son == null) { SoundEntitesView(card, env); return }
+    val suivi = env.son?.let { suisSon(it, LocalCardsShown.current) }
+    val e = suivi?.etat
+    if (e != null) SonSiteVue(card.title, e, suivi.panne, suivi.agis) else SoundEntitesView(card, env)
+}
+
+/** Le son par le site : son état (null : ce chemin n'existe pas, ou rien n'est encore lu), sa panne, et ce qu'on lui demande. */
+class SonSuivi(val etat: EtatSon?, val panne: String?, val agis: (GesteSon) -> Unit)
+
+/** Suit le son du site tant que [montre] : relu toutes les 5 s, l'application devant. */
+@Composable
+fun suisSon(son: SourceSon, montre: Boolean): SonSuivi {
     var chemin by remember(son) { mutableStateOf(SonGarde.chemin) }
     var etat by remember(son) { mutableStateOf(SonGarde.etat) }
     var panne by remember(son) { mutableStateOf<String?>(null) }
-    val shown = LocalCardsShown.current
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     fun recoit(l: LectureSonSite) {
@@ -82,8 +91,8 @@ fun SoundView(card: SoundCard, env: CardEnv) {
             LectureSonSite.Absent -> panne = null
         }
     }
-    LaunchedEffect(son, shown) {
-        if (!shown) return@LaunchedEffect
+    LaunchedEffect(son, montre) {
+        if (!montre) return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 recoit(son.lis())
@@ -91,20 +100,16 @@ fun SoundView(card: SoundCard, env: CardEnv) {
             }
         }
     }
-    val e = etat
-    if (chemin == CheminSon.Site && e != null) {
-        SonSiteVue(card.title, e, panne) { g ->
-            // Montré tout de suite (comme une tuile), puis l'état que le son rend.
-            etat = SonGarde.optimiste(e, g)
-            scope.launch { recoit(son.agis(g)) }
-        }
-    } else {
-        SoundEntitesView(card, env)
+    val e = etat.takeIf { chemin == CheminSon.Site }
+    return SonSuivi(e, panne) { g ->
+        // Montré tout de suite (comme une tuile), puis l'état que le son rend.
+        if (e != null) etat = SonGarde.optimiste(e, g)
+        scope.launch { recoit(son.agis(g)) }
     }
 }
 
 /** Le dernier chemin et le dernier état, gardés le temps du processus : une carte remontrée n'attend pas. */
-private object SonGarde {
+internal object SonGarde {
     var chemin = CheminSon.Inconnu
     var etat: EtatSon? = null
 

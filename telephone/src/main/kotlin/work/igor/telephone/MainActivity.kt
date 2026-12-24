@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.semantics
@@ -85,6 +86,7 @@ import work.igor.telephone.coeur.OngletCoeur
 import work.igor.telephone.coeur.PiecesConversation
 import work.igor.telephone.coeur.ReglagesCoeurPage
 import work.igor.telephone.coeur.ReveilPage
+import work.igor.telephone.page205.FicheLampe
 import work.igor.telephone.coeur.rememberExtrasConversation
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
@@ -517,6 +519,10 @@ class MainActivity : FragmentActivity() {
         var boardList by remember { mutableStateOf<List<BoardRef>?>(null) }
         var boardsProblem by remember { mutableStateOf<String?>(null) }
         var sheet by remember { mutableStateOf<TileSpec?>(null) }
+        // Le téléphone : la fiche d'une lampe d'abord (croquis 205) ; [toutRegler] : sa feuille complète, demandée depuis la fiche.
+        var toutRegler by remember { mutableStateOf(false) }
+        // Tant que le tableau n'est pas lu : sa page attend, les autres s'ouvrent.
+        var pageAttente by remember { mutableStateOf(ONGLET_MAISON) }
         var notice by remember { mutableStateOf<String?>(null) }
         var typed by remember { mutableStateOf("") }
         // « Mises à jour » s'ouvre des réglages ou de la tuile du tableau : le retour y ramène.
@@ -565,6 +571,7 @@ class MainActivity : FragmentActivity() {
         val autoradio = if (DeviceRules.car(roleMode)) remember { Autoradio.portes(applicationContext) } else null
         // « Garder l'écran allumé » se règle dans les écrans de l'autoradio.
         val ecranAllume = autoradio?.reglages?.etat?.collectAsState()?.value?.allumes?.contains(work.igor.voiture.ecrans.Interrupteur.EcranAllume)
+        val telephone = !wall && autoradio == null && !fills
         val linkStatus by Connection.status.collectAsState()
         val brightness by Orders.brightness.collectAsState()
         val followBrightness by Orders.followBrightness.collectAsState()
@@ -618,6 +625,12 @@ class MainActivity : FragmentActivity() {
         }
 
         fun say(n: String) { notice = n; scope.launch { delay(3_500); if (notice == n) notice = null } }
+        // Le réveil du téléphone est une de ses pages (croquis 205), hors de la rangée d'onglets.
+        fun montreReveil() {
+            val l = landing
+            screen = Screen.Board
+            if (l == null || board == null) pageAttente = work.igor.telephone.page205.PAGE_REVEIL else trail = Trail.of(Place(l.board, work.igor.telephone.page205.PAGE_REVEIL))
+        }
         // Another board (read first, the screen stays put if it cannot be), or a page of this one.
         fun go(g: Go) {
             val from = way ?: return
@@ -661,7 +674,7 @@ class MainActivity : FragmentActivity() {
                     work.igor.commun.GesteTuile.ATTEND -> {}
                 }
                 // La tuile du réveil : l'écran natif (heure, jours, actif) sur le téléphone ; la tablette le laisse au téléphone.
-                if (t.alarm && !wall) screen = Screen.Reveil
+                if (t.alarm && !wall) { if (telephone) montreReveil() else screen = Screen.Reveil }
                 else when (val tap = tapOf(t, t.entity?.let(states::get))) {
                     is Tap.Call -> scope.launch { if (House.run(this@MainActivity, tap.call) == Outcome.Done) { if (geste == work.igor.commun.GesteTuile.ATTEND) doigt.confirme(); WidgetData.refreshAll(applicationContext) } }
                     Tap.Options -> sheet = t
@@ -695,6 +708,7 @@ class MainActivity : FragmentActivity() {
             sousLecteur = if (wall) null else ({ p -> work.igor.telephone.musique.CarteReconnues(p, onToutVoir = { screen = Screen.Reconnues }) }),
         )
 
+        val envCourant by rememberUpdatedState(env)
         // La sortie de la tablette, sans rien de dessiné : un doigt tenu 5 s dans le coin en haut à droite, puis le verrou.
         // Posée sur le fond (vue d'en haut, rien n'est pris) : la tuile de ce coin répond toujours.
         val corner = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
@@ -717,8 +731,6 @@ class MainActivity : FragmentActivity() {
         val bandeauVoulu by House.bandeau.collectAsState()
         val releve by House.releve.collectAsState()
         val texteBandeau = if (bandeauVoulu && !wall && autoradio == null) SuiviMaison.texte(etatMaison, releve, java.time.ZoneId.systemDefault()) else null
-        // Tant que le tableau n'est pas lu : sa page attend, les autres s'ouvrent.
-        var pageAttente by remember { mutableStateOf(ONGLET_MAISON) }
         // Une note ou l'agenda demandés (notification, widget, note d'un rappel) : leur onglet du tableau d'accueil.
         val aMontrer = demandesCoeur.aMontrer
         LaunchedEffect(aMontrer, me?.admin, landing?.board) {
@@ -732,31 +744,44 @@ class MainActivity : FragmentActivity() {
             demandesCoeur.montree(o)
         }
         // Le téléphone a ses pages (croquis 205) ; la tablette, le mur et l'autoradio gardent leur tableau et leur fond.
-        val telephone = !wall && autoradio == null && !fills
-        val sorties = remember(me, explorerPresent, igorSport) {
+        val sorties = remember(me, explorerPresent, igorSport, board, way) {
             val proprietaire = me?.admin == true
             fun coeur(o: OngletCoeur): () -> Unit = { coeurDepart = o; screen = Screen.Coeur }
             work.igor.telephone.page205.SortiesTelephone(
                 explorer = if (explorerPresent) ({ Explorer.ouvre(this@MainActivity) }) else null,
                 sport = if (igorSport) ({ IgorSport.ouvre(this@MainActivity); Unit }) else null,
                 meteo = { meteoLieu = null; screen = Screen.Meteo },
-                reveil = { screen = Screen.Reveil },
+                reveil = { montreReveil() },
                 rappels = if (proprietaire) coeur(OngletCoeur.RAPPELS) else null,
                 fils = { demandesCoeur.ouvrirFils(); coeurDepart = OngletCoeur.FILS; screen = Screen.Coeur },
                 memoire = if (proprietaire) coeur(OngletCoeur.MEMOIRE) else null,
                 couts = if (proprietaire) coeur(OngletCoeur.COUTS) else null,
                 reglages = { screen = Screen.Settings },
+                desarmer = if (me?.disarm == true) ({ startActivity(Intent(this@MainActivity, DisarmActivity::class.java)) }) else null,
+                // Les comptes : le tableau de la banque, s'il est dans la maison (le lien de sa carte).
+                banque = board?.views.orEmpty().flatMap { work.igor.commun.ecran.OngletsTelephone.cartes(it) }.filterIsInstance<work.igor.commun.BankCard>().firstOrNull()?.links?.firstOrNull()?.let { l -> { go(l.go) } },
             )
         }
         val ecranTelephone: @Composable (work.igor.commun.Board?) -> Unit = { b ->
             // Tant que le tableau n'est pas lu, sa page attend parmi celles de l'application.
             val attente = if (b != null) emptyList() else listOf(ExtraPage(ONGLET_MAISON, "Maison") { Waiting(problem) { House.reload(this@MainActivity) } })
+            val reveils = remember {
+                listOf(work.igor.telephone.page205.PageSocle(work.igor.telephone.page205.PAGE_REVEIL, "Réveil", work.igor.telephone.page205.Traits205.reveil, Color(185, 110, 60), horsOnglets = true) { visible ->
+                    val suivi = work.igor.telephone.coeur.suisReveils()
+                    work.igor.telephone.page205.PageReveil(suivi, envCourant, visible) { s -> work.igor.telephone.page205.lanceMinuteur(this@MainActivity, s)?.let(::dire) }
+                })
+            }
             val ailleurs = here != null && landing != null && here.board != landing?.board
             work.igor.telephone.page205.EcranTelephone(
                 board = b, autre = if (ailleurs) shownBoard else null, courante = if (b == null) pageAttente else here?.view ?: b.tabs.firstOrNull()?.path ?: "",
                 onPage = { p -> if (b == null) pageAttente = p else trail = way?.at(p) }, retour = { trail = way?.back() }, env = env, fraicheur = if (b == null) work.igor.commun.Freshness.Live else freshness, avis = notice,
                 appli = attente + pagesAppli, sorties = sorties, lueurs = lueurs, onDemander = { screen = Screen.Talk }, retourActif = screen == Screen.Board && sheet == null,
                 onAccueil = { p -> landing?.let { trail = Trail.of(Place(it.board, p)) } ?: run { pageAttente = p } },
+                aPart = reveils,
+                dessus = {
+                    val lampe = sheet?.takeIf { !toutRegler && work.igor.telephone.page205.aSaFiche(states[it.entity]) }
+                    FicheLampe(lampe, states[lampe?.entity], env.onCall, onTout = { toutRegler = true }, onFermer = { sheet = null })
+                },
             )
         }
         Column(Modifier.fillMaxSize().then(if (telephone) Modifier.fondSocle(lueurSocle) else Modifier.fondIgor()).then(exitCorner)) {
@@ -767,7 +792,7 @@ class MainActivity : FragmentActivity() {
             // sous la feuille d'options, l'écran recule un peu (320 ms). Rien si les animations sont supprimées.
             val enMouvement = !wall && autoradio == null
             val aCoteTot = wall && work.igor.commun.TableauTablette.feuilleACote(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat())
-            val recul = work.igor.theme.partGlissante(if (enMouvement && !aCoteTot && sheet?.entity?.let(states::get) != null) 1f else 0f, work.igor.commun.theme.Mouvement.FEUILLE_MS)
+            val recul = work.igor.theme.partGlissante(if (enMouvement && !aCoteTot && sheet?.entity?.let(states::get)?.let { !telephone || toutRegler || !work.igor.telephone.page205.aSaFiche(it) } == true) 1f else 0f, work.igor.commun.theme.Mouvement.FEUILLE_MS)
             // La tablette : l'écran se floute sous la feuille ouverte à droite.
             val flou = work.igor.theme.partGlissante(if (aCoteTot && sheet?.entity?.let(states::get) != null) 1f else 0f, work.igor.commun.theme.Mouvement.ETAT_MS)
             PageQuiGlisse(screen, profondeur(screen), actif = enMouvement, Modifier.fillMaxSize().then(if (aCoteTot) Modifier.floueSousFeuille { flou.value } else Modifier).graphicsLayer {
@@ -938,7 +963,10 @@ class MainActivity : FragmentActivity() {
             // Igor n'est plus l'assistant d'Android alors qu'il l'a été : le message, par-dessus (AssistantRappel.kt).
             AssistantRappelMessage(me?.role ?: Store(applicationContext).role, Modifier.align(Alignment.TopCenter))
             // The long press: the options, over the board.
-            val spec = sheet
+            LaunchedEffect(sheet == null) { if (sheet == null) toutRegler = false }
+            // (Une lampe sur le téléphone : sa fiche, dessinée au-dessus de la page ; cette feuille ne vient que si on la demande.)
+            val fiche = telephone && screen == Screen.Board && !toutRegler && work.igor.telephone.page205.aSaFiche(sheet?.entity?.let(states::get))
+            val spec = sheet.takeIf { !fiche }
             val st = spec?.entity?.let(states::get)
             // La tablette : la feuille s'ouvre à droite, par-dessus les tuiles floutées, et se ferme seule ; dès que l'écran
             // est assez large ; sinon, et sur le téléphone, la feuille du bas.

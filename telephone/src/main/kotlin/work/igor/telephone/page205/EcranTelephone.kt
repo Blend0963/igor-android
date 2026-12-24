@@ -44,6 +44,8 @@ internal typealias VueRedessinee = @Composable (vue: View, env: CardEnv, visible
 class SortiesTelephone(
     val explorer: (() -> Unit)? = null, val sport: (() -> Unit)? = null, val banque: (() -> Unit)? = null, val meteo: (() -> Unit)? = null, val reveil: (() -> Unit)? = null,
     val rappels: (() -> Unit)? = null, val fils: (() -> Unit)? = null, val memoire: (() -> Unit)? = null, val couts: (() -> Unit)? = null, val reglages: (() -> Unit)? = null,
+    /** L'écran du code qui désarme l'alarme ; null : cet appareil n'y a pas droit. Pas une case de « Tout » : la page Sécurité l'ouvre. */
+    val desarmer: (() -> Unit)? = null,
 )
 
 /** Le dessin de chaque rôle. */
@@ -88,16 +90,24 @@ internal fun pagesDuTelephone(board: Board?, courante: String, env: CardEnv, app
     val home = remember(board) { board?.home()?.path }
     val vues = board?.tabs.orEmpty().map { v ->
         val r = roles[v.path] ?: RolePage.AUTRE
-        r to PageSocle(v.path, r.titre ?: v.title, traitDe(r), lueurs.de(r), horsOnglets = r in OngletsTelephone.HORS_ONGLETS) { visible ->
+        r to PageSocle(v.path, r.titre ?: v.title, traitDe(r), if (r == RolePage.SECURITE && alarmeArmee(v, env)) lueurs.urgence ?: androidx.compose.ui.graphics.Color(150, 40, 46) else lueurs.de(r), horsOnglets = r in OngletsTelephone.HORS_ONGLETS) { visible ->
             val neuve = vuesDeLaMaison(r) ?: vuesSuite(r)
             if (neuve != null) neuve(v, env, visible) else PageExistante { VueDuTableau(v, env, v.path == home) }
         }
     }
     val pages = appli.map { e -> val r = ROLES_APPLI[e.path] ?: RolePage.AUTRE; r to PageSocle(e.path, r.titre?.takeIf { e.path != ONGLET_MAISON } ?: e.title, traitDe(r), lueurs.de(r)) { v -> if (e.redessinee) e.content(v) else PageExistante { e.content(v) } } }
-    val tout = vues + pages
+    // Le son n'est pas une vue de la maison : sa page est faite de ce que le site et les cartes en disent.
+    val son = if (vues.none { it.first == RolePage.SON } && aDuSon(board, env)) listOf(RolePage.SON to PageSocle(PAGE_SON, "Son", traitDe(RolePage.SON), lueurs.de(RolePage.SON)) { v -> PageSon(env, v) }) else emptyList()
+    val tout = vues + son + pages
     val rang = OngletsTelephone.range(tout) { it.first }
     return rang + tout.filter { it !in rang } + aPart.map { RolePage.AUTRE to it }
 }
+
+/** La page Son du téléphone, et son réveil. */
+const val PAGE_SON = "igor:son"
+const val PAGE_REVEIL = "igor:reveil"
+
+private fun alarmeArmee(v: View, env: CardEnv): Boolean = v.cartes().filterIsInstance<work.igor.commun.SecurityCard>().any { work.igor.commun.securityLook(it, env.states).level in setOf(work.igor.commun.AlarmLevel.Armed, work.igor.commun.AlarmLevel.Alert) }
 
 /** La lueur de chaque page : la couleur de la première lampe allumée pour celles de la maison ; [alerte] l'emporte partout. */
 class LueurMaison(private val lampe: androidx.compose.ui.graphics.Color? = null, private val alerte: androidx.compose.ui.graphics.Color? = null) {

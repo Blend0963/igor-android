@@ -192,3 +192,30 @@ class RenduLogicielTest {
     }
     @Test fun `le jour entre quand le volet s'ouvre`() = assertTrue(lum(rend(false, .9f, 1f)) > lum(rend(false, .9f, 0f)))
 }
+
+class MaquetteMachinesTest {
+    private fun m(n: String, c: Float, hote: Boolean = false, marche: Boolean = true, alerte: Boolean = false) = MachineVue(n, c, marche, alerte, hote, "")
+
+    @Test fun `rien sans machine, et un socle vide n'est pas pose`() {
+        assertNull(MaquetteMachines.de(emptyList()))
+        val un = MaquetteMachines.de(listOf(m("hote", .2f, hote = true)))!!
+        assertEquals(1, un.places.size)
+        assertEquals(1, un.plan.meubles.count { it.b == 0f && it.h == 40f })
+        assertEquals(0, un.plan.meubles.count { it.b == 0f && it.h == 5f })
+    }
+
+    @Test fun `au plus huit machines, les hotes sur les petits socles, la hauteur suit la charge`() {
+        val t = MaquetteMachines.de(listOf(m("h", .1f, hote = true)) + (1..9).map { m("v$it", it / 10f) })!!
+        assertEquals(MaquetteMachines.MAX, t.places.size)
+        assertEquals(1150f, t.places.first { it.first.nom == "h" }.second.y)
+        val (bas, haut) = t.places.first { it.first.nom == "v1" }.second.z to t.places.first { it.first.nom == "v6" }.second.z
+        assertTrue(haut > bas)
+        t.plan.meubles.forEach { b -> assertTrue(MaquetteMachines.CADRE.contient(Rectangle(b.x0, b.y0, b.x1, b.y1))) }
+    }
+
+    @Test fun `une machine arretee n'a pas de filet, une surchargee l'a en ambre`() {
+        val t = MaquetteMachines.de(listOf(m("a", .9f, marche = false), m("b", .95f, alerte = true)))!!
+        assertEquals(4, t.plan.meubles.count { it.genre == Geometrie.VIF2 })
+        assertEquals(0, t.plan.meubles.count { it.genre == Geometrie.VIF })
+    }
+}

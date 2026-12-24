@@ -11,7 +11,6 @@ import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellati
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -42,13 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -60,16 +57,18 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.min
 import work.igor.telephone.Haptics
 import work.igor.telephone.coeur.ombre
 import work.igor.telephone.coeur.plein
-import work.igor.theme.Matiere
 import work.igor.theme.PartAppui
 import work.igor.theme.creux
 import work.igor.theme.creuxSousLeDoigt
 import work.igor.theme.degradeEnBiais
+import work.igor.theme.melange
 import work.igor.theme.pastilleGlissante
 import work.igor.theme.piece
 import work.igor.theme.verre
@@ -113,7 +112,7 @@ fun Ligne(
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).heightIn(min = 88.u),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.u),
     ) {
-        if (trait != null) Box(Modifier.size(56.u).clip(RoundedCornerShape(18.u)).background(couleur.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) { Picto(trait, couleur, 32.u) }
+        if (trait != null) BoitePicto(trait, couleur)
         Column(Modifier.weight(1f)) {
             Text(nom, style = mots(27, Tons.clair, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!detail.isNullOrBlank()) Text(detail, style = mots(21, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.u))
@@ -122,6 +121,11 @@ fun Ligne(
         droite?.invoke(this)
     }
 }
+
+/** Le dessin teinté au début d'une ligne. */
+@Composable
+internal fun BoitePicto(trait: Trait205, couleur: Color) =
+    Box(Modifier.size(56.u).clip(RoundedCornerShape(18.u)).background(couleur.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) { Picto(trait, couleur, 32.u) }
 
 /** Des pièces rangées par [colonnes], à largeur égale ; la dernière rangée garde la même largeur. */
 @Composable
@@ -248,9 +252,11 @@ fun Curseur(
     val montree = (tenue ?: part).coerceIn(0f, 1f)
     val c = work.igor.theme.crans(montree)
     val change by rememberUpdatedState(onChange); val lache by rememberUpdatedState(onLache)
-    val cote = bouton.u
+    val cote = bouton.u; val gorge = hauteur.u
     Box(
-        modifier.fillMaxWidth().height(maxOf(cote, 48.dp)).alpha(if (actif) 1f else .45f)
+        // Dans la page, il ne compte que la hauteur de sa gorge (les écarts du croquis) ; le doigt en a 48 points.
+        modifier.fillMaxWidth().layout { m, k -> val p = m.measure(k.copy(minHeight = 0, maxHeight = Constraints.Infinity)); val v = gorge.roundToPx(); layout(p.width, v) { p.place(0, (v - p.height) / 2) } }
+            .height(maxOf(cote, 48.dp)).alpha(if (actif) 1f else .45f)
             .semantics {
                 contentDescription = nom; progressBarRangeInfo = ProgressBarRangeInfo(montree, 0f..1f)
                 if (actif) setProgress { v -> lache(v.coerceIn(0f, 1f)); true }
