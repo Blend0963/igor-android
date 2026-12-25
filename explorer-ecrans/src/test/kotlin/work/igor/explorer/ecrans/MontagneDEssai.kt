@@ -52,6 +52,10 @@ object MontagneDEssai {
             p.color = android.graphics.Color.rgb((22 + 62 * jour).toInt(), (32 + 74 * jour).toInt(), (54 + 98 * jour).toInt()); p.style = android.graphics.Paint.Style.FILL_AND_STROKE; p.strokeWidth = .4f
             toile.drawPath(ch, p)
         }
+        for ((s, _) in i.autres) {
+            val ch = android.graphics.Path(); for (k in 0..240) { val (x, y) = s.trace.point(k / 240f); val e = c.ecran(x, y); if (k == 0) ch.moveTo(e.x, e.y) else ch.lineTo(e.x, e.y) }
+            p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 3f; p.color = android.graphics.Color.rgb(93, 107, 140); toile.drawPath(ch, p)
+        }
         i.trace?.let { s ->
             val ch = android.graphics.Path(); for (k in 0..240) { val (x, y) = s.trace.point(k / 240f); val e = c.ecran(x, y); if (k == 0) ch.moveTo(e.x, e.y) else ch.lineTo(e.x, e.y) }
             p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 3.4f; p.color = android.graphics.Color.rgb(255, 107, 44); toile.drawPath(ch, p)

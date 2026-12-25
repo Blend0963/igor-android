@@ -207,7 +207,7 @@ private fun Raccourcis(env: CardEnv, sorties: SortiesTelephone) {
             }
         }
         env.onExplorer?.let { f -> add { m -> Tuile(Traits205.boussole, "Explorer", "la carte", m, onClick = f) } }
-        sorties.sport?.let { f -> add { m -> Tuile(Traits205.chrono, "Igor Sport", "l'autre appli", m, onClick = f) } }
+        sorties.sport?.let { f -> add { m -> Tuile(Traits205.chrono, "Igor Sport", "vos parcours", m, onClick = f) } }
     }
     if (tuiles.isNotEmpty()) Grille(3, tuiles)
 }

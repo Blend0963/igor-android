@@ -99,6 +99,8 @@ internal fun pageAccueil(k: OutilsSport, pays: PaysSport): PageSport {
         if (!k.appaire) Courant("Ouvrez d'abord Igor pour appairer ce téléphone.", TenueSport.pale, 14.sp)
         else avis?.let { Courant(it, TenueSport.pale, 14.sp) }
         if (k.appaire) CarteLien("Trouver une sortie", "Un lieu, un sport : les parcours d'OpenStreetMap, à votre rythme.", chaud = true) { g.change(); appli.sortiesOuvertes.value = true }
+        if (k.appaire) CarteLien("Créer un parcours", "Une boucle à la bonne distance, depuis là où vous êtes.", chaud = true,
+            avant = { Box(Modifier.size(44.dp).creuxDoux(13.dp), contentAlignment = Alignment.Center) { PictoSport("tour", TenueSport.orange, 20.dp) } }) { g.change(); appli.parcours.vue.value = VueParcours.CREER }
         invitation?.let { t -> CarteLien("Igor · on y va ?", t, avant = { OeilSport(34.dp) }) { proches.firstOrNull()?.let(::versCarte) } }
         val c = collection ?: donnees?.collection; val t = territoire ?: donnees?.territoire
         if (c != null || t != null) Deux {

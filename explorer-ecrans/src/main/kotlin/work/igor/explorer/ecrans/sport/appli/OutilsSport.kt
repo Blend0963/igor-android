@@ -61,6 +61,8 @@ class RegardSport(placeDonnee: PlaceVolet? = null) {
         val garde = suivi == GARDE; suivi = id
         if (!garde) { arrete(); place = if (id != null) PlaceVolet.POSE else PlaceVolet.RABATTU }
     }
+    /** La vraie carte en grand sur ce qui vient d'y être choisi, sans ouvrir sa fiche (« Démarrer » d'un parcours créé). */
+    fun carteSur(id: String) { suivi = id; place = PlaceVolet.RABATTU }
     private companion object { const val JAMAIS = "\u0000jamais"; const val GARDE = "\u0000garde" }
 }
 

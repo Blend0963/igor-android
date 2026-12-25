@@ -22,9 +22,11 @@ class SceneSport(
     val territoire: Territoire? = null,
     /** Le temps que met la trace à se dessiner (ms) ; null : le pas de la maison. */
     val dessin: Float? = null,
+    /** La montagne remplit la scène autour du [centre] (croquis 212), de cette distance ; null : le bloc, ou le plein écran du volet rabattu. */
+    val grand: Float? = null,
 ) {
     private val points get() = parcours?.points.orEmpty() + autres.flatMap { it.points }
-    val cle: String = listOf(parcours?.let { "${it.id}/${it.points.size}/${it.teinte}" }, mesure, autres.joinToString(",") { "${it.id}/${it.points.size}" }, centre, km, cap, part, territoire?.parcourues, territoire?.cellules?.size).joinToString("·")
+    val cle: String = listOf(parcours?.let { "${it.id}/${it.points.size}/${it.teinte}" }, mesure, autres.joinToString(",") { "${it.id}/${it.points.size}" }, centre, km, cap, part, grand, territoire?.parcourues, territoire?.cellules?.size).joinToString("·")
 
     /** Le bloc où la montrer ; [ici], celui que l'on voit, s'il convient. null : rien à montrer. */
     fun emprise(ici: Emprise?): Emprise? = if (centre != null) Paysages.autourDe(centre, km, ici) else Paysages.pour(points, ici)
@@ -39,13 +41,13 @@ class SceneSport(
         val s = parcours?.let { trace(it, mesure, valeurs) }
         val milieu = t.km / 2
         val (x, y, demi) = if (s != null && part == null) CameraMontagne.cadre(s.trace, t.km) else {
-            val p = centre; val k = (part ?: .4364f) * t.km
+            val p = centre; val k = if (grand != null) 0f else (part ?: .4364f) * t.km
             fun b(v: Double?) = (v?.toFloat() ?: milieu).coerceIn(minOf(k, milieu), maxOf(t.km - k, milieu))
             Triple(b(p?.let(t.emprise::x)), b(p?.let(t.emprise::y)), k)
         }
         val v = VueMontagne(x, y, demi, cap, inclinaison)
         return ImageMontagne(
-            t, if (c.plein) CadrageMontagne.plein(v, t.km, c.deplie, if (s != null) demi else null, c.plat) else CadrageMontagne.bloc(v, c.deplie, c.hauteur, c.volet, c.tete, c.plat),
+            t, if (grand != null) CadrageMontagne.grand(v, t.km, c.deplie, grand, c.plat) else if (c.plein) CadrageMontagne.plein(v, t.km, c.deplie, if (s != null) demi else null, c.plat) else CadrageMontagne.bloc(v, c.deplie, c.hauteur, c.volet, c.tete, c.plat),
             s, Teinte.de(parcours?.teinte.orEmpty()), rev = if (valeurs != null) 1f else 0f, cont = if (c.niveaux) 1f else 0f, ter = if (territoire != null) 1f else 0f,
             cases = territoire?.let { z -> Cases(CasesTerritoire.image(t.km, z.cellules.asSequence().map { val p = z.centre(it); t.emprise.x(p) to t.emprise.y(p) })) },
             autres = autres.mapNotNull { a -> trace(a, null, null)?.let { it to Teinte.de(a.teinte) } },

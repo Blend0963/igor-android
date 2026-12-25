@@ -183,6 +183,14 @@ class ClientSorties(private val porte: Porte) {
         return LecturesSorties.etapes(r.body).orEmpty()
     }
 
+    /** Des boucles qui partent d'[ici] (croquis 212) ; vide : aucun chemin ne convient. [tour] : d'autres directions. */
+    suspend fun boucles(ici: PointGeo, r: ReglagesParcours, allure: Double?, tour: Int): List<Boucle> {
+        val plus = listOfNotNull(r.monteeM?.let { "&montee=$it" }, allure?.takeIf { it in 1.0..60.0 }?.let { "&allure=" + String.format(Locale.ROOT, "%.1f", it) }, tour.takeIf { it > 0 }?.let { "&tour=$it" })
+        val a = porte.appel("GET", "$base/boucles?lat=${arrondi(ici.lat)}&lon=${arrondi(ici.lon)}&km=${r.km}&terrain=${r.terrain.cle}&sport=${r.sport.cle}${plus.joinToString("")}", null)
+        if (a.status != 200) throw refusBoucles(a)
+        return LecturesParcours.boucles(a.body, r) ?: throw work.igor.commun.SiteException(200, "La réponse du site est illisible.")
+    }
+
     private fun arrondi(v: Double) = String.format(Locale.ROOT, "%.4f", v).trimEnd('0').let { if (it.endsWith(".")) it + "0" else it }
 
     private suspend fun <T> lis(chemin: String, f: (String) -> T?): T {
@@ -192,6 +200,18 @@ class ClientSorties(private val porte: Porte) {
     }
 
     companion object {
+        /** Les refus de `boucles` : ceux d'igor-geo se disent tels quels, les autres comme partout sur la carte. */
+        private fun refusBoucles(r: work.igor.commun.Answer): work.igor.commun.SiteException {
+            val mot = runCatching { ((Json.parseToJsonElement(r.body) as? JsonObject)?.get("error") as? JsonPrimitive)?.content }.getOrNull()
+            val phrase = when (mot) {
+                "parcours pas encore installés" -> "Le calcul des parcours (BRouter) n'est pas encore installé à la maison."
+                "calcul des parcours injoignable" -> "Le calcul des parcours ne répond pas : réessayez dans un instant."
+                "d'autres parcours se dessinent, réessayez dans un instant" -> "D'autres parcours se dessinent : réessayez dans un instant."
+                else -> work.igor.commun.explorer.RaisonGeo.refus(r.status, r.body)
+            }
+            return work.igor.commun.SiteException(r.status, phrase, mot)
+        }
+
         const val OVERPASS_MUET = "les serveurs d'OpenStreetMap (Overpass) sont saturés ou injoignables, réessayez plus tard."
 
         /** Le refus en une phrase de la carte : « sentiers indisponibles » d'igor-geo, c'est Overpass qui ne répond pas. */
