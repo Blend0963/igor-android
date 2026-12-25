@@ -89,9 +89,8 @@ class EtatIgorSport(
     val seanceLue = MutableStateFlow<SeanceDetail?>(null)
     /** Le meilleur passage déjà fait sur la course choisie (secondes) ; null : aucun. */
     val fantomeS = MutableStateFlow<Int?>(null)
-    /** La feuille ouverte ; « Fiche complète » l'étend. */
+    /** La feuille ouverte. */
     val ficheOuverte = MutableStateFlow(false)
-    val ficheComplete = MutableStateFlow(false)
     /** La hauteur de la feuille (dp), pour cadrer le tracé au-dessus d'elle ; null : pas mesurée. */
     val hauteurFeuille = MutableStateFlow<Int?>(null)
 
@@ -110,7 +109,7 @@ class EtatIgorSport(
         if (c != null) legende.value = false
         altitudesPiste.value = null
         fiche.value = null; ficheMuette.value = false; seanceLue.value = null; fantomeS.value = null
-        ficheComplete.value = false; ficheOuverte.value = false; reduite.value = false; hauteurFeuille.value = null
+        ficheOuverte.value = false; reduite.value = false; hauteurFeuille.value = null
         _choix.value = c
     }
     fun choisis(d: DepartCourse) = choisis(ChoixSport.Depart(d))
@@ -129,7 +128,7 @@ class EtatIgorSport(
     internal fun touche() { _epingles.value++ }
     fun ouvreFiche() { if (_choix.value != null) { reduite.value = false; ficheOuverte.value = true } }
     /** La feuille tirée vers le bas : elle se range en une barre ; le tracé reste, recadré dans la place rendue. */
-    fun reduis() { if (_choix.value != null) { ficheComplete.value = false; ficheOuverte.value = false; reduite.value = true } }
+    fun reduis() { if (_choix.value != null) { ficheOuverte.value = false; reduite.value = true } }
     val reduite = MutableStateFlow(false)
     fun ferme() = choisis(null as ChoixSport?)
     /** « Ouvrir la séance » : sa fiche dans Igor Sport, qui reprend la carte. */
@@ -138,10 +137,9 @@ class EtatIgorSport(
     fun fermeTout() { ferme(); ski.choisis(null) }
     fun vaA(p: PointGeo) { centreDemande.value = p; recherche.value = emptyList() }
 
-    /** Le retour d'Android : la fiche complète se réduit, puis la feuille se ferme et tout revient. */
+    /** Le retour d'Android : la feuille se ferme et tout revient. */
     fun retour(): Boolean = when {
         legende.value -> { legende.value = false; true }
-        ficheComplete.value -> { ficheComplete.value = false; true }
         _choix.value != null -> { ferme(); true }
         ski.fermeFeuille() -> true
         ski.choisie.value != null -> { ski.choisis(null); true }
@@ -433,8 +431,8 @@ class MoteurIgorSport(
         /** Le zoom où les groupes de départs se défont (FamilleSport.ZOOM_GROUPES_MAX + 1). */
         const val ZOOM_DEGROUPE = 12.0
         const val PREFIXE_SEANCE = "seance-"
-        /** La hauteur prise par la feuille rangée (dp). */
-        private const val BARRE_DP = 84
+        /** La hauteur prise par la carte du choix, en bas de la carte, et par les onglets (dp). */
+        private const val BARRE_DP = 220
         /** La feuille vient de s'ouvrir : le temps de la mesurer, pour cadrer au-dessus d'elle. */
         private const val POSE_FEUILLE_MS = 80L
 

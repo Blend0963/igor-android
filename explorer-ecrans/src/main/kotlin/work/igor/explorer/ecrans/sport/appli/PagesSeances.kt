@@ -233,7 +233,7 @@ internal fun pageSeance(k: OutilsSport, o: SeanceOuverte): PageSport {
         }
         // La course contre votre meilleur passage sur ce tracé, sur la carte.
         if (trace) BoutonTenue("Contre ce fantôme", Modifier.fillMaxWidth()) {
-            val p = o.points; k.moteur.efface(); k.va(OngletSport.CARTE); g.place = PlaceVolet.RABATTU
+            val p = o.points; k.moteur.efface(); k.va(OngletSport.CARTE)
             k.portee.launch { k.explorer.course.lance(p, k.ctx.carte) { k.ctx.igor?.fantome(it) } }
         }
         if (d != null && d.seance.flux.t.size >= 2) BoutonTenue("Courbes et rejouer", Modifier.fillMaxWidth()) { appli.vueSeance.value = VueSeance.COURBES }

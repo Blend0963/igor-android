@@ -97,7 +97,7 @@ private fun etatSport(fiche: Boolean = false, fin: Boolean = false, piste: Boole
 }
 
 @Composable
-private fun EcranSport(e: ExplorerEtat, regard: work.igor.explorer.ecrans.sport.appli.RegardSport = work.igor.explorer.ecrans.sport.appli.RegardSport()) = Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
+private fun EcranSport(e: ExplorerEtat, regard: work.igor.explorer.ecrans.sport.appli.RegardSport = work.igor.explorer.ecrans.sport.appli.RegardSport(work.igor.explorer.ecrans.sport.appli.PlaceVolet.POSE)) = Box(Modifier.fillMaxSize().background(Couleurs.fond)) {
     CarteSportEnCadre(e, regard, RienSport) { FondFactice(Eclairage.CREPUSCULE) }
 }
 

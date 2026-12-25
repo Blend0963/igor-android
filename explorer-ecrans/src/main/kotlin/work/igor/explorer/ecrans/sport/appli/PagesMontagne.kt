@@ -48,10 +48,10 @@ internal fun TitreDePage(t: String, droite: @Composable () -> Unit = {}) = Row(M
 }
 
 @Composable
-internal fun TitreAvecRetour(t: String, orange: String? = null, taille: Int = 34, sous: String? = null, onRetour: () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+internal fun TitreAvecRetour(t: String, orange: String? = null, taille: Int = 34, sous: String? = null, lignes: Int = 1, onRetour: () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     BoutonMontagne("Retour", "chevron-left", onClick = onRetour)
     Column(Modifier.weight(1f)) {
-        Row { TitreSport(t, TenueSport.texte, taille.sp, Modifier.weight(1f, fill = false), lignes = 1, espace = 0.01.em); orange?.let { TitreSport(" $it", TenueSport.orange, taille.sp, lignes = 1) } }
+        Row { TitreSport(t, TenueSport.texte, taille.sp, Modifier.weight(1f, fill = false), lignes = lignes, espace = 0.01.em); orange?.let { TitreSport(" $it", TenueSport.orange, taille.sp, lignes = 1) } }
         sous?.let { Courant(it, TenueSport.pale, 13.5.sp, lignes = 1) }
     }
 }
@@ -227,7 +227,7 @@ internal fun pageCollection(k: OutilsSport): PageSport {
                         Jauge((t.pct / 100).toFloat(), TenueSport.sarcelle); Courant(casesDe(t), TenueSport.pale, 13.5.sp)
                     } }
                     Courant("Les cases parcourues s'allument sur la montagne. Seules celles qui ont un sentier comptent.", TenueSport.pale, 15.sp)
-                    BoutonTenue("Voir sur la carte", Modifier.fillMaxWidth()) { k.va(OngletSport.CARTE); g.place = PlaceVolet.RABATTU }
+                    BoutonTenue("Voir sur la carte", Modifier.fillMaxWidth()) { k.va(OngletSport.CARTE) }
                 } ?: Courant("Le territoire se compte autour de la maison : il faut sa position dans Igor.", TenueSport.pale, 15.sp)
                 OngletCollection.RECORDS -> {
                     for (r in records) {

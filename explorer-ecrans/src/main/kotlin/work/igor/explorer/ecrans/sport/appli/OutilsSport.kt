@@ -22,8 +22,14 @@ import work.igor.theme.animationsReduites
 enum class DessusSport { RIEN, LEGENDE, OPTIONS, FILTRES }
 
 /** Ce que l'on regarde sur la montagne (croquis 207), page par page ; toucher une seconde fois ouvre. Rien n'est gardé. */
-class RegardSport {
-    var place by mutableStateOf(PlaceVolet.POSE)
+class RegardSport(placeDonnee: PlaceVolet? = null) {
+    var place by mutableStateOf(placeDonnee ?: PlaceVolet.POSE)
+    /** Ce que le volet de la carte a suivi en dernier ; [entree] change à chaque page ouverte. */
+    private var suivi: String? = if (placeDonnee == null) JAMAIS else GARDE
+    var entree by mutableIntStateOf(0)
+        private set
+    /** Jusqu'où va ce qui compte dans la fiche (dp) : le volet posé s'arrête là. */
+    var coupe by mutableStateOf<Float?>(null)
     var dessus by mutableStateOf(DessusSport.RIEN)
     /** Ce qui est regardé : une séance de la liste, un départ « Près de vous », une sortie. */
     var seance by mutableStateOf<String?>(null)
@@ -47,7 +53,15 @@ class RegardSport {
     fun relis() { if (jeu) arrete() else { point = 0f; bulle = null; jeu = true; tour++ } }
     fun arrete() { if (jeu || point != null) { jeu = false; point = null; bulle = null } }
     /** Une autre page : rien de ce qui était promené ou ouvert ne la suit. */
-    fun change() { arrete(); place = PlaceVolet.POSE; dessus = DessusSport.RIEN; proche = null }
+    fun change() { arrete(); place = PlaceVolet.POSE; dessus = DessusSport.RIEN; proche = null; suivi = JAMAIS; entree++ }
+
+    /** La carte est toujours en grand (croquis 213) : ce qui est choisi ouvre sa fiche et son bloc ; plus rien : la carte. */
+    fun suisLeChoix(id: String?) {
+        if (id == suivi) return
+        val garde = suivi == GARDE; suivi = id
+        if (!garde) { arrete(); place = if (id != null) PlaceVolet.POSE else PlaceVolet.RABATTU }
+    }
+    private companion object { const val JAMAIS = "\u0000jamais"; const val GARDE = "\u0000garde" }
 }
 
 /** Ce que chaque page d'Igor Sport reçoit. */
