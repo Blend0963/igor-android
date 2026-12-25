@@ -4,6 +4,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.drawscope.clipRect
+import work.igor.commun.sport.montagne.Montees
 import androidx.compose.foundation.layout.fillMaxHeight
 import work.igor.explorer.ecrans.sport.creuxDoux
 import androidx.compose.foundation.border
@@ -94,18 +97,27 @@ internal fun teinteSport(f: FamilleSport) = Color(android.graphics.Color.parseCo
 /** Une donnée de la feuille ; une donnée absente n'est jamais fabriquée ni montrée vide. */
 private class Mesure(val titre: String, val valeur: String, val unite: String? = null, val couleur: Color = TenueSport.texte)
 
+/** Ce que la fiche demande à la page : promener le point, parcourir une montée, rejouer le dessin, montrer la carte. */
+internal class GestesDuChoix(
+    val onTouche: (Float) -> Unit, val onMontee: (Float, Float) -> Unit, val onDemarre: () -> Unit, val onCarte: () -> Unit,
+    /** Jusqu'où va ce qui compte (dp) : le volet posé s'arrête là, la suite se tire. */
+    val onCoupe: (Float) -> Unit,
+    /** Où en est le point (0 à 1), et la part du tracé déjà dessinée sur la montagne ; lus au dessin. */
+    val point: () -> Float?, val dessine: () -> Float,
+)
+
 /**
- * La fiche du choix dans le volet (croquis 207) : les pilules et la croix, le nom, une phrase, les mesures connues, le profil
- * (le doigt promène le point sur la montagne), deux boutons ; « Fiche complète » ajoute le reste dessous. Pour un départ,
- * une piste ou une de mes séances, la même forme. La croix : plus rien n'est choisi, tout revient.
+ * La fiche du choix dans le volet (croquis 213) : les mesures connues, le profil (le doigt promène le point sur la montagne),
+ * « Démarrer » et « Carte » ; le volet tiré donne la suite. Pour un départ, une piste ou une de mes séances, la même forme.
+ * Son nom est dans l'en-tête ([resumeDuChoix]).
  */
 @Composable
-internal fun CorpsDuChoix(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, onTouche: (Float) -> Unit, onDemarre: () -> Unit) {
+internal fun CorpsDuChoix(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, gestes: GestesDuChoix) {
     val s = etat.sport
     val fiche by s.fiche.collectAsState()
     val lue by s.seanceLue.collectAsState()
-    val pied: @Composable () -> Unit = { Pied(etat, ctx, c, fiche, lue, onDemarre) }
-    androidx.compose.runtime.CompositionLocalProvider(LocalFermeChoix provides { s.ferme() }, LocalToucheProfil provides onTouche) {
+    val pied: @Composable () -> Unit = { Pied(etat, ctx, c, fiche, lue) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalGestes provides gestes) {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
             when (c) {
                 is ChoixSport.Depart -> FicheDepart(etat, ctx, c, fiche, pied)
@@ -115,8 +127,42 @@ internal fun CorpsDuChoix(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSpo
         }
     }
 }
-private val LocalFermeChoix = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
-private val LocalToucheProfil = androidx.compose.runtime.staticCompositionLocalOf<(Float) -> Unit> { {} }
+private val LocalGestes = androidx.compose.runtime.staticCompositionLocalOf<GestesDuChoix> { error("hors de la fiche") }
+
+/** Ce qui compte, que le volet posé montre en entier. */
+@Composable
+private fun EnTete(contenu: @Composable () -> Unit) {
+    val g = LocalGestes.current; val d = androidx.compose.ui.platform.LocalDensity.current.density
+    Column(Modifier.fillMaxWidth().onSizeChanged { g.onCoupe(it.height / d + 14f) }, Arrangement.spacedBy(14.dp)) { contenu() }
+}
+
+/** Ce qui est choisi en deux lignes : son nom, ce que c'est, ses chiffres et son tracé. */
+internal class ResumeChoix(val nom: String, val sous: String, val chiffres: String, val points: List<work.igor.commun.explorer.PointGeo>, val teinte: Color, val picto: String)
+
+@Composable
+internal fun resumeDuChoix(etat: ExplorerEtat, c: ChoixSport): ResumeChoix {
+    val s = etat.sport
+    val fiche by s.fiche.collectAsState(); val lue by s.seanceLue.collectAsState(); val ici by etat.carte.position.collectAsState()
+    val pistes by etat.sentiers.pistes.collectAsState(); val domaine by s.ski.domaine.collectAsState(); val station by s.ski.choisie.collectAsState()
+    fun ligne(vararg l: String?) = l.filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").replaceFirstChar(Char::uppercase)
+    return when (c) {
+        is ChoixSport.Depart -> { val d = c.d; val f = fiche?.takeIf { it.id == d.id }
+            ResumeChoix(d.nom, ligne("parcours balisé".takeIf { !(f?.reseau ?: d.reseau).isNullOrBlank() }, TracesSport.nomBalise(c.famille, f?.balise ?: d.balise)?.takeIf { !c.precis || it != d.sport.nom }, eloignement(d, ici?.point)?.let { "≈ ${CarteSport.duree(accesMin(it))}" }).ifEmpty { c.famille.nom },
+                ligne("${DessinSport.km1(d.distanceKm)} km".takeIf { d.distanceKm > 0 }, (f?.monteeM ?: d.monteeM)?.let { "D+ ${LigneSeance.milliers(it.toInt())} m" }, estime(c, f)?.let { CarteSport.duree(it) }), f?.points.orEmpty(), teinteSport(c.famille), c.famille.picto) }
+        is ChoixSport.Seance -> { val r = lue?.resume
+            ResumeChoix(nomSeance(c, lue), "Ma séance · ${r?.type?.nom ?: c.famille.nom}", ligne(r?.distanceM?.takeIf { it > 0 }?.let { "${DessinSport.km1(it / 1000)} km" }, r?.dPlus?.takeIf { it >= 1 }?.let { "D+ ${LigneSeance.milliers(it.toInt())} m" }, r?.dureeS?.takeIf { it > 0 }?.let { LigneSeance.duree(it) }), c.seance.trace, OR, c.famille.picto) }
+        is ChoixSport.UnePiste -> { val p = c.piste; val alpin = p.sorte == Piste.Sorte.ALPIN
+            val remontee = remember(p, domaine, pistes) { if (alpin) TracesSport.remonteeProche(p, domaine ?: pistes) else null }
+            ResumeChoix(Pistes.titre(p), ligne(if (alpin) "Descente" else Pistes.sousTitre(p), remontee?.let { "remontée la plus proche : $it" } ?: station?.nom), longueurDite(p), p.traces.maxByOrNull { it.size }.orEmpty(), teinteFiche(p), c.famille.picto) }
+    }
+}
+
+private fun eloignement(d: work.igor.commun.explorer.DepartCourse, ici: work.igor.commun.explorer.PointGeo?) = ici?.let { Sentiers.distanceM(it, d.depart) / 1000 } ?: d.eloignementKm
+/** Une estimation d'igor-geo, sinon la même règle ici ; un sport trop vague (route ou VTT, fond ou montée) n'en a pas. */
+private fun estime(c: ChoixSport.Depart, f: FicheCourse?): Int? = c.d.tempsMin ?: if (c.precis || c.famille !in setOf(FamilleSport.VELO, FamilleSport.SKI)) TracesSport.estimeMin(c.d.sport, c.d.distanceKm, f?.monteeM ?: c.d.monteeM) else null
+private fun longueurM(p: Piste) = p.traces.sumOf { t -> t.zipWithNext { a, b -> Sentiers.distanceM(a, b) }.sum() }
+private fun longueurDite(p: Piste) = longueurM(p).let { if (it >= 1000) "${DessinSport.km1(it / 1000)} km" else "${it.toInt()} m" }
+private fun teinteFiche(p: Piste) = if (noire(p)) TenueSport.texte else Color(android.graphics.Color.parseColor(TracesSport.piste(p).couleur))
 
 /* ----- Un départ ----- */
 
@@ -125,11 +171,21 @@ private fun FicheDepart(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport
     val s = etat.sport
     val d = c.d
     val fantomeS by s.fantomeS.collectAsState()
-    val complete by s.ficheComplete.collectAsState()
     val muette by s.ficheMuette.collectAsState()
     val ici by etat.carte.position.collectAsState()
     val monteeM = f?.monteeM ?: d.monteeM
-    val eloignement = remember(d, ici != null) { ici?.point?.let { Sentiers.distanceM(it, d.depart) / 1000 } ?: d.eloignementKm }
+    val eloignement = remember(d, ici != null) { eloignement(d, ici?.point) }
+    EnTete {
+    Mesures(listOfNotNull(
+        Mesure("Distance", DessinSport.km1(d.distanceKm), "km").takeIf { d.distanceKm > 0 },
+        monteeM?.let { Mesure("D+", LigneSeance.milliers(it.toInt()), "m") },
+        estime(c, f)?.let { Mesure("Estimé", CarteSport.duree(it)) },
+        fantomeS?.let { Mesure("Fantôme", chrono(it), couleur = TenueSport.bleu) },
+    ))
+    f?.profil?.let { Profil(it, teinteSport(c.famille)) }
+    if (muette) Courant("Igor n'a pas pu lire ce parcours : ni tracé ni profil.", TenueSport.pale, 13.5.sp)
+    pied()
+    }
     Pilules {
         Pastille(if (c.precis) d.sport.nom else c.famille.nom, teinteSport(c.famille), ENCRE_COULEUR)
         // La difficulté se compte avec la montée : sans elle, rien.
@@ -144,22 +200,31 @@ private fun FicheDepart(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport
         if (d.boucle) Puce("Boucle", "boucle")
         eloignement?.let { Puce("À ${CarteSport.duree(accesMin(it))} · ${DessinSport.km1(it)} km") }
     }
-    Column { Nom(d.nom); Sous(listOfNotNull("parcours balisé".takeIf { !(f?.reseau ?: d.reseau).isNullOrBlank() }, "boucle".takeIf { d.boucle }, d.source.uppercase().ifBlank { null }).joinToString(" · ")) }
-    // Une estimation d'igor-geo, sinon la même règle ici ; un sport trop vague (route ou VTT, fond ou montée) n'en a pas.
-    val estime = d.tempsMin ?: if (c.precis || c.famille !in setOf(FamilleSport.VELO, FamilleSport.SKI)) TracesSport.estimeMin(d.sport, d.distanceKm, monteeM) else null
-    Mesures(listOfNotNull(
-        Mesure("Distance", DessinSport.km1(d.distanceKm), "km").takeIf { d.distanceKm > 0 },
-        monteeM?.let { Mesure("D+", LigneSeance.milliers(it.toInt()), "m") },
-        estime?.let { Mesure("Estimé", CarteSport.duree(it)) },
-        fantomeS?.let { Mesure("Fantôme", chrono(it), couleur = TenueSport.bleu) },
-    ))
-    f?.profil?.let { Profil(it, teinteSport(c.famille)) }
-    if (muette) Courant("Igor n'a pas pu lire ce parcours : ni tracé ni profil.", TenueSport.pale, 13.5.sp)
-    pied()
-    if (complete) Column { FicheCompleteDepart(etat, ctx, d, f) }
+    Column {
+        f?.profil?.let { LesMontees(it, d.distanceKm, teinteSport(c.famille)) }
+        FicheCompleteDepart(etat, ctx, d, f)
+    }
 }
 
-/** Ce que « Fiche complète » ajoute : les étapes d'un long parcours, le set du jour, ce qu'il y a à débloquer, l'équipement, les abris, le point haut et les crédits. */
+/** Les montées du parcours, d'après le relief ; toucher l'une : le point la parcourt sur la montagne. */
+@Composable
+private fun LesMontees(profil: List<Double?>, km: Double, teinte: Color) {
+    val l = remember(profil, km) { Montees.de(profil, km) }; val g = LocalGestes.current
+    if (l.isEmpty()) return
+    Titre("Les montées, d'après le relief", 0.dp)
+    Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { for (m in l) work.igor.explorer.ecrans.sport.appli.CarteMontagne(Modifier.fillMaxWidth(), serree = true, onClick = { g.onMontee(m.de, m.a) }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(44.dp).creuxDoux(13.dp), contentAlignment = Alignment.Center) { PictoSport("terrain", teinte, 20.dp) }
+            Column(Modifier.weight(1f)) {
+                TitreSport("+${LigneSeance.milliers(m.metres)} m", TenueSport.texte, 20.sp, lignes = 1)
+                Courant("du km ${DessinSport.km1(m.de * km)} au km ${DessinSport.km1(m.a * km)}", TenueSport.pale, 13.5.sp, lignes = 1)
+            }
+            Chiffre("${m.pentePct} %", 14.sp, TenueSport.texte)
+        }
+    } }
+}
+
+/** Ce que le volet tiré ajoute : les étapes d'un long parcours, le set du jour, ce qu'il y a à débloquer, l'équipement, les abris, le point haut et les crédits. */
 @Composable
 private fun FicheCompleteDepart(etat: ExplorerEtat, ctx: ContexteExplorer, d: work.igor.commun.explorer.DepartCourse, f: FicheCourse?) {
     val sport = d.sport
@@ -229,21 +294,27 @@ private fun Etapes(etat: ExplorerEtat, ctx: ContexteExplorer, id: String) {
 @Composable
 private fun FicheSeanceCarte(c: ChoixSport.Seance, lue: SeanceDetail?, pied: @Composable () -> Unit) {
     val r = lue?.resume
-    Pilules {
-        Pastille("Ma séance", OR, Color(0xFF1D1503))
-        Puce(r?.type?.nom ?: c.famille.nom)
-        if (r?.fitId != null) Puce("Montre")
-    }
-    Column { Nom(nomSeance(c, lue)); Sous("Parcours libre · il n'existe dans aucune base") }
+    val profil = remember(lue) { lue?.let { TraceSeance.de(it.seance.flux).second } }
+    EnTete {
     Mesures(listOfNotNull(
         r?.distanceM?.takeIf { it > 0 }?.let { Mesure("Distance", DessinSport.km1(it / 1000), "km") },
         r?.dPlus?.takeIf { it >= 1 }?.let { Mesure("D+", LigneSeance.milliers(it.toInt()), "m") },
         r?.dureeS?.takeIf { it > 0 }?.let { Mesure("Durée", LigneSeance.duree(it)) },
         r?.allureMoyS?.takeIf { it > 0 }?.let { Mesure("Allure", "%d:%02d".format(it / 60, it % 60), "/km") },
     ))
-    val profil = remember(lue) { lue?.let { TraceSeance.de(it.seance.flux).second } }
     profil?.let { Profil(it, OR) }
     pied()
+    }
+    Pilules {
+        Pastille("Ma séance", OR, Color(0xFF1D1503))
+        Puce(r?.type?.nom ?: c.famille.nom)
+        if (r?.fitId != null) Puce("Montre")
+    }
+    Column {
+        val km = r?.distanceM?.takeIf { it > 0 }?.let { it / 1000 }
+        if (profil != null && km != null) LesMontees(profil, km, OR)
+        Sous("Parcours libre · il n'existe dans aucune base")
+    }
 }
 
 private val MOIS = listOf("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
@@ -263,10 +334,20 @@ private fun FichePiste(etat: ExplorerEtat, p: Piste, pied: @Composable () -> Uni
     val domaine by etat.sport.ski.domaine.collectAsState()
     val pistes = domaine ?: autour
     val altitudes by etat.sport.altitudesPiste.collectAsState()
-    val complete by etat.sport.ficheComplete.collectAsState()
     val trace = remember(p) { TracesSport.piste(p) }
-    val longueurM = remember(p) { p.traces.sumOf { t -> t.zipWithNext { a, b -> Sentiers.distanceM(a, b) }.sum() } }
+    val longueurM = remember(p) { longueurM(p) }
     val alpin = p.sorte == Piste.Sorte.ALPIN
+    // On descend une piste : le profil aussi, même si elle est tracée à l'envers.
+    val profil = remember(altitudes, p) { altitudes?.let { a -> if (alpin && a.first() < a.last()) a.reversed() else a } }
+    EnTete {
+    val mesure = remember(altitudes, p) { altitudes?.let { StationsSki.mesure(it, Sentiers.echantillons(p.traces).longueurM) } }
+    Mesures(listOfNotNull(if (longueurM >= 1000) Mesure("Longueur", DessinSport.km1(longueurM / 1000), "km") else Mesure("Longueur", "${longueurM.toInt()}", "m"),
+        // Une boucle de fond revient d'où elle part : son dénivelé d'un bout à l'autre ne dirait rien.
+        mesure?.takeIf { alpin && it.deniveleM > 0 }?.let { Mesure("Dénivelé", "−${LigneSeance.milliers(it.deniveleM)}", "m") },
+        mesure?.takeIf { alpin && it.deniveleM > 0 }?.let { Mesure("Pente", "${it.pentePct}", "%") }))
+    profil?.let { Profil(it, teinteFiche(p)) }
+    pied()
+    }
     Pilules {
         val noire = p.niveau == Piste.Niveau.NOIR
         Pastille(when { p.sorte == Piste.Sorte.REMONTEE -> "Remontée"; p.niveau == Piste.Niveau.AUCUN -> "Piste"; else -> "Piste ${p.niveau.mot}" },
@@ -275,21 +356,22 @@ private fun FichePiste(etat: ExplorerEtat, p: Piste, pied: @Composable () -> Uni
         if (p.sorte != Piste.Sorte.REMONTEE) Puce(if (alpin) "Ski alpin" else p.sorte.mot)
         Puce(station?.nom ?: "OSM")
     }
-    val remontee = remember(p, pistes) { if (alpin) TracesSport.remonteeProche(p, pistes) else null }
-    Column { Nom(Pistes.titre(p)); Sous(listOfNotNull(if (alpin) "Descente" else Pistes.sousTitre(p), remontee?.let { "remontée la plus proche : $it" }).joinToString(" · ")) }
-    val mesure = remember(altitudes, p) { altitudes?.let { StationsSki.mesure(it, Sentiers.echantillons(p.traces).longueurM) } }
-    Mesures(listOfNotNull(if (longueurM >= 1000) Mesure("Longueur", DessinSport.km1(longueurM / 1000), "km") else Mesure("Longueur", "${longueurM.toInt()}", "m"),
-        // Une boucle de fond revient d'où elle part : son dénivelé d'un bout à l'autre ne dirait rien.
-        mesure?.takeIf { alpin && it.deniveleM > 0 }?.let { Mesure("Dénivelé", "−${LigneSeance.milliers(it.deniveleM)}", "m") },
-        mesure?.takeIf { alpin && it.deniveleM > 0 }?.let { Mesure("Pente", "${it.pentePct}", "%") }))
-    // On descend une piste : le profil aussi, même si elle est tracée à l'envers.
-    altitudes?.let { a -> Profil(if (alpin && a.first() < a.last()) a.reversed() else a, if (noire(p)) TenueSport.texte else Color(android.graphics.Color.parseColor(trace.couleur))) }
-    pied()
-    if (complete) Column {
+    Column {
+        if (profil != null && profil.size >= 2 && p.sorte != Piste.Sorte.REMONTEE) {
+            Titre("La pente, d'après le relief", 0.dp)
+            Mesures(listOfNotNull(Mesure("Départ", LigneSeance.milliers(profil.first().toInt()), "m"), Mesure("Arrivée", LigneSeance.milliers(profil.last().toInt()), "m"),
+                Montees.plusRaidePct(profil, longueurM / 1000)?.let { Mesure("Plus raide", "$it", "%") }), 3)
+        }
+        val voisines = remember(p, pistes) { p.traces.firstOrNull()?.firstOrNull()?.let { d -> pistes.filter { it.id != p.id && it.sorte == p.sorte && it.nom.isNotBlank() && it.sorte != Piste.Sorte.REMONTEE && it.traces.firstOrNull()?.isNotEmpty() == true }
+            .distinctBy { it.nom }.sortedBy { Sentiers.distanceM(it.traces[0][0], d) }.take(VOISINES) }.orEmpty() }
+        if (voisines.isNotEmpty()) {
+            Titre("Les pistes autour")
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { for (v in voisines) work.igor.explorer.ecrans.sport.appli.CarteParcours(v.traces.maxBy { it.size }, teinteFiche(v), Pistes.titre(v), "Piste ${v.niveau.mot} · ${longueurDite(v)}", apres = {}) { etat.sport.choisis(etat.sport.ski.choix(v)) } }
+        }
         // La collection de la station : les pistes chargées autour, par couleur.
         val parNiveau = remember(pistes) { pistes.filter { it.sorte == Piste.Sorte.ALPIN }.groupingBy { it.niveau }.eachCount() }
         if (parNiveau.isNotEmpty()) {
-            Titre("Collection de la station", 0.dp)
+            Titre("Collection de la station")
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (n in listOf(Piste.Niveau.VERT, Piste.Niveau.BLEU, Piste.Niveau.ROUGE, Piste.Niveau.NOIR)) Row(verticalAlignment = Alignment.CenterVertically) {
                     val noire = n == Piste.Niveau.NOIR
@@ -307,25 +389,27 @@ private fun FichePiste(etat: ExplorerEtat, p: Piste, pied: @Composable () -> Uni
     }
 }
 
+/** Combien de pistes voisines la fiche propose. */
+private const val VOISINES = 4
+
 private fun noire(p: Piste) = p.niveau == Piste.Niveau.NOIR
 
 /* ----- Les deux boutons ----- */
 
 /** Au pied de la feuille : ils ne défilent pas avec elle, donc restent sous le doigt sur un écran bas (autoradio 1024×600). */
 @Composable
-private fun Pied(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, f: FicheCourse?, lue: SeanceDetail?, onDemarre: () -> Unit) {
+private fun Pied(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, f: FicheCourse?, lue: SeanceDetail?) {
     val s = etat.sport
-    val complete by s.ficheComplete.collectAsState()
+    val gestes = LocalGestes.current
     val muet by s.ficheMuette.collectAsState()
     val portee = rememberCoroutineScope()
     val montre = ctx.actions.montrePossible()
     /** Court sur ce tracé : envoyé à la montre si elle est là, contre le fantôme ; la feuille descend, le tracé reste. */
     fun demarre(nom: String, points: List<PointGeo>, km: Double, monteeM: Double) {
         if (montre) ctx.actions.envoieMontre(TraceGpx(nom, listOf(points), emptyList(), km, monteeM))
-        onDemarre()
+        gestes.onDemarre()
         portee.launch { etat.course.lance(points, ctx.carte) { ctx.igor?.fantome(it) } }
     }
-    val station by s.ski.choisie.collectAsState()
     val aller = if (montre) "Démarrer → montre" else "Démarrer"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
         when (c) {
@@ -340,29 +424,26 @@ private fun Pied(etat: ExplorerEtat, ctx: ContexteExplorer, c: ChoixSport, f: Fi
                     demarre(Pistes.titre(c.piste), trace, trace.zipWithNext { a, b -> Sentiers.distanceM(a, b) }.sum() / 1000, 0.0)
                 }
             }
-            is ChoixSport.Seance -> {
-                BoutonTenue("Ouvrir la séance", Modifier.weight(1f), principal = true) { s.ouvreSeance(c.seance.id) }
+            is ChoixSport.Seance -> BoutonTenue("Ouvrir la séance", Modifier.weight(1f), principal = true) { s.ouvreSeance(c.seance.id) }
+        }
+        BoutonTenue("Carte", picto = "terrain") { gestes.onCarte() }
+    }
+    if (c is ChoixSport.Seance) {
                 val trace = lue?.let { TraceSeance.de(it.seance.flux).first }?.takeIf { it.size >= 2 } ?: c.seance.trace
-                BoutonTenue(if (montre) "Refaire → montre" else "Refaire", Modifier.weight(1f), actif = trace.size >= 2) {
+                BoutonTenue(if (montre) "Refaire → montre" else "Refaire", Modifier.fillMaxWidth(), actif = trace.size >= 2) {
                     demarre(nomSeance(c, lue), trace, (lue?.resume?.distanceM ?: trace.zipWithNext { a, b -> Sentiers.distanceM(a, b) }.sum()) / 1000, lue?.resume?.dPlus ?: 0.0)
                 }
-            }
-        }
-        if (c is ChoixSport.UnePiste && station != null) BoutonTenue("La station", Modifier.weight(1f)) { s.ski.fermeFeuille(); s.ferme() }
-        else if (c !is ChoixSport.Seance) BoutonTenue(if (complete) "Fiche courte" else "Fiche complète", Modifier.weight(1f)) { s.ficheComplete.value = !complete }
     }
 }
 
 /* ----- Les pièces de la feuille ----- */
 
 
-/** Les pilules, en ligne, et la croix au bout ; elles passent à la ligne plutôt que d'être coupées. */
+/** Les pilules, en ligne ; elles passent à la ligne plutôt que d'être coupées. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Pilules(contenu: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-    FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) { contenu() }
-    work.igor.explorer.ecrans.sport.appli.BoutonMontagne("Fermer la fiche", Modifier, taille = 38.dp, onClick = LocalFermeChoix.current) { PictoSport("x", it, 20.dp) }
-}
+private fun Pilules(contenu: @Composable () -> Unit) =
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) { contenu() }
 
 /** La première pilule : pleine, à la couleur de ce qui est choisi. */
 @Composable
@@ -396,22 +477,20 @@ private fun MarquePeinte(m: work.igor.commun.explorer.MarqueBalise) {
 }
 
 @Composable
-private fun Nom(t: String) = TitreSport(t, TenueSport.texte, 30.sp, lignes = 2, espace = 0.01.em)
-
-@Composable
 private fun Sous(t: String) { if (t.isNotBlank()) Courant(t.replaceFirstChar(Char::uppercase), TenueSport.pale, 13.5.sp, lignes = 2) }
 
 /** Les mesures connues, sur quatre places (deux par deux déplié). */
 @Composable
-private fun Mesures(l: List<Mesure>) {
-    if (l.isNotEmpty()) work.igor.explorer.ecrans.sport.appli.Cases(l.map { work.igor.explorer.ecrans.sport.appli.Quatre(it.titre, it.valeur, it.unite, it.couleur) }, 4)
+private fun Mesures(l: List<Mesure>, n: Int = 4) {
+    if (l.isNotEmpty()) work.igor.explorer.ecrans.sport.appli.Cases(l.map { work.igor.explorer.ecrans.sport.appli.Quatre(it.titre, it.valeur, it.unite, it.couleur) }, n)
 }
 
 /** Le profil (IGN pour un départ, la montre pour une séance) : le trait à la couleur, un fondu dessous ; le doigt le parcourt. */
 @Composable
 private fun Profil(p: List<Double?>, teinte: Color) {
     if (p.count { it != null } < 2) return
-    val touche = LocalToucheProfil.current
+    val gestes = LocalGestes.current; val touche = gestes.onTouche
+    Column {
     Canvas(Modifier.fillMaxWidth().height(96.dp).pointerInput(p) {
         awaitEachGesture {
             val d = awaitFirstDown(); touche((d.position.x / size.width).coerceIn(0f, 1f))
@@ -424,8 +503,25 @@ private fun Profil(p: List<Double?>, teinte: Color) {
         val pts = p.mapIndexedNotNull { i, a -> a?.let { Offset(size.width * i / (p.size - 1).coerceAtLeast(1), haut + h * (1 - ((it - bas) / ecart).toFloat())) } }
         val trait = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
         val plein = Path().apply { addPath(trait); lineTo(pts.last().x, size.height); lineTo(pts[0].x, size.height); close() }
-        drawPath(plein, Brush.verticalGradient(listOf(teinte.copy(alpha = 0.28f), Color.Transparent)))
-        drawPath(trait, teinte, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // Le profil se dessine avec le tracé de la montagne ; le point promené s'y pose aussi.
+        val fait = gestes.dessine(); val point = gestes.point()
+        fun trace(alpha: Float) {
+            drawPath(plein, Brush.verticalGradient(listOf(teinte.copy(alpha = 0.28f * alpha), Color.Transparent)))
+            drawPath(trait, teinte.copy(alpha = alpha), style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        if (fait >= 1f) trace(1f) else { trace(0.22f); clipRect(top = -4.dp.toPx(), right = size.width * fait) { trace(1f) } }
+        if (point != null) {
+            val x = size.width * point; val i = pts.indexOfFirst { it.x >= x }.coerceAtLeast(1); val a = pts[i - 1]; val b = pts[i]
+            val y = if (b.x > a.x) a.y + (b.y - a.y) * ((x - a.x) / (b.x - a.x)).coerceIn(0f, 1f) else b.y
+            drawLine(Color.White.copy(alpha = 0.25f), Offset(x, y), Offset(x, size.height), 1.dp.toPx())
+            drawCircle(teinte, 6.dp.toPx(), Offset(x, y)); drawCircle(Color.White, 3.5.dp.toPx(), Offset(x, y))
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween) {
+        val v = p.filterNotNull()
+        Courant("${LigneSeance.milliers(v.min().toInt())} m au plus bas", TenueSport.sourd, 13.sp, lignes = 1)
+        Courant("${LigneSeance.milliers(v.max().toInt())} m au plus haut", TenueSport.sourd, 13.sp, lignes = 1)
+    }
     }
 }
 

@@ -124,7 +124,7 @@ fun AppliIgorSport(
                 appli.onglet.value = n
             }
         }, dessus = { c ->
-            val laCarte = page.surCarte && (regard.place == PlaceVolet.RABATTU || montagne.impossible)
+            val laCarte = page.surLaCarte(regard.place, montagne.impossible)
             val hautVolet = if (c.deplie) c.hauteur - c.nav else c.place(regard.place, page)
             LaunchedEffect(c, laCarte) {
                 // La place libre pour cadrer un tracé sur la carte : sous l'en-tête, au-dessus du volet rabattu.
@@ -135,7 +135,7 @@ fun AppliIgorSport(
                 if (laCarte && appli.ouverte.value != null && appli.carteSeance.value?.survolActif != true) moteur.recadre()
             }
             // Les sentiers, les pistes et les départs viennent d'OpenStreetMap : l'attribution reste visible sur la carte.
-            if (laCarte && page.pleine == null) AttributionOsm(Modifier.align(Alignment.TopEnd).padding(top = (hautVolet - 20f).coerceAtLeast(0f).dp, end = 8.dp))
+            if (laCarte && page.pleine == null && regard.place != PlaceVolet.MONTE) AttributionOsm(Modifier.align(Alignment.TopEnd).padding(top = (hautVolet - 20f).coerceAtLeast(0f).dp, end = 8.dp))
             DessusDeSport(k, c, moteurSorties, cs)
         }) {
             Box(Modifier.fillMaxSize().onGloballyPositioned { pose.origine = it.positionInRoot() }) { EcranExplorer(explorer, ctx, margeCoins, positionPermise, vueCarte) }
@@ -161,10 +161,11 @@ fun AppliIgorSport(
     val sortieVue by appli.sortieVue.collectAsState()
     val surLaSortie = sortieVue != null && if (choix != null) choix?.id == sortieVue else station?.id == sortieVue && depart == null && !pistes
     BackHandler(enabled = fin == null && onglet == OngletSport.CARTE && sorties && surLaSortie) {
-        if (explorer.sport.ficheComplete.value) explorer.sport.ficheComplete.value = false
-        else { appli.sortieVue.value = null; explorer.sport.fermeTout(); k.va(OngletSport.ACCUEIL) }
+        appli.sortieVue.value = null; explorer.sport.fermeTout(); k.va(OngletSport.ACCUEIL)
     }
-    BackHandler(enabled = regard.place == PlaceVolet.RABATTU) { regard.place = PlaceVolet.POSE }
+    // La liste des départs se referme sur la carte ; le tracé montré sur la carte revient à sa fiche, la séance à sa montagne.
+    BackHandler(enabled = fin == null && onglet == OngletSport.CARTE && choix == null && regard.place != PlaceVolet.RABATTU) { regard.place = PlaceVolet.RABATTU }
+    BackHandler(enabled = regard.place == PlaceVolet.RABATTU && (seance || onglet == OngletSport.CARTE && choix != null)) { regard.place = PlaceVolet.POSE }
     BackHandler(enabled = regard.jeu) { regard.arrete() }
     BackHandler(enabled = cs?.portionChoisie != null) { moteur.choisisPortion(null) }
     BackHandler(enabled = cs?.survolActif == true) { moteur.arreteRelecture() }

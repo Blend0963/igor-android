@@ -180,8 +180,7 @@ class CapturesAppliSport {
     @Test fun seanceOuverte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true) }
     /** Croquis 164, planche C : les portions dans la fiche, la 3e allumée ; les boutons de la carte à droite. */
     @Test fun seancePortions() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true, portions = true) }
-    /** Le volet tiré vers le bas : la montagne en entier, ou la vraie carte sur une séance. */
-    @Test fun enGrand() = paparazzi.snapshot { Appli(OngletSport.SEANCES, RegardSport().apply { place = PlaceVolet.RABATTU }) }
+    /** Le volet tiré vers le bas sur une séance : la vraie carte. */
     @Test fun seanceSurLaCarte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, RegardSport().apply { place = PlaceVolet.RABATTU }, ouverte = true, portions = true) }
     @Test fun seanceOptions() = paparazzi.snapshot { Appli(OngletSport.SEANCES, RegardSport().apply { dessus = DessusSport.OPTIONS }, ouverte = true, portions = true) }
     @Test fun casier() = paparazzi.snapshot { Appli(OngletSport.CASIER) }
@@ -212,6 +211,21 @@ class CapturesAppliSportPliant {
     @Test fun seanceOuverte() = paparazzi.snapshot { Appli(OngletSport.SEANCES, ouverte = true) }
     @Test fun casier() = paparazzi.snapshot { Appli(OngletSport.CASIER) }
     @Test fun accueil() = paparazzi.snapshot { Appli(OngletSport.ACCUEIL) }
+
+    // — La carte toujours en grand (croquis 213), dépliée : seule, sa liste à droite, une course et son bloc, le tracé rendu à la carte —
+    @Test fun carteSeule() = paparazzi.snapshot { Carte(PlaceVolet.RABATTU) }
+    @Test fun carteListe() = paparazzi.snapshot { Carte(PlaceVolet.POSE) }
+    @Test fun carteFiche() = paparazzi.snapshot { Carte(PlaceVolet.POSE, true) }
+    @Test fun carteTrace() = paparazzi.snapshot { Carte(PlaceVolet.RABATTU, true) }
+    @Composable private fun Carte(place: PlaceVolet, choisi: Boolean = false) = CarteSportEnCadre(explorer().also { if (choisi) it.choisitLesCretes() }, RegardSport(place)) { FondFactice(Eclairage.CREPUSCULE) }
+}
+
+/** « Les Crêtes », choisie et lue ; données inventées. */
+private fun ExplorerEtat.choisitLesCretes() {
+    val pts = boucle(45.1, 5.8); val d = sport.departs.value.first()
+    sport.choisis(d)
+    sport.fiche.value = work.igor.commun.explorer.FicheCourse(d.id, d.nom, pts, (0..60).map { 1200.0 + 560 * kotlin.math.sin(it / 9.0) + 240 * kotlin.math.sin(it / 21.0) }, 1120.0, 1110.0, 1904, emptyList(), true, true, listOf("© OpenStreetMap", "IGN"), "jaune")
+    sport.fantomeS.value = 6720; sport.ouvreFiche()
 }
 
 /** Les sorties du croquis 189, et de quoi en écarter ; tout est inventé. */
@@ -251,4 +265,4 @@ class CapturesSortiesSport {
 internal fun CarteSportEnCadre(e: ExplorerEtat, regard: RegardSport = RegardSport(), actions: ActionsExplorer = RienAppli, vue: @Composable () -> Unit) = MontagneDEssai.Avec {
     AppliIgorSport(e, EtatAppliSport { jour }.apply { onglet.value = OngletSport.CARTE }, ContexteExplorer(null, CarteFactice(), actions, igor = null), regard = regard, vueCarte = vue)
 }
-internal fun enGrand(d: DessusSport = DessusSport.RIEN) = RegardSport().apply { place = PlaceVolet.RABATTU; dessus = d }
+internal fun enGrand(d: DessusSport = DessusSport.RIEN) = RegardSport(PlaceVolet.RABATTU).apply { dessus = d }

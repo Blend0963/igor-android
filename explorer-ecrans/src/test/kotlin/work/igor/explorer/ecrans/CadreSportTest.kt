@@ -20,7 +20,6 @@ import work.igor.explorer.ecrans.sport.appli.MoteurAppliSport
 import work.igor.explorer.ecrans.sport.appli.PageSport
 import work.igor.explorer.ecrans.sport.appli.PaysSport
 import work.igor.explorer.ecrans.sport.appli.PlaceVolet
-import work.igor.explorer.ecrans.sport.appli.ecartees
 
 /** Le volet d'Igor Sport et ses trois places, les départs du bloc, les autres passages (croquis 207). */
 class CadreSportTest {
@@ -57,7 +56,39 @@ class CadreSportTest {
         }
     }
 
-    private fun depart(id: String, s: SportCourse, lat: Double) = DepartCourse(id, id, s, 10.0, 300.0, false, true, PointGeo(lat, 5.8), null, null, null, "osm")
+    @Test fun `sans vraie carte dessous le volet ne se rabat pas`() {
+        val bloc = PageSport("p", 440f, null, haut = {}, corps = {}); val carte = PageSport("c", 340f, null, haut = {}, corps = {}, surCarte = true, toujoursCarte = true)
+        assertEquals(PlaceVolet.POSE, bloc.placee(PlaceVolet.RABATTU)); assertEquals(PlaceVolet.RABATTU, carte.placee(PlaceVolet.RABATTU))
+        val c = CotesCadre(412f, 893f, 0f, 0f)
+        assertEquals(listOf(PlaceVolet.MONTE, PlaceVolet.POSE), c.places(bloc).map { it.first })
+        assertEquals(PlaceVolet.entries.toSet(), c.places(carte).map { it.first }.toSet())
+    }
+
+    @Test fun `la carte sans choix se voit a toutes les places, une fiche garde son bloc`() {
+        val libre = PageSport("c", 340f, null, haut = {}, corps = {}, surCarte = true, toujoursCarte = true); val fiche = PageSport("f", 535f, null, haut = {}, corps = {}, surCarte = true)
+        for (p in PlaceVolet.entries) { assertTrue(libre.surLaCarte(p, false)); assertEquals(p == PlaceVolet.RABATTU, fiche.surLaCarte(p, false)); assertTrue(fiche.surLaCarte(p, true)) }
+    }
+
+    @Test fun `pose, le volet s'arrete juste au-dessous de ce qui compte`() {
+        val c = CotesCadre(412f, 893f, 0f, 0f)
+        fun fiche(coupe: Float?) = PageSport("f", 535f, null, haut = {}, corps = {}, surCarte = true, coupe = coupe)
+        assertEquals(893f - c.nav - CotesCadre.POIGNEE - 260f, c.pose(fiche(260f)), .01f)
+        assertEquals(c.volet(535f), c.pose(fiche(null)), .01f)
+        // Trop haut pour l'écran : jamais au-dessus de sa place montée.
+        assertEquals(c.prevue(PlaceVolet.MONTE, fiche(2000f)), c.pose(fiche(2000f)), .01f)
+    }
+
+    @Test fun `le volet de la carte suit ce qui est choisi`() {
+        val g = work.igor.explorer.ecrans.sport.appli.RegardSport()
+        g.suisLeChoix(null); assertEquals(PlaceVolet.RABATTU, g.place)
+        g.suisLeChoix("a"); assertEquals(PlaceVolet.POSE, g.place)
+        // « Carte » : le tracé reste choisi, rien ne le relève tout seul.
+        g.place = PlaceVolet.RABATTU; g.suisLeChoix("a"); assertEquals(PlaceVolet.RABATTU, g.place)
+        g.suisLeChoix("b"); assertEquals(PlaceVolet.POSE, g.place)
+        g.suisLeChoix(null); assertEquals(PlaceVolet.RABATTU, g.place)
+        // Revenir sur la carte : elle s'ouvre en grand.
+        g.change(); g.suisLeChoix(null); assertEquals(PlaceVolet.RABATTU, g.place)
+    }
 
     @Test fun `les departs du bloc du plus proche au plus loin sans doublon`() {
         fun t(id: String?, d: String, lat: Double, nom: String? = id) = TuileDeparts.Depart(PointGeo(lat, 5.8), listOfNotNull(id?.let { "id" to it }, "d" to d, nom?.let { "nom" to it }, "km" to 9.4f).toMap())
@@ -68,11 +99,6 @@ class CadreSportTest {
         assertEquals(1.11, r[0].eloignementKm!!, .02)
         // Sans la position du téléphone, aucune distance ne s'invente.
         assertEquals(null, PaysSport.de(l, PointGeo(45.0, 5.8), loin = false)[0].eloignementKm)
-    }
-
-    @Test fun `deux epingles ne se marchent pas dessus`() {
-        val l = listOf(depart("a", SportCourse.TRAIL, 45.0), depart("b", SportCourse.TRAIL, 45.001), depart("c", SportCourse.TRAIL, 45.02))
-        assertEquals(listOf("a", "c"), ecartees(l, 650.0) { it.depart }.map { it.id })
     }
 
     private val trace = (0..40).map { PointGeo(45.0 + it * .001, 5.0) }

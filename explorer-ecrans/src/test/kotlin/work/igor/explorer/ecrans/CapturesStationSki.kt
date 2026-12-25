@@ -135,7 +135,7 @@ class CapturesStationSki {
         val e = etat(FamilleSport.SKI, true)
         e.sport.choisis(ChoixSport.UnePiste(couloir)); e.sport.ouvreFiche()
         e.sport.altitudesPiste.value = (0..40).map { 2000.0 - 640 * (it / 40.0) }
-        Ecran(e) { fond(); remontees(0.3f); trace(PISTES[5].second, TracesSport.piste(couloir), 206f, 214f) }
+        Ecran(e, work.igor.explorer.ecrans.sport.appli.RegardSport(work.igor.explorer.ecrans.sport.appli.PlaceVolet.POSE)) { fond(); remontees(0.3f); trace(PISTES[5].second, TracesSport.piste(couloir), 206f, 214f) }
     }
     @Test fun legendeSki() = legende(FamilleSport.SKI)
     @Test fun legendeRando() = legende(FamilleSport.RANDO)

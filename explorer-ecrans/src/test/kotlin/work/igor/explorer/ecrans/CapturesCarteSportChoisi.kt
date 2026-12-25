@@ -92,7 +92,7 @@ class CapturesCarteSportChoisi {
     }
 
     @Composable
-    private fun Ecran(e: ExplorerEtat, regard: work.igor.explorer.ecrans.sport.appli.RegardSport = enGrand(), carte: DrawScope.() -> Unit) = CarteSportEnCadre(e, regard, Actions) {
+    private fun Ecran(e: ExplorerEtat, regard: work.igor.explorer.ecrans.sport.appli.RegardSport = work.igor.explorer.ecrans.sport.appli.RegardSport(work.igor.explorer.ecrans.sport.appli.PlaceVolet.RABATTU), carte: DrawScope.() -> Unit) = CarteSportEnCadre(e, regard, Actions) {
         Canvas(Modifier.fillMaxSize()) { carte() }
     }
 
@@ -124,7 +124,7 @@ class CapturesCarteSportChoisi {
         val e = etat()
         e.sentiers.pistes.value = listOf(p, r)
         e.sport.choisis(ChoixSport.UnePiste(p)); e.sport.ouvreFiche()
-        Ecran(e) {
+        Ecran(e, work.igor.explorer.ecrans.sport.appli.RegardSport(work.igor.explorer.ecrans.sport.appli.PlaceVolet.MONTE)) {
             fond()
             trait("M318 220c-50 90-150 190-240 320", Color(0x57ECE7DE), 2f, StrokeCap.Butt, floatArrayOf(3f, 6f))
             trace("M300 230c-30 40-70 50-90 90s10 70-20 110-80 40-100 90", TracesSport.piste(p), 300f, 230f)
@@ -140,7 +140,7 @@ class CapturesCarteSportChoisi {
         val e = etat()
         e.sport.choisis(DepartCourse("osm-r7", "Boucle des Vals", SportCourse.VTT, 35.6, null, true, true, PointGeo(45.1, 5.8), 4.2, null, "", "osm", "vtt"))
         e.sport.ouvreFiche()
-        Ecran(e) { fond() }
+        Ecran(e, work.igor.explorer.ecrans.sport.appli.RegardSport(work.igor.explorer.ecrans.sport.appli.PlaceVolet.POSE)) { fond() }
     }
 
     /** Un GR : ses deux traits peints dans la feuille, son tracé blanc et rouge, loin d'ici. */
@@ -151,17 +151,17 @@ class CapturesCarteSportChoisi {
         e.sport.choisis(DepartCourse("osm-r8", nom, SportCourse.RANDONNEE, 49.6, 1072.0, true, true, pts[0], 308.6, null, "x", "osm", balise))
         e.sport.fiche.value = FicheCourse("osm-r8", nom, pts, profil(), 1072.0, 1072.0, 686, emptyList(), true, true, listOf("© OpenStreetMap"), "x", balise)
         e.sport.ouvreFiche()
-        Ecran(e) {
+        Ecran(e, work.igor.explorer.ecrans.sport.appli.RegardSport(work.igor.explorer.ecrans.sport.appli.PlaceVolet.MONTE)) {
             fond()
             trace("M110 440c-40-60-20-140 40-170s130-30 160 30 10 130-50 160-110 20-150-20z", TracesSport.course(FamilleSport.RANDO, pts, balise = balise), 110f, 440f)
             epingle(110f, 440f, StyleDepartsSport.nomEpingleChoisie("rando", false))
         }
     }
 
-    /** La feuille tirée vers le bas : une barre, et le tracé reste. */
+    /** « Carte » : le tracé reste sur la carte entière, avec sa petite carte. */
     @Test fun trailRange() = trail(complete = false, range = true)
 
-    /** Le même, « Fiche complète » touchée. */
+    /** Le même, le volet tiré : les montées et la suite. */
     @Test fun trailFicheComplete() = trail(complete = true)
 
     private fun trail(complete: Boolean, range: Boolean = false) = paparazzi.snapshot {
@@ -171,9 +171,8 @@ class CapturesCarteSportChoisi {
         e.sport.fiche.value = FicheCourse("osm-r12", "Les Crêtes", pts, profil(), 1120.0, 1110.0, 1904, emptyList(), true, true, listOf("© OpenStreetMap", "IGN"), "jaune")
         e.sport.fantomeS.value = 6720
         e.sport.ouvreFiche()
-        e.sport.ficheComplete.value = complete
         if (range) e.sport.reduis()
-        Ecran(e, if (range) enGrand() else work.igor.explorer.ecrans.sport.appli.RegardSport().apply { if (complete) place = work.igor.explorer.ecrans.sport.appli.PlaceVolet.MONTE }) {
+        Ecran(e, if (range) enGrand() else work.igor.explorer.ecrans.sport.appli.RegardSport(if (complete) work.igor.explorer.ecrans.sport.appli.PlaceVolet.MONTE else work.igor.explorer.ecrans.sport.appli.PlaceVolet.POSE)) {
             fond()
             trace("M110 440c-40-60-20-140 40-170s130-30 160 30 10 130-50 160-110 20-150-20z", TracesSport.course(FamilleSport.COURSE, pts), 110f, 440f)
             epingle(110f, 440f, StyleDepartsSport.nomEpingleChoisie("course", false))
@@ -188,7 +187,7 @@ class CapturesCarteSportChoisi {
         val r = SeanceResume("s1", "trail", quand(18, 10), 6531, distanceM = 14_200.0, dPlus = 1120.0, allureMoyS = 460, fitId = "f1", activite = "trail")
         e.sport.seanceLue.value = SeanceDetail(Seance("s1", "trail", quand(18, 10), 6531, flux = Flux(t = pts.indices.toList(), lat = pts.map { it.lat }, lon = pts.map { it.lon }, alt = profil())), r)
         e.sport.ouvreFiche()
-        Ecran(e) {
+        Ecran(e, work.igor.explorer.ecrans.sport.appli.RegardSport(work.igor.explorer.ecrans.sport.appli.PlaceVolet.POSE)) {
             fond()
             trace("M130 430c-50-40-60-120-10-170s120-60 170-20 60 110 20 160-130 70-180 30z", TracesSport.seance(pts), 130f, 430f)
             epingle(130f, 430f, StyleDepartsSport.nomEpingleChoisie("course", true))
