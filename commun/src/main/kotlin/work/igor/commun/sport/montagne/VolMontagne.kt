@@ -114,6 +114,10 @@ object CadrageMontagne {
             a = if (plat) 0f else v.a, cx = 0f, cy = if (autour != null) .12f else 0f, z = 1f, x = if (autour != null) v.x else demi, y = if (autour != null) v.y else demi)
     }
 
+    /** La montagne partout, autour d'un lieu posé dans la place que le volet laisse libre ; [d] : de près (0,9) à loin. */
+    fun grand(v: VueMontagne, km: Float, deplie: Boolean, d: Float, plat: Boolean): VueMontagne =
+        v.copy(plein = 1f, demi = km / 2, d = d, i = if (plat) .02f else .62f, a = if (plat) 0f else v.a, cx = if (deplie) -.48f else 0f, cy = if (deplie) 0f else .42f, z = 1f)
+
     /** Le doigt : [dx], [dy] en dp. */
     fun tourne(v: VueMontagne, dx: Float, dy: Float): VueMontagne = v.copy(a = v.a - dx * .006f, i = (v.i - dy * .004f).coerceIn(.15f, 1.25f))
 }

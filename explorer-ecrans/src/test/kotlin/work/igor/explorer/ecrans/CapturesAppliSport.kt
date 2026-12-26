@@ -49,7 +49,9 @@ import work.igor.commun.sorties.LieuSortie
 import work.igor.commun.sorties.ListeSorties
 import work.igor.commun.sorties.Sortie
 import work.igor.commun.sorties.SportSortie
+import work.igor.explorer.ecrans.sport.appli.EtatParcours
 import work.igor.explorer.ecrans.sport.appli.SeanceOuverte
+import work.igor.explorer.ecrans.sport.appli.VueParcours
 import work.igor.explorer.ecrans.ui.ActionsExplorer
 import work.igor.explorer.ecrans.ui.ContexteExplorer
 import work.igor.explorer.ecrans.ui.Couleurs
@@ -266,3 +268,42 @@ internal fun CarteSportEnCadre(e: ExplorerEtat, regard: RegardSport = RegardSpor
     AppliIgorSport(e, EtatAppliSport { jour }.apply { onglet.value = OngletSport.CARTE }, ContexteExplorer(null, CarteFactice(), actions, igor = null), regard = regard, vueCarte = vue)
 }
 internal fun enGrand(d: DessusSport = DessusSport.RIEN) = RegardSport(PlaceVolet.RABATTU).apply { dessus = d }
+
+/** Trois boucles inventées autour du départ des captures, avec leurs sols. */
+private fun boucles(): List<work.igor.commun.sorties.Boucle> {
+    val d = PointGeo(45.1, 5.8); val n = 120
+    fun b(id: Int, nom: String, km: Double, montee: Int, min: Int, sols: Triple<Int, Int, Int>, connu: Int, versLat: Double, versLon: Double): work.igor.commun.sorties.Boucle {
+        val pts = (0..n).map { i -> val a = 2 * Math.PI * i / n; val r = 1 + .12 * kotlin.math.sin(5 * a)
+            PointGeo(d.lat + versLat * (1 - kotlin.math.cos(a)) * r + versLon * .6 * kotlin.math.sin(a), d.lon + versLon * (1 - kotlin.math.cos(a)) * r - versLat * .9 * kotlin.math.sin(a)) }
+        val s = String(CharArray(n + 1) { i -> val u = i / n.toDouble(); val g = sols.first / 200.0; if (u < g || u > 1 - g) 'g' else if ((u * 5.3) % 1 < sols.second / 100.0) 'c' else 's' })
+        return work.igor.commun.sorties.Boucle("bo-00000000000$id", nom, km, montee, min, sols.first, sols.second, sols.third, connu, pts, s,
+            (0..80).map { 900.0 + 300 * kotlin.math.sin(it / 9.0 + id) + 150 * kotlin.math.sin(it / 4.0) }, work.igor.commun.sorties.ReglagesParcours())
+    }
+    return listOf(b(1, "Par le sud", 20.0, 1720, 185, Triple(9, 58, 33), 91, -.012, .004), b(2, "Par l'est", 20.0, 1680, 180, Triple(14, 41, 45), 88, .002, .018), b(3, "Par l'ouest", 19.7, 1540, 170, Triple(4, 37, 59), 84, .006, -.016))
+}
+
+/** « Créer un parcours » (croquis 212) : les réglages, la montagne en grand ; les boucles, colorées par leur sol. */
+@Composable
+private fun Parcours(vue: VueParcours, regard: RegardSport = RegardSport(), prepare: EtatParcours.() -> Unit = {}) {
+    val a = EtatAppliSport { jour }.apply { parcours.vue.value = vue; parcours.boucles.value = work.igor.explorer.ecrans.boucles(); parcours.choisie.value = "bo-000000000001"; parcours.prepare() }
+    Box(Modifier.fillMaxSize().background(Couleurs.fond)) { MontagneDEssai.Avec {
+        AppliIgorSport(explorer().also { it.carte.recoitPosition(work.igor.explorer.ecrans.carte.PositionCarte(PointGeo(45.1, 5.8), null, null, 8.0, 0L)) }, a, ContexteExplorer(null, CarteFactice(), RienAppli, igor = IgorAppli()), regard = regard) { FondFactice(Eclairage.CREPUSCULE) }
+    } }
+}
+
+class CapturesParcours {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = PLANCHE_207)
+    @Test fun creer() = paparazzi.snapshot { Parcours(VueParcours.CREER) }
+    @Test fun creerRegle() = paparazzi.snapshot { Parcours(VueParcours.CREER, RegardSport(PlaceVolet.MONTE)) { reglages.value = work.igor.commun.sorties.ReglagesParcours(SportSortie.COURSE, 10, 250, work.igor.commun.sorties.TerrainVoulu.GOUDRON); gardees.value = work.igor.explorer.ecrans.boucles().take(2) } }
+    @Test fun creerEnCours() = paparazzi.snapshot { Parcours(VueParcours.CREER) { enCours.value = true } }
+    @Test fun boucles() = paparazzi.snapshot { Parcours(VueParcours.BOUCLES) }
+    @Test fun boucleParLEst() = paparazzi.snapshot { Parcours(VueParcours.BOUCLES) { choisie.value = "bo-000000000002" } }
+    /** Le relief et les sols ne sont pas connus : rien n'est inventé. */
+    @Test fun boucleSansMesure() = paparazzi.snapshot { Parcours(VueParcours.BOUCLES) { boucles.value = work.igor.explorer.ecrans.boucles().take(1).map { it.copy(monteeM = null, goudron = 0, chemin = 0, sentier = 0, connu = 0, sols = "", profil = emptyList()) } } }
+}
+
+class CapturesParcoursPliant {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5.copy(screenWidth = 1700, screenHeight = 1764, xdpi = 320, ydpi = 320, density = com.android.resources.Density.XHIGH))
+    @Test fun creer() = paparazzi.snapshot { Parcours(VueParcours.CREER) }
+    @Test fun boucles() = paparazzi.snapshot { Parcours(VueParcours.BOUCLES) }
+}

@@ -35,6 +35,15 @@ class SceneSportTest {
         val large = SceneSport(TraceVue("a", ligne, "#FF6B2C"), autres = listOf(TraceVue("b", ligne, "#2FE07A"), TraceVue("c", emptyList(), "#2FE07A")), part = .49f); assertEquals(1, large.image(t(large.emprise(null)!!), plie).autres.size)
     }
 
+    @Test fun `en grand autour d'un lieu - il est au milieu de la place libre`() {
+        val p = PointGeo(45.02, 5.82); val s = SceneSport(centre = p, grand = 1.45f); val e = Emprise(PointGeo(45.0, 5.8), 11.0)
+        val v = s.image(t(e), CadreScene(false, 893f, 286f, 100f)).vue
+        assertEquals(1f, v.plein, 0f); assertEquals(1.45f, v.d, 0f); assertEquals(.42f, v.cy, 0f)
+        assertEquals(e.x(p).toFloat(), v.x, .001f); assertEquals(e.y(p).toFloat(), v.y, .001f)
+        assertEquals(-.48f, s.image(t(e), CadreScene(true, 882f, 286f, 100f)).vue.cx, 0f)
+        assertTrue(s.cle != SceneSport(centre = p, grand = 1.5f).cle)
+    }
+
     @Test fun `le territoire s'allume a sa place`() {
         val z = Territoire(12, 250, .002, .003, 10, 1, 10.0, listOf(22500 to 1666), false); val s = SceneSport(centre = ici, km = 24.0, territoire = z)
         val i = s.image(t(s.emprise(null)!!), plie); assertEquals(1f, i.ter, 0f); assertEquals(1, (0 until i.cases!!.image.size step 4).count { i.cases!!.image[it].toInt() != 0 })

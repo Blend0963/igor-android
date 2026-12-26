@@ -84,6 +84,7 @@ fun AppliIgorSport(
 
     val onglet by appli.onglet.collectAsState(); val ouverte by appli.ouverte.collectAsState(); val vue by appli.vueSeance.collectAsState()
     val sorties by appli.sortiesOuvertes.collectAsState(); val bilan by appli.bilanOuvert.collectAsState(); val resultat by explorer.course.resultat.collectAsState()
+    val parcours by appli.parcours.vue.collectAsState()
     val seance = onglet == OngletSport.SEANCES && ouverte != null
     // La lueur du fond (croquis 177) : la couleur de la séance ouverte ou de la discipline choisie ; rien sinon.
     val filtreLueur by appli.filtre.collectAsState()
@@ -99,7 +100,7 @@ fun AppliIgorSport(
     if (cs != null) SuiviSeanceSurCarte(explorer, moteur, cs)
     // Le volet qui revient cache la carte : sa relecture s'arrête avec elle.
     LaunchedEffect(regard.place) { if (regard.place != PlaceVolet.RABATTU && !montagne.impossible && appli.carteSeance.value?.survolActif == true) moteur.arreteRelecture() }
-    val moteurSorties = moteurDesSorties(appli, ctx, explorer)
+    val moteurSorties = moteurDesSorties(appli, ctx, explorer); val moteurParcours = moteurDesParcours(appli, ctx, explorer)
 
     // Le flou de la carte derrière ce qui flotte dessus : le même reflet, placé sur la boîte de la carte.
     val pose = remember(ctx.carte) { work.igor.explorer.ecrans.ui.PoseReflet(ctx.carte.reflet) }
@@ -114,12 +115,15 @@ fun AppliIgorSport(
             onglet == OngletSport.COLLECTION -> pageCollection(k)
             sorties -> pageSorties(k, moteurSorties, pays)
             bilan -> pageBilan(k)
+            parcours == VueParcours.CREER -> pageCreer(k, moteurParcours)
+            parcours == VueParcours.BOUCLES -> pageBoucles(k, moteurParcours)
             else -> pageAccueil(k, pays)
         }
         CadreSport(page, montagne, regard.place, { regard.place = it }, plat = !en3d, niveaux = reglages.courbesSport, bas = {
             BarreOnglets(onglet) { n ->
                 regard.change(); explorer.course.resultat.value = null
                 appli.sortiesOuvertes.value = false; appli.sortieVue.value = null; appli.bilanOuvert.value = false
+                moteurParcours.abandonne(); appli.parcours.vue.value = VueParcours.FERMEE
                 if (appli.ouverte.value != null) moteur.efface()
                 appli.onglet.value = n
             }
@@ -143,7 +147,7 @@ fun AppliIgorSport(
     }
 
     // Le retour défait une chose à la fois ; le dernier posé passe devant.
-    val casOuvert = onglet != OngletSport.ACCUEIL || ouverte != null || bilan || sorties || fin != null
+    val casOuvert = onglet != OngletSport.ACCUEIL || ouverte != null || bilan || sorties || parcours != VueParcours.FERMEE || fin != null
     BackHandler(enabled = casOuvert) {
         when {
             fin != null -> explorer.course.resultat.value = null
@@ -151,6 +155,7 @@ fun AppliIgorSport(
             bilan -> { regard.change(); appli.bilanOuvert.value = false }
             // Sur la carte, la page Sorties attend derrière : quitter la carte y ramène.
             sorties && onglet == OngletSport.ACCUEIL -> { regard.change(); appli.sortiesOuvertes.value = false }
+            parcours != VueParcours.FERMEE && onglet == OngletSport.ACCUEIL -> { regard.change(); moteurParcours.abandonne(); appli.parcours.recule() }
             else -> k.va(OngletSport.ACCUEIL)
         }
     }
@@ -160,7 +165,7 @@ fun AppliIgorSport(
     // Une sortie (ou une station) ouverte depuis la liste : la fermer y ramène, à la même place.
     val sortieVue by appli.sortieVue.collectAsState()
     val surLaSortie = sortieVue != null && if (choix != null) choix?.id == sortieVue else station?.id == sortieVue && depart == null && !pistes
-    BackHandler(enabled = fin == null && onglet == OngletSport.CARTE && sorties && surLaSortie) {
+    BackHandler(enabled = fin == null && onglet == OngletSport.CARTE && (sorties || parcours != VueParcours.FERMEE) && surLaSortie) {
         appli.sortieVue.value = null; explorer.sport.fermeTout(); k.va(OngletSport.ACCUEIL)
     }
     // La liste des départs se referme sur la carte ; le tracé montré sur la carte revient à sa fiche, la séance à sa montagne.

@@ -83,6 +83,10 @@ class EtatIgorSport(
     /** Ce qui est montré l'est seul (un départ choisi, ou le ski et ses stations) : ni sentiers ni mes tracés. */
     val seul: kotlinx.coroutines.flow.Flow<Boolean> = combine(_choix, enStations) { c, k -> c != null || k }.distinctUntilChanged()
     val fiche = MutableStateFlow<FicheCourse?>(null)
+    /** Une fiche que le téléphone a déjà (un parcours créé, croquis 212) : igor-geo ne la connaît pas, elle ne se demande pas. */
+    internal var connue: FicheCourse? = null
+        private set
+    fun connue(f: FicheCourse) { connue = f }
     /** La fiche du départ choisi n'a pas pu être lue : la feuille le dit. */
     val ficheMuette = MutableStateFlow(false)
     /** Ma séance choisie, lue en entier (ses mesures, son profil). */
@@ -267,7 +271,7 @@ class MoteurIgorSport(
                     is ChoixSport.Depart -> {
                         val f = coroutineScope {
                             val pose = async { vole(c, ici) }
-                            client?.let { ou { it.fiche(c.id) } }.also { pose.await() }
+                            (s.connue?.takeIf { it.id == c.id } ?: client?.let { ou { it.fiche(c.id) } }).also { pose.await() }
                         }
                         if (f == null) { s.ficheMuette.value = client != null; return@collectLatest }
                         s.fiche.value = f

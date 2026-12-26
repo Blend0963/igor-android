@@ -411,6 +411,7 @@ fun Courant(t: String, couleur: Color = TenueSport.pale, taille: TextUnit = 13.s
 
 /** Les pictogrammes ajoutés par le croquis 207 (le fichier des autres est fabriqué par un outil). */
 private val PICTOS_207 = mapOf(
+    "tour" to "M7 19c-3-1-4-4-2.500-7S9 8 10 5.500s5-3 7-.5 2.500 6 1 9-6 5-9 5M6.4 19a1.6 1.6 0 1 1 3.2 0a1.6 1.6 0 1 1 -3.2 0",
     "cible" to "M6 12a6 6 0 1 1 12 0a6 6 0 1 1 -12 0M10.5 12a1.5 1.5 0 1 1 3 0a1.5 1.5 0 1 1 -3 0M12 3v3M12 18v3M3 12h3M18 12h3",
     "points" to "M5.4 12a0.6 0.6 0 1 1 1.2 0a0.6 0.6 0 1 1 -1.2 0M11.4 12a0.6 0.6 0 1 1 1.2 0a0.6 0.6 0 1 1 -1.2 0M17.4 12a0.6 0.6 0 1 1 1.2 0a0.6 0.6 0 1 1 -1.2 0",
     "terre" to "M20.500 12A8.500 8.500 0 1 1 3.500 12A8.500 8.500 0 1 1 20.500 12M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17",
@@ -649,6 +650,26 @@ fun GlissiereSport(valeur: Float, onChange: (Float) -> Unit, modifier: Modifier 
             Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x17FFFFFF))) {
                 Box(Modifier.fillMaxWidth(part).height(4.dp).background(TenueSport.texte.copy(alpha = 0.55f)))
             }
+        })
+}
+
+/** Le curseur d'un réglage (croquis 212) : la part réglée orange dans sa gorge de nuit, un bouton rond en relief et son anneau. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun CurseurSport(nom: String, valeur: Int, plage: IntRange, pas: Int, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
+    val p = plage.first.toFloat()..plage.last.toFloat()
+    fun juste(v: Float) = (plage.first + Math.round((v - plage.first) / pas) * pas).coerceIn(plage)
+    androidx.compose.material3.Slider(valeur.toFloat(), work.igor.theme.avecCrans(valeur.toFloat(), p, pas.toFloat()) { onChange(juste(it)) }, modifier.fillMaxWidth().cibleDebordante(26.dp).semantics { contentDescription = nom }, valueRange = p,
+        thumb = { Box(Modifier.size(26.dp).drawBehind { ombreBoite(Color(0xFF070B14), 3.dp.toPx(), 4.dp.toPx(), 10.dp.toPx(), 0f, size.minDimension / 2) }.clip(CircleShape)
+            .background(work.igor.theme.degradeEnBiais(145f, Color(0xFF33415F), Color(0xFF1B2438))).border(1.4.dp, Color(0xAAFF6B2C), CircleShape)) },
+        track = { e ->
+            val part = ((e.value - p.start) / (p.endInclusive - p.start)).coerceIn(0f, 1f)
+            // Material rentre le fil d'un demi-bouton de chaque côté : il se dessine jusqu'aux bords.
+            Box(Modifier.fillMaxWidth().height(6.dp).drawBehind {
+                val b = 13.dp.toPx(); val r = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+                drawRoundRect(Color(0xFF0C1220), Offset(-b, 0f), Size(size.width + 2 * b, size.height), r)
+                drawRoundRect(TenueSport.orange, Offset(-b, 0f), Size(b + size.width * part, size.height), r)
+            })
         })
 }
 
