@@ -792,6 +792,12 @@ class MainActivity : FragmentActivity() {
                 // « Assistant prêt / pas prêt » : relu à chaque retour devant (onResume relance settingsTick).
                 assistant = if (AssistantRegles.concerne(me?.role ?: st.role)) AssistantRappel.diagnostic(ctx) else null,
                 vibrations = if (telephone) st.vibrations else null, montre = etatMontre,
+                // « Retrouver ce téléphone » : le téléphone seulement (lui seul sonne deux minutes et montre « Je l'ai »).
+                retrouver = if (telephone && DeviceRules.phoneActions(me?.role ?: st.role)) work.igor.commun.EtatRetrouver(
+                    connexion = st.connection, position = work.igor.telephone.position.PositionPrefs(ctx).phonePosition,
+                    toujours = work.igor.telephone.position.LocationAccess.any(ctx) && work.igor.telephone.position.LocationAccess.inBackground(ctx),
+                    dndVoulu = st.leverNePasDeranger, dndAcces = NePasDeranger.acces(ctx), sdk = android.os.Build.VERSION.SDK_INT,
+                ) else null,
             )
             SettingsView(info, SettingsActions(
                 onLock = { m ->
@@ -844,6 +850,12 @@ class MainActivity : FragmentActivity() {
                 },
                 onForget = onForget,
                 onVibrations = { v -> st.vibrations = v; settingsTick++ },
+                // Allumé sans l'accès « Ne pas déranger » : la page d'Android qui le donne (relu au retour, onResume).
+                onLeverNePasDeranger = { on ->
+                    st.leverNePasDeranger = on
+                    if (on && !NePasDeranger.acces(ctx)) open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                    settingsTick++
+                },
                 onBack = { screen = Screen.Board },
                 onBoards = if (tablet) null else ({ screen = Screen.Boards }),
                 onDevices = if (me?.admin == true && !wall) ({ screen = Screen.Devices }) else null,
@@ -871,7 +883,8 @@ class MainActivity : FragmentActivity() {
                 transportsFavoris = { if (!wall) TransportsFavorisSection(work.igor.telephone.widgets.MagasinFavorisApp.de(this@MainActivity)) },
                 position = if (DeviceRules.sendsOwnPosition(info.role)) ({
                     val etat by PositionLink.senderStatus.collectAsState(PositionSender.Status.Off)
-                    PositionSettings(etat, onChange = { PositionLink.refresh() })
+                    // La rubrique « Retrouver ce téléphone » dit aussi où en est la position : elle se relit.
+                    PositionSettings(etat, onChange = { PositionLink.refresh(); settingsTick++ })
                 }) else null)
         }
         // Les écrans à part du croquis 205 : ils s'ouvrent dans le socle, leur case de « Tout » est leur sortie.

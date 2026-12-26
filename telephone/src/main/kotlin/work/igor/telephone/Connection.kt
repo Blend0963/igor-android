@@ -158,7 +158,7 @@ class ConnectionService : Service() {
         if (refusedStart) return START_NOT_STICKY
         val store = Store(applicationContext)
         if (intent?.action == ACTION_STOP_RING) {
-            Ringer.stop(this)
+            Sonnerie.arrete(this)
             // Une vieille notification touchée, connexion coupée : rien ne repart.
             if (!store.connection || store.saved == null) { stopSelf(); return START_NOT_STICKY }
             return START_STICKY
@@ -292,7 +292,8 @@ class ConnectionService : Service() {
 
     override fun onDestroy() {
         Connection.listeners.forEach { runCatching { it.onStopped(this) } }
-        Ringer.stop(this)
+        // La connexion s'arrête : la sonnerie demandée par Igor aussi (celle de la montre ne passe pas par ici).
+        Sonnerie.arreteSi(this, work.igor.commun.CauseSonnerie.IGOR)
         scope.cancel()
         if (Connection.status.value != LinkStatus.Refused) Connection.setStatus(LinkStatus.Off)
         super.onDestroy()

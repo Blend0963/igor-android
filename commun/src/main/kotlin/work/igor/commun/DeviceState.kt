@@ -11,15 +11,18 @@ data class DeviceState(
     val capacites: List<Capability>? = null,
     /** The names of the triggers turned on (contrat § 4, as the site reads them); null: not told. */
     val declencheurs: List<Trigger>? = null,
+    /** Le mode de sonnerie du téléphone (« Retrouver mon téléphone », champ `ringer`) ; null : non dit. */
+    val ringer: ModeSonnerie? = null,
 )
 
 object DeviceStateWire {
-    /** `{"battery?":0-100,"charging?":bool,"screen?":"on"|"off"}`, or null when nothing is known. */
+    /** `{"battery?":0-100,"charging?":bool,"screen?":"on"|"off","ringer?":"normal"|"vibreur"|"silencieux"}`, or null when nothing is known. */
     fun body(s: DeviceState): ByteArray? {
         val m = linkedMapOf<String, JsonPrimitive>()
         s.battery?.takeIf { it in 0..100 }?.let { m["battery"] = JsonPrimitive(it) }
         s.charging?.let { m["charging"] = JsonPrimitive(it) }
         s.screenOn?.let { m["screen"] = JsonPrimitive(if (it) "on" else "off") }
+        s.ringer?.let { m["ringer"] = JsonPrimitive(it.wire) }
         val more = linkedMapOf<String, kotlinx.serialization.json.JsonElement>()
         s.capacites?.let { c -> more["capacites"] = kotlinx.serialization.json.JsonArray(c.distinct().map { JsonPrimitive(it.wire) }) }
         s.declencheurs?.let { d -> more["declencheurs"] = kotlinx.serialization.json.JsonArray(d.distinct().map { JsonPrimitive(it.wire) }) }
@@ -60,7 +63,7 @@ class StatePolicy(
     }
 
     private fun notable(a: DeviceState, b: DeviceState): Boolean {
-        if (a.charging != b.charging || a.screenOn != b.screenOn) return true
+        if (a.charging != b.charging || a.screenOn != b.screenOn || a.ringer != b.ringer) return true
         if (a.capacites != b.capacites || a.declencheurs != b.declencheurs) return true
         val x = a.battery
         val y = b.battery

@@ -74,6 +74,8 @@ object PhoneActions {
             is PhoneAction.Torch -> Torch.run(ctx, a)
             is PhoneAction.OpenApp -> AppsAbility.run(ctx, a)
             PhoneAction.State -> StateAbility.run(ctx)
+            // « Retrouver mon téléphone » : une position fraîche, seulement si le téléphone envoie déjà la sienne.
+            PhoneAction.Position -> work.igor.telephone.position.PositionDemande.run(ctx)
             // Le trajet demandé par l'autoradio : au moteur du guidage d'Explorer (TrajetDistant.kt).
             is PhoneAction.Trajet -> TrajetDistant.run(ctx, a)
         }

@@ -6,12 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.MediaPlayer
-import android.media.RingtoneManager
-import android.os.Handler
-import android.os.Looper
 import android.os.PowerManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -94,7 +89,9 @@ object Orders {
                 _brightness.value = o.percent
             }
             DeviceOrder.Home -> front(ctx, o.label) { putExtra(EXTRA_HOME, true) }
-            DeviceOrder.Ring -> Ringer.start(ctx)
+            // « sonner » et « silence » (Sonnerie.kt) : deux minutes sur le téléphone, 20 secondes ailleurs.
+            DeviceOrder.Ring -> Sonnerie.sonne(ctx, work.igor.commun.CauseSonnerie.IGOR)
+            DeviceOrder.Silence -> Sonnerie.arrete(ctx)
             is DeviceOrder.Open -> front(ctx, o.label) { putExtra(EXTRA_OPEN, o.target.text) }
             // « Ouvrir » (https seulement) ou « Copier », par une notification.
             is DeviceOrder.Link, is DeviceOrder.Text -> work.igor.telephone.actions.Traces.order(ctx, o)
@@ -148,48 +145,9 @@ object Orders {
     const val EXTRA_OPEN = "igor.ordre.ouvrir"
 }
 
-/** « sonner » : 20 secondes de sonnerie sur le flux de l'alarme, même en silencieux ; un toucher sur la notification l'arrête. */
-object Ringer {
-    private val main = Handler(Looper.getMainLooper())
-    private var player: MediaPlayer? = null
-    private var held = false
-
-    fun start(ctx: Context) {
-        val c = ctx.applicationContext
-        stop(c)
-        val uri = RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_RINGTONE)
-            ?: android.provider.Settings.System.DEFAULT_ALARM_ALERT_URI
-        try {
-            VolumeAlarme.prends(c); held = true
-            player = MediaPlayer().apply {
-                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                setDataSource(c, uri)
-                isLooping = true
-                prepare()
-                start()
-            }
-        } catch (_: Exception) {
-            stop(c)
-            return
-        }
-        Notices.ringing(c)
-        main.postDelayed({ stop(c) }, 20_000)
-    }
-
-    fun stop(ctx: Context) {
-        val c = ctx.applicationContext
-        main.removeCallbacksAndMessages(null)
-        player?.let { runCatching { it.stop() }; it.release() }
-        player = null
-        if (held) { held = false; VolumeAlarme.rends(c) }
-        Notices.cancelRinging(c)
-    }
-}
-
 /**
- * Le volume de l'alarme mis au maximum le temps de sonner, puis remis : partagé entre « sonner » (Igor) et « trouver
- * le téléphone » (la montre), qui peuvent se chevaucher. Le premier qui prend garde le volume d'avant ; le dernier
+ * Le volume de l'alarme mis au maximum le temps de sonner, puis remis : pour la sonnerie qui fait retrouver
+ * l'appareil ([Sonnerie] : « sonner » d'Igor et « trouver le téléphone » de la montre). Le premier qui prend garde le volume d'avant ; le dernier
  * qui rend le remet.
  */
 object VolumeAlarme {

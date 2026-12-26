@@ -62,6 +62,8 @@ sealed interface DeviceOrder {
     data class Brightness(val percent: Int) : DeviceOrder
     data object Home : DeviceOrder
     data object Ring : DeviceOrder
+    /** « silence » (Igor sur le PC) : arrête la sonnerie. Un ordre à part : une version plus ancienne l'ignore au lieu de sonner. */
+    data object Silence : DeviceOrder
     data class Open(val target: OpenTarget) : DeviceOrder
     /** A link to open on the phone (https only, 2000 characters at most). */
     data class Link(val url: String) : DeviceOrder
@@ -85,6 +87,7 @@ sealed interface DeviceOrder {
         is Brightness -> "Luminosité à $percent %"
         Home -> "Revenir à l'accueil"
         Ring -> "Faire sonner l'appareil"
+        Silence -> "Arrêter la sonnerie"
         is Open -> when (val t = target) {
             OpenTarget.Conversation -> "Ouvrir la conversation"
             is OpenTarget.Board -> "Ouvrir le tableau ${t.name}" + (t.view?.let { " ($it)" } ?: "")
@@ -154,6 +157,8 @@ internal object Inbox {
             "luminosite" -> o.num("value")?.takeIf { it in 0.0..100.0 && it == Math.floor(it) }?.let { DeviceOrder.Brightness(it.toInt()) }
             "accueil" -> DeviceOrder.Home
             "sonner" -> DeviceOrder.Ring
+            // Le site l'envoie avec `value: null` ; la valeur n'est pas lue.
+            "silence" -> DeviceOrder.Silence
             "ouvrir" -> OpenTarget.parse(o.str("value"))?.let(DeviceOrder::Open)
             "lien" -> DeviceOrder.safeLink(o.str("value"))?.let(DeviceOrder::Link)
             "texte" -> o.str("value")?.takeIf { it.length <= 1_000 }?.let { plain(it, 1_000) }?.takeIf { it.isNotEmpty() }?.let(DeviceOrder::Text)

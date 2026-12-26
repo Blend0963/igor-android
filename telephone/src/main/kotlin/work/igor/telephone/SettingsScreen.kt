@@ -91,6 +91,8 @@ data class SettingsInfo(
     val vibrations: Boolean? = null,
     /** La montre en quelques mots (« Instinct 2 · 84 % ») ; null : rien à dire. */
     val montre: String? = null,
+    /** « Retrouver ce téléphone » : ses conditions et leur état ; null : la rubrique n'est pas montrée (ni tablette, ni autoradio). */
+    val retrouver: work.igor.commun.EtatRetrouver? = null,
 )
 
 /** What the settings page can do. */
@@ -132,6 +134,8 @@ class SettingsActions(
     /** « Les API d'Igor » (croquis 146) : un téléphone administrateur seulement (coeur/ApisPage.kt). */
     val onApis: (() -> Unit)? = null,
     val onVibrations: (Boolean) -> Unit = {},
+    /** « Retrouver ce téléphone » : lever « Ne pas déranger » le temps de sonner (allumé sans l'accès : la page d'Android qui le donne). */
+    val onLeverNePasDeranger: (Boolean) -> Unit = {},
 )
 
 /**

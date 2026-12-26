@@ -30,6 +30,9 @@ class PoignetEcransShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = work.igor.telephone.Pliant.ou(DeviceConfig.PIXEL_5))
 
     @Test fun trouverLeTelephone() = paparazzi.snapshot { TrouverVue {} }
+
+    /** « Retrouver mon téléphone » depuis l'ordinateur : le même écran, les mots d'Igor et « Je l'ai ». */
+    @Test fun igorFaitSonner() = paparazzi.snapshot { TrouverVue(work.igor.commun.CauseSonnerie.IGOR) {} }
 }
 
 class RetourMurShots {

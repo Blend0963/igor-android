@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
@@ -17,6 +18,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import work.igor.commun.Delivery
 import work.igor.commun.DeviceState
+import work.igor.commun.ModeSonnerie
 import work.igor.commun.SiteClient
 import work.igor.commun.StatePolicy
 import work.igor.telephone.Site
@@ -53,6 +55,8 @@ class DeviceStateReporter(
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            // Le mode de sonnerie (normal, vibreur, silencieux) : dit dès qu'il change.
+            addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
         }
         // System broadcasts only: nothing from other applications comes in.
         ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -85,7 +89,9 @@ class DeviceStateReporter(
         val phone = work.igor.telephone.actions.Abilities.phone(app)
         return DeviceState(percent, plugged?.let { it != 0 }, screen,
             capacites = if (phone) work.igor.telephone.actions.Abilities.announced(app).sortedBy { it.ordinal } else null,
-            declencheurs = if (phone) work.igor.telephone.actions.Abilities.triggersOn(app) else null)
+            declencheurs = if (phone) work.igor.telephone.actions.Abilities.triggersOn(app) else null,
+            // « Retrouver mon téléphone » : le mode de sonnerie, sur le téléphone seulement.
+            ringer = if (phone) ModeSonnerie.deAndroid(runCatching { (app.getSystemService(Context.AUDIO_SERVICE) as AudioManager).ringerMode }.getOrNull()) else null)
         }
     }
 
