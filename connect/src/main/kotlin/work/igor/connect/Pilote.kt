@@ -584,8 +584,9 @@ class Pilote(
                         journal.note(Evenement.SeanceRecue)
                     }
                     is Lu.UnJour -> lu.jours.forEach { j ->
-                        // Un fichier de suivi par moment de la journée : l'identifiant porte la clé du fichier.
-                        annoncer(depot.ecrire("j-${j.date}-${e.cle}", Sorte.Jour, Wire.encode(j).toByteArray()))
+                        // Un fichier de suivi par moment de la journée : l'identifiant porte la clé du fichier, sans sa taille
+                        // (le même fichier relu plus gros remplace alors sa première lecture au lieu de s'y ajouter).
+                        annoncer(depot.ecrire("j-${j.date}-${sansTaille(e.cle)}", Sorte.Jour, Wire.encode(j).toByteArray()))
                         journal.note(Evenement.JourRecu)
                     }
                     is Lu.UneNuit -> {
@@ -674,13 +675,16 @@ class Pilote(
         envoyer(e)
     }
 
-    private companion object {
+    internal companion object {
         /** Les types FIT que le Lecteur range en données du contrat : activité (4), suivi (32), sommeil (49). */
         val TYPES_LUS = setOf(4, 32, 49)
         /** Un fichier gardé tel quel plus gros que cela va de côté (le site en refuse au-delà). */
         const val BRUT_MAX = 4L * 1024 * 1024
-        /** L'identifiant d'un fichier gardé tel quel : la clé du fichier de la montre (type, index, date). */
-        fun idBrut(cle: String) = "b-$cle"
+        /** La clé d'un fichier de la montre sans sa taille (type, index, date) : ce qui ne change pas quand il grossit. */
+        private val AVEC_TAILLE = Regex("(\\d+-\\d+-\\d+)-\\d+")
+        fun sansTaille(cle: String): String = AVEC_TAILLE.matchEntire(cle)?.groupValues?.get(1) ?: cle
+        /** L'identifiant d'un fichier gardé tel quel : la clé du fichier de la montre, sans sa taille. */
+        fun idBrut(cle: String) = "b-${sansTaille(cle)}"
         val SYNCHROS = setOf(5, 15, 30, 60)
         /** Les pauses après une connexion échouée : 10 s, 30 s, 1 min, 2 min, puis 5 min. */
         val PAUSES = longArrayOf(10_000L, 30_000L, 60_000L, 120_000L, 300_000L)

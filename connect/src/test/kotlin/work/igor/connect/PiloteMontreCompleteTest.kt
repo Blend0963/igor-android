@@ -139,6 +139,25 @@ class PiloteMontreCompleteTest {
     }
 
     @Test
+    fun `l identifiant d un jour ne porte pas la taille du fichier, un fichier relu plus gros le remplace`() = runTest {
+        val b = banc()
+        b.depot.garder("32-2-1796003600-5000", 32, FabriqueFit.jour())
+        b.depot.garder("32-2-1796003600-9000", 32, FabriqueFit.jour())
+        b.pilote.demarrer()
+        attendre { b.depot.entrants().isEmpty() }
+        // Ce que le dépôt garde (et non les annonces, faites une fois par lecture) : un seul jour, sous un seul nom.
+        val jours = b.depot.disponibles().filter { it.sorte == Sorte.Jour }.map { it.id }
+        assertEquals(1, jours.size)
+        assertTrue(jours.single().endsWith("-32-2-1796003600"))
+    }
+
+    @Test
+    fun `l identifiant d un fichier garde tel quel ne porte pas la taille`() {
+        assertEquals("b-68-1-1796003600", Pilote.idBrut("68-1-1796003600-537"))
+        assertEquals("b-68-1-1796003600", Pilote.idBrut("68-1-1796003600"))
+    }
+
+    @Test
     fun `un fichier sans en-tete FIT ne part pas en brut, il va de cote`() = runTest {
         val b = banc()
         b.depot.garder("245-1-1796003600", 245, "Rapport d'erreur inventé, en texte".toByteArray())
