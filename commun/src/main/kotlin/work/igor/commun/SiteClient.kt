@@ -562,9 +562,21 @@ class SiteClient(
 
     /** Battery, charging, screen (plan 5, `POST /etat`); 429 under 2 s: [Delivery.TooSoon]. */
     suspend fun sendState(state: DeviceState): Delivery {
-        val body = DeviceStateWire.body(state) ?: return Delivery.Failed("Rien à dire.")
-        return delivery(signed("POST", "/site/app/etat", body))
+        val dit = if (sansRinger) state.copy(ringer = null) else state
+        val body = DeviceStateWire.body(dit) ?: return Delivery.Failed("Rien à dire.")
+        val a = signed("POST", "/site/app/etat", body)
+        // Un site plus ancien (schéma strict) refuse tout l'état pour le champ `ringer` qu'il ne connaît pas : l'état
+        // repart sans lui, et ce client ne le joint plus. Le refus (400) vient avant le compte des 2 s.
+        if (a.status == 400 && dit.ringer != null) {
+            sansRinger = true
+            val sans = DeviceStateWire.body(dit.copy(ringer = null)) ?: return delivery(a)
+            return delivery(signed("POST", "/site/app/etat", sans))
+        }
+        return delivery(a)
     }
+
+    /** Ce site a refusé un état qui portait `ringer` ([sendState]). */
+    @Volatile private var sansRinger = false
 
     /** The phone's answer to an action (contrat téléphone-IA § 2, `POST /reponse`); 404: no longer waited for. */
     suspend fun answer(id: String, outcome: ActionOutcome): Delivery = delivery(signed("POST", "/site/app/reponse", ActionReplyWire.body(id, outcome)))

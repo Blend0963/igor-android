@@ -68,6 +68,8 @@ enum class ActionName(val wire: String, val capability: Capability?, val remote:
     Torch("lampe", Capability.Torch),
     OpenApp("application_ouvrir", Capability.Apps),
     State("etat", null),
+    /** Une position fraîche du téléphone (« Retrouver mon téléphone ») ; jamais demandée par l'autoradio ([PositionDemandee]). */
+    Position("position", null),
     /** Le trajet demandé par l'autoradio (guidage, contrat § 5.3) : y aller, une étape, choisir un itinéraire, arrêter. */
     TrajetAller(GesteTrajetWire.ALLER, Capability.Remote, true),
     TrajetEtape(GesteTrajetWire.ETAPE, Capability.Remote, true),
@@ -124,6 +126,8 @@ sealed interface PhoneAction {
     data class Torch(val on: Boolean) : PhoneAction { override val name get() = ActionName.Torch }
     data class OpenApp(val label: String) : PhoneAction { override val name get() = ActionName.OpenApp }
     data object State : PhoneAction { override val name get() = ActionName.State }
+    /** La position fraîche : GPS puis réseau, 20 s au plus, sinon la dernière connue ([RecherchePosition]). */
+    data object Position : PhoneAction { override val name get() = ActionName.Position }
     /** [id] : celui que le téléphone a donné au message (jamais la clé d'Android). */
     data class MessageReply(val id: String, val text: String) : PhoneAction { override val name get() = ActionName.MessageReply }
     data class MessageRead(val id: String) : PhoneAction { override val name get() = ActionName.MessageRead }
@@ -240,6 +244,7 @@ object Actions {
         ActionName.Torch -> a.only("allumee") { PhoneAction.Torch(a.bool("allumee") ?: fail()) }
         ActionName.OpenApp -> a.only("nom") { PhoneAction.OpenApp(a.text("nom", 40)!!) }
         ActionName.State -> a.only { PhoneAction.State }
+        ActionName.Position -> a.only { PhoneAction.Position }
         ActionName.MessageReply -> a.only("id", "texte") { PhoneAction.MessageReply(a.idMessage(), a.text("texte", MessagesWire.TEXTE_MAX)!!) }
         ActionName.MessageRead -> a.only("id") { PhoneAction.MessageRead(a.idMessage()) }
         ActionName.TrajetAller, ActionName.TrajetEtape, ActionName.TrajetChoisir, ActionName.TrajetArreter, ActionName.TrajetOuvrir,
@@ -280,7 +285,7 @@ object Actions {
             is PhoneAction.MessageReply -> { put("id", a.id); put("texte", a.text) }
             is PhoneAction.MessageRead -> put("id", a.id)
             is PhoneAction.Trajet -> return GesteTrajetWire.ecrire(a.geste)
-            PhoneAction.HangUp, PhoneAction.CurrentCall, PhoneAction.NextAlarm, PhoneAction.MediaState, PhoneAction.State -> {}
+            PhoneAction.HangUp, PhoneAction.CurrentCall, PhoneAction.NextAlarm, PhoneAction.MediaState, PhoneAction.State, PhoneAction.Position -> {}
         }
         return a.name.wire to JsonObject(m)
     }
@@ -487,7 +492,8 @@ class ActionDispatcher(
         // Only an answer of the phone itself says the send did not go: a timeout or a crash may have sent it.
         var sure = false
         val o = try {
-            withTimeout(timeoutMs) { execute(a) }.also { sure = true }
+            // La position cherche jusqu'à 20 s (le site l'attend 25 s) ; les autres actions gardent leur délai.
+            withTimeout(if (a is PhoneAction.Position) maxOf(timeoutMs, RecherchePosition.DELAI_ACTION_MS) else timeoutMs) { execute(a) }.also { sure = true }
         } catch (e: TimeoutCancellationException) {
             ActionOutcome.Err(ActionError.Timeout, "Le téléphone a mis trop de temps.")
         } catch (e: CancellationException) {

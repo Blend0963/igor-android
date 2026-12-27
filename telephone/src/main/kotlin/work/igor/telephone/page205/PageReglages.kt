@@ -22,8 +22,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import work.igor.commun.ConditionRetrouver
+import work.igor.commun.EtatRetrouver
 import work.igor.commun.LinkStatus
 import work.igor.commun.LockMode
+import work.igor.commun.NePasDerangerRegles
+import work.igor.commun.RetrouverConditions
 import work.igor.commun.text
 import work.igor.telephone.SettingsActions
 import work.igor.telephone.SettingsInfo
@@ -103,6 +107,7 @@ fun PageReglages(
             i.vibrations?.let { LigneBascule("Vibrations", it, premiere = false, onChange = a.onVibrations) }
             if (!i.connection) Text("Éteint, Igor ne reçoit plus les messages ni les ordres quand l'application est fermée" + if (position != null) ", et la position ne part pas." else ".", style = mots(21, Tons.ambre), modifier = Modifier.padding(bottom = 14.u))
         }
+        i.retrouver?.let { Retrouver(it, a) }
         Carte("Igor") {
             val l = listOfNotNull(
                 Allee(Traits205.micro, "Sa voix et son écoute", i.assistant?.takeIf { !it.pret }?.let { "pas l'assistant du téléphone" }) { ouverte = Ouverte.VOIX },
@@ -143,6 +148,35 @@ fun PageReglages(
             autres()
         }
     } } }
+}
+
+/**
+ * « Retrouver ce téléphone » : ce qu'Igor fait depuis l'ordinateur, ses trois conditions et où elles en sont. La
+ * troisième se règle ici (lever « Ne pas déranger » le temps de sonner), tant qu'Android le permet encore.
+ */
+@Composable
+private fun Retrouver(e: EtatRetrouver, a: SettingsActions) = Carte(RetrouverConditions.TITRE) {
+    val (connexion, position, silence) = RetrouverConditions.de(e)
+    Text(RetrouverConditions.EXPLICATION, style = mots(21, Tons.pale), modifier = Modifier.padding(bottom = 10.u))
+    LigneCondition(connexion, true)
+    LigneCondition(position, false)
+    if (NePasDerangerRegles.possible(e.sdk)) LigneBascule("Lever « Ne pas déranger » pour sonner", silence.ok, silence.dit, premiere = false,
+        detailCouleur = if (silence.ok) Tons.pale else Tons.ambre, onChange = a.onLeverNePasDeranger)
+    else LigneCondition(silence, false)
+    Text(RetrouverConditions.LIMITE, style = mots(21, Tons.pale), modifier = Modifier.filetHaut(true).padding(top = 14.u))
+}
+
+/** Une condition et son état : cochée en vert quand il n'y a rien à faire, sinon ce qui manque, en ambre. */
+@Composable
+private fun LigneCondition(c: ConditionRetrouver, premiere: Boolean) = Row(
+    Modifier.fillMaxWidth().filetHaut(!premiere).semantics(mergeDescendants = true) { stateDescription = if (c.ok) "prêt" else "à faire" }.heightIn(min = 88.u).padding(vertical = 14.u),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.u),
+) {
+    Column(Modifier.weight(1f)) {
+        Text(c.nom, style = mots(27, Tons.clair, FontWeight.Medium))
+        Text(c.dit, style = mots(21, if (c.ok) Tons.pale else Tons.ambre), modifier = Modifier.padding(top = 3.u))
+    }
+    if (c.ok) Picto(Traits205.coche, Tons.vert, 32.u)
 }
 
 private class Allee(val trait: Trait205, val nom: String, val detail: String? = null, val couleur: Color = Tons.gris, val onClick: () -> Unit)

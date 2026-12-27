@@ -11,9 +11,11 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import work.igor.commun.CauseSonnerie
 import work.igor.commun.DeviceMessage
 import work.igor.commun.DeviceRules
 import work.igor.commun.LinkStatus
+import work.igor.commun.SonnerieRegles
 import work.igor.commun.text
 
 /**
@@ -52,11 +54,14 @@ object Notices {
     const val TRACES_OFFRE_ID = 520
     /** Les alertes de la montre (montre/AlertesMontre.kt) : [MONTRE_ALERTES_ID] + la sorte d'alerte (0 à 3). */
     const val MONTRE_ALERTES_ID = 600
+    /** « Trouver le téléphone » lancé de la montre (Sonnerie.kt). */
+    const val MONTRE_TROUVER_ID = 610
 
     private const val CH_IGOR = "igor"
     private const val CH_CONNECTION = "connexion"
     private const val CH_ORDERS = "ordres"
     private const val CH_RING = "sonnerie"
+    private const val CH_MONTRE_TROUVER = "montre-trouver"
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -166,26 +171,44 @@ object Notices {
 
     fun cancelFront(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(FRONT_ID)
 
-    fun ringing(ctx: Context) {
-        val stop = PendingIntent.getService(
-            ctx, 2, Intent(ctx, ConnectionService::class.java).setAction(ConnectionService.ACTION_STOP_RING),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n = NotificationCompat.Builder(ctx, CH_RING)
+    /**
+     * La sonnerie qui fait retrouver l'appareil ([Sonnerie]). Sur le téléphone, et pour la montre : une notification
+     * plein écran qui ouvre l'écran par-dessus le verrouillage ; Android peut le refuser (Android 14 et plus) ou
+     * n'afficher qu'un bandeau (écran allumé), alors le bouton de la notification est toujours là. Ailleurs (tablette,
+     * autoradio) : un toucher l'arrête, comme avant.
+     */
+    fun sonnerie(ctx: Context, cause: CauseSonnerie, pleinEcran: Boolean, dureeMs: Long) {
+        val montre = cause == CauseSonnerie.MONTRE
+        if (montre) ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CH_MONTRE_TROUVER, "Trouver le téléphone", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Quand la montre cherche le téléphone : il sonne, même en silencieux."
+                setSound(null, null)
+            })
+        val arret = PendingIntent.getBroadcast(ctx, 12, Intent(ctx, work.igor.telephone.montre.ArretTrouver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val bouton = SonnerieRegles.bouton(cause, pleinEcran)
+        val b = NotificationCompat.Builder(ctx, if (montre) CH_MONTRE_TROUVER else CH_RING)
             .setSmallIcon(R.drawable.ic_igor)
-            .setContentTitle("Igor fait sonner cet appareil")
-            .setContentText("Touchez pour arrêter.")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentTitle(SonnerieRegles.titre(cause, pleinEcran))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
-            .setContentIntent(stop)
-            .setDeleteIntent(stop)
-            .addAction(0, "Arrêter", stop)
-            .build()
-        post(ctx, RING_ID, n)
+            .setDeleteIntent(arret)
+            .addAction(0, bouton, arret)
+            .setTimeoutAfter(dureeMs)
+        if (pleinEcran) {
+            val ecran = PendingIntent.getActivity(ctx, 11, Intent(ctx, work.igor.telephone.montre.TrouverActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            b.setContentText("Touchez « $bouton » pour le faire taire.").setFullScreenIntent(ecran, true).setContentIntent(ecran)
+        } else {
+            b.setContentText("Touchez pour arrêter.").setContentIntent(arret)
+        }
+        post(ctx, if (montre) MONTRE_TROUVER_ID else RING_ID, b.build())
     }
 
-    fun cancelRinging(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(RING_ID)
+    fun cancelRinging(ctx: Context) {
+        runCatching { NotificationManagerCompat.from(ctx).cancel(RING_ID) }
+        runCatching { NotificationManagerCompat.from(ctx).cancel(MONTRE_TROUVER_ID) }
+    }
 
     private fun post(ctx: Context, id: Int, n: android.app.Notification) {
         if (!allowed(ctx) && id != CONNECTION_ID) return

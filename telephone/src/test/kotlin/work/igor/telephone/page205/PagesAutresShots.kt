@@ -142,7 +142,9 @@ private object Suite {
 
     val couts = CoutsMois("2026-12", 1.30, 10.0, listOf(CoutPorte("voix", .8), CoutPorte("site", .5)), listOf(CoutSorte("conversation", .9), CoutSorte("voix", .4)),
         listOf(3, 6, 2, 4, 8, 5, 3, 2, 9, 12, 4, 3, 6, 5, 7, 4, 2, 5, 8, 6, 3, 4, 9).mapIndexed { i, v -> CoutJour("2026-12-%02d".format(i + 1), v * .01) }, listOf(CoutModele("Modèle en ligne", 1.3, 120_000, 40_000)))
-    val reglages = SettingsInfo("igor.example", "Téléphone", "telephone", "0.0.0", LockMode.Code, true, true, "Igor connecté", true, true, false, false, false, true, null, assistantReminder = true, vibrations = true, montre = "Instinct 2 · 84 %")
+    val reglages = SettingsInfo("igor.example", "Téléphone", "telephone", "0.0.0", LockMode.Code, true, true, "Igor connecté", true, true, false, false, false, true, null, assistantReminder = true, vibrations = true, montre = "Instinct 2 · 84 %",
+        // « Retrouver ce téléphone » : la position sans « Toujours », « Ne pas déranger » à allumer (les trois états se voient).
+        retrouver = work.igor.commun.EtatRetrouver(connexion = true, position = true, toujours = false, dndVoulu = false, dndAcces = false, sdk = 34))
     val gestes = SettingsActions(onBoards = {}, onDevices = {}, onReglages = {}, onReglagesCoeur = {}, onModelesIa = {}, onMaj = {}, onMontre = {}, onAbilities = {}, onTrajets = {}, onApis = {})
 }
 

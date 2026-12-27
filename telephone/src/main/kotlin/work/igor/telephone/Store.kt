@@ -38,6 +38,11 @@ class Store(context: Context) {
         get() = p.getBoolean("connexion", false)
         set(v) { p.edit().putBoolean("connexion", v).apply() }
 
+    /** « Retrouver ce téléphone » : lever « Ne pas déranger » le temps de sonner, puis le remettre ; éteint au départ. */
+    var leverNePasDeranger: Boolean
+        get() = p.getBoolean("retrouver-ne-pas-deranger", false)
+        set(v) { p.edit().putBoolean("retrouver-ne-pas-deranger", v).apply() }
+
     /** The ids of the messages and orders already shown or done (never twice). */
     var seen: String?
         get() = p.getString("vus", null)
