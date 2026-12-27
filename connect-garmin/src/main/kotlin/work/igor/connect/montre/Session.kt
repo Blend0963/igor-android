@@ -671,9 +671,13 @@ class Session(
         }
     }
 
-    /** La clé d'un fichier : sous-type, index et date de la montre (secondes). */
+    /**
+     * La clé d'un fichier : sous-type, index, date de la montre (secondes) et taille. La taille compte : un fichier lu
+     * pendant que la montre l'écrivait encore (un sommeil en cours de nuit) garde son index et sa date, et sans elle il
+     * serait pris pour « déjà reçu » une fois complet.
+     */
     private fun cle(e: FileTransferHandler.DirectoryEntry): String =
-        "${e.filetype.subType}-${e.fileIndex}-${(e.fileDate?.time ?: 0L) / 1000}"
+        "${e.filetype.subType}-${e.fileIndex}-${(e.fileDate?.time ?: 0L) / 1000}-${e.fileSize.toLong() and 0xFFFFFFFFL}"
 
     /** Comme processDownloadQueue de Gadgetbridge : un fichier à la fois, puis la fin de la synchronisation. */
     private fun suiteDesTelechargements() {

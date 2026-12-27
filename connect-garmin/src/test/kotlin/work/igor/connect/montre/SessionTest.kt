@@ -123,7 +123,7 @@ class SessionTest {
         assertArrayEquals(montre.etat.fichiers[1].octets, rangement.gardes[1].third)
         assertEquals(4, rangement.gardes[0].second)
         assertEquals(49, rangement.gardes[1].second)
-        assertEquals("4-1-1796003600", rangement.gardes[0].first)
+        assertEquals("4-1-1796003600-350", rangement.gardes[0].first)
         assertEquals(setOf(1, 2), montre.etat.archives)
         runCurrent()
         assertTrue(0 in montre.evenements) // SYNC_COMPLETE
@@ -199,12 +199,38 @@ class SessionTest {
         montre.etat.ajouter(1)
         montre.etat.ajouter(2)
         val rangement = RangementMemoire()
-        rangement.dejaRecus += "4-1-1796003600"
+        rangement.dejaRecus += "4-1-1796003600-350"
         val s = session(montre, rangement)
         s.ouvrir()
         assertEquals(Bilan(recus = 1, misDeCote = 0), s.synchroniser())
         assertEquals(listOf(0, 2), montre.etat.demandes)
         assertEquals(setOf(1, 2), montre.etat.archives)
+    }
+
+    @Test
+    fun `un fichier qui a grossi depuis sa derniere lecture est repris`() = runTest {
+        // Le même fichier (type, index, date) lu une première fois à 200 octets : la montre l'a complété depuis.
+        val montre = FausseMontre()
+        montre.etat.ajouter(1)
+        val rangement = RangementMemoire()
+        rangement.dejaRecus += "4-1-1796003600-200"
+        val s = session(montre, rangement)
+        s.ouvrir()
+        assertEquals(Bilan(recus = 1, misDeCote = 0), s.synchroniser())
+        assertEquals(listOf(0, 1), montre.etat.demandes)
+        assertEquals("4-1-1796003600-350", rangement.gardes.single().first)
+    }
+
+    @Test
+    fun `une cle d avant la taille ne vaut plus recu, le fichier est relu une fois`() = runTest {
+        val montre = FausseMontre()
+        montre.etat.ajouter(1)
+        val rangement = RangementMemoire()
+        rangement.dejaRecus += "4-1-1796003600"
+        val s = session(montre, rangement)
+        s.ouvrir()
+        assertEquals(Bilan(recus = 1, misDeCote = 0), s.synchroniser())
+        assertEquals(listOf(0, 1), montre.etat.demandes)
     }
 
     @Test
