@@ -147,6 +147,10 @@ class AiguillageTest {
         for (faux in listOf("https://exemple.org/ul", "intent://waze.com/ul", "https://waze.com.exemple.org/ul", "http://waze.com/ul")) sansEffet(GesteAutoradio.Waze(faux))
     }
 
+    @Test fun `le portail s'ouvre sans appairage ni reseau`() {
+        assertEquals(Suite.Portail, Aiguillage.suit(GesteAutoradio.OuvrirPortail, Contexte(false, emptySet(), false, emptySet(), emptySet(), emptySet())))
+    }
+
     @Test fun `les reglages de la route, lanceurs, voix, Igor, rapports, carburant`() {
         val barre = work.igor.voiture.ecrans.lanceurs.BarreLanceurs.parDefaut(emptyList())
         assertEquals(Suite.Lanceurs(barre), Aiguillage.suit(GesteAutoradio.Lanceurs(barre), c))

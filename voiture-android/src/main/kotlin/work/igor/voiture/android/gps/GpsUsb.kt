@@ -27,6 +27,7 @@ import work.igor.voiture.gps.DebitsGps
 import work.igor.voiture.gps.EtatGpsUsb
 import work.igor.voiture.gps.LineSplitter
 import work.igor.voiture.gps.NmeaAccumulator
+import work.igor.voiture.portail.PrisesUsb
 
 /**
  * Le récepteur GPS branché sur le port USB de l'autoradio, lu ici et donné au poste GPS ([PositionFictive.poste]), qui le
@@ -74,6 +75,7 @@ class GpsUsb(c: Context, private val memoire: Memoire, private val journal: Jour
     @Synchronized fun suit(actif: Boolean) {
         if (actif == this.actif) return
         this.actif = actif
+        PrisesUsb.partagees.gpsAllume = actif
         if (actif) demarre() else arrete()
     }
 
@@ -129,8 +131,13 @@ class GpsUsb(c: Context, private val memoire: Memoire, private val journal: Jour
         } }
     }
 
-    private fun trouve(): UsbDevice? =
-        runCatching { usb?.deviceList?.values?.firstOrNull { UsbSerialPort.looksLikeSerial(it) } }.getOrNull()
+    /** Un appareil de même puce que le récepteur n'était pas le boîtier du portail : la recherche reprend, sauf lecture en cours. */
+    fun priseLibre() { if (tache?.isActive != true) relance() }
+
+    /** Le premier appareil série, sauf le boîtier du portail et ce qu'il faut encore lui demander ([PrisesUsb]). */
+    private fun trouve(): UsbDevice? = runCatching {
+        usb?.deviceList?.values?.firstOrNull { UsbSerialPort.looksLikeSerial(it) && PrisesUsb.partagees.pourGps(it.vendorId, it.deviceName) }
+    }.getOrNull()
 
     private suspend fun lit() {
         val usb = usb ?: return
@@ -161,6 +168,8 @@ class GpsUsb(c: Context, private val memoire: Memoire, private val journal: Jour
         try {
             val debits = DebitsGps.lit(memoire.lit(DebitsGps.CLE))
             var debitGarde: Int? = null
+            PrisesUsb.partagees.gpsPrend(appareil.vendorId, appareil.deviceName)
+            var essais = 0
             if (!port.open(debits.courant)) { _etat.value = EtatGpsUsb.SansLiaison; return }
             // Le nom du produit seulement : ni numéro de série ni chemin de l'appareil.
             journal.note("GPS USB : ${appareil.productName ?: "récepteur"} (${port.chip})")
@@ -204,6 +213,11 @@ class GpsUsb(c: Context, private val memoire: Memoire, private val journal: Jour
                 }
                 // Aucune phrase à ce débit au bout de 4 s : essayer le suivant.
                 if (acc.sentences == 0 && maintenant - depuis > ESSAI_DEBIT_MS) {
+                    // Tous essayés, jamais une phrase : c'est peut-être le boîtier du portail, qui n'avait pas répondu à temps.
+                    if (debitGarde == null && ++essais >= DebitsGps.DEBITS.size && PrisesUsb.partagees.gpsRend(appareil.deviceName)) {
+                        _etat.value = EtatGpsUsb.AucunRecepteur
+                        return
+                    }
                     port.setBaud(debits.suivant())
                     acc = NmeaAccumulator()
                     depuis = maintenant

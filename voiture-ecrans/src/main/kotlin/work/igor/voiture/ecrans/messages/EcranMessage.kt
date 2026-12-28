@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import work.igor.voiture.ecrans.arreteToucher
 import work.igor.voiture.ecrans.Bouton
 import work.igor.voiture.ecrans.CIBLE
 import work.igor.voiture.ecrans.Couleurs
@@ -41,7 +42,7 @@ import work.igor.voiture.ecrans.cible
 @Composable
 fun EcranMessage(e: EtapeMessage, onOui: () -> Unit, onNon: () -> Unit, onArreter: () -> Unit) {
     if (!pleinEcran(e)) return BandeLecture(e, onArreter)
-    Box(Modifier.fillMaxSize().fondIgor(autoradio = true), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().arreteToucher().fondIgor(autoradio = true), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Oeil(34.dp)

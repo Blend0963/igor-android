@@ -154,7 +154,7 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
 
     // ── Montage d'essai de l'écran Route (les colonnes des autres lots sont vides) ──
     @Composable
-    private fun MontageRoute(guide: Boolean, voix: ModeVoix, itineraires: List<VueOption>, lanceurs: BarreLanceurs = barre, parlerActif: Boolean = true) {
+    private fun MontageRoute(guide: Boolean, voix: ModeVoix, itineraires: List<VueOption>, lanceurs: BarreLanceurs = barre, parlerActif: Boolean = true, portail: work.igor.voiture.portail.EtatPortail = work.igor.voiture.portail.EtatPortail.Absent) {
         val vb = Boutons.vue(EntreeBoutons(
             if (guide) EtatColonne.Guide else EtatColonne.SansItineraire, telephonePresent = true, guide = guide,
             destination = if (guide) bureau else null, voix = voix, maison = Favori("Maison", 48.0, 2.0), travail = Favori("Travail", 48.2, 2.2), wazeInstalle = true,
@@ -168,7 +168,7 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
                 }
                 Carte(Modifier.width(200.dp).fillMaxHeight()) { Titre("téléphone, messages") }
             }
-            BarreBas(lanceurs.visibles(apps), onLanceur = {}, onParler = {}, onPlus = {}, parlerActif = parlerActif, partie = false, reduits = true)
+            BarreBas(lanceurs.visibles(apps), onLanceur = {}, onParler = {}, onPlus = {}, parlerActif = parlerActif, partie = false, reduits = true, portail = portail)
         }
     }
 
@@ -176,6 +176,11 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
         val r = capture { MontageRoute(guide = false, voix = ModeVoix.TOUT, itineraires = trois) }
         assertTrue(r.cibles.containsAll(listOf("Chercher", "Maison", "Travail", "Stations", "Étape", "Voix", "Waze", "Parler à Igor", "Plus")))
     }
+
+    /** Le boîtier du portail branché : sa tuile après « Parler à Igor », les six lanceurs et « Plus » toujours là. */
+    @Test fun portailPret() { capture { MontageRoute(false, ModeVoix.TOUT, trois, portail = work.igor.voiture.portail.EtatPortail.Pret) } }
+    @Test fun portailEmis() { capture { MontageRoute(false, ModeVoix.TOUT, trois, portail = work.igor.voiture.portail.EtatPortail.Emis) } }
+    @Test fun portailSansReponse() { capture { MontageRoute(false, ModeVoix.TOUT, trois, portail = work.igor.voiture.portail.EtatPortail.SansReponse) } }
 
     @Test fun routeCinqItinerairesGuide() { capture { MontageRoute(guide = true, voix = ModeVoix.ALERTES, itineraires = cinq) } }
 

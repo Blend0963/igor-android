@@ -57,6 +57,7 @@ import work.igor.voiture.android.bluetooth.Adaptateurs
 import work.igor.voiture.android.bluetooth.RechercheAdaptateurs
 import work.igor.voiture.android.gps.GpsUsb
 import work.igor.voiture.android.gps.PositionFictive
+import work.igor.voiture.android.portail.PortailUsb
 import work.igor.voiture.ecrans.ApplicationVue
 import work.igor.voiture.ecrans.CarnetVu
 import work.igor.voiture.ecrans.ChampMoteur
@@ -136,6 +137,7 @@ object Autoradio {
     private val file by lazy { FileEnvoi(File(app.createDeviceProtectedStorageContext().filesDir, "voiture-file"), HorlogeAndroid) }
     private val envoyeur by lazy { EnvoyeurIgor({ porte() }, file, { reglages.nomVoiture }, HorlogeAndroid) }
     private val gps by lazy { GpsUsb(app, memoire, Voiture.journal) }
+    private val portail by lazy { PortailUsb(app, Voiture.journal) { gps.priseLibre() } }
     private val recherche by lazy { RechercheAdaptateurs(app) }
     /**
      * Le kilométrage vivant : celui du carnet, plus la distance que le suivi des trajets a intégrée depuis ; un recalage
@@ -200,7 +202,8 @@ object Autoradio {
                 moteur = FabriqueMoteur { liaison -> MoteurElm(liaison, Voiture.journal, memoire, reglages, HorlogeAndroid) },
                 trajets = TrajetsRegles(Trajets(SuiviTrajet(memoire, HorlogeAndroid), kmVivant)) { memoire.lit(CLE_TRAJETS) != "0" },
                 envoyeur = envoyeur,
-                gpsUsb = { actif -> gps.suit(actif) },
+                // Le portail d'abord : il dit au GPS quels appareils ne sont pas les siens.
+                gpsUsb = { actif -> if (reglages.autoradio) portail.demarre(); gps.suit(actif) },
             )
         }
     }
@@ -251,6 +254,8 @@ object Autoradio {
         if (role == null) return
         val autoradio = DeviceRules.car(role)
         runCatching { Voiture.role(ctx.applicationContext, autoradio) }
+        // Le boîtier du portail n'est cherché que sur l'autoradio.
+        if (::app.isInitialized) runCatching { if (autoradio) portail.demarre() else portail.arrete() }
         // L'économie de batterie : demandée une seule fois, à l'ouverture sur l'autoradio.
         if (autoradio) runCatching { Veille.demandeUneFois(ctx.applicationContext) }
     }
@@ -426,6 +431,8 @@ object Autoradio {
         portee.launch { PositionFictive.poste(app).position.collect { Voiture.position(it) } }
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
+        if (reglages.autoradio) runCatching { portail.demarre() }
+        portee.launch { portail.etat.collect { e -> _reglages.update { it.copy(portail = e) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
         // Le téléphone, relu à chaque état reçu, à chaque changement du flux et toutes les 10 s (pour le dire absent
         // quand il se tait : éteint, application arrêtée, plus de réseau en partant).
@@ -726,6 +733,7 @@ object Autoradio {
                     RemotePhone.state.value?.let { RemotePhone.update(it.copy(media = media)) }
                 }
             }
+            Suite.Portail -> portail.ouvre()
             // Seulement une application de la liste montrée (l'aiguillage l'a vérifié), par son entrée du lanceur.
             is Suite.Application -> runCatching { app.packageManager.getLaunchIntentForPackage(s.id)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             is Suite.Systeme -> systeme(s.ecran)
