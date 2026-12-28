@@ -29,7 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import work.igor.commun.Aim
 import work.igor.commun.ContainerRow
 import work.igor.commun.DnsCard
 import work.igor.commun.DnsEntry
@@ -38,6 +40,7 @@ import work.igor.commun.DockerCard
 import work.igor.commun.Gauge
 import work.igor.commun.NetCard
 import work.igor.commun.ProxmoxCard
+import work.igor.commun.RelanceTunnel
 import work.igor.commun.ServiceCall
 import work.igor.commun.TalkersCard
 import work.igor.commun.WifiCard
@@ -49,11 +52,15 @@ import work.igor.commun.dnsMerge
 import work.igor.commun.dockerLook
 import work.igor.commun.netLook
 import work.igor.commun.proxmoxLook
+import work.igor.commun.relanceTunnel
 import work.igor.commun.resample
 import work.igor.commun.scanLook
 import work.igor.commun.talkersLook
 import work.igor.commun.wifiLook
 import work.igor.telephone.IgorColors
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val small = text.copy(fontSize = 12.sp, color = IgorColors.pale)
 
@@ -230,6 +237,7 @@ fun NetView(card: NetCard, env: CardEnv) {
         if (look.gateways.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             look.gateways.forEach { g -> Text(g.text, style = small.copy(color = if (g.on) CardColors.ok else if (g.bad) CardColors.bad else IgorColors.pale)) }
         }
+        relanceTunnel(env.states)?.let { RelanceLigne(it, env) }
         look.interfaces.forEach { i ->
             Column(Modifier.padding(top = 6.dp)) {
                 Row {
@@ -238,6 +246,27 @@ fun NetView(card: NetCard, env: CardEnv) {
                 }
                 Meter(i.share, CardColors.acc, Modifier.padding(top = 3.dp))
             }
+        }
+    }
+}
+
+/** « Relancer le tunnel » : deux touchers, car internet se coupe un instant ; sans second toucher, il se désarme. */
+@Composable
+private fun RelanceLigne(r: RelanceTunnel, env: CardEnv) {
+    var sur by remember(r.script, r.enCours) { mutableStateOf(false) }
+    LaunchedEffect(sur) { if (sur) { delay(4_000); sur = false } }
+    val dit = when {
+        r.enCours -> "internet se coupe un instant"
+        sur -> "internet se coupera un instant"
+        r.derniere != null -> "dernière relance " + DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.FRENCH).format(Instant.ofEpochMilli(r.derniere!!).atZone(env.now().zone))
+        else -> "tunnel"
+    }
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(dit, style = small, modifier = Modifier.weight(1f), maxLines = 1)
+        Spacer(Modifier.width(8.dp))
+        if (r.enCours) Chip("Relance…", colour = IgorColors.pale)
+        else Chip(if (sur) "Confirmer ?" else r.nom, colour = if (sur) CardColors.bad else IgorColors.texte, on = sur) {
+            if (!sur) sur = true else { sur = false; env.onCall(ServiceCall("script.turn_on", r.script, aim = Aim("on"))) }
         }
     }
 }

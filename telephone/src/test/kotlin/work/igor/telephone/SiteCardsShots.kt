@@ -141,7 +141,7 @@ private object Lectures {
         s("sensor.opn_interface_wan_inbytes_kilobytes_per_second", "5000"), s("sensor.opn_interface_wan_outbytes_kilobytes_per_second", "1000"),
         s("sensor.opn_interface_lan_inbytes_kilobytes_per_second", "2000"), s("sensor.opn_interface_lan_outbytes_kilobytes_per_second", "500"),
         s("sensor.opn_interface_iot_inbytes_kilobytes_per_second", "10"), s("sensor.opn_interface_iot_outbytes_kilobytes_per_second", "4"),
-        s("sensor.opn_gateway_wan_dhcp_status", "online"), s("sensor.leases", "34", """{"unit_of_measurement":"baux"}"""),
+        s("sensor.opn_gateway_wan_dhcp_status", "online"), s("script.relancer_tunnel", "off", """{"friendly_name":"Relancer le tunnel","last_triggered":"2026-12-02T08:12:00+00:00"}"""), s("sensor.leases", "34", """{"unit_of_measurement":"baux"}"""),
         s("sensor.salon_temperature", "21.4", """{"unit_of_measurement":"°C","friendly_name":"Salon"}"""),
         s("sensor.dehors", "6.2", """{"unit_of_measurement":"°C","friendly_name":"Dehors"}"""),
         s("sensor.puissance", "452", """{"unit_of_measurement":"W"}"""),
