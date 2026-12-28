@@ -73,10 +73,12 @@ object Sonnerie {
         if (dire) portee.launch {
             // Le réseau peut manquer un instant ; au-delà, la durée de la sonnerie suffit au site.
             repeat(3) {
+                // Une nouvelle sonnerie a commencé entre-temps : cette fin-là ne la concerne pas.
+                if (_cause.value != null) return@launch
                 val client = runCatching { Site.client(c) }.getOrNull() ?: return@launch
                 val dit = runCatching { client.sendSonnerieFinie() }.getOrNull()
                 runCatching { Site.keep(c, client) }
-                if (dit == Delivery.Done || dit == Delivery.NotAllowed || _cause.value != null) return@launch
+                if (dit == Delivery.Done || dit == Delivery.NotAllowed) return@launch
                 delay(2_000)
             }
         }
