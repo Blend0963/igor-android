@@ -29,9 +29,11 @@ private fun flux(event: String, data: String): Event? {
 
 private class Scripte(vararg reponses: Pair<Int, String>) : Transport {
     val bodies = mutableListOf<String>()
+    val urls = mutableListOf<String>()
     private val file = ArrayDeque(reponses.toList())
     override suspend fun send(method: String, url: String, headers: Map<String, String>, body: ByteArray?): Answer {
         bodies += body?.decodeToString() ?: ""
+        urls += url
         val (s, t) = file.removeFirst()
         return Answer(s, t)
     }
@@ -54,6 +56,21 @@ class RetrouverTest {
         // Sans heure : seulement acquitté, comme les autres ordres.
         assertEquals(Event.Ignored(RID), flux("ordre", """{"id":"$RID","kind":"silence","value":null}"""))
         assertEquals("Arrêter la sonnerie", DeviceOrder.Silence.label)
+    }
+
+    // ----- « Je l'ai » : le site le sait -----
+
+    @Test fun laFinDUneSonnerieDemandeeParIgorSeDitAuSite() = runTest {
+        val t = Scripte(200 to "{}", 404 to "{}")
+        val c = clientEssai(t)
+        assertEquals(Delivery.Done, c.sendSonnerieFinie())
+        assertEquals("{}", t.bodies.single())
+        assertTrue(t.urls.single().endsWith("/site/app/sonnerie/finie"))
+        // Un site plus ancien ne connaît pas la route : rien ne casse.
+        assertTrue(c.sendSonnerieFinie() is Delivery.Failed)
+        assertTrue(SonnerieRegles.ditLaFin(CauseSonnerie.IGOR))
+        assertFalse(SonnerieRegles.ditLaFin(CauseSonnerie.MONTRE))
+        assertFalse(SonnerieRegles.ditLaFin(null))
     }
 
     // ----- La durée de la sonnerie -----

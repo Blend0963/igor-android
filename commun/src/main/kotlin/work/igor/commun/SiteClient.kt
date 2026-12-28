@@ -584,6 +584,9 @@ class SiteClient(
     /** A trigger of the phone (contrat § 4, `POST /declencheur`); 429 under 2 s per name. */
     suspend fun sendTrigger(t: Trigger, active: Boolean, at: Long): Delivery = delivery(signed("POST", "/site/app/declencheur", TriggerWire.body(t, active, at)))
 
+    /** La sonnerie demandée par Igor est finie (« Je l'ai », la notification, la durée) : le PC cesse de dire « Il sonne ». */
+    suspend fun sendSonnerieFinie(): Delivery = delivery(signed("POST", "/site/app/sonnerie/finie", "{}".encodeToByteArray()))
+
     /** The call and the music, for the car radio (contrat § 4, `POST /telephone`); 429 under 1 s. */
     suspend fun sendPhoneState(s: PhoneState): Delivery {
         val avec = s.socle != null && !siteSansSocle
