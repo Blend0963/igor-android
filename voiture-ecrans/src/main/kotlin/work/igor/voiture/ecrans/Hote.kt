@@ -165,12 +165,16 @@ fun HoteAutoradio(
         if (barre) BarreBas(
             lanceurs, onLanceur = { lance(vue, route, it) }, onParler = { etat.parler = true }, onPlus = { etat.plus = true },
             parlerActif = !horsLigne, partie = etat.parler && !rentre, reduits = reduits,
+            portails = reglages.portails,
+            // Rien ne doit pouvoir ouvrir le portail à travers une fenêtre ou une question posée par-dessus la barre.
+            portailActif = etat.fenetresOuvertes().isEmpty() && !etat.parler && etat.confirmation == null && etat.refus == null && route.encartReprise == null && message == null,
+            onPortail = { vue.geste(GesteAutoradio.OuvrirPortail(it)) },
             modifier = Modifier.align(Alignment.BottomCenter).padding(start = MARGE_BARRE, end = MARGE_BARRE, bottom = 12.dp),
         )
         CotesAnciennes {
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
         etat.chercher?.let { c ->
-            Box(Modifier.fillMaxSize().then(leve(c)).fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(c)).arreteToucher().fondIgor(autoradio = true)) {
                 Chercher(
                     c, voiture.mesures[Pids.VITESSE]?.valeur?.takeIf { Regles.enLecture(voiture) }, guide(route),
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) },
@@ -180,7 +184,7 @@ fun HoteAutoradio(
             }
         }
         etat.stations?.let { st ->
-            Box(Modifier.fillMaxSize().then(leve(st)).fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(st)).arreteToucher().fondIgor(autoradio = true)) {
                 Stations(
                     st, guide(route), maintenant,
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() },
@@ -189,14 +193,14 @@ fun HoteAutoradio(
             }
         }
         etat.surLeTrajet?.let { s ->
-            Box(Modifier.fillMaxSize().then(leve(s)).fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(s)).arreteToucher().fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreSurLeTrajet(
                     s, onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
                 )
             }
         }
         if (etat.etapes) {
-            Box(Modifier.fillMaxSize().then(leve(etat.fenetreEtapes)).fondIgor(autoradio = true)) {
+            Box(Modifier.fillMaxSize().then(leve(etat.fenetreEtapes)).arreteToucher().fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreEtapes(
                     route.etapes,
                     onGeste = { g -> vue.geste(GesteAutoradio.Trajet(g)) },

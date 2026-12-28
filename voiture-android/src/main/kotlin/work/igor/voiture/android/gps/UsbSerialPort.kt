@@ -9,7 +9,7 @@ import work.igor.voiture.gps.PuceUsb
 import work.igor.voiture.gps.SerieUsb
 
 /**
- * Une ligne série en USB, en lecture seule : assez pour un récepteur GPS. Pas de contrôle de flux, 8 bits de données,
+ * Une ligne série en USB, pour un récepteur GPS (lu seulement) et pour le boîtier du portail ([write]). Pas de contrôle de flux, 8 bits de données,
  * pas de parité, 1 bit d'arrêt, au débit donné à [open]. Porté de l'ancienne application de la voiture.
  *
  * - CDC (u-blox et la plupart des récepteurs, Prolific PL2303 aussi) : la requête standard « set line coding » ;
@@ -21,6 +21,7 @@ internal class UsbSerialPort(private val device: UsbDevice, private val conn: Us
     private var dataInterface: UsbInterface? = null
     private var controlIndex = 0
     private var inEndpoint: UsbEndpoint? = null
+    private var outEndpoint: UsbEndpoint? = null
 
     /** Prend l'interface qui porte une entrée « bulk » et règle la ligne. Faux s'il n'y en a pas. */
     fun open(baud: Int): Boolean {
@@ -34,6 +35,9 @@ internal class UsbSerialPort(private val device: UsbDevice, private val conn: Us
                         if (inEndpoint == null) { inEndpoint = ep; dataInterface = itf }
                     }
                 }
+            }
+            outEndpoint = dataInterface?.let { itf ->
+                (0 until itf.endpointCount).map(itf::getEndpoint).firstOrNull { it.type == UsbConstants.USB_ENDPOINT_XFER_BULK && it.direction == UsbConstants.USB_DIR_OUT }
             }
             val itf = dataInterface ?: return false
             if (!conn.claimInterface(itf, true)) { inEndpoint = null; dataInterface = null; return false }
@@ -81,6 +85,12 @@ internal class UsbSerialPort(private val device: UsbDevice, private val conn: Us
     fun read(buffer: ByteArray, timeoutMs: Int): Int {
         val ep = inEndpoint ?: return -1
         return conn.bulkTransfer(ep, buffer, buffer.size, timeoutMs)
+    }
+
+    /** Vrai si tout est parti dans le délai. */
+    fun write(octets: ByteArray, timeoutMs: Int): Boolean {
+        val ep = outEndpoint ?: return false
+        return conn.bulkTransfer(ep, octets, octets.size, timeoutMs) == octets.size
     }
 
     fun close() {

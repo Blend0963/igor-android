@@ -53,6 +53,8 @@ sealed interface Suite {
     data class Plein(val litres: Double, val prixLitre: Double?, val km: Int) : Suite
     data class Musique(val commande: CommandeMusique) : Suite
     data class Application(val id: String) : Suite
+    /** Un portail du boîtier branché sur l'USB de l'autoradio. */
+    data class Portail(val numero: Int) : Suite
     data class Systeme(val ecran: EcranSysteme) : Suite
     /** Un chiffre d'usine réglé ici (null : effacé), et l'oubli de tous ceux réglés ici. */
     data class ChiffreMoteur(val champ: ChampMoteur, val valeur: Int?) : Suite
@@ -137,6 +139,8 @@ object Aiguillage {
         is GesteAutoradio.Plein ->
             if (g.litres in 0.1..100.0 && g.km in 0..999_999 && g.prixLitre.let { it == null || it in 0.0..4.0 }) Suite.Plein(g.litres, g.prixLitre, g.km)
             else Suite.SansEffet("Ce plein est hors des bornes.")
+        // Tout se passe sur l'autoradio : ni appairage, ni site.
+        is GesteAutoradio.OuvrirPortail -> Suite.Portail(g.numero)
         is GesteAutoradio.OuvrirApplication -> if (g.id in c.applications) Suite.Application(g.id) else Suite.SansEffet("Cette application n'est pas dans la liste.")
         GesteAutoradio.OuvrirTelephone -> if (c.appaire) Suite.Telephone else Suite.SansEffet(NON_APPAIRE)
         is GesteAutoradio.Systeme -> Suite.Systeme(g.ecran)
