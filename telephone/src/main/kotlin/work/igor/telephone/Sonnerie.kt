@@ -8,10 +8,16 @@ import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import work.igor.commun.CauseSonnerie
+import work.igor.commun.Delivery
 import work.igor.commun.FiltreDnd
 import work.igor.commun.NePasDerangerRegles
 import work.igor.commun.SonnerieRegles
@@ -31,7 +37,8 @@ object Sonnerie {
     private var lecteur: MediaPlayer? = null
     private var volumePris = false
     private var appli: Context? = null
-    private val fin = Runnable { appli?.let(::arreteIci) }
+    private val fin = Runnable { appli?.let(::finit) }
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _cause = MutableStateFlow<CauseSonnerie?>(null)
     /** Qui fait sonner en ce moment ; null : rien ne sonne (l'écran plein se ferme). */
@@ -46,17 +53,35 @@ object Sonnerie {
     /** Arrête tout ; sans effet si rien ne sonne. De n'importe quel fil. */
     fun arrete(ctx: Context) {
         val c = ctx.applicationContext
-        surLeFil { arreteIci(c) }
+        surLeFil { finit(c) }
     }
 
     /** Arrête seulement si c'est [cause] qui fait sonner (la connexion d'Igor qui s'arrête ne coupe pas la montre). */
     fun arreteSi(ctx: Context, cause: CauseSonnerie) {
         val c = ctx.applicationContext
-        surLeFil { if (_cause.value == cause) arreteIci(c) }
+        surLeFil { if (_cause.value == cause) finit(c) }
     }
 
     private fun surLeFil(geste: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) geste() else main.post(geste)
+    }
+
+    /** L'arrêt pour de bon (pas le remplacement par une autre sonnerie) : le site qui l'avait demandée est prévenu. */
+    private fun finit(c: Context) {
+        val dire = SonnerieRegles.ditLaFin(_cause.value)
+        arreteIci(c)
+        if (dire) portee.launch {
+            // Le réseau peut manquer un instant ; au-delà, la durée de la sonnerie suffit au site.
+            repeat(3) {
+                // Une nouvelle sonnerie a commencé entre-temps : cette fin-là ne la concerne pas.
+                if (_cause.value != null) return@launch
+                val client = runCatching { Site.client(c) }.getOrNull() ?: return@launch
+                val dit = runCatching { client.sendSonnerieFinie() }.getOrNull()
+                runCatching { Site.keep(c, client) }
+                if (dit == Delivery.Done || dit == Delivery.NotAllowed) return@launch
+                delay(2_000)
+            }
+        }
     }
 
     private fun sonneIci(c: Context, cause: CauseSonnerie) {
@@ -82,7 +107,7 @@ object Sonnerie {
                 start()
             }
         } catch (_: Exception) {
-            arreteIci(c)
+            finit(c)
             return
         }
         Notices.sonnerie(c, cause, plein, duree)

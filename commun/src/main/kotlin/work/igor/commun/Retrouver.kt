@@ -30,6 +30,9 @@ object SonnerieRegles {
     /** L'écran par-dessus le verrouillage (et le bouton de la notification, toujours là). */
     fun pleinEcran(cause: CauseSonnerie, role: String?, vues: Boolean): Boolean = cause == CauseSonnerie.MONTRE || telephone(role, vues)
 
+    /** Le site ne suit que la sonnerie qu'il a demandée : lui seul est prévenu de sa fin. */
+    fun ditLaFin(cause: CauseSonnerie?): Boolean = cause == CauseSonnerie.IGOR
+
     fun titre(cause: CauseSonnerie, pleinEcran: Boolean): String = when {
         cause == CauseSonnerie.MONTRE -> "Votre montre cherche le téléphone"
         pleinEcran -> "Igor fait sonner ce téléphone"
