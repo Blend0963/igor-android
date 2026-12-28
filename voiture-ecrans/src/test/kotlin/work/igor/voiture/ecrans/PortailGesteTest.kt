@@ -18,6 +18,7 @@ import work.igor.voiture.ecrans.messages.EtapeMessage
 import work.igor.voiture.ecrans.messages.QuestionMessage
 import work.igor.voiture.guidage.SorteRecherche
 import work.igor.voiture.portail.EtatPortail
+import work.igor.voiture.portail.PortailVu
 import java.awt.image.BufferedImage
 
 /** Le bouton « Portail » sur l'écran entier de l'autoradio, avec de vrais touchers : ce qui part, et surtout ce qui ne part pas. */
@@ -30,8 +31,8 @@ class PortailGesteTest {
     private val tuile = .238f to .925f
 
     /** Un doigt posé sur la tuile [ms], levé en [ou] ; le nombre d'ordres partis. */
-    private fun ordres(ms: Long, etat: EtatEcrans = EtatEcrans(), message: EtapeMessage? = null, portail: EtatPortail = EtatPortail.Pret, ou: Pair<Float, Float> = tuile): Int {
-        val portes = FaussesPortes(Jeu.LECTURE, reglages = Jeu.REGLAGES.copy(portail = portail), message = message)
+    private fun ordres(ms: Long, etat: EtatEcrans = EtatEcrans(), message: EtapeMessage? = null, tuile: Pair<Float, Float> = this.tuile, portail: EtatPortail = EtatPortail.Pret, ou: Pair<Float, Float> = tuile): Int {
+        val portes = FaussesPortes(Jeu.LECTURE, reglages = Jeu.REGLAGES.copy(portails = listOf(PortailVu(1, "Nord", portail), PortailVu(2, "Sud", EtatPortail.EnAttente))), message = message)
         val vue = ComposeView(paparazzi.context)
         vue.setContent {
             HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE)
@@ -44,7 +45,7 @@ class PortailGesteTest {
             }
         }
         paparazzi.gif(vue, "portail", start = 0, end = ms + 700, fps = 20)
-        return portes.gestes.count { it == GesteAutoradio.OuvrirPortail }
+        return portes.gestes.count { it is GesteAutoradio.OuvrirPortail }
     }
 
     @Test fun `tenu une demi-seconde, un seul ordre, meme garde plus longtemps`() { assertEquals(1, ordres(700)) }
@@ -52,6 +53,7 @@ class PortailGesteTest {
     @Test fun `un appui court n'ouvre rien`() { assertEquals(0, ordres(250)) }
     @Test fun `le doigt qui sort de la tuile annule`() { assertEquals(0, ordres(900, ou = .238f to .5f)) }
     @Test fun `deconnecte ou pendant l'envoi, rien ne part`() { assertEquals(0, ordres(900, portail = EtatPortail.Deconnecte)) }
+    @Test fun `le second, en attente de construction, ne se commande pas`() { assertEquals(0, ordres(900, tuile = .335f to .925f)) }
     @Test fun `pas deux ordres de suite`() { assertEquals(0, ordres(900, portail = EtatPortail.Envoi)) }
     @Test fun `une question en plein ecran le cache, il ne s'ouvre pas au travers`() { assertEquals(0, ordres(900, message = EtapeMessage.Question("Camille", QuestionMessage.Lire))) }
     @Test fun `une fenetre non plus`() {

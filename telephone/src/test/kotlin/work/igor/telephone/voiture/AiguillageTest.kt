@@ -148,7 +148,7 @@ class AiguillageTest {
     }
 
     @Test fun `le portail s'ouvre sans appairage ni reseau`() {
-        assertEquals(Suite.Portail, Aiguillage.suit(GesteAutoradio.OuvrirPortail, Contexte(false, emptySet(), false, emptySet(), emptySet(), emptySet())))
+        assertEquals(Suite.Portail(2), Aiguillage.suit(GesteAutoradio.OuvrirPortail(2), Contexte(false, emptySet(), false, emptySet(), emptySet(), emptySet())))
     }
 
     @Test fun `les reglages de la route, lanceurs, voix, Igor, rapports, carburant`() {

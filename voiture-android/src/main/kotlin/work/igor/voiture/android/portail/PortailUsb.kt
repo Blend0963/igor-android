@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,6 +30,7 @@ import work.igor.voiture.android.gps.GardesGps
 import work.igor.voiture.android.gps.UsbSerialPort
 import work.igor.voiture.portail.EtatPortail
 import work.igor.voiture.portail.LiaisonPortail
+import work.igor.voiture.portail.PortailVu
 import work.igor.voiture.portail.PrisesUsb
 
 /**
@@ -42,8 +44,9 @@ class PortailUsb(c: Context, private val journal: Journal, private val prises: P
     private val app = c.applicationContext
     private val usb: UsbManager? = app.getSystemService(Context.USB_SERVICE) as? UsbManager
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _etat = MutableStateFlow(EtatPortail.Absent)
-    val etat: StateFlow<EtatPortail> = _etat
+    private val _portails = MutableStateFlow<List<PortailVu>>(emptyList())
+    /** Les portails du boîtier ; vide : jamais vu, pas de bouton. */
+    val portails: StateFlow<List<PortailVu>> = _portails
 
     private var tache: Job? = null
     private var inscrit = false
@@ -70,9 +73,9 @@ class PortailUsb(c: Context, private val journal: Journal, private val prises: P
                     journal.note("Portail : lecture interrompue (${e.javaClass.simpleName})")
                 }
                 liaison = null
-                if (_etat.value != EtatPortail.Absent) _etat.value = EtatPortail.Deconnecte
+                _portails.update { l -> l.map { if (it.etat == EtatPortail.EnAttente) it else it.copy(etat = EtatPortail.Deconnecte) } }
                 withTimeoutOrNull(REPRISE_MS) { reveil.receive() }
-            } } finally { liaison = null; _etat.value = EtatPortail.Absent }
+            } } finally { liaison = null; _portails.value = emptyList() }
         }
     }
 
@@ -83,10 +86,10 @@ class PortailUsb(c: Context, private val journal: Journal, private val prises: P
     }
 
     /** Le bouton a été tenu : un ordre, un seul. */
-    fun ouvre() {
+    fun ouvre(numero: Int) {
         val l = liaison ?: return
         val a = SystemClock.elapsedRealtime()
-        if (l.ouvre(a)) _etat.value = l.etat(a)
+        if (l.ouvre(a, numero)) _portails.value = l.portails(a)
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag", "InlinedApi")
@@ -146,6 +149,7 @@ class PortailUsb(c: Context, private val journal: Journal, private val prises: P
         val tampon = ByteArray(256)
         var note = false
         var vuA = 0L
+        var avant: EtatPortail? = null
         while (currentCoroutineContext().isActive) {
             val n = port.read(tampon, 200)
             val t = SystemClock.elapsedRealtime()
@@ -155,14 +159,14 @@ class PortailUsb(c: Context, private val journal: Journal, private val prises: P
             if (l.reconnu) {
                 if (!note) { note = true; prises.estLePortail(a.deviceName); libere(); journal.note("Portail : boîtier reconnu") }
                 liaison = l
-                val avant = _etat.value
                 val e = l.etat(t)
                 // Muet mais toujours branché (autoradio sorti de veille, puce remise à zéro) : on rouvre tout.
                 if (e == EtatPortail.Deconnecte) return true
                 if (e != avant) {
-                    _etat.value = e
+                    avant = e
                     if (e == EtatPortail.Emis || e == EtatPortail.SansReponse) journal.note(if (e == EtatPortail.Emis) "Portail : émis" else "Portail : pas de réponse")
                 }
+                _portails.value = l.portails(t)
             }
             // Un ordre mal écrit n'est jamais renvoyé : sans « OK », l'écran dira « Pas de réponse ».
             l.tic(SystemClock.elapsedRealtime())?.let { port.write(it.toByteArray(Charsets.US_ASCII), 500) }

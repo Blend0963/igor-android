@@ -28,7 +28,7 @@ import work.igor.voiture.ecrans.lanceurs.EcranLanceur
 import work.igor.voiture.ecrans.lanceurs.Lanceur
 import work.igor.voiture.ecrans.lanceurs.LanceurVu
 import work.igor.voiture.ecrans.parler.SpecEcouteAutoradio
-import work.igor.voiture.portail.EtatPortail
+import work.igor.voiture.portail.PortailVu
 
 /*
  * La barre du bas (croquis 201) : la pilule rouge « Parler à Igor », les lanceurs réglés, « Plus ». Elle est posée par
@@ -50,7 +50,7 @@ internal fun largeurPilule(mot: String): Dp {
 internal fun BarreBas(
     lanceurs: List<LanceurVu>, onLanceur: (Lanceur) -> Unit, onParler: () -> Unit, onPlus: () -> Unit,
     parlerActif: Boolean, partie: Boolean, reduits: Boolean, modifier: Modifier = Modifier,
-    portail: EtatPortail = EtatPortail.Absent, portailActif: Boolean = true, onPortail: () -> Unit = {},
+    portails: List<PortailVu> = emptyList(), portailActif: Boolean = true, onPortail: (Int) -> Unit = {},
 ) {
     val part = animateFloatAsState(
         if (partie) 1f else 0f, tween(if (reduits) SpecEcouteAutoradio.REDUIT_MS else SpecEcouteAutoradio.LANCEURS_MS, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)), label = "barre",
@@ -72,7 +72,7 @@ internal fun BarreBas(
             Oeil(30.dp, couleur = c, anneau = 3.dp, pupille = 12.dp)
             Mot(LocalMotParler.current ?: PARLER, 19f, c, FontWeight.SemiBold)
         }
-        if (portail != EtatPortail.Absent) TuilePortail(portail, Modifier.weight(1.3f), !partie && portailActif, onPortail)
+        for (p in portails) androidx.compose.runtime.key(p.numero) { TuilePortail(p, Modifier.weight(1.3f), !partie && portailActif) { onPortail(p.numero) } }
         for (l in lanceurs.take(BarreLanceurs.PLACES)) TuileBarre(l.nom, traitLanceur(l), Modifier.weight(1f), !partie, l.picto?.trace) { onLanceur(l.lanceur) }
         TuileBarre("Plus", Trait.Plus, Modifier.weight(1f), !partie, onClick = onPlus)
     }

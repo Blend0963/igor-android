@@ -165,10 +165,10 @@ fun HoteAutoradio(
         if (barre) BarreBas(
             lanceurs, onLanceur = { lance(vue, route, it) }, onParler = { etat.parler = true }, onPlus = { etat.plus = true },
             parlerActif = !horsLigne, partie = etat.parler && !rentre, reduits = reduits,
-            portail = reglages.portail,
+            portails = reglages.portails,
             // Rien ne doit pouvoir ouvrir le portail à travers une fenêtre ou une question posée par-dessus la barre.
             portailActif = etat.fenetresOuvertes().isEmpty() && !etat.parler && etat.confirmation == null && etat.refus == null && route.encartReprise == null && message == null,
-            onPortail = { vue.geste(GesteAutoradio.OuvrirPortail) },
+            onPortail = { vue.geste(GesteAutoradio.OuvrirPortail(it)) },
             modifier = Modifier.align(Alignment.BottomCenter).padding(start = MARGE_BARRE, end = MARGE_BARRE, bottom = 12.dp),
         )
         CotesAnciennes {

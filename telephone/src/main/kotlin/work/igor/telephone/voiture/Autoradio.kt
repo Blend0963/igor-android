@@ -432,7 +432,7 @@ object Autoradio {
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         if (reglages.autoradio) runCatching { portail.demarre() }
-        portee.launch { portail.etat.collect { e -> _reglages.update { it.copy(portail = e) } } }
+        portee.launch { portail.portails.collect { l -> _reglages.update { it.copy(portails = l) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
         // Le téléphone, relu à chaque état reçu, à chaque changement du flux et toutes les 10 s (pour le dire absent
         // quand il se tait : éteint, application arrêtée, plus de réseau en partant).
@@ -733,7 +733,7 @@ object Autoradio {
                     RemotePhone.state.value?.let { RemotePhone.update(it.copy(media = media)) }
                 }
             }
-            Suite.Portail -> portail.ouvre()
+            is Suite.Portail -> portail.ouvre(s.numero)
             // Seulement une application de la liste montrée (l'aiguillage l'a vérifié), par son entrée du lanceur.
             is Suite.Application -> runCatching { app.packageManager.getLaunchIntentForPackage(s.id)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             is Suite.Systeme -> systeme(s.ecran)

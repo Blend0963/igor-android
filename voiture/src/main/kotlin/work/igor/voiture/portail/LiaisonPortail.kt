@@ -1,6 +1,6 @@
 package work.igor.voiture.portail
 
-/** Ce que montre le bouton « Portail » de l'autoradio. */
+/** Ce que montre un bouton de portail sur l'autoradio. */
 enum class EtatPortail {
     /** Jamais vu depuis le démarrage : pas de bouton. */
     Absent,
@@ -10,12 +10,19 @@ enum class EtatPortail {
     /** Moins de 3 s après le précédent : le boîtier n'a rien émis. */
     Attendre,
     SansReponse,
+    /** Annoncé par le boîtier, pas encore construit : montré, jamais commandé. */
+    EnAttente,
 }
+
+/** Un portail du boîtier. [nom] : celui que le boîtier donne (jamais écrit dans l'application) ; null : il n'en donne pas. */
+data class PortailVu(val numero: Int, val nom: String?, val etat: EtatPortail)
 
 /**
  * La conversation avec le boîtier du portail (un ESP32 sur l'USB de l'autoradio, qui appuie sur la vraie télécommande) :
  * 115200 8N1, des lignes ASCII. `IGOR?` → `IGOR PORTAIL <n>` ; `OPEN` → une impulsion puis `OK`, ou `ATTENDRE` à moins
- * de 3 s de la précédente. Tout le reste (messages de démarrage, bruit) est ignoré.
+ * de 3 s de la précédente. `PORTAILS?` → une ligne par portail, `PORTAIL <n> PRET <nom>` ou `PORTAIL <n> ATTENTE <nom>`
+ * (en attente de construction) ; sans réponse, il n'y a que le premier. Le suivant s'ouvre par `OPEN <n>` et répond
+ * `OK <n>` ou `ATTENDRE <n>` ; `OPEN` et `OK` seuls restent ceux du premier. Tout le reste (messages de démarrage, bruit) est ignoré.
  *
  * Un ordre part une seule fois : jamais répété, jamais gardé pour plus tard. Rien d'Android : les heures sont données.
  */
@@ -24,6 +31,10 @@ class LiaisonPortail(private val debut: Long) {
     private var jetee = false
     private var dernierAppel: Long? = null
     private var vuA: Long? = null
+    private val annonces = java.util.TreeMap<Int, Pair<String, Boolean>>()
+    private var questions = 0
+    private var questionA = 0L
+    private var vise = 1                   // le portail du dernier ordre
     private var ordreA: Long? = null       // demandé, pas encore parti
     private var partiA: Long? = null       // parti, réponse attendue (ou reçue en retard)
     private var resultat: Pair<EtatPortail, Long>? = null
@@ -49,15 +60,22 @@ class LiaisonPortail(private val debut: Long) {
 
     private fun lit(l: String, a: Long) {
         if (NOM.matches(l)) { vuA = a; return }
-        val mot = when (l) { "OK" -> EtatPortail.Emis; "ATTENDRE", "BUSY" -> EtatPortail.Attendre; else -> return }
-        if (partiA == null || vuA == null) return
+        PORTAIL.matchEntire(l)?.let { m ->
+            if (vuA != null) annonces[m.groupValues[1].toInt()] = m.groupValues[3] to (m.groupValues[2] == "PRET")
+            return
+        }
+        val m = REPONSE.matchEntire(l) ?: return
+        val mot = if (m.groupValues[1] == "OK") EtatPortail.Emis else EtatPortail.Attendre
+        if (partiA == null || vuA == null || (m.groupValues[2].toIntOrNull() ?: 1) != vise) return
         partiA = null; vuA = a
         resultat = mot to a
     }
 
-    /** Le bouton a été tenu. Faux : rien ne partira (pas relié, ou un ordre est déjà en route). */
-    @Synchronized fun ouvre(a: Long): Boolean {
+    /** Le bouton a été tenu. Faux : rien ne partira (pas relié, pas construit, ou un ordre est déjà en route). */
+    @Synchronized fun ouvre(a: Long, numero: Int = 1): Boolean {
         if (etat(a) in setOf(EtatPortail.Absent, EtatPortail.Deconnecte, EtatPortail.Envoi)) return false
+        if (portails(a).none { it.numero == numero && it.etat != EtatPortail.EnAttente }) return false
+        vise = numero
         ordreA = a; partiA = null; resultat = null
         return true
     }
@@ -66,10 +84,14 @@ class LiaisonPortail(private val debut: Long) {
     @Synchronized fun tic(a: Long): String? {
         ordreA?.let { o ->
             ordreA = null
-            if (a - o < ORDRE_MS) { partiA = a; return "OPEN\n" }
+            if (a - o < ORDRE_MS) { partiA = a; return if (vise == 1) "OPEN\n" else "OPEN $vise\n" }
             resultat = EtatPortail.SansReponse to a
         }
         if (enAttente(a)) return null
+        if (vuA != null && annonces.isEmpty() && questions < QUESTIONS_MAX && (questions == 0 || a - questionA >= APPEL_MS)) {
+            questions++; questionA = a
+            return "PORTAILS?\n"
+        }
         val attente = if (vuA == null) APPEL_MS else VIE_MS
         if (dernierAppel.let { it != null && a - it < attente }) return null
         dernierAppel = a
@@ -78,6 +100,21 @@ class LiaisonPortail(private val debut: Long) {
 
     private fun enAttente(a: Long) = partiA.let { it != null && a - it < REPONSE_MS }
 
+    /** Les portails du boîtier, chacun avec son état : celui d'un ordre ne concerne que le portail visé. */
+    @Synchronized fun portails(a: Long): List<PortailVu> {
+        val e = etat(a)
+        if (e == EtatPortail.Absent) return emptyList()
+        if (annonces.isEmpty()) return listOf(PortailVu(1, null, e))
+        return annonces.map { (n, v) ->
+            PortailVu(n, v.first, when {
+                !v.second -> EtatPortail.EnAttente
+                n == vise || e == EtatPortail.Deconnecte -> e
+                else -> EtatPortail.Pret
+            })
+        }
+    }
+
+    /** La liaison, et l'ordre en cours s'il y en a un. */
     @Synchronized fun etat(a: Long): EtatPortail {
         val vu = vuA ?: return EtatPortail.Absent
         val o = ordreA
@@ -100,8 +137,11 @@ class LiaisonPortail(private val debut: Long) {
         const val ORDRE_MS = 1_000L
         const val REPONSE_MS = 3_000L
         const val MONTRE_MS = 3_000L
-        private const val LIGNE_MAX = 32
+        private const val LIGNE_MAX = 40
+        const val QUESTIONS_MAX = 3
         private val NOM = Regex("IGOR PORTAIL [0-9]{1,2}")
+        private val PORTAIL = Regex("PORTAIL ([1-2]) (PRET|ATTENTE) ([A-Za-z0-9][A-Za-z0-9 '-]{0,11})")
+        private val REPONSE = Regex("(OK|ATTENDRE|BUSY)(?: ([1-2]))?")
     }
 }
 

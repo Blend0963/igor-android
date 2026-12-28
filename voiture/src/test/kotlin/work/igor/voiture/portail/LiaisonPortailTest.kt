@@ -9,7 +9,8 @@ import org.junit.Test
 class LiaisonPortailTest {
     private val l = LiaisonPortail(0)
     private fun dit(texte: String, a: Long) = texte.toByteArray().let { l.recoit(it, it.size, a) }
-    private fun relie(a: Long = 100) { assertEquals("IGOR?\n", l.tic(0)); dit("IGOR PORTAIL 1\r\n", a) }
+    private val deux = "PORTAIL 1 PRET Nord\r\nPORTAIL 2 ATTENTE Sud\r\n"
+    private fun relie(a: Long = 100, annonce: String = deux) { assertEquals("IGOR?\n", l.tic(0)); dit("IGOR PORTAIL 1\r\n$annonce", a) }
 
     @Test fun `le boitier se reconnait a son nom, quel que soit son numero`() {
         assertFalse(l.reconnu)
@@ -74,6 +75,32 @@ class LiaisonPortailTest {
         assertEquals(EtatPortail.Pret, l.etat(perdu - 1)); assertEquals(EtatPortail.Deconnecte, l.etat(perdu))
         assertFalse(l.ouvre(perdu))
         dit("IGOR PORTAIL 1\n", perdu + 500); assertEquals(EtatPortail.Pret, l.etat(perdu + 500))
+    }
+
+    @Test fun `le boitier donne ses portails et leurs noms, celui en attente ne se commande pas`() {
+        relie(annonce = ""); assertEquals(listOf(PortailVu(1, null, EtatPortail.Pret)), l.portails(110))
+        assertEquals("PORTAILS?\n", l.tic(110)); dit(deux, 150)
+        assertEquals(listOf(PortailVu(1, "Nord", EtatPortail.Pret), PortailVu(2, "Sud", EtatPortail.EnAttente)), l.portails(200))
+        assertFalse(l.ouvre(200, 2)); assertFalse(l.ouvre(200, 3)); assertNull(l.tic(210))
+    }
+
+    @Test fun `un boitier qui ne connait pas la question garde son seul portail`() {
+        relie(annonce = "")
+        assertEquals(3, (100L..4_000L step 100).count { l.tic(it) == "PORTAILS?\n" })
+        assertTrue(l.ouvre(4_100)); assertEquals("OPEN\n", l.tic(4_100)); assertFalse(l.ouvre(4_100, 2))
+    }
+
+    @Test fun `le second portail construit a son ordre et sa reponse`() {
+        relie(annonce = "PORTAIL 1 PRET Nord\nPORTAIL 2 PRET Sud\n")
+        assertTrue(l.ouvre(1_000, 2)); assertEquals("OPEN 2\n", l.tic(1_000))
+        assertEquals(listOf(EtatPortail.Pret, EtatPortail.Envoi), l.portails(1_100).map { it.etat })
+        dit("OK\n", 1_200); assertEquals("le OK du premier n'est pas le sien", EtatPortail.Envoi, l.etat(1_200))
+        dit("OK 2\n", 1_300); assertEquals(listOf(EtatPortail.Pret, EtatPortail.Emis), l.portails(1_300).map { it.etat })
+    }
+
+    @Test fun `un nom bizarre ou trop long est ignore`() {
+        relie(annonce = "PORTAIL 1 PRET <b>x</b>\nPORTAIL 2 PRET Unnombeaucouptroplong\nPORTAIL 9 PRET Est\nPORTAIL 1 OUVERT Nord\n")
+        assertEquals(listOf(PortailVu(1, null, EtatPortail.Pret)), l.portails(200))
     }
 
     @Test fun `un ordre qui n'a pas pu partir tout de suite ne part plus`() {

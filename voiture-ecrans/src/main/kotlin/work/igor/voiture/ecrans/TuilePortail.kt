@@ -37,18 +37,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import work.igor.voiture.portail.EtatPortail
+import work.igor.voiture.portail.PortailVu
 
 /** Ce que dit la tuile « Portail » (croquis 76, planche 2) : un mot et sa couleur. Jamais « ouvert » : personne ne le sait. */
 internal data class MotPortail(val mot: String, val couleur: Color, val prete: Boolean)
 
 /** [appui] : le doigt est posé, ou vient de se lever trop tôt. */
-internal fun motPortail(e: EtatPortail, appui: Boolean): MotPortail = when (e) {
+internal fun motPortail(p: PortailVu, appui: Boolean): MotPortail = when (p.etat) {
     EtatPortail.Absent, EtatPortail.Deconnecte -> MotPortail("Déconnecté", Couleurs.sourd, false)
-    EtatPortail.Pret -> if (appui) MotPortail("Maintenir", Couleurs.ambre, true) else MotPortail("Portail", GRIS_BARRE, true)
+    EtatPortail.Pret -> if (appui) MotPortail("Maintenir", Couleurs.ambre, true) else MotPortail(p.nom ?: "Portail", GRIS_BARRE, true)
     EtatPortail.Envoi -> MotPortail("Envoi…", Couleurs.ambre, false)
     EtatPortail.Emis -> MotPortail("Émis", Couleurs.vert, false)
     EtatPortail.Attendre -> MotPortail("Patienter", Couleurs.ambre, false)
     EtatPortail.SansReponse -> MotPortail("Pas de réponse", Couleurs.rouge, false)
+    EtatPortail.EnAttente -> MotPortail(p.nom ?: "Portail", Couleurs.sourd, false)
 }
 
 /** Pour une fenêtre posée par-dessus : ce qu'on touche dans son vide ne passe pas à ce qu'elle cache. */
@@ -62,11 +64,11 @@ internal const val TENIR_MS = 500
  * glisser vers un autre onglet annule. Présent dans la barre seulement si le boîtier a été reconnu.
  */
 @Composable
-internal fun TuilePortail(etat: EtatPortail, modifier: Modifier, actif: Boolean, onTenu: () -> Unit) {
+internal fun TuilePortail(p: PortailVu, modifier: Modifier, actif: Boolean, onTenu: () -> Unit) {
     var tient by remember { mutableStateOf(false) }
     var leveTot by remember { mutableStateOf(false) }
     val tenu by rememberUpdatedState(onTenu)
-    val vu = motPortail(etat, tient || leveTot)
+    val vu = motPortail(p, tient || leveTot)
     val prete = actif && vu.prete
     LaunchedEffect(leveTot, tient) { if (leveTot && !tient) { delay(1_500); leveTot = false } }
     val part by animateFloatAsState(if (tient && prete) 1f else 0f, if (tient) tween(TENIR_MS, easing = LinearEasing) else snap(), label = "portail")
@@ -74,7 +76,8 @@ internal fun TuilePortail(etat: EtatPortail, modifier: Modifier, actif: Boolean,
         modifier.height(66.dp).clip(RoundedCornerShape(33.dp))
             .drawBehind { if (part > 0f) drawRect(Couleurs.ambre.copy(alpha = 0.28f), size = Size(size.width * part, size.height)) }
             .semantics(mergeDescendants = true) {
-                role = Role.Button; contentDescription = "Portail"; stateDescription = vu.mot
+                role = Role.Button; contentDescription = listOfNotNull("Portail", p.nom).joinToString(" ")
+                stateDescription = if (p.etat == EtatPortail.EnAttente) "En attente de construction" else vu.mot
                 if (prete) onLongClick("Ouvrir le portail") { tenu(); true } else disabled()
             }
             .pointerInput(prete) {
