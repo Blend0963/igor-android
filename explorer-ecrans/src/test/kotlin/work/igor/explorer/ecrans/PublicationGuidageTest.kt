@@ -612,6 +612,27 @@ class PublicationGuidageTest {
         assertNull(it.destination.value)
     }
 
+    @Test fun `the car radio's Maison button goes where Explorer's Maison is`() {
+        val b = Banc()
+        val it = b.etat.itineraires
+        val zone = work.igor.commun.explorer.ZoneMaison("zone.home", "Maison", PointGeo(48.9, 2.3), 100.0)
+        b.etat.chercher.maison.value = work.igor.commun.explorer.EtatMaison(zone, emptyList(), emptyList())
+        // Pas de Maison gardée dans Explorer : la zone de Home Assistant, comme Explorer.
+        assertEquals(SuiteGeste.Fait, b.p.geste(GesteTrajet.Aller(48.9, 2.3, "Maison")))
+        assertEquals(48.9, it.destination.value!!.position.lat, 1e-9)
+        // Une Maison gardée dans Explorer : c'est là que l'on va, pas à la zone que l'autoradio connaît.
+        b.etat.chercher.mesLieux.value = work.igor.commun.explorer.MesLieux(
+            work.igor.commun.explorer.LieuGarde("home", "Chez moi", PointGeo(48.95, 2.35)), null, emptyList(), true)
+        assertEquals(SuiteGeste.Fait, b.p.geste(GesteTrajet.Aller(48.9, 2.3, "Maison")))
+        assertEquals("Maison", it.destination.value!!.nom)
+        assertEquals(48.95, it.destination.value!!.position.lat, 1e-9); assertEquals(2.35, it.destination.value!!.position.lon, 1e-9)
+        // Un autre lieu appelé « Maison » (cherché, ailleurs que la zone), ou un autre nom à la zone : inchangés.
+        b.p.geste(GesteTrajet.Aller(45.0, 1.5, "Maison"))
+        assertEquals(45.0, it.destination.value!!.position.lat, 1e-9)
+        b.p.geste(GesteTrajet.Aller(48.9, 2.3, "Boulangerie"))
+        assertEquals(48.9, it.destination.value!!.position.lat, 1e-9)
+    }
+
     @Test fun `on the dock with a car radio listening, a finger on a drawn route takes it`() {
         val b = Banc()
         b.offre()
