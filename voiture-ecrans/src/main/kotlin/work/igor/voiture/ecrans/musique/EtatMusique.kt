@@ -126,6 +126,9 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
         private set
     /** Pourquoi la musique n'est pas là ; null : elle y est. */
     var panne by mutableStateOf<String?>(null)
+    /** Le code du dernier refus d'Igor ; 0 : aucun. */
+    var refus by mutableIntStateOf(0)
+        private set
     /** Ce que le dernier geste a donné, dit un instant. */
     var avis by mutableStateOf<String?>(null)
     var pochette by mutableStateOf<ImageBitmap?>(null)
@@ -146,6 +149,8 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     fun choisit(r: Rayon) { rayon = r; libre = false; relance++ }
     fun ouvre(e: ElementMusique) { libre = false; clavierOuvert = false; ouvert = ContenuOuvert(e) }
     fun ouvreRecherche(depart: String = "") { libre = false; ouvert = null; recherche = true; texte = depart; clavierOuvert = true }
+    /** Le texte d'un champ ordinaire (le téléphone, dont le clavier est posé par la fenêtre). */
+    fun ecrit(t: String) { libre = false; texte = t.take(80); recherche = texte.isNotEmpty(); if (!recherche) resultats = ListeMusique.Elements(emptyList()) }
     fun fermeRecherche() { recherche = false; clavierOuvert = false; texte = ""; resultats = ListeMusique.Elements(emptyList()) }
     /** Une autre enceinte : ce que jouait la précédente ne reste pas affiché. */
     fun choisitEnceinte(id: String?) { if (id == enceinte) return; enceinte = id; gestes++; lecture = null; pose(null, null); pochetteDe = null; panne = null }
@@ -170,9 +175,9 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     suspend fun litLecture(c: ClientMusique, maintenant: () -> Long) {
         val avant = gestes
         when (val r = c.lecture()) {
-            is ReponseMusique.Refus -> if (avant == gestes) { panne = r.phrase; if (r.code != 0) lecture = null }
+            is ReponseMusique.Refus -> if (avant == gestes) { panne = r.phrase; refus = r.code; if (r.code != 0) lecture = null }
             is ReponseMusique.Ok -> if (avant == gestes) {
-                panne = null
+                panne = null; refus = 0
                 pose(r.valeur, maintenant())
                 if (libre) { libre = false; if (r.valeur.titre == null) vue = VueMusique.Bibliotheque }
                 litPochette(c, r.valeur)
@@ -240,6 +245,9 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
         val vu = when (val x = c.cherche(q)) { is ReponseMusique.Refus -> ListeMusique.Refus(x.phrase); is ReponseMusique.Ok -> ListeMusique.Elements(ReglesMusique.melange(x.valeur)) }
         if (q == ReglesChercher.aChercher(texte)) resultats = vu
     }
+
+    /** Les derniers titres écoutés ; ceux déjà lus restent montrés si la relecture échoue. */
+    suspend fun litRecents(c: ClientMusique) { (c.recents(TypeMusique.Titre) as? ReponseMusique.Ok)?.let { recents = it.valeur.take(12) } }
 
     suspend fun litContenu(c: ClientMusique) {
         val o = ouvert ?: return

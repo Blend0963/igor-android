@@ -1,0 +1,120 @@
+package work.igor.telephone.page205
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import app.cash.paparazzi.Paparazzi
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import work.igor.commun.Answer
+import work.igor.commun.Porte
+import work.igor.telephone.Pliant
+import work.igor.telephone.musique.MusiqueTelephone
+import work.igor.telephone.musique.ReglesEnceintes
+import work.igor.voiture.ecrans.musique.ContenuOuvert
+import work.igor.voiture.ecrans.musique.EtatMusique
+import work.igor.voiture.ecrans.musique.ListeMusique
+import work.igor.voiture.ecrans.musique.Rayon
+import work.igor.voiture.ecrans.musique.VueMusique
+import work.igor.voiture.musique.ClientMusique
+import work.igor.voiture.musique.ElementMusique
+import work.igor.voiture.musique.EnceinteVue
+import work.igor.voiture.musique.EtatLecture
+import work.igor.voiture.musique.LectureVue
+import work.igor.voiture.musique.Repetition
+import work.igor.voiture.musique.TypeMusique
+
+/** La musique de la maison au téléphone (croquis 238) ; morceaux, enceintes et pochettes inventés. */
+internal object MusiqueEssai {
+    private val couleurs = listOf(0xFF241A52 to 0xFF8E6BC9, 0xFFB4483C to 0xFFF2B266, 0xFF123A48 to 0xFF5FA3AE, 0xFF2D0F2E to 0xFFE0508C, 0xFF1F4A32 to 0xFFDCE0A8, 0xFFE8E4DA to 0xFFFFFFFF)
+    fun pochette(n: Int): ImageBitmap {
+        val b = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888); val c = Canvas(b); val (bas, haut) = couleurs[n % couleurs.size]
+        c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, 300f, haut.toInt(), bas.toInt(), Shader.TileMode.CLAMP) })
+        c.drawCircle(90f + 40 * (n % 4), 150f, 50f, Paint().apply { isAntiAlias = true; color = 0xE6FFF1C8.toInt() }); c.drawRect(0f, 200f, 300f, 300f, Paint().apply { color = bas.toInt() })
+        return b.asImageBitmap()
+    }
+    private fun titre(n: Int, nom: String, artiste: String, s: Int?) = ElementMusique("x://track/$n", TypeMusique.Titre, nom, artiste, "Un album", s, "i$n")
+    val titres = listOf(
+        titre(1, "Les phares dans la brume", "Groupe inventé", 214), titre(2, "Nationale 12", "Camille Untel", 187), titre(3, "Un très long titre qui n'en finit pas de se dérouler", "Orchestre des Aulnaies", 402),
+        titre(4, "Pluie d'été", "Camille Untel", 199), titre(5, "Station-service", "Groupe inventé", 251), titre(6, "Retour", "Les Peupliers", 230), titre(7, "Minuit au péage", "Les Peupliers", 305), titre(8, "Val-Songe", "Orchestre", 280),
+    )
+    val listes = listOf("Longue route", "Dimanche", "Nuit calme", "Pluie", "Tout va vite", "Au bord de l'eau").mapIndexed { i, n -> ElementMusique("x://playlist/$i", TypeMusique.Playlist, n, image = "i${i + 1}") }
+    private val enceintes = listOf(EnceinteVue("media_player.a", "Séjour", EtatLecture.Lecture, listOf("media_player.a", "media_player.b")), EnceinteVue("media_player.b", "Cuisine", EtatLecture.Lecture, listOf("media_player.a", "media_player.b")), EnceinteVue("media_player.c", "Bureau", EtatLecture.Arret), EnceinteVue("media_player.d", "Voiture", EtatLecture.Indisponible))
+    val joue = LectureVue("media_player.a", EtatLecture.Lecture, "Les phares dans la brume", "Groupe inventé", "Un album", 214, 71, 38, true, Repetition.Non, null, titres.drop(1), enceintes)
+    fun musique(vue: VueMusique, rayon: Rayon = Rayon.Playlists, l: LectureVue? = joue, p: Int = 0, f: EtatMusique.() -> Unit = {}) = MusiqueTelephone(EtatMusique(vue, rayon).apply {
+        for (i in 1..8) images["i$i"] = pochette(i - 1)
+        if (l != null) { pose(l, SuiteEssai.env.now().toInstant().toEpochMilli()); val x = pochette(p); pose(x, EtatMusique.couleurDe(x)) }
+        rayons[Rayon.Playlists] = ListeMusique.Elements(listes); rayons[Rayon.Favoris] = ListeMusique.Elements(titres); recents = titres.take(5); f()
+    }, null).also { it.volumes["media_player.b"] = 24 }
+    @Composable fun Vue(m: MusiqueTelephone) = MaquetteEssai.Avec { EcranEssai.Vue("musique", SuiteEssai.env.copy(musique = m), board = SuiteEssai.board) }
+    @Composable fun Feuille(m: MusiqueTelephone) = MaquetteEssai.Avec { BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF272727))) { AuxMesures(maxWidth, maxHeight) { FeuilleEnceintes(m, {}) {} } } }
+}
+
+class MusiqueMaisonShots {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = Pliant.ou(Pliant.EXTERIEUR))
+    @Test fun musiqueLecture() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Lecture)) }
+    /** Une pochette blanche et un long titre : tout se lit encore. */
+    @Test fun musiqueClaire() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Lecture, l = MusiqueEssai.joue.copy(titre = MusiqueEssai.titres[2].nom, etat = EtatLecture.Pause, repetition = Repetition.Un, dureeS = null), p = 5) { avis = "Ajouté aux favoris" }) }
+    @Test fun musiqueArret() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Lecture, l = null) { panne = "Music Assistant est hors ligne." }) }
+    @Test fun musiqueBibliotheque() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque)) }
+    @Test fun musiqueFavoris() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque, Rayon.Favoris) { recents = emptyList() }) }
+    @Test fun musiqueRecherche() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ecrit("phares"); resultats = ListeMusique.Elements(MusiqueEssai.titres.take(2) + MusiqueEssai.listes) }) }
+    @Test fun musiquePlaylist() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(MusiqueEssai.listes[1], ListeMusique.Elements(MusiqueEssai.titres)) }) }
+    @Test fun musiqueEnceintes() = paparazzi.snapshot { MusiqueEssai.Feuille(MusiqueEssai.musique(VueMusique.Lecture)) }
+}
+
+class MusiqueMaisonDeplieShots {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = Pliant.ou(Pliant.DEPLIE))
+    @Test fun musiqueDeplie() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Lecture)) }
+    @Test fun musiquePlaylistDeplie() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(MusiqueEssai.listes[1], ListeMusique.Elements(MusiqueEssai.titres)) }) }
+}
+
+class ReglesMusiqueTelephoneTest {
+    private val j = MusiqueEssai.joue
+
+    @Test fun `le groupe - son chef, ses membres, son nom`() {
+        assertEquals("media_player.a", ReglesEnceintes.chef(j.copy(lecteur = "media_player.b")))
+        val (g, autres) = ReglesEnceintes.partage(j); assertEquals(listOf("Séjour", "Cuisine"), g.map { it.nom }); assertEquals(listOf("Bureau", "Voiture"), autres.map { it.nom })
+        assertEquals("Séjour + 1", ReglesEnceintes.nom(j)); assertEquals("Bureau", ReglesEnceintes.nom(j.copy(lecteur = "media_player.c")))
+        assertEquals("Enceinte", ReglesEnceintes.nom(j.copy(lecteurs = emptyList())))
+    }
+
+    private fun client(vu: MutableList<String>, code: Int) = ClientMusique { Porte { m, p, b -> vu += "$m ${p.substringAfter("/lecteur")} ${b?.decodeToString().orEmpty()}"; Answer(code, "{}") } }
+
+    @Test fun `le volume d'une autre enceinte lui est adresse, et revient si Igor refuse`() = runBlocking {
+        val vu = mutableListOf<String>(); val m = MusiqueEssai.musique(VueMusique.Lecture)
+        m.volume(client(vu, 200), "media_player.b", 30); assertEquals(30, m.volumes["media_player.b"]); assertTrue("media_player.b" in vu[0] && "30" in vu[0]); assertEquals(38, m.etat.lecture!!.volume)
+        m.volume(client(vu, 502), "media_player.b", 90); assertEquals(30, m.volumes["media_player.b"]); assertEquals("Music Assistant est hors ligne.", m.etat.avis)
+    }
+
+    @Test fun `ajouter et retirer passent par le chef du groupe`() = runBlocking {
+        val vu = mutableListOf<String>(); val m = MusiqueEssai.musique(VueMusique.Lecture, l = j.copy(lecteur = "media_player.b"))
+        m.groupe(client(vu, 200), "media_player.c", true); m.groupe(client(vu, 200), "media_player.b", false)
+        assertTrue("\"lecteur\":\"media_player.a\"" in vu[0] && "joindre" in vu[0]); assertTrue("quitter" in vu[1])
+    }
+
+    @Test fun `musique non autorisee ou pas encore connue - la page d'avant, hors ligne - la nouvelle le dit`() = runBlocking {
+        for ((code, absente) in listOf(403 to true, 404 to true, 503 to true, 502 to false)) {
+            val m = MusiqueTelephone(client = null); m.etat.litLecture(client(mutableListOf(), code)) { 0 }; assertEquals("$code", absente, m.absente)
+        }
+        assertFalse(MusiqueTelephone(client = null).absente)
+    }
+
+    @Test fun `le champ de recherche - ecrire, puis le retour l'efface`() {
+        val e = EtatMusique(VueMusique.Bibliotheque); e.ecrit("ph"); assertTrue(e.recherche); assertTrue(e.retour()); assertEquals("", e.texte); assertFalse(e.recherche)
+    }
+}

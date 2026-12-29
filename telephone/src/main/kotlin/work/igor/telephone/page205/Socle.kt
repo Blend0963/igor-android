@@ -115,6 +115,8 @@ import work.igor.theme.fonduBas
  */
 class PageSocle(
     val cle: String, val titre: String, val trait: Trait205, val lueur: Color? = null, val horsOnglets: Boolean = false, val retour: (() -> Unit)? = null,
+    /** La page dessine elle-même son titre, à la place de celui du socle. */
+    val titrePropre: Boolean = false,
     val contenu: @Composable (visible: Boolean) -> Unit,
 )
 
@@ -194,7 +196,7 @@ fun Socle(
             }
             Box(Modifier.fillMaxWidth().padding(top = ongletsHaut).height(MesuresCroquis.ONGLETS_HAUTEUR.u)) {
                 if (rang >= 0) RangeeOnglets(enRang.map { it.titre }, pager.targetPage.coerceIn(0, enRang.lastIndex).let { if (pager.isScrollInProgress) it else rang }) { onPage(enRang[it].cle) }
-                else TitreSeul(hors?.titre ?: "Tout", retour.takeIf { hors != null })
+                else if (hors?.titrePropre != true) TitreSeul(hors?.titre ?: "Tout", retour.takeIf { hors != null })
             }
             if (!avis.isNullOrBlank()) Text(avis, style = mots(21, Tons.ambre), modifier = Modifier.padding(top = marges.haut - 34.u, start = if (LocalForme.current.deplie) 44.u else 28.u, end = 28.u))
             BarreDuSocle(barre, courante, barreVisible, onPage, Modifier.align(Alignment.BottomCenter).padding(bottom = barreBas))
