@@ -31,8 +31,9 @@ class PortailGesteTest {
     private val tuile = .238f to .925f
 
     /** Un doigt posé sur la tuile [ms], levé en [ou] ; le nombre d'ordres partis. */
-    private fun ordres(ms: Long, etat: EtatEcrans = EtatEcrans(), message: EtapeMessage? = null, tuile: Pair<Float, Float> = this.tuile, portail: EtatPortail = EtatPortail.Pret, ou: Pair<Float, Float> = tuile): Int {
-        val portes = FaussesPortes(Jeu.LECTURE, reglages = Jeu.REGLAGES.copy(portails = listOf(PortailVu(1, "Nord", portail), PortailVu(2, "Sud", EtatPortail.EnAttente))), message = message)
+    private fun ordres(ms: Long, etat: EtatEcrans = EtatEcrans(), message: EtapeMessage? = null, tuile: Pair<Float, Float> = this.tuile, portail: EtatPortail = EtatPortail.Pret, ou: Pair<Float, Float> = tuile, second: PortailVu = PortailVu(2, "Sud", EtatPortail.EnAttente), avant: () -> Unit = {}): Int {
+        avant()
+        val portes = FaussesPortes(Jeu.LECTURE, reglages = Jeu.REGLAGES.copy(portails = listOf(PortailVu(1, "Nord", portail), second)), message = message)
         val vue = ComposeView(paparazzi.context)
         vue.setContent {
             HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE)
@@ -54,6 +55,27 @@ class PortailGesteTest {
     @Test fun `le doigt qui sort de la tuile annule`() { assertEquals(0, ordres(900, ou = .238f to .5f)) }
     @Test fun `deconnecte ou pendant l'envoi, rien ne part`() { assertEquals(0, ordres(900, portail = EtatPortail.Deconnecte)) }
     @Test fun `le second, en attente de construction, ne se commande pas`() { assertEquals(0, ordres(900, tuile = .335f to .925f)) }
+    @Test fun `celui de l'interphone attend un oui`() {
+        val e = EtatEcrans()
+        assertEquals(0, ordres(100, e, second = PortailVu(PortailVu.INTERPHONE, "Sud", EtatPortail.Pret), tuile = .335f to .925f))
+        assertEquals("Ouvrir le portail « Sud » ?", e.confirmation?.titre)
+        assertEquals(GesteAutoradio.OuvrirPortail(PortailVu.INTERPHONE, "Sud"), e.confirme(Jeu.LECTURE, Jeu.MAINTENANT))
+    }
+    @Test fun `sa question s'en va seule`() {
+        val e = EtatEcrans()
+        assertEquals(0, ordres(15_500, e, second = PortailVu(PortailVu.INTERPHONE, "Sud", EtatPortail.Pret), tuile = .335f to .925f, ou = .335f to .5f, avant = { e.demande(GesteAutoradio.OuvrirPortail(PortailVu.INTERPHONE), Jeu.LECTURE) }))
+        assertEquals(null, e.confirmation)
+    }
+    @Test fun `sa question ne reste pas sous un message`() {
+        val e = EtatEcrans().apply { demande(GesteAutoradio.OuvrirPortail(PortailVu.INTERPHONE), Jeu.LECTURE) }
+        ordres(300, e, message = EtapeMessage.Question("Camille", QuestionMessage.Lire))
+        assertEquals(null, e.confirmation)
+    }
+    @Test fun `celui de l'interphone, pendant l'envoi, ne demande rien`() {
+        val e = EtatEcrans()
+        assertEquals(0, ordres(100, e, second = PortailVu(PortailVu.INTERPHONE, "Sud", EtatPortail.Envoi), tuile = .335f to .925f))
+        assertEquals(null, e.confirmation)
+    }
     @Test fun `pas deux ordres de suite`() { assertEquals(0, ordres(900, portail = EtatPortail.Envoi)) }
     @Test fun `une question en plein ecran le cache, il ne s'ouvre pas au travers`() { assertEquals(0, ordres(900, message = EtapeMessage.Question("Camille", QuestionMessage.Lire))) }
     @Test fun `une fenetre non plus`() {

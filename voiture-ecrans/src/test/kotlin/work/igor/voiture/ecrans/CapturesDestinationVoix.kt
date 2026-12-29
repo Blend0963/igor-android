@@ -184,6 +184,9 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
     @Test fun portailPret() { portails(EtatPortail.Pret) }
     @Test fun portailEmis() { portails(EtatPortail.Emis) }
     @Test fun portailSansReponse() { portails(EtatPortail.SansReponse) }
+    /** L'interphone a pris la place du portail en attente. */
+    @Test fun portailInterphone() { capture { MontageRoute(false, ModeVoix.TOUT, trois, portails = listOf(PortailVu(1, "Val-Songe", EtatPortail.Pret), PortailVu(PortailVu.INTERPHONE, "Valfleury", EtatPortail.Pret))) } }
+    @Test fun portailInterphoneEnvoi() { capture { MontageRoute(false, ModeVoix.TOUT, trois, portails = listOf(PortailVu(1, "Val-Songe", EtatPortail.Pret), PortailVu(PortailVu.INTERPHONE, "Valfleury", EtatPortail.Envoi))) } }
     @Test fun portailSeul() { capture { MontageRoute(false, ModeVoix.TOUT, trois, portails = listOf(PortailVu(1, null, EtatPortail.Pret))) } }
 
     @Test fun routeCinqItinerairesGuide() { capture { MontageRoute(guide = true, voix = ModeVoix.ALERTES, itineraires = cinq) } }

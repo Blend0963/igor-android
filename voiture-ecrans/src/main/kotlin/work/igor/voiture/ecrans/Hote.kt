@@ -117,6 +117,14 @@ fun HoteAutoradio(
             etat.refus = null
         }
     }
+    val recouvert = etat.parler || message != null || route.encartReprise != null
+    LaunchedEffect(etat.confirmation, recouvert) {
+        val c = etat.confirmation
+        if (c?.passagere == true) {
+            if (!recouvert) delay(Confirmation.PASSAGERE_MS)
+            if (etat.confirmation === c) etat.annule()
+        }
+    }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
         BackHandler(enabled = message != null) { portes.geste(GesteAutoradio.ArreterMessage) }
         BackHandler(enabled = message == null && (etat.parler || etat.chercher != null || etat.stations != null || etat.surLeTrajet != null || etat.etapes || etat.confirmation != null || etat.plus || etat.onglet != Onglet.Route)) { etat.retour() }
@@ -168,7 +176,7 @@ fun HoteAutoradio(
             portails = reglages.portails,
             // Rien ne doit pouvoir ouvrir le portail à travers une fenêtre ou une question posée par-dessus la barre.
             portailActif = etat.fenetresOuvertes().isEmpty() && !etat.parler && etat.confirmation == null && etat.refus == null && route.encartReprise == null && message == null,
-            onPortail = { vue.geste(GesteAutoradio.OuvrirPortail(it)) },
+            onPortail = { vue.geste(GesteAutoradio.OuvrirPortail(it.numero, it.nom)) },
             modifier = Modifier.align(Alignment.BottomCenter).padding(start = MARGE_BARRE, end = MARGE_BARRE, bottom = 12.dp),
         )
         CotesAnciennes {

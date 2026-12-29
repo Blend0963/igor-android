@@ -31,7 +31,11 @@ enum class PageReglages(val nom: String, val parent: PageReglages?) {
 }
 
 /** Ce qu'on demande avant un geste qui ne se défait pas. */
-data class Confirmation(val geste: GesteAutoradio, val titre: String, val detail: String, val bouton: String)
+data class Confirmation(val geste: GesteAutoradio, val titre: String, val detail: String, val bouton: String) {
+    /** Un portail ne s'ouvre pas sur une question oubliée : au bout de ce temps, ou sous un autre écran, elle s'en va. */
+    val passagere: Boolean get() = geste is GesteAutoradio.OuvrirPortail
+    companion object { const val PASSAGERE_MS = 15_000L }
+}
 
 /**
  * L'état des écrans de l'autoradio : où l'on est, ce qui attend une confirmation, l'effacement en cours, les courbes.
@@ -243,6 +247,11 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
                     saisiePlein = null
                     confirmation = Confirmation(g, "Noter le plein ?", ReglesPlein.detail(g), "Noter")
                 }
+                null
+            }
+            is GesteAutoradio.OuvrirPortail -> if (g.numero != work.igor.voiture.portail.PortailVu.INTERPHONE) g else {
+                // Par Internet, d'où que soit la voiture : jamais sur un seul toucher.
+                confirmation = Confirmation(g, "Ouvrir le portail${g.nom?.let { " « $it »" } ?: ""} ?", "Par l'interphone, avec Internet. L'ouverture prend quelques secondes.", "Ouvrir")
                 null
             }
             GesteAutoradio.EffacerHistorique -> {

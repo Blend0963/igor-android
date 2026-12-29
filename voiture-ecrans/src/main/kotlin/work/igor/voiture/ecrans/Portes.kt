@@ -102,7 +102,7 @@ data class ReglagesAutoradio(
     val positionFictive: Boolean = false,
     /** L'état du récepteur GPS sur USB, en quelques mots ; null : aucun branché. */
     val gpsUsb: String? = null,
-    /** Les portails du boîtier branché en USB ; vide : pas de bouton dans la barre du bas. */
+    /** Les portails du boîtier branché en USB et celui de l'interphone ; vide : pas de bouton dans la barre du bas. */
     val portails: List<work.igor.voiture.portail.PortailVu> = emptyList(),
     /** L'économie de batterie d'Android ignore déjà Igor. */
     val batterieIgnoree: Boolean = false,
@@ -215,8 +215,11 @@ sealed interface GesteAutoradio {
     /** Le plein saisi (croquis 147) : confirmé, à l'arrêt, mis dans la file ; [prixLitre] null : non dit. */
     data class Plein(val litres: Double, val prixLitre: Double?, val km: Int) : GesteAutoradio
     data class Musique(val commande: CommandeMusique) : GesteAutoradio
-    /** Le bouton d'un portail tenu jusqu'au bout : un ordre au boîtier branché sur l'autoradio, sans réseau. */
-    data class OuvrirPortail(val numero: Int) : GesteAutoradio
+    /**
+     * Le bouton d'un portail tenu jusqu'au bout : un ordre au boîtier branché sur l'autoradio, sans réseau. Celui de
+     * l'interphone (`PortailVu.INTERPHONE`) passe par le site, après une confirmation qui dit son [nom].
+     */
+    data class OuvrirPortail(val numero: Int, val nom: String? = null) : GesteAutoradio
     data class OuvrirApplication(val id: String) : GesteAutoradio
     /** L'écran « Téléphone » de l'application. */
     data object OuvrirTelephone : GesteAutoradio

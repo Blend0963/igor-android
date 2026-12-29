@@ -29,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +51,7 @@ internal fun motPortail(p: PortailVu, appui: Boolean): MotPortail = when (p.etat
     EtatPortail.Emis -> MotPortail("Émis", Couleurs.vert, false)
     EtatPortail.Attendre -> MotPortail("Patienter", Couleurs.ambre, false)
     EtatPortail.SansReponse -> MotPortail("Pas de réponse", Couleurs.rouge, false)
+    EtatPortail.Echec -> MotPortail("Échec", Couleurs.rouge, false)
     EtatPortail.EnAttente -> MotPortail(p.nom ?: "Portail", Couleurs.sourd, false)
 }
 
@@ -61,10 +63,12 @@ internal const val TENIR_MS = 500
 
 /**
  * Le bouton « Portail » : tenu [TENIR_MS], l'ordre part, une fois par appui. Lever le doigt, sortir de la tuile ou
- * glisser vers un autre onglet annule. Présent dans la barre seulement si le boîtier a été reconnu.
+ * glisser vers un autre onglet annule. Présent dans la barre seulement si le boîtier a été reconnu. Celui de l'interphone
+ * se touche simplement : l'écran demande ensuite une confirmation ([EtatEcrans.demande]).
  */
 @Composable
 internal fun TuilePortail(p: PortailVu, modifier: Modifier, actif: Boolean, onTenu: () -> Unit) {
+    val simple = p.interphone
     var tient by remember { mutableStateOf(false) }
     var leveTot by remember { mutableStateOf(false) }
     val tenu by rememberUpdatedState(onTenu)
@@ -78,10 +82,16 @@ internal fun TuilePortail(p: PortailVu, modifier: Modifier, actif: Boolean, onTe
             .semantics(mergeDescendants = true) {
                 role = Role.Button; contentDescription = listOfNotNull("Portail", p.nom).joinToString(" ")
                 stateDescription = if (p.etat == EtatPortail.EnAttente) "En attente de construction" else vu.mot
-                if (prete) onLongClick("Ouvrir le portail") { tenu(); true } else disabled()
+                if (!prete) disabled()
+                else if (simple) onClick("Ouvrir le portail") { tenu(); true }
+                else onLongClick("Ouvrir le portail") { tenu(); true }
             }
-            .pointerInput(prete) {
+            .pointerInput(prete, simple) {
                 if (!prete) return@pointerInput
+                if (simple) {
+                    awaitEachGesture { awaitFirstDown(); if (waitForUpOrCancellation() != null) tenu() }
+                    return@pointerInput
+                }
                 try {
                     awaitEachGesture {
                         awaitFirstDown()

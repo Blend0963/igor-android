@@ -58,6 +58,8 @@ import work.igor.voiture.android.bluetooth.RechercheAdaptateurs
 import work.igor.voiture.android.gps.GpsUsb
 import work.igor.voiture.android.gps.PositionFictive
 import work.igor.voiture.android.portail.PortailUsb
+import work.igor.voiture.portail.PortailInterphone
+import work.igor.voiture.portail.PortailVu
 import work.igor.voiture.ecrans.ApplicationVue
 import work.igor.voiture.ecrans.CarnetVu
 import work.igor.voiture.ecrans.ChampMoteur
@@ -138,6 +140,10 @@ object Autoradio {
     private val envoyeur by lazy { EnvoyeurIgor({ porte() }, file, { reglages.nomVoiture }, HorlogeAndroid) }
     private val gps by lazy { GpsUsb(app, memoire, Voiture.journal) }
     private val portail by lazy { PortailUsb(app, Voiture.journal) { gps.priseLibre() } }
+    /** Le portail de l'interphone. L'ouverture prend jusqu'à 45 s côté site : elle a son client, plus patient. */
+    private val interphone by lazy {
+        PortailInterphone({ porte() }, { runCatching { Site.client(app, readTimeoutMs = 55_000)?.porte() }.getOrNull() }, Voiture::signale)
+    }
     private val recherche by lazy { RechercheAdaptateurs(app) }
     /**
      * Le kilométrage vivant : celui du carnet, plus la distance que le suivi des trajets a intégrée depuis ; un recalage
@@ -277,6 +283,7 @@ object Autoradio {
      */
     fun oublie() {
         runCatching { carnetGarde.oublie() }
+        runCatching { interphone.oublie() }
         runCatching { kmVivant.oublie() }
         // Un message en train d'être lu s'arrête : il venait du téléphone de l'ancien propriétaire.
         runCatching { MessagesAutoradio.arrete() }
@@ -432,7 +439,7 @@ object Autoradio {
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         if (reglages.autoradio) runCatching { portail.demarre() }
-        portee.launch { portail.portails.collect { l -> _reglages.update { it.copy(portails = l) } } }
+        portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, PortailVu::ensemble).collect { l -> _reglages.update { it.copy(portails = l) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
         // Le téléphone, relu à chaque état reçu, à chaque changement du flux et toutes les 10 s (pour le dire absent
         // quand il se tait : éteint, application arrêtée, plus de réseau en partant).
@@ -491,6 +498,8 @@ object Autoradio {
     /** Le carnet, relu sur le site ; s'il ne répond pas, la copie gardée reste montrée et la raison est dite. */
     private fun litCarnet() {
         if (!DeviceRules.car(runCatching { Store(app).role }.getOrNull())) return
+        // À part : un site lent ne retarde pas le carnet.
+        portee.launch(Dispatchers.IO) { interphone.relit() }
         portee.launch(Dispatchers.IO) {
             val p = porte() ?: return@launch
             try {
@@ -734,6 +743,7 @@ object Autoradio {
                 }
             }
             is Suite.Portail -> portail.ouvre(s.numero)
+            Suite.PortailInterphone -> portee.launch(Dispatchers.IO) { interphone.ouvre() }
             // Seulement une application de la liste montrée (l'aiguillage l'a vérifié), par son entrée du lanceur.
             is Suite.Application -> runCatching { app.packageManager.getLaunchIntentForPackage(s.id)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             is Suite.Systeme -> systeme(s.ecran)
