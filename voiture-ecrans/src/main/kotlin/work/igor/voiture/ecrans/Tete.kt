@@ -81,7 +81,8 @@ internal fun Tete(v: Vue, meteo: String?, igor: SortieIgor) {
             if (occupe) Box { CotesAnciennes { BandeauIgor(igor) { v.geste(GesteAutoradio.BulleIgor) } } } else BarreOnglets(v)
             // Hors ligne : dit, jamais bloquant. Ce qui attend part quand Igor répond.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (v.lien != EtatLien.EnDirect || v.voiture.file.horsLigne) { AuTrait(Trait.Coupe, Tons.or, 22.dp); Mot("hors ligne", 15f, Tons.or, modifier = Modifier.padding(end = 8.dp)) }
+                if (v.reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct) BoutonTunnel(v)
+                else if (v.lien != EtatLien.EnDirect || v.voiture.file.horsLigne) { AuTrait(Trait.Coupe, Tons.or, 22.dp); Mot("hors ligne", 15f, Tons.or, modifier = Modifier.padding(end = 8.dp)) }
                 else if (v.voiture.file.enAttente > 0) { AuTrait(Trait.Envoi, Tons.gris, 20.dp); Mot("${v.voiture.file.enAttente}", 15f, Tons.gris, modifier = Modifier.padding(end = 8.dp)) }
             }
             Box { if (coupes.isNotEmpty()) AuTrait(traitMeteo(meteo), Tons.gris) }
@@ -124,6 +125,13 @@ internal fun Tete(v: Vue, meteo: String?, igor: SortieIgor) {
         }
     }
 }
+
+/** Le tunnel quitté pour une application : dit, et le chemin du retour d'un toucher. */
+@Composable
+private fun BoutonTunnel(v: Vue) = Row(
+    Modifier.padding(end = 10.dp).bosse(20.dp).touche("Revenir au tunnel") { v.geste(GesteTunnel.Reprendre) }.height(40.dp).padding(horizontal = 12.dp),
+    Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+) { AuTrait(Trait.Tunnel, Tons.or, 22.dp); Mot("Revenir", 15f, Tons.or) }
 
 @Composable
 private fun BarreOnglets(v: Vue) {

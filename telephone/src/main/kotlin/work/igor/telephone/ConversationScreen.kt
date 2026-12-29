@@ -1,5 +1,7 @@
 package work.igor.telephone
 
+import work.igor.theme.clavier.auDessusDuClavier
+import work.igor.theme.clavier.placeDuClavier
 import work.igor.theme.ListeSansCouper
 import androidx.compose.ui.layout.layout
 import work.igor.theme.fondDePageIgor
@@ -17,9 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -87,10 +87,10 @@ fun ConversationView(
     val heard = voice ?: live
     val list = rememberLazyListState()
     // Le clavier qui s'ouvre raccourcit la liste (imePadding, la fenêtre en adjustResize) : le dernier message reste en vue.
-    val keyboard = WindowInsets.isImeVisible
+    val keyboard = (placeDuClavier().getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0)
     LaunchedEffect(lines.size, busy, keyboard) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size - 1 + if (busy != null) 1 else 0) }
     CompositionLocalProvider(LocalIcons provides icons) {
-        Column(Modifier.fillMaxSize().fondDePageIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().fondDePageIgor().margeHaut().margeBas().auDessusDuClavier(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Croquis 172, planche B : sur une tablette, la phrase à gauche et les pièces à droite, sur toute la largeur.
             val large = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900
             Column(Modifier.widthIn(max = if (large) 1180.dp else READING).fillMaxWidth().weight(1f)) {

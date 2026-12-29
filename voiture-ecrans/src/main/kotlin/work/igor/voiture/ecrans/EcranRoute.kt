@@ -51,7 +51,6 @@ import work.igor.voiture.ecrans.degrade.LigneVehicule
 import work.igor.voiture.ecrans.degrade.VueHorsLigne
 import work.igor.voiture.ecrans.igor.EncartIgor
 import work.igor.voiture.ecrans.lanceurs.EcranLanceur
-import work.igor.voiture.ecrans.lanceurs.Lanceur
 import work.igor.voiture.ecrans.route.BarreGps
 import work.igor.voiture.ecrans.route.CadreRadar
 import work.igor.voiture.ecrans.route.CarteDernierTrajet
@@ -128,7 +127,7 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
             FonduModes(frise, { it != null }, Modifier.fillMaxSize(), alignement = Alignment.BottomStart) { f -> if (f != null) Box(Modifier.fillMaxSize()) { Bas(v, r, f, rueAuMilieu) } }
         }
         if (horsLigne != null) Box(Modifier.align(Alignment.TopEnd).width(COLONNE).fillMaxHeight()) { CotesAnciennes { EncartHorsLigne(horsLigne, Modifier.fillMaxSize()) } }
-        else ColonneDroite(v.telephone, v.reglages, v.geste, Modifier.align(Alignment.TopEnd).width(COLONNE).fillMaxHeight())
+        else ColonneDroite(v.telephone, v.reglages, v.geste, v.etat::ouvreMusique, Modifier.align(Alignment.TopEnd).width(COLONNE).fillMaxHeight())
     }
 }
 
@@ -197,19 +196,17 @@ internal fun guide(r: RouteVue): Boolean = r.guidage.etat == EtatColonne.Guide |
 
 private fun stations(v: Vue, r: RouteVue) = v.etat.ouvreStations(guide(r), v.reglages.carburant)
 
-/** Un lanceur du bas touché : un écran d'Igor, ou une application de l'autoradio. */
-internal fun lance(v: Vue, r: RouteVue, l: Lanceur) {
-    when (l) {
-        is Lanceur.Application -> v.geste(GesteAutoradio.OuvrirApplication(l.id))
-        is Lanceur.Ecran -> when (l.ecran) {
-            EcranLanceur.Telephone -> v.geste(GesteAutoradio.OuvrirTelephone)
-            EcranLanceur.Chercher -> v.etat.ouvreChercher(SorteRecherche.Destination)
-            EcranLanceur.Stations -> stations(v, r)
-            EcranLanceur.Telemetrie -> v.etat.va(Onglet.Telemetrie)
-            EcranLanceur.Diagnostic -> v.etat.va(Onglet.Diagnostic)
-            EcranLanceur.Carnet -> v.etat.va(Onglet.Carnet)
-            EcranLanceur.Reglages -> v.etat.va(Onglet.Reglages)
-        }
+/** Un lanceur du bas touché : une page d'Igor. */
+internal fun lance(v: Vue, r: RouteVue, e: EcranLanceur) {
+    when (e) {
+        EcranLanceur.Telephone -> v.etat.ouvreTelephone()
+        EcranLanceur.Chercher -> v.etat.ouvreChercher(SorteRecherche.Destination)
+        EcranLanceur.Stations -> stations(v, r)
+        EcranLanceur.Telemetrie -> v.etat.va(Onglet.Telemetrie)
+        EcranLanceur.Diagnostic -> v.etat.va(Onglet.Diagnostic)
+        EcranLanceur.Carnet -> v.etat.va(Onglet.Carnet)
+        EcranLanceur.Musique -> v.etat.ouvreMusique()
+        EcranLanceur.Reglages -> v.etat.va(Onglet.Reglages)
     }
 }
 
@@ -399,14 +396,14 @@ internal fun habilleNombres(t: String, tabulaire: Boolean = false, couleur: Colo
 
 private val NOMBRE = Regex("""(?<![/\d])(?:\d[\d\u00A0\u202F ,.]*\d|\d)""")
 
-/** Croquis 57, planche 16 : toutes les applications de l'autoradio, et le retour. */
+/** Croquis 57, planche 16 : les applications de l'autoradio, celles qui ne sont pas à Igor, et le retour. */
 @Composable
 internal fun EcranPlus(v: Vue) {
     // Croquis 172, planche D (« .d-plus ») : cinq colonnes, trois rangées, 12 autour, 10 entre deux.
     BoxWithConstraints(Modifier.fillMaxSize().padding(MARGE_ECRAN)) {
         val hauteur = ((maxHeight - 20.dp) / 3).coerceAtLeast(CIBLE)
         val tuiles: List<Pair<ApplicationVue?, String>> =
-            listOf<Pair<ApplicationVue?, String>>(null to "Téléphone") + v.reglages.applications.map { it to it.nom } +
+            v.reglages.applications.map<ApplicationVue, Pair<ApplicationVue?, String>> { it to it.nom } +
                 // Igor est l'écran d'accueil : la sortie vers le lanceur d'origine reste toujours à portée.
                 (if (v.allume(Interrupteur.EcranAccueil)) listOf(null to ANCIEN_ACCUEIL) else emptyList()) + listOf(null to "Retour")
         Column(Modifier.fillMaxSize().defileSansCouper(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -417,8 +414,7 @@ internal fun EcranPlus(v: Vue) {
                         when {
                             a != null -> TuilePlus(nom, m, iconePlus(a.genre, nom)) { v.geste(GesteAutoradio.OuvrirApplication(a.id)) }
                             nom == "Retour" -> TuilePlus(nom, m, Icone.Retour, retour = true) { v.etat.plus = false }
-                            nom == ANCIEN_ACCUEIL -> TuilePlus(nom, m, Icone.Ecran) { v.geste(GesteAutoradio.AncienAccueil) }
-                            else -> TuilePlus(nom, m, Icone.Telephone) { v.geste(GesteAutoradio.OuvrirTelephone) }
+                            else -> TuilePlus(nom, m, Icone.Ecran) { v.geste(GesteAutoradio.AncienAccueil) }
                         }
                     }
                     repeat(5 - rang.size) { Spacer(Modifier.weight(1f)) }

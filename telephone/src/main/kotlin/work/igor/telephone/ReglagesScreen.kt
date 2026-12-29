@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.clavier.auDessusDuClavier
 import work.igor.theme.defileSansCouper
 import work.igor.theme.fondDePageIgor
 import work.igor.theme.verre
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -152,7 +152,7 @@ class ReglagesActions(
 
 @Composable
 fun ReglagesView(ui: ReglagesUi, actions: ReglagesActions) {
-    Column(Modifier.fillMaxSize().fondDePageIgor().margeHaut().margeBas().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().fondDePageIgor().margeHaut().margeBas().auDessusDuClavier(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().defileSansCouper().padding(16.dp)) {
             Text("‹  Réglages d'Igor", style = style.copy(fontSize = 20.sp), modifier = Modifier.clickable(role = Role.Button, onClick = actions.onBack).padding(vertical = 8.dp))
             ui.said?.let { Text(it, style = style.copy(color = IgorColors.ambre, fontSize = 14.sp), modifier = Modifier.padding(vertical = 6.dp)) }

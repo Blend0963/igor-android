@@ -145,6 +145,27 @@ class MainActivity : FragmentActivity() {
         override fun reglages() { if (AppLock.mode(this@MainActivity) == LockMode.None) screen = Screen.Settings else exitAsked = true }
         override fun notifications() = askNotifications()
         override fun oublie() { forget?.invoke() }
+        override fun fichierTunnel(suite: (String?) -> Unit) {
+            fichierSuite = suite
+            // Un « .conf » n'a pas de type connu d'Android : tout est montré.
+            runCatching { fichierTunnel.launch(arrayOf("*/*")) }.onFailure { fichierSuite = null; suite(null) }
+        }
+        override fun accordTunnel(question: android.content.Intent, suite: (Boolean) -> Unit) {
+            accordSuite = suite
+            runCatching { accordTunnel.launch(question) }.onFailure { accordSuite = null; suite(false) }
+        }
+    }
+    /** Le fichier du tunnel (une clé privée) : lu en mémoire, jamais recopié ; annulé, rien ne se passe. */
+    private var fichierSuite: ((String?) -> Unit)? = null
+    private val fichierTunnel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val suite = fichierSuite
+        fichierSuite = null
+        if (uri != null && suite != null) lifecycleScope.launch { suite(work.igor.telephone.voiture.FichierTunnel.lit(this@MainActivity, uri)) }
+    }
+    private var accordSuite: ((Boolean) -> Unit)? = null
+    private val accordTunnel = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        accordSuite?.invoke(r.resultCode == RESULT_OK)
+        accordSuite = null
     }
     /** Une note ou un événement à ouvrir (une notification d'Igor, le widget de l'agenda), dans les pages du cœur. */
     private val demandesCoeur = work.igor.telephone.coeur.DemandesCoeur()

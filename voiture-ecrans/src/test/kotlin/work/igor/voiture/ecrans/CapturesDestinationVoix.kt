@@ -37,7 +37,6 @@ import work.igor.commun.guidage.DestinationTrame
 import work.igor.voiture.ecrans.lanceurs.BarreLanceurs
 import work.igor.voiture.ecrans.lanceurs.EcranLanceur
 import work.igor.voiture.ecrans.lanceurs.EtatReglageLanceurs
-import work.igor.voiture.ecrans.lanceurs.Lanceur
 import work.igor.voiture.ecrans.lanceurs.ReglageLanceurs
 import work.igor.voiture.ecrans.parler.EcouteMicro
 import work.igor.voiture.ecrans.parler.ZoneParlerSeule
@@ -109,20 +108,8 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
     }
 
     // ── Données inventées ──
-    private val apps = listOf(
-        ApplicationVue("org.exemple.nav", "Waze", GenreApplication.Navigation, true),
-        ApplicationVue("org.exemple.musique", "Deezer", GenreApplication.Musique, true),
-        ApplicationVue("org.exemple.radio", "Radio", GenreApplication.Radio, true),
-        ApplicationVue("org.exemple.video", "YouTube", GenreApplication.Video),
-        ApplicationVue("org.exemple.son", "DSP", GenreApplication.Son),
-        ApplicationVue("org.exemple.lecteur", "Lecteur de musique", GenreApplication.Musique),
-        ApplicationVue("org.exemple.cartes", "Cartes hors ligne", GenreApplication.Navigation),
-        ApplicationVue("org.exemple.camera", "Caméra de recul", GenreApplication.Vehicule),
-        ApplicationVue("org.exemple.fichiers", "Fichiers", GenreApplication.Autre),
-    )
     private val barre = BarreLanceurs(listOf(
-        Lanceur.Ecran(EcranLanceur.Telephone), Lanceur.Application("org.exemple.nav"), Lanceur.Application("org.exemple.musique"),
-        Lanceur.Application("org.exemple.radio"), Lanceur.Application("org.exemple.video"), Lanceur.Application("org.exemple.son"),
+        EcranLanceur.Telephone, EcranLanceur.Musique, EcranLanceur.Carnet, EcranLanceur.Telemetrie, EcranLanceur.Chercher, EcranLanceur.Stations,
     ))
     private val bureau = DestinationTrame("Bureau", 48.85, 2.35)
     private val lieux = listOf(
@@ -170,7 +157,7 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
                 }
                 Carte(Modifier.width(200.dp).fillMaxHeight()) { Titre("téléphone, messages") }
             }
-            BarreBas(lanceurs.visibles(apps), onLanceur = {}, onParler = {}, onPlus = {}, parlerActif = parlerActif, partie = false, reduits = true, portails = portails)
+            BarreBas(lanceurs.visibles(), onLanceur = {}, onParler = {}, onPlus = {}, parlerActif = parlerActif, partie = false, reduits = true, portails = portails)
         }
     }
 
@@ -193,7 +180,7 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
 
     /** Hors ligne : Parler à Igor grisé ; deux places vides, les tuiles s'élargissent. */
     @Test fun lanceursMoinsDeHuit() {
-        val b = BarreLanceurs(listOf(Lanceur.Ecran(EcranLanceur.Telephone), null, Lanceur.Application("org.exemple.nav"), null, Lanceur.Application("org.exemple.musique"), Lanceur.Ecran(EcranLanceur.Carnet)))
+        val b = BarreLanceurs(listOf(EcranLanceur.Telephone, null, EcranLanceur.Musique, null, EcranLanceur.Stations, EcranLanceur.Carnet))
         val r = capture { MontageRoute(guide = false, voix = ModeVoix.MUET, itineraires = trois, lanceurs = b, parlerActif = false) }
         assertFalse(r.textes.contains("vide"))
     }
@@ -302,7 +289,7 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
     }
 
     @Test fun reglageLanceurs() {
-        val r = capture { ColonneReglages { ReglageLanceurs(barre.retire(4), apps, onChange = {}, etat = EtatReglageLanceurs(choisie = 1)) } }
+        val r = capture { ColonneReglages { ReglageLanceurs(barre.retire(4), onChange = {}, etat = EtatReglageLanceurs(choisie = 1)) } }
         assertTrue(r.cibles.containsAll(listOf("Avancer", "Reculer", "Retirer")))
     }
 
@@ -310,13 +297,13 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
     @Test fun reglageLanceursRenommer() {
         val b = barre.renomme(1, "Route boulot").pictogramme(1, work.igor.voiture.ecrans.lanceurs.PictoLanceur.Travail)
         val e = EtatReglageLanceurs(choisie = 1).also { it.renomme("Route boulot") }
-        val r = capture { ColonneReglages { ReglageLanceurs(b, apps, onChange = {}, etat = e) } }
+        val r = capture { ColonneReglages { ReglageLanceurs(b, onChange = {}, etat = e) } }
         assertTrue(r.cibles.containsAll(listOf("Renommer", "Pictogramme", "Rétablir", "Valider")))
     }
 
     @Test fun reglageLanceursPictogramme() {
         val e = EtatReglageLanceurs(choisie = 1).also { it.edition = work.igor.voiture.ecrans.lanceurs.EditionLanceur.Picto }
-        val r = capture { ColonneReglages { ReglageLanceurs(barre, apps, onChange = {}, etat = e) } }
+        val r = capture { ColonneReglages { ReglageLanceurs(barre, onChange = {}, etat = e) } }
         assertTrue(r.cibles.contains("Maison"))
     }
 
@@ -326,7 +313,7 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
         capture { MontageRoute(false, ModeVoix.TOUT, emptyList(), lanceurs = b) }
     }
 
-    @Test fun reglageLanceursEnRoulant() { capture { ColonneReglages { ReglageLanceurs(barre, apps, onChange = {}, aLArret = false) } } }
+    @Test fun reglageLanceursEnRoulant() { capture { ColonneReglages { ReglageLanceurs(barre, onChange = {}, aLArret = false) } } }
 
     @Test fun reglageSensibilite() {
         val m = micro(300 to 600L, 3000 to 500L)

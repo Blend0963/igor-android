@@ -24,14 +24,16 @@ enum class PageReglages(val nom: String, val parent: PageReglages?) {
     Boite("Rapports de boîte", Obd),
     Gps("GPS", Accueil), Igor("Igor", Accueil), Voix("Voix d'Igor", Igor), IgorRoute("Igor sur la route", Igor),
     EssaiMicro("Tester le micro", Igor), Micro("Micro de Parler à Igor", Igor),
-    Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), Lanceurs("Lanceurs du bas", CetEcran), APropos("À propos", Accueil);
+    Tunnel("Tunnel", Accueil), Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), Lanceurs("Lanceurs du bas", CetEcran), APropos("À propos", Accueil);
 
     /** Dans le menu « Voiture · OBD » (sa liste à gauche). */
     val dansObd: Boolean get() = this == Obd || parent == Obd
 }
 
 /** Ce qu'on demande avant un geste qui ne se défait pas. */
-data class Confirmation(val geste: GesteAutoradio, val titre: String, val detail: String, val bouton: String) {
+data class Confirmation(val geste: GesteAutoradio, val titre: String, val detail: String, val bouton: String, val autre: AutreChoix? = null) {
+    /** Un second choix, entre renoncer et accepter. */
+    data class AutreChoix(val mot: String, val geste: GesteAutoradio)
     /** Un portail ne s'ouvre pas sur une question oubliée : au bout de ce temps, ou sous un autre écran, elle s'en va. */
     val passagere: Boolean get() = geste is GesteAutoradio.OuvrirPortail
     companion object { const val PASSAGERE_MS = 15_000L }
@@ -67,12 +69,12 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     private var genreLeLong = GenreAutoradio.Carburant
 
     fun ouvreSurLeTrajet(carburant: String) {
-        chercher = null; stations = null; etapes = false
+        chercher = null; stations = null; etapes = false; musique = null; appels = null
         surLeTrajet = EtatSurLeTrajetAutoradio(genreLeLong, carburant)
     }
 
     fun ouvreEtapes() {
-        chercher = null; stations = null; surLeTrajet = null
+        chercher = null; stations = null; surLeTrajet = null; musique = null; appels = null
         etapes = true
         fenetreEtapes = Any()
     }
@@ -82,22 +84,42 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         private set
 
     /** Les fenêtres ouvertes en ce moment, chacune désignée par l'objet de CETTE ouverture : rouverte, c'en est une autre. */
-    fun fenetresOuvertes(): List<Any> = listOfNotNull(chercher, stations, surLeTrajet, fenetreEtapes.takeIf { etapes })
+    fun fenetresOuvertes(): List<Any> = listOfNotNull(chercher, stations, surLeTrajet, musique, appels, fenetreEtapes.takeIf { etapes })
 
     fun ouvreChercher(sorte: SorteRecherche) {
-        stations = null
-        surLeTrajet = null
-        etapes = false
+        fermeFenetres()
         chercher = EtatChercher(sorte)
     }
 
     fun ouvreStations(guide: Boolean, carburant: Carburant) {
         chercher = null
         surLeTrajet = null
+        musique = null
+        appels = null
         stations = EtatStations(guide, carburant)
     }
 
+    /** La page Musique (Music Assistant, sur l'autoradio) ; null : fermée. */
+    var musique by mutableStateOf<work.igor.voiture.ecrans.musique.EtatMusique?>(null)
+        private set
+
+    fun ouvreMusique(e: work.igor.voiture.ecrans.musique.EtatMusique = work.igor.voiture.ecrans.musique.EtatMusique()) {
+        fermeFenetres()
+        musique = e
+    }
+
+    /** La page Téléphone (le téléphone de la voiture, par Igor) ; null : fermée. */
+    var appels by mutableStateOf<work.igor.voiture.ecrans.telephone.EtatTelephone?>(null)
+        private set
+
+    fun ouvreTelephone(e: work.igor.voiture.ecrans.telephone.EtatTelephone = work.igor.voiture.ecrans.telephone.EtatTelephone()) {
+        fermeFenetres()
+        appels = e
+    }
+
     fun fermeFenetres() {
+        musique = null
+        appels = null
         surLeTrajet?.let { genreLeLong = it.genre }
         surLeTrajet = null
         chercher = null
@@ -191,6 +213,8 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         when {
             parler -> parler = false
             chercher != null -> chercher = null
+            musique != null -> if (musique?.retour() != true) musique = null
+            appels != null -> if (appels?.retour() != true) appels = null
             stations != null -> stations = null
             surLeTrajet != null -> fermeFenetres()
             etapes -> etapes = false
@@ -209,8 +233,9 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
      * Un geste demandé par un écran. Rend le geste à envoyer tout de suite, ou null : il attend une confirmation
      * (effacer les défauts, un geste du carnet, oublier l'appareil) ou il est refusé ([refus] dit pourquoi).
      */
-    fun demande(g: GesteAutoradio, voiture: EtatVoiture): GesteAutoradio? {
+    fun demande(g: GesteAutoradio, voiture: EtatVoiture, reglages: ReglagesAutoradio = ReglagesAutoradio()): GesteAutoradio? {
         refus = null
+        ReglesTunnel.question(g, reglages)?.let { confirmation = it; return null }
         return when (g) {
             GesteAutoradio.EffacerDefauts -> {
                 val blocage = Regles.blocageEffacement(voiture)
@@ -286,6 +311,9 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         }
         return c.geste
     }
+
+    /** Le second choix de la question posée. */
+    fun prendAutre(): GesteAutoradio? = confirmation?.autre?.geste.also { confirmation = null }
 
     fun annule() {
         confirmation = null

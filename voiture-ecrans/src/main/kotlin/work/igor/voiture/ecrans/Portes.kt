@@ -121,8 +121,8 @@ data class ReglagesAutoradio(
     val musiqueLocale: MusiqueVue? = null,
     /** « Musique entendue » : le petit modèle local, en essai, allumé ou éteint (croquis 83). */
     val musique: work.igor.voiture.ecrans.parler.DetectionMusique = work.igor.voiture.ecrans.parler.DetectionMusique.DEPART,
-    /** Igor a l'accès aux notifications de l'autoradio (sans lui, sa musique n'est pas visible). */
-    val accesMusique: Boolean = true,
+    /** La musique de la maison jouée sur l'autoradio (Music Assistant), dans la tuile de Route ; null : rien en main. */
+    val musiqueIgor: MusiqueVue? = null,
     /** Les chiffres d'usine réglés sur l'autoradio, et ceux du carnet d'Igor (qui ne remplissent que les champs vides). */
     val chiffresLocaux: Map<ChampMoteur, Int> = emptyMap(),
     val chiffresIgor: Map<ChampMoteur, Int> = emptyMap(),
@@ -152,6 +152,8 @@ data class ReglagesAutoradio(
     val carburant: Carburant = Carburant.Gazole,
     /** Le dernier prix au litre tapé dans « Plein fait » ; null : aucun. */
     val dernierPrixLitre: Double? = null,
+    /** Le tunnel WireGuard d'Igor. */
+    val tunnel: TunnelVu = TunnelVu(),
 )
 
 data class AdaptateurVu(val id: String, val nom: String, val detail: String, val choisi: Boolean)
@@ -179,8 +181,8 @@ enum class Interrupteur {
     PiloterDeezer,
 }
 
-/** Une application de l'autoradio ; [genre] choisit son pictogramme (jamais un logo). [raccourci] : sur l'écran Route. */
-data class ApplicationVue(val id: String, val nom: String, val genre: GenreApplication, val raccourci: Boolean = false)
+/** Une application de l'autoradio ; [genre] choisit son pictogramme (jamais un logo). [raccourci] : sur l'écran Route. [internet] : elle ne sert à rien, ou presque, dans le tunnel. */
+data class ApplicationVue(val id: String, val nom: String, val genre: GenreApplication, val raccourci: Boolean = false, val internet: Boolean = false)
 enum class GenreApplication { Navigation, Musique, Radio, Video, Son, Vehicule, Navigateur, Boutique, Reglages, Autre }
 
 /** Les écrans d'Android que l'autoradio ouvre à la demande. */
@@ -221,8 +223,6 @@ sealed interface GesteAutoradio {
      */
     data class OuvrirPortail(val numero: Int, val nom: String? = null) : GesteAutoradio
     data class OuvrirApplication(val id: String) : GesteAutoradio
-    /** L'écran « Téléphone » de l'application. */
-    data object OuvrirTelephone : GesteAutoradio
     data class Systeme(val ecran: EcranSysteme) : GesteAutoradio
     data object OublierAppareil : GesteAutoradio
     /** Un chiffre d'usine réglé sur l'autoradio ; null : effacé (celui d'Igor revient). */
@@ -304,6 +304,10 @@ interface PortesAutoradio {
     val trajets: StateFlow<TrajetsCarnet?> get() = AUCUNS_TRAJETS
     /** Relire les trajets sur le site (l'onglet « Trajets » s'ouvre) ; hors ligne, la copie reste et la raison est dite. */
     fun lisTrajets() {}
+    /** La musique de la maison, jouée sur l'autoradio (page Musique) ; null : captures, non appairé. */
+    val musique: work.igor.voiture.musique.ClientMusique? get() = null
+    /** Le téléphone du propriétaire, commandé par le site (page Téléphone) ; null : captures, non appairé. */
+    val appels: work.igor.voiture.ecrans.telephone.LigneTelephone? get() = null
 }
 
 /** La route d'un hôte qui ne la calcule pas : rien de guidé. */

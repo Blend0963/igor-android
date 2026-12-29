@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.panneaux
 
+import work.igor.theme.clavier.placeDuClavier
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -86,7 +86,7 @@ fun PanneauBout(etat: ExplorerEtat) {
     val travail = remember(mes) { etat.monLieu(PlaceNommee.TRAVAIL) }
 
     // On écrit, le clavier ouvert prend la moitié de l'écran : ce qui est trouvé d'abord, seul.
-    val ecrit = texte.isNotBlank() && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val ecrit = texte.isNotBlank() && placeDuClavier().getBottom(LocalDensity.current) > 0
     if (!ecrit) {
         Section(if (duDepart) "Partir de" else "Aller à", haut = 6.dp, bas = 2.dp)
         // À l'arrivée, « Votre position » n'a de sens que si le trajet part d'ailleurs.

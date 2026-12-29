@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.bloc
 
+import work.igor.theme.clavier.placeDuClavier
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,7 +29,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -103,7 +103,7 @@ internal fun BoxScope.ItineraireBloc(etat: ExplorerEtat, ctx: ContexteExplorer, 
         delay(600)
         pilote.basItineraire(minOf(basVolet, with(densite) { (hauteur.contenu + piedVu).toDp() } + 44.dp).value + 11.0)
     }
-    val clavier = (WindowInsets.ime.asPaddingValues().calculateBottomPadding() - pl.bas).coerceAtLeast(0.dp)
+    val clavier = (placeDuClavier().asPaddingValues().calculateBottomPadding() - pl.bas).coerceAtLeast(0.dp)
     @Composable fun entete(m: Modifier) = if (recherche) SaisieRecherche(etat, m) else DeA(etat, m)
     @Composable fun corps(m: Modifier) {
         val defile = remember(panneau) { androidx.compose.foundation.ScrollState(0) }

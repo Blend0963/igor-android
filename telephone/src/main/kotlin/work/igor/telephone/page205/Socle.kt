@@ -1,5 +1,7 @@
 package work.igor.telephone.page205
 
+import work.igor.theme.clavier.auDessusDuClavier
+import work.igor.theme.clavier.placeDuClavier
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
@@ -30,8 +32,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
@@ -258,14 +258,14 @@ fun PageObjet(objet: (@Composable ColumnScope.() -> Unit)?, defile: ScrollState 
     val m = LocalMargesSocle.current
     if (!LocalForme.current.deplie) {
         Column(
-            Modifier.fillMaxSize().effaceAuxBords(m.haut, m.bas) { defile.value.toFloat() }.imePadding().verticalScroll(defile)
+            Modifier.fillMaxSize().effaceAuxBords(m.haut, m.bas) { defile.value.toFloat() }.auDessusDuClavier().verticalScroll(defile)
                 .padding(start = 28.u, end = 28.u, top = m.haut + 6.u, bottom = m.bas),
         ) {
             if (objet != null) { Column(Modifier.fillMaxWidth(), content = objet); Spacer(Modifier.height(26.u)) }
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.u), content = reste)
         }
-    } else if (objet == null) BoxWithConstraints(Modifier.fillMaxSize().imePadding().padding(horizontal = 44.u)) { Droite(defile, maxHeight, reste) }
-    else Row(Modifier.fillMaxSize().imePadding().padding(horizontal = 44.u)) {
+    } else if (objet == null) BoxWithConstraints(Modifier.fillMaxSize().auDessusDuClavier().padding(horizontal = 44.u)) { Droite(defile, maxHeight, reste) }
+    else Row(Modifier.fillMaxSize().auDessusDuClavier().padding(horizontal = 44.u)) {
         Box(Modifier.width(636.u).fillMaxHeight().padding(top = m.haut + 6.u, bottom = m.bas - 10.u), contentAlignment = Alignment.Center) {
             val seul = rememberScrollState()
             // L'objet tient dans l'écran ; sur une fenêtre trop basse, il défile au lieu d'être coupé.
@@ -300,7 +300,7 @@ fun hauteurDuTrou(hauteur: Number): Dp {
 @Composable
 fun PageExistante(contenu: @Composable () -> Unit) {
     val m = LocalMargesSocle.current
-    val bas = WindowInsets.ime.union(WindowInsets(bottom = (m.bas - 46.u).coerceAtLeast(0.dp)))
+    val bas = placeDuClavier().union(WindowInsets(bottom = (m.bas - 46.u).coerceAtLeast(0.dp)))
     // Les marges d'Android sont déjà prises ici : la page ne les compte pas une seconde fois.
     Box(Modifier.fillMaxSize().padding(top = m.haut).windowInsetsPadding(bas).consumeWindowInsets(margesHaut()).consumeWindowInsets(margesBas()).fonduBas(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = READING).fillMaxSize(), contentAlignment = Alignment.TopCenter) { contenu() }

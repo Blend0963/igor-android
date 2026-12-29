@@ -1,0 +1,345 @@
+package work.igor.telephone.voiture
+
+import android.content.Context
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import work.igor.commun.SiteClient
+import work.igor.commun.SiteException
+import work.igor.voiture.ecrans.CommandeMusique
+import work.igor.voiture.ecrans.MusiqueVue
+import work.igor.voiture.musique.ClientMusique
+import work.igor.voiture.musique.EnceinteVoiture
+import work.igor.voiture.musique.LectureVue
+import work.igor.voiture.musique.OrdreEnceinte
+import work.igor.voiture.musique.OuvertureSon
+import work.igor.voiture.musique.Platine
+import work.igor.voiture.musique.QuoiEnceinte
+import work.igor.voiture.musique.ReponseMusique
+import work.igor.voiture.musique.SonRepris
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+
+/**
+ * L'enceinte « Autoradio » de Music Assistant : les ordres et le son viennent du site d'Igor, signés comme le reste. Les
+ * décisions sont dans [EnceinteVoiture] (essayée sans Android) ; ici, le lecteur d'Android et le flux des ordres. Tout se
+ * passe sur le fil principal, sauf la lecture du son.
+ */
+@OptIn(UnstableApi::class)
+internal class EnceinteAutoradio(
+    private val ctx: Context,
+    private val client: () -> SiteClient?,
+    private val portee: CoroutineScope,
+    /** Ce qui joue a changé. */
+    private val change: () -> Unit,
+) : MusiqueLocale.Interne {
+    val musique = ClientMusique { client()?.porte() }
+    private val main = Handler(Looper.getMainLooper())
+    private val dits = Channel<Triple<String, QuoiEnceinte, Long?>>(64)
+    private val reveil = Channel<Unit>(Channel.CONFLATED)
+    private var platine: PlatineExo? = null
+    private var enceinte: EnceinteVoiture? = null
+    private var travaux: Job? = null
+    private var session: MediaSession? = null
+    private var titre: LectureVue? = null
+    private var titreDe: String? = null
+
+    fun demarre() {
+        if (travaux?.isActive == true) { reveil.trySend(Unit); return }
+        val e = enceinte ?: prepare()
+        travaux = portee.launch {
+            launch { for ((id, quoi, ms) in dits) musique.dit(id, quoi, ms) }
+            launch { while (true) { delay(POSITION_MS); e.ouEnEst() } }
+            launch { while (true) { litTitre(); delay(TITRE_MS) } }
+            ecoute(e)
+        }
+    }
+
+    /** Le tunnel quitté, ou l'appareil oublié : le son s'arrête, l'enceinte s'éteint. */
+    fun arrete() {
+        travaux?.cancel()
+        travaux = null
+        platine?.vide()
+        titre = null
+        titreDe = null
+        montre()
+    }
+
+    /** Ce qui joue ici ; null : rien en main. */
+    override fun vue(): MusiqueVue? {
+        val p = platine?.takeIf { it.ids.isNotEmpty() } ?: return null
+        val t = titre?.takeIf { titreDe == p.ids.first() }
+        return MusiqueVue("Igor", t?.titre, t?.artiste, p.lance && !p.finie)
+    }
+
+    override fun lecture() { enceinte?.lecture() }
+
+    override fun commande(c: CommandeMusique) { portee.launch { demande(c) } }
+
+    /** La même, avec la raison d'un refus. Rien en main ici : c'est Music Assistant qui reprend sa file. */
+    suspend fun demande(c: CommandeMusique): String? {
+        val p = platine?.takeIf { it.ids.isNotEmpty() && !it.finie }
+        val r = when (c) {
+            CommandeMusique.LecturePause -> if (p != null) { if (p.lance) enceinte?.pause() else enceinte?.lecture(); return null } else musique.commande("basculer")
+            CommandeMusique.Suivant -> musique.commande("suivant")
+            CommandeMusique.Precedent -> musique.commande("precedent")
+        }
+        return (r as? ReponseMusique.Refus)?.phrase
+    }
+
+    private fun prepare(): EnceinteVoiture {
+        val p = PlatineExo(ctx, { e, octet -> ouvre(e, octet) }, main)
+        val e = EnceinteVoiture(p) { id, quoi, ms -> dits.trySend(Triple(id, quoi, ms)) }
+        p.enceinte = e
+        p.change = { montre(); if (titreDe != p.ids.firstOrNull()) portee.launch { litTitre() } }
+        platine = p
+        enceinte = e
+        // Les touches du volant et le bandeau d'Android.
+        session = runCatching {
+            MediaSession(ctx, "Igor").apply {
+                setCallback(object : MediaSession.Callback() {
+                    override fun onPlay() { enceinte?.lecture() }
+                    override fun onPause() { enceinte?.pause() }
+                    override fun onStop() { enceinte?.pause() }
+                    override fun onSkipToNext() = commande(CommandeMusique.Suivant)
+                    override fun onSkipToPrevious() = commande(CommandeMusique.Precedent)
+                }, main)
+            }
+        }.getOrNull()
+        return e
+    }
+
+    /** Le flux des ordres, rouvert tant que l'enceinte est voulue. */
+    private suspend fun ecoute(e: EnceinteVoiture) {
+        var echecs = 0
+        while (true) {
+            val debut = android.os.SystemClock.elapsedRealtime()
+            val attente = try {
+                val a = (client() ?: throw SiteException(401, "non appairé")).flux(ORDRES)
+                try {
+                    if (a.status != 200) throw SiteException(a.status, "refus")
+                    a.lines.collect { OrdreEnceinte.lit(it)?.let(e::ordre) }
+                } finally {
+                    a.close()
+                }
+                null
+            } catch (x: CancellationException) {
+                throw x
+            } catch (x: SiteException) {
+                // Le rôle n'a pas l'enceinte, ou le site est plus ancien : inutile d'insister.
+                REFUS_MS.takeIf { x.status == 403 || x.status == 404 }
+            } catch (_: Exception) {
+                null
+            }
+            echecs = if (android.os.SystemClock.elapsedRealtime() - debut > TENU_MS) 0 else echecs + 1
+            withTimeoutOrNull(attente ?: minOf(1_000L shl minOf(echecs, 6), ATTENTE_MAX_MS)) { reveil.receive() }
+        }
+    }
+
+    /** Le titre vient de Music Assistant, par la page : l'enceinte, elle, ne reçoit que du son. */
+    private suspend fun litTitre() {
+        val id = platine?.ids?.firstOrNull() ?: return
+        val l = (musique.lecture() as? ReponseMusique.Ok)?.valeur ?: return
+        if (platine?.ids?.firstOrNull() != id) return
+        titreDe = id
+        if (l != titre) { titre = l; montre() }
+    }
+
+    private fun montre() {
+        val v = vue()
+        session?.runCatching {
+            val etat = when { v == null -> PlaybackState.STATE_NONE; v.joue -> PlaybackState.STATE_PLAYING; else -> PlaybackState.STATE_PAUSED }
+            setPlaybackState(PlaybackState.Builder().setActions(ACTIONS).setState(etat, platine?.position() ?: 0, if (v?.joue == true) 1f else 0f).build())
+            setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, v?.titre).putString(MediaMetadata.METADATA_KEY_ARTIST, v?.artiste).build())
+            isActive = v != null
+        }
+        change()
+    }
+
+    /** Une lecture signée du morceau, depuis cet octet (fil de chargement). */
+    private fun ouvre(id: String, octet: Long): OuvertureSon {
+        val site = client() ?: return OuvertureSon.PlusTard
+        for (essai in 0..1) {
+            val l = site.lectureSignee("$FLUX/$id/$octet") ?: return OuvertureSon.Perdu(401)
+            val c = URL(l.url).openConnection() as? HttpsURLConnection ?: return OuvertureSon.Perdu(0)
+            var rendu = false
+            try {
+                c.instanceFollowRedirects = false
+                c.connectTimeout = 10_000
+                c.readTimeout = 15_000
+                // Le compte des octets doit être celui du site : jamais de compression en route.
+                c.setRequestProperty("Accept-Encoding", "identity")
+                l.entetes.forEach(c::setRequestProperty)
+                val code = c.responseCode
+                if (code == HttpURLConnection.HTTP_OK) { rendu = true; return OuvertureSon.Son(c.inputStream) { c.disconnect() } }
+                if (code != 401) return OuvertureSon.refus(code)
+                val corps = c.errorStream?.use { f -> ByteArray(2_048).let { t -> t.decodeToString(0, f.read(t).coerceAtLeast(0)) } }.orEmpty()
+                if (essai == 1 || !site.apprendHeure(corps)) return OuvertureSon.Perdu(401)
+            } finally {
+                if (!rendu) c.disconnect()
+            }
+        }
+        return OuvertureSon.Perdu(401)
+    }
+
+    private companion object {
+        const val ORDRES = "/site/app/musique/enceinte/ordres"
+        const val FLUX = "/site/app/musique/enceinte/flux"
+        const val POSITION_MS = 5_000L
+        const val TITRE_MS = 20_000L
+        const val TENU_MS = 30_000L
+        const val ATTENTE_MAX_MS = 60_000L
+        const val REFUS_MS = 10 * 60_000L
+        const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
+            PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+    }
+}
+
+/** La [Platine] sur ExoPlayer : une réserve de plusieurs minutes, le focus audio d'Android, rien de décidé ici. */
+@OptIn(UnstableApi::class)
+private class PlatineExo(ctx: Context, private val ouvre: (id: String, octet: Long) -> OuvertureSon, private val main: Handler) : Platine, Player.Listener {
+    lateinit var enceinte: EnceinteVoiture
+    var change: () -> Unit = {}
+    /** Le morceau dont le son a commencé. */
+    private var commence: String? = null
+
+    private val source = ProgressiveMediaSource.Factory(DataSource.Factory { SourceSon(ouvre) { id -> main.post { enceinte.charge(id) } } })
+    private val lecteur = ExoPlayer.Builder(ctx)
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(RESERVE_MS, RESERVE_MS, 1_000, 2_000).setTargetBufferBytes(RESERVE_OCTETS).setPrioritizeTimeOverSizeThresholds(false).build())
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+        .setWakeMode(C.WAKE_MODE_NETWORK)
+        .build().also { it.addListener(this) }
+
+    override val ids: List<String> get() = (lecteur.currentMediaItemIndex until lecteur.mediaItemCount).map { lecteur.getMediaItemAt(it).mediaId }
+    override val lance: Boolean get() = lecteur.playWhenReady && lecteur.mediaItemCount > 0
+    override val finie: Boolean get() = lecteur.playbackState == Player.STATE_ENDED && lecteur.mediaItemCount > 0
+    override fun position(): Long = lecteur.currentPosition.coerceAtLeast(0)
+
+    override fun remplace(id: String, lance: Boolean) {
+        commence = null
+        lecteur.setMediaSource(morceau(id))
+        lecteur.playWhenReady = lance
+        lecteur.prepare()
+        change()
+    }
+
+    override fun enfile(id: String) {
+        if (finie || lecteur.playerError != null) { remplace(id, lecteur.playWhenReady); return }
+        val i = lecteur.currentMediaItemIndex
+        if (lecteur.mediaItemCount > i + 1) lecteur.removeMediaItems(i + 1, lecteur.mediaItemCount)
+        lecteur.addMediaSource(morceau(id))
+    }
+
+    override fun lance() { lecteur.playWhenReady = true; change() }
+    override fun pause() { lecteur.playWhenReady = false; change() }
+    override fun vide() {
+        commence = null
+        lecteur.clearMediaItems()
+        lecteur.stop()
+        lecteur.playWhenReady = false
+        change()
+    }
+    override fun volume(v: Float) { lecteur.volume = v }
+
+    private fun morceau(id: String) = source.createMediaSource(MediaItem.Builder().setMediaId(id).setUri(Uri.Builder().scheme("enceinte").authority(id).build()).build())
+    private fun ici(): String? = ids.firstOrNull()
+
+    override fun onPlaybackStateChanged(playbackState: Int) {
+        when (playbackState) {
+            Player.STATE_READY -> ici()?.let(enceinte::pret)
+            Player.STATE_ENDED -> if (lecteur.mediaItemCount > 0) enceinte.fini()
+            else -> return
+        }
+        change()
+    }
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) debute() }
+
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
+        if (lecteur.isPlaying) debute()
+        // Le morceau fini ne reste pas en main.
+        if (lecteur.currentMediaItemIndex > 0) lecteur.removeMediaItems(0, lecteur.currentMediaItemIndex)
+        change()
+    }
+
+    private fun debute() {
+        val id = ici() ?: return
+        if (id == commence) return
+        commence = id
+        enceinte.debute(id)
+        change()
+    }
+
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        // Le focus perdu pour de bon (une autre application joue) passe aussi par ici. Le premier départ est dit par [debute].
+        if (commence != null && commence == ici()) { if (playWhenReady) enceinte.repart() else enceinte.enPause() }
+        change()
+    }
+
+    override fun onPlayerError(error: PlaybackException) { ici()?.let(enceinte::erreur); change() }
+
+    private companion object {
+        const val RESERVE_MS = 10 * 60_000
+        /** Environ sept minutes en MP3 à 320 kbit/s. */
+        const val RESERVE_OCTETS = 16 * 1024 * 1024
+    }
+}
+
+/** Le son d'un morceau pour ExoPlayer ; les coupures sont affaire de [SonRepris]. */
+@OptIn(UnstableApi::class)
+private class SourceSon(private val ouvre: (id: String, octet: Long) -> OuvertureSon, private val lu: (id: String) -> Unit) : BaseDataSource(true) {
+    private var son: SonRepris? = null
+    private var uri: Uri? = null
+
+    override fun open(dataSpec: DataSpec): Long {
+        transferInitializing(dataSpec)
+        val id = dataSpec.uri.authority ?: throw IOException("morceau sans nom")
+        uri = dataSpec.uri
+        son = SonRepris({ octet -> ouvre(id, octet) }, dataSpec.position)
+        transferStarted(dataSpec)
+        return C.LENGTH_UNSET.toLong()
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        val n = (son ?: throw IOException("fermé")).lis(buffer, offset, length)
+        if (n < 0) { uri?.authority?.let(lu); return C.RESULT_END_OF_INPUT }
+        bytesTransferred(n)
+        return n
+    }
+
+    override fun getUri(): Uri? = uri
+
+    override fun close() {
+        val s = son ?: return
+        son = null
+        uri = null
+        s.close()
+        transferEnded()
+    }
+}

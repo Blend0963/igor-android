@@ -1,5 +1,6 @@
 package work.igor.telephone
 
+import work.igor.theme.clavier.auDessusDuClavier
 import work.igor.telephone.coeur.plein
 import work.igor.theme.creux
 import work.igor.theme.verre
@@ -33,7 +34,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -178,7 +178,7 @@ fun AskPanel(
             )
         }
             .graphicsLayer { translationY = monte() * density }
-            .margeBas().imePadding().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
+            .margeBas().auDessusDuClavier().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
     ) {
         Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.18f)))
         Spacer(Modifier.height(14.dp))

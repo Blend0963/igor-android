@@ -43,6 +43,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+        isCoreLibraryDesugaringEnabled = true
     }
     buildFeatures { compose = true }
     // Le modèle YAMNet (assets/yamnet.tflite) est lu en place, sans être décompressé.
@@ -71,6 +72,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.litert)
+    implementation(libs.wireguard.tunnel)
+    implementation(libs.media3.exoplayer)
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment)

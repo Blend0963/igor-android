@@ -1,15 +1,13 @@
 package work.igor.voiture.ecrans.lanceurs
 
-import work.igor.voiture.ecrans.ApplicationVue
-import work.igor.voiture.ecrans.GenreApplication
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.route.TracesRoute
 
 /*
  * Les lanceurs du bas de l'écran Route (croquis 68, écran 8 ; décision du 5 décembre, question 4) : « Parler à Igor »
  * fixé en premier, « Plus » en dernier, six places libres entre les deux, qu'on peut laisser vides (la barre de Route
- * n'en montre alors que moins, en tuiles plus larges). Chaque place prend un écran d'Igor ou une application de
- * l'autoradio.
+ * n'en montre alors que moins, en tuiles plus larges). Chaque place prend une page d'Igor ; les applications de
+ * l'autoradio (Deezer, la radio…) sont dans « Plus » (demande du 29 décembre).
  *
  * Tout est pur : l'hôte garde la barre d'un lancement à l'autre par [MemoireLanceurs] (un texte court, relu avec
  * prudence : ce qui est inconnu ou abîmé devient une place vide).
@@ -19,16 +17,11 @@ import work.igor.voiture.ecrans.route.TracesRoute
 enum class EcranLanceur(val cle: String, val nom: String) {
     Telephone("telephone", "Téléphone"), Chercher("chercher", "Chercher"), Stations("stations", "Stations"),
     Telemetrie("telemetrie", "Télémétrie"), Diagnostic("diagnostic", "Diagnostic"), Carnet("carnet", "Carnet"), Reglages("reglages", "Réglages"),
+    Musique("musique", "Musique"),
 }
 
-sealed interface Lanceur {
-    data class Ecran(val ecran: EcranLanceur) : Lanceur
-    /** [id] : le nom du paquet Android ([ApplicationVue.id]). */
-    data class Application(val id: String) : Lanceur
-}
-
-/** Un lanceur tel qu'on le montre ; [genre] : null pour un écran d'Igor ; [picto] : celui choisi, sinon celui du genre. */
-data class LanceurVu(val lanceur: Lanceur, val nom: String, val genre: GenreApplication?, val picto: PictoLanceur? = null)
+/** Un lanceur tel qu'on le montre ; [picto] : celui choisi, sinon celui de la page. */
+data class LanceurVu(val ecran: EcranLanceur, val nom: String, val picto: PictoLanceur? = null)
 
 /**
  * Les pictogrammes qu'on peut donner à un lanceur : ceux d'Igor (jamais un logo). [cle] est celle du texte gardé
@@ -66,11 +59,11 @@ interface MemoireLanceurs {
     fun ecrit(texte: String)
 }
 
-data class BarreLanceurs(val places: List<Lanceur?>, val perso: Map<Lanceur, PersoLanceur> = emptyMap()) {
+data class BarreLanceurs(val places: List<EcranLanceur?>, val perso: Map<EcranLanceur, PersoLanceur> = emptyMap()) {
     init { require(places.size == PLACES) { "$PLACES places" } }
 
     /** Les places, avec les choix des lanceurs qui y sont encore (un lanceur qui sort de la barre perd les siens). */
-    private fun avec(p: List<Lanceur?>) = BarreLanceurs(p, perso.filterKeys { it in p })
+    private fun avec(p: List<EcranLanceur?>) = BarreLanceurs(p, perso.filterKeys { it in p })
 
     private fun change(i: Int, f: (PersoLanceur) -> PersoLanceur): BarreLanceurs {
         val l = places.getOrNull(i) ?: return this
@@ -86,17 +79,17 @@ data class BarreLanceurs(val places: List<Lanceur?>, val perso: Map<Lanceur, Per
     fun retablit(i: Int): BarreLanceurs = change(i) { PersoLanceur() }
 
     val pleine: Boolean get() = places.none { it == null }
-    fun ou(l: Lanceur): Int = places.indexOf(l)
+    fun ou(l: EcranLanceur): Int = places.indexOf(l)
 
     /** À la première place vide ; déjà là, ou plus de place : inchangée. */
-    fun ajoute(l: Lanceur): BarreLanceurs {
+    fun ajoute(l: EcranLanceur): BarreLanceurs {
         if (ou(l) >= 0) return this
         val i = places.indexOf(null)
         return if (i < 0) this else place(i, l)
     }
 
     /** À la place [i] (ce qui y était s'en va) ; s'il était ailleurs, il quitte son ancienne place. */
-    fun place(i: Int, l: Lanceur): BarreLanceurs {
+    fun place(i: Int, l: EcranLanceur): BarreLanceurs {
         if (i !in places.indices) return this
         val p = places.map { if (it == l) null else it }.toMutableList()
         p[i] = l
@@ -117,111 +110,58 @@ data class BarreLanceurs(val places: List<Lanceur?>, val perso: Map<Lanceur, Per
     }
 
     /**
-     * Un toucher sur un écran ou une application du catalogue : une place choisie le reçoit (« remplacer ») ; sinon,
+     * Un toucher sur une page de la liste : une place choisie le reçoit (« remplacer ») ; sinon,
      * déjà dans la barre, il en sort ; sinon il prend la première place vide (rien si la barre est pleine).
      */
-    fun touche(l: Lanceur, choisie: Int?): BarreLanceurs = when {
+    fun touche(l: EcranLanceur, choisie: Int?): BarreLanceurs = when {
         choisie != null -> place(choisie, l)
         ou(l) >= 0 -> retire(ou(l))
         else -> ajoute(l)
     }
 
-    /** Ce que la barre de Route montre entre « Parler à Igor » et « Plus » : les places vides et les applications désinstallées disparaissent. */
-    fun visibles(applications: List<ApplicationVue>): List<LanceurVu> = places.mapNotNull { it?.let { l -> vu(l, applications) } }
+    /** Ce que la barre montre entre « Parler à Igor » et « Plus » : les places vides disparaissent. */
+    fun visibles(): List<LanceurVu> = places.mapNotNull { it?.let(::vu) }
 
-    /** Le lanceur tel qu'on le montre, avec le nom et le pictogramme choisis ; null : application désinstallée. */
-    fun vu(l: Lanceur, applications: List<ApplicationVue>): LanceurVu? = Catalogue.vu(l, applications)?.let { v ->
-        val p = perso[l] ?: return@let v
-        v.copy(nom = p.nom ?: v.nom, picto = p.picto)
-    }
+    /** La page avec le nom et le pictogramme choisis. */
+    fun vu(e: EcranLanceur): LanceurVu = perso[e].let { LanceurVu(e, it?.nom ?: e.nom, it?.picto) }
 
     companion object {
         const val PLACES = 6
-        private const val VERSION = "2"
-        private val PAQUET = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+        private const val VERSION = "3"
         val VIDE = BarreLanceurs(List(PLACES) { null })
 
-        /** La première fois : le téléphone, puis les applications que l'autoradio met en raccourci (comme avant). */
-        fun parDefaut(applications: List<ApplicationVue>): BarreLanceurs {
-            val l = listOf<Lanceur>(Lanceur.Ecran(EcranLanceur.Telephone)) + applications.filter { it.raccourci }.map { Lanceur.Application(it.id) }
-            return BarreLanceurs((l.take(PLACES) + List(PLACES) { null }).take(PLACES))
-        }
+        /** La première fois : les pages qui n'ont ni onglet en haut ni bouton sur Route. */
+        val DEPART = BarreLanceurs((listOf(EcranLanceur.Telephone, EcranLanceur.Musique) + List(PLACES) { null }).take(PLACES))
 
-        /** « 2;e:telephone;;a:org.exemple.app|Route|lieu;;e:carnet; » : après « | », le nom puis le pictogramme choisis. */
+        /** « 3;e:telephone;;e:musique|Route|lieu;;; » : après « | », le nom puis le pictogramme choisis. */
         fun ecrit(b: BarreLanceurs): String = (listOf(VERSION) + b.places.map { l ->
-            val base = when (l) {
-                null -> ""
-                is Lanceur.Ecran -> "e:${l.ecran.cle}"
-                is Lanceur.Application -> "a:${l.id}"
-            }
+            val base = l?.let { "e:${it.cle}" }.orEmpty()
             val p = l?.let { b.perso[it] }
             if (p == null || p.vide) base else "$base|${PersoLanceur.nomNet(p.nom).orEmpty()}|${p.picto?.cle.orEmpty()}"
         }).joinToString(";")
 
-        /** Relit [ecrit] ; null : rien de gardé (ou une autre version) → l'hôte prend [parDefaut]. */
+        /**
+         * Relit [ecrit] ; null : rien de gardé (ou une autre version) → l'hôte prend [DEPART]. Une barre d'avant la version 3
+         * perd ses applications (elles sont dans « Plus ») et gagne le téléphone et la musique.
+         */
         fun lit(texte: String?): BarreLanceurs? {
             val champs = texte?.split(';') ?: return null
-            if (champs.firstOrNull() !in setOf("1", VERSION)) return null
-            val vus = mutableSetOf<Lanceur>()
-            val perso = mutableMapOf<Lanceur, PersoLanceur>()
+            if (champs.firstOrNull() !in setOf("1", "2", VERSION)) return null
+            val vus = mutableSetOf<EcranLanceur>()
+            val perso = mutableMapOf<EcranLanceur, PersoLanceur>()
             val places = champs.drop(1).take(PLACES).map { brut ->
                 val morceaux = brut.split('|')
-                val c = morceaux[0]
-                val l: Lanceur? = when {
-                    c.startsWith("e:") -> EcranLanceur.entries.firstOrNull { it.cle == c.substring(2) }?.let { Lanceur.Ecran(it) }
-                    c.startsWith("a:") -> c.substring(2).takeIf { it.length <= 200 && PAQUET.matches(it) }?.let { Lanceur.Application(it) }
-                    else -> null
-                }
+                val l = morceaux[0].takeIf { it.startsWith("e:") }?.let { c -> EcranLanceur.entries.firstOrNull { it.cle == c.substring(2) } }
                 l?.takeIf { vus.add(it) }?.also {
                     val p = PersoLanceur(PersoLanceur.nomNet(morceaux.getOrNull(1)), PictoLanceur.de(morceaux.getOrNull(2)))
                     if (!p.vide) perso[it] = p
                 }
             }
-            return BarreLanceurs(places + List(PLACES - places.size) { null }, perso)
+            val lue = BarreLanceurs(places + List(PLACES - places.size) { null }, perso)
+            if (champs.first() == VERSION) return lue
+            // Les deux pages d'abord, puis celles qui y étaient déjà, sans trou.
+            val pages = (listOf(EcranLanceur.Telephone, EcranLanceur.Musique) + lue.places.filterNotNull()).distinct()
+            return lue.copy(places = (pages + List(PLACES) { null }).take(PLACES))
         }
-    }
-}
-
-/** Les filtres du catalogue (puces au-dessus de la liste). */
-enum class FiltreLanceurs(val nom: String) {
-    Tous("toutes"), Igor("Igor"), Musique("musique"), Navigation("navigation"), Video("vidéo"), Outils("outils");
-
-    fun garde(g: GenreApplication?): Boolean = when (this) {
-        Tous -> true
-        Igor -> g == null
-        Musique -> g == GenreApplication.Musique || g == GenreApplication.Radio
-        Navigation -> g == GenreApplication.Navigation
-        Video -> g == GenreApplication.Video
-        Outils -> g != null && g !in setOf(GenreApplication.Musique, GenreApplication.Radio, GenreApplication.Navigation, GenreApplication.Video)
-    }
-}
-
-/** Ce qu'on peut mettre dans la barre : les écrans d'Igor, puis les applications de l'autoradio. */
-object Catalogue {
-    fun vu(l: Lanceur, applications: List<ApplicationVue>): LanceurVu? = when (l) {
-        is Lanceur.Ecran -> LanceurVu(l, l.ecran.nom, null)
-        is Lanceur.Application -> applications.firstOrNull { it.id == l.id }?.let { LanceurVu(l, it.nom, it.genre) }
-    }
-
-    fun entrees(applications: List<ApplicationVue>, filtre: FiltreLanceurs): List<LanceurVu> =
-        (EcranLanceur.entries.map { LanceurVu(Lanceur.Ecran(it), it.nom, null) } + applications.map { LanceurVu(Lanceur.Application(it.id), it.nom, it.genre) })
-            .filter { filtre.garde(it.genre) }
-
-    /** Les filtres qui gardent au moins une entrée. */
-    fun filtres(applications: List<ApplicationVue>): List<FiltreLanceurs> = FiltreLanceurs.entries.filter { f -> entrees(applications, f).isNotEmpty() }
-
-    /** Le genre en un mot, sous le nom. */
-    fun mot(g: GenreApplication?): String = when (g) {
-        null -> "Igor"
-        GenreApplication.Navigation -> "navigation"
-        GenreApplication.Musique -> "musique"
-        GenreApplication.Radio -> "radio"
-        GenreApplication.Video -> "vidéo"
-        GenreApplication.Son -> "son"
-        GenreApplication.Vehicule -> "voiture"
-        GenreApplication.Navigateur -> "navigateur"
-        GenreApplication.Boutique -> "boutique"
-        GenreApplication.Reglages -> "réglages"
-        GenreApplication.Autre -> "outil"
     }
 }

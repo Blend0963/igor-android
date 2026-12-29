@@ -110,6 +110,9 @@ data class Reply(
 /** `error`: the site's own word for a refusal (« refused », « replayed »…), when it gave one. */
 class SiteException(val status: Int, message: String, val error: String? = null) : Exception(message)
 
+/** L'adresse et les en-têtes signés d'une lecture à ouvrir tout de suite. */
+class LectureSignee(val url: String, val entetes: Map<String, String>)
+
 /**
  * The phone's side of the site's door for applications (/site/app). Every
  * request but pairing is signed; the clock is taken from the site when the
@@ -383,22 +386,35 @@ class SiteClient(
         return null
     }
 
+    /** Un flux signé (`text/event-stream`), tel quel : qui l'ouvre le ferme. L'horloge du site est apprise au besoin. */
+    suspend fun flux(path: String): StreamAnswer {
+        val s = stream ?: throw SiteException(0, "Pas de flux sur cet appareil.")
+        val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
+        for (attempt in 0..1) {
+            val a = s.open(site.base + path, Protocol.headers(signer, id, "GET", site.host, path, ByteArray(0), clock() + clockOffset))
+            val serverTime = (if (a.status == 401) clockRefusal(a.body) else null) ?: return a
+            clockOffset = serverTime - clock()
+        }
+        throw SiteException(503, "Le site vient de redémarrer : réessayez dans deux minutes.")
+    }
+
+    /** Une lecture que l'appelant ouvre lui-même (le son de l'enceinte, trop long pour être gardé) ; null : non appairé. */
+    fun lectureSignee(path: String): LectureSignee? =
+        deviceId?.let { LectureSignee(site.base + path, Protocol.headers(signer, it, "GET", site.host, path, ByteArray(0), clock() + clockOffset)) }
+
+    /** Le corps d'un 401 : vrai s'il donnait l'heure du site (apprise ici, la lecture est à refaire). */
+    fun apprendHeure(corps: String): Boolean {
+        val t = clockRefusal(corps) ?: return false
+        clockOffset = t - clock()
+        return true
+    }
+
     /**
      * The changes of state as they happen. Ends when the site closes the
      * stream; the caller then reads everything again and opens it anew.
      */
     override fun events(): Flow<Event> = flow {
-        val s = stream ?: throw SiteException(0, "Pas de flux sur cet appareil.")
-        val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
-        var opened: StreamAnswer? = null
-        for (attempt in 0..1) {
-            val path = "/site/app/evenements"
-            val a = s.open(site.base + path, Protocol.headers(signer, id, "GET", site.host, path, ByteArray(0), clock() + clockOffset))
-            val serverTime = if (a.status == 401) clockRefusal(a.body) else null
-            if (serverTime == null) { opened = a; break }
-            clockOffset = serverTime - clock()
-        }
-        val a = opened ?: throw SiteException(503, "Le site vient de redémarrer : réessayez dans deux minutes.")
+        val a = flux("/site/app/evenements")
         when (a.status) {
             200 -> {}
             404 -> { a.close(); throw SiteException(404, "Le site ne donne pas encore les changements en direct.") }

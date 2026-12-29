@@ -1,0 +1,137 @@
+package work.igor.voiture.ecrans
+
+import work.igor.voiture.ecrans.telephone.AppelPasse
+import work.igor.voiture.ecrans.telephone.AppelVu
+import work.igor.voiture.ecrans.telephone.EtatAppel
+import work.igor.voiture.ecrans.telephone.EtatTelephone
+import work.igor.voiture.ecrans.telephone.LigneTelephone
+import work.igor.voiture.ecrans.telephone.LigneVue
+import work.igor.voiture.ecrans.telephone.NumeroContact
+import work.igor.voiture.ecrans.telephone.ReponseTelephone
+import work.igor.voiture.ecrans.telephone.SorteAppel
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
+import com.android.resources.ScreenOrientation
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import work.igor.voiture.ecrans.musique.EtatMusique
+import work.igor.voiture.ecrans.musique.ListeMusique
+import work.igor.voiture.ecrans.musique.Rayon
+import work.igor.voiture.musique.ElementMusique
+import work.igor.voiture.musique.EtatLecture
+import work.igor.voiture.musique.LectureVue
+import work.igor.voiture.musique.Repetition
+import work.igor.voiture.musique.TypeMusique
+import work.igor.voiture.tunnel.EtatTunnel
+
+/** La page Musique, le tunnel et son avertissement, aux deux gabarits ; aucune cible sous 48 dp. Données inventées. */
+abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
+
+    private fun capture(etat: EtatEcrans, reglages: ReglagesAutoradio = Jeu.REGLAGES, ligne: LigneVue? = null): Pair<List<String>, List<String>> {
+        val base = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = reglages)
+        val portes: PortesAutoradio = if (ligne == null) base else object : PortesAutoradio by base { override val appels = FausseLigne(ligne) }
+        val cibles = mutableSetOf<String>(); val textes = mutableSetOf<String>(); val petites = mutableSetOf<String>()
+        paparazzi.snapshot {
+            val racine = LocalView.current
+            Box(Modifier.fillMaxSize().onGloballyPositioned {
+                cibles.clear(); textes.clear(); petites.clear()
+                val min = 48 * racine.resources.displayMetrics.density - 0.5f
+                for (n in (racine as RootForTest).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)) {
+                    n.config.getOrNull(SemanticsProperties.Text)?.let { t -> textes += t.joinToString(" ") { it.text } }
+                    val nom = n.config.getOrNull(SemanticsActions.OnClick)?.label ?: continue
+                    cibles += nom
+                    if (n.tropPetite(min)) petites += nom
+                }
+            }) { HoteAutoradio(portes, etat, horloge = { Jeu.MAINTENANT }, zone = Jeu.ZONE) }
+        }
+        assertTrue("cibles de moins de 48 dp : $petites", petites.isEmpty())
+        return cibles.toList() to textes.toList()
+    }
+
+    private fun titre(n: Int, nom: String, artiste: String, s: Int) = ElementMusique("x://track/$n", TypeMusique.Titre, nom, artiste, "Un album", s)
+    private val titres = listOf(
+        titre(1, "Les phares dans la brume", "Groupe inventé", 214), titre(2, "Nationale 12", "Camille Untel", 187), titre(3, "Un très long titre qui n'en finit pas de se dérouler sur la route", "Orchestre des Aulnaies", 402),
+        titre(4, "Pluie d'été", "Camille Untel", 199), titre(5, "Station-service", "Groupe inventé", 251), titre(6, "Retour", "Les Peupliers", 230), titre(7, "Minuit au péage", "Les Peupliers", 305), titre(8, "Val-Songe", "Orchestre", 280),
+    )
+    private fun musique(rayon: Rayon = Rayon.Playlists, f: EtatMusique.() -> Unit) = EtatEcrans().also { it.ouvreMusique(EtatMusique(rayon).apply(f)) }
+    private val joue = LectureVue("media_player.x", EtatLecture.Lecture, "Les phares dans la brume", "Groupe inventé", "Un album", 214, 71, 55, true, Repetition.Tout, null, titres.drop(1))
+
+    @Test fun musiqueBibliotheque() {
+        val (c, t) = capture(musique(Rayon.Favoris) { pose(joue, Jeu.MAINTENANT); liste = ListeMusique.Groupes(listOf("" to titres)) })
+        assertTrue(c.containsAll(listOf("Pause", "Lecture aléatoire", "Répéter ce titre", "Ajouter aux favoris", "Playlists", "À suivre", "Écouter : Nationale 12", "Écouter ensuite : Nationale 12")))
+        assertTrue("1:11" in t && "3:34" in t)
+    }
+    @Test fun musiqueRecherche() {
+        capture(musique { pose(joue, Jeu.MAINTENANT); texte = "peup"; clavierOuvert = true; liste = ListeMusique.Groupes(listOf("Titres" to titres.take(3), "Artistes" to listOf(ElementMusique("x://a", TypeMusique.Artiste, "Les Peupliers")))) })
+    }
+    @Test fun musiqueSuite() { capture(musique(Rayon.Suite) { pose(joue.copy(etat = EtatLecture.Pause, aleatoire = false, repetition = Repetition.Un), Jeu.MAINTENANT) }) }
+    @Test fun musiqueAbsente() { capture(musique { refus = "L'enceinte « Autoradio » n'est pas encore dans Music Assistant."; liste = ListeMusique.Refus("Music Assistant ne répond pas.") }) }
+
+    private val applis = listOf(ApplicationVue("org.exemple.musique", "Deezer", GenreApplication.Musique, true, internet = true))
+    private fun regl(e: EtatTunnel, raison: String? = null) = Jeu.REGLAGES.copy(applications = applis, tunnel = TunnelVu(e, raison))
+    private fun page() = EtatEcrans(Onglet.Reglages, PageReglages.Tunnel)
+    @Test fun tunnelAbsent() { assertTrue(capture(page(), regl(EtatTunnel.Absent)).first.any { it.startsWith("Fichier") }) }
+    @Test fun tunnelConnecte() { capture(page(), regl(EtatTunnel.Connecte)) }
+    @Test fun tunnelAAutoriser() { capture(page(), regl(EtatTunnel.Autorisation)) }
+    @Test fun tunnelEnPanne() { capture(page(), regl(EtatTunnel.Connexion, "le serveur ne répond pas")) }
+    @Test fun reglagesAccueil() { capture(EtatEcrans(Onglet.Reglages), regl(EtatTunnel.Connecte)) }
+    @Test fun routeEnDirect() { assertTrue("Revenir au tunnel" in capture(EtatEcrans(), regl(EtatTunnel.Direct)).first) }
+    // ── La page Téléphone, sur la même grille que la musique ──
+    private val appels = listOf(
+        AppelPasse("Paul", "0600000001", SorteAppel.Manque, Jeu.MAINTENANT - 3_600_000), AppelPasse("Marie", "0600000002", SorteAppel.Recu, Jeu.MAINTENANT - 9_000_000),
+        AppelPasse(null, "0100000003", SorteAppel.Passe, Jeu.MAINTENANT - 90_000_000), AppelPasse("Garage Untel", "0100000004", SorteAppel.Refuse, Jeu.MAINTENANT - 95_000_000),
+        AppelPasse("Camille Untel", "0600000005", SorteAppel.Recu, Jeu.MAINTENANT - 180_000_000), AppelPasse("Orchestre des Aulnaies", "0100000006", SorteAppel.Passe, Jeu.MAINTENANT - 200_000_000),
+    )
+    private val media = MusiqueVue("Musique", "Un titre assez long pour voir la coupe", "Un artiste", true)
+    private fun telephone(vue: LigneVue, f: EtatTelephone.() -> Unit = {}) = capture(EtatEcrans().also { it.ouvreTelephone(EtatTelephone().apply { derniers = appels }.apply(f)) }, ligne = vue)
+    @Test fun telephoneAucunAppel() { assertTrue(telephone(LigneVue(AppelVu(EtatAppel.Aucun, null), media.copy(joue = false))).first.containsAll(listOf("Fermer le téléphone", "Chercher un contact", "Appeler Paul"))) }
+    @Test fun telephoneSonne() { assertTrue(telephone(LigneVue(AppelVu(EtatAppel.Sonne, "Paul"), media)).first.containsAll(listOf("Répondre", "Raccrocher"))) }
+    @Test fun telephoneEnCours() { telephone(LigneVue(AppelVu(EtatAppel.EnCours, "Marie"), null)) { refus = ReponseTelephone.Refus("Le téléphone n'est pas dans la voiture.", discret = true) } }
+    @Test fun telephoneRecherche() {
+        telephone(LigneVue(AppelVu(EtatAppel.Aucun, null), media)) {
+            texte = "pa"; clavierOuvert = true
+            contacts = listOf(NumeroContact("Paul", "06 00 00 00 01", "mobile"), NumeroContact("Paul", "01 00 00 00 01", "travail"), NumeroContact("Pascale", "06 00 00 00 07", "mobile"))
+        }
+    }
+    @Test fun telephoneQuestion() { assertTrue("Appeler" in telephone(LigneVue(AppelVu(EtatAppel.Aucun, null), media)) { aConfirmer = NumeroContact("Paul", "0600000001", "mobile") }.first) }
+
+    @Test fun avertissementDeezer() {
+        val e = EtatEcrans(); e.demande(GesteAutoradio.OuvrirApplication("org.exemple.musique"), Jeu.LECTURE, regl(EtatTunnel.Connecte))
+        assertTrue(capture(e, regl(EtatTunnel.Connecte)).first.containsAll(listOf("Annuler", "Quitter le tunnel", "Ouvrir sans Internet")))
+    }
+    @Test fun avertissementWaze() { val e = EtatEcrans(); e.demande(GesteAutoradio.Waze("https://waze.com/ul"), Jeu.LECTURE, regl(EtatTunnel.Connecte)); capture(e, regl(EtatTunnel.Connecte)) }
+}
+
+private class FausseLigne(v: LigneVue) : LigneTelephone {
+    override val vue = MutableStateFlow(v)
+    private val rien = ReponseTelephone.Ok(Unit)
+    // Rien ne change pendant la capture : les réponses n'arrivent jamais.
+    override suspend fun relit(): ReponseTelephone<Unit> = awaitCancellation()
+    override suspend fun derniers(): ReponseTelephone<List<AppelPasse>> = awaitCancellation()
+    override suspend fun cherche(texte: String): ReponseTelephone<List<NumeroContact>> = awaitCancellation()
+    override suspend fun appelle(numero: String) = rien
+    override suspend fun repond() = rien
+    override suspend fun raccroche() = rien
+    override suspend fun musique(c: CommandeMusique) = rien
+}
+
+private fun gabaritMT(largeur: Int, hauteur: Int, dpi: Int, densite: Density) = DeviceConfig.NEXUS_7.copy(
+    screenWidth = largeur, screenHeight = hauteur, xdpi = dpi, ydpi = dpi, density = densite, orientation = ScreenOrientation.LANDSCAPE,
+)
+class MusiqueTunnel1024Shots : CapturesMusiqueTunnel(gabaritMT(1024, 600, 160, Density.MEDIUM))
+class MusiqueTunnel1280Shots : CapturesMusiqueTunnel(gabaritMT(1280, 720, 240, Density.HIGH))

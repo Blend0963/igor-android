@@ -25,13 +25,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import work.igor.theme.verre
 import work.igor.voiture.ecrans.Couleurs
-import work.igor.voiture.ecrans.GenreApplication
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Jauge
 import work.igor.voiture.ecrans.Oeil
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.cible
-import work.igor.voiture.ecrans.icone
 import work.igor.voiture.ecrans.pleinRouge
 import work.igor.voiture.ecrans.relief
 import work.igor.voiture.ecrans.route.Chercher
@@ -40,18 +38,16 @@ import work.igor.voiture.ecrans.route.Stations
 import work.igor.voiture.ecrans.route.TracesRoute
 import work.igor.voiture.ecrans.styleTexte
 
-/** Le pictogramme d'un lanceur : celui de son genre (jamais un logo), ou celui de l'écran d'Igor. */
-internal fun traceLanceur(v: LanceurVu): String = v.picto?.trace ?: when (val l = v.lanceur) {
-    is Lanceur.Application -> icone(v.genre ?: GenreApplication.Autre).trace
-    is Lanceur.Ecran -> when (l.ecran) {
-        EcranLanceur.Telephone -> Icone.Telephone.trace
-        EcranLanceur.Chercher -> TracesRoute.CHERCHER
-        EcranLanceur.Stations -> TracesRoute.POMPE
-        EcranLanceur.Telemetrie -> Icone.Jauge.trace
-        EcranLanceur.Diagnostic -> Icone.Moteur.trace
-        EcranLanceur.Carnet -> Icone.Journal.trace
-        EcranLanceur.Reglages -> Icone.Reglages.trace
-    }
+/** Le pictogramme d'un lanceur : celui choisi, sinon celui de la page (jamais un logo). */
+internal fun traceLanceur(v: LanceurVu): String = v.picto?.trace ?: when (v.ecran) {
+    EcranLanceur.Telephone -> Icone.Telephone.trace
+    EcranLanceur.Chercher -> TracesRoute.CHERCHER
+    EcranLanceur.Stations -> TracesRoute.POMPE
+    EcranLanceur.Telemetrie -> Icone.Jauge.trace
+    EcranLanceur.Diagnostic -> Icone.Moteur.trace
+    EcranLanceur.Carnet -> Icone.Journal.trace
+    EcranLanceur.Musique -> Icone.Musique.trace
+    EcranLanceur.Reglages -> Icone.Reglages.trace
 }
 
 /**

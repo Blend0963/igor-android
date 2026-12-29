@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import work.igor.voiture.ecrans.lanceurs.BarreLanceurs
 import work.igor.voiture.ecrans.lanceurs.EcranLanceur
-import work.igor.voiture.ecrans.lanceurs.Lanceur
 import work.igor.voiture.ecrans.lanceurs.LanceurVu
 import work.igor.voiture.ecrans.parler.SpecEcouteAutoradio
 import work.igor.voiture.portail.PortailVu
@@ -48,7 +47,7 @@ internal fun largeurPilule(mot: String): Dp {
 
 @Composable
 internal fun BarreBas(
-    lanceurs: List<LanceurVu>, onLanceur: (Lanceur) -> Unit, onParler: () -> Unit, onPlus: () -> Unit,
+    lanceurs: List<LanceurVu>, onLanceur: (EcranLanceur) -> Unit, onParler: () -> Unit, onPlus: () -> Unit,
     parlerActif: Boolean, partie: Boolean, reduits: Boolean, modifier: Modifier = Modifier,
     portails: List<PortailVu> = emptyList(), portailActif: Boolean = true, onPortail: (PortailVu) -> Unit = {},
 ) {
@@ -73,7 +72,7 @@ internal fun BarreBas(
             Mot(LocalMotParler.current ?: PARLER, 19f, c, FontWeight.SemiBold)
         }
         for (p in portails) androidx.compose.runtime.key(p.numero) { TuilePortail(p, Modifier.weight(1.3f), !partie && portailActif) { onPortail(p) } }
-        for (l in lanceurs.take(BarreLanceurs.PLACES)) TuileBarre(l.nom, traitLanceur(l), Modifier.weight(1f), !partie, l.picto?.trace) { onLanceur(l.lanceur) }
+        for (l in lanceurs.take(BarreLanceurs.PLACES)) TuileBarre(l.nom, traitLanceur(l.ecran), Modifier.weight(1f), !partie, l.picto?.trace) { onLanceur(l.ecran) }
         TuileBarre("Plus", Trait.Plus, Modifier.weight(1f), !partie, onClick = onPlus)
     }
 }
@@ -94,18 +93,16 @@ private fun TuileBarre(nom: String, trait: Trait, modifier: Modifier, actif: Boo
     }
 }
 
-/** Le pictogramme d'un lanceur : celui de son genre (jamais un logo), ou celui de l'écran d'Igor. */
-internal fun traitLanceur(v: LanceurVu): Trait = when (val l = v.lanceur) {
-    is Lanceur.Application -> traitGenre(v.genre ?: GenreApplication.Autre)
-    is Lanceur.Ecran -> when (l.ecran) {
-        EcranLanceur.Telephone -> Trait.Tel
-        EcranLanceur.Chercher -> Trait.Loupe
-        EcranLanceur.Stations -> Trait.Pompe
-        EcranLanceur.Telemetrie -> Trait.Gps
-        EcranLanceur.Diagnostic -> Trait.Clef
-        EcranLanceur.Carnet -> Trait.Liste
-        EcranLanceur.Reglages -> Trait.Roue
-    }
+/** Le pictogramme d'une page d'Igor. */
+internal fun traitLanceur(e: EcranLanceur): Trait = when (e) {
+    EcranLanceur.Telephone -> Trait.Tel
+    EcranLanceur.Chercher -> Trait.Loupe
+    EcranLanceur.Stations -> Trait.Pompe
+    EcranLanceur.Telemetrie -> Trait.Gps
+    EcranLanceur.Diagnostic -> Trait.Clef
+    EcranLanceur.Carnet -> Trait.Liste
+    EcranLanceur.Musique -> Trait.Note
+    EcranLanceur.Reglages -> Trait.Roue
 }
 
 internal fun traitGenre(g: GenreApplication): Trait = when (g) {

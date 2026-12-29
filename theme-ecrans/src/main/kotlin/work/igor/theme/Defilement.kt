@@ -122,13 +122,14 @@ fun Modifier.fonduHaut(air: Dp, fondu: Dp = FONDU_DEFILEMENT, part: (fonduPx: Fl
  * Le bas d'une zone qui défile se fond sur [hauteur] au lieu d'être coupé net : ce qui défile s'efface avant la barre
  * posée dessous (« Demander à Igor »), sans arête ni bande de fond. Le calque du fondu est haussé de [air] : un calque
  * hors écran rogne à son bord, et l'ombre claire de la première carte y laissait un TRAIT sous les onglets (retour du
- * 23 décembre 2026) ; elle a maintenant la place de se fondre.
+ * 23 décembre 2026) ; elle a maintenant la place de se fondre. [suite] : faux, rien ne suit dessous, rien ne se fond.
  */
-fun Modifier.fonduBas(hauteur: Dp = 28.dp, air: Dp = AIR_DEFILEMENT): Modifier = this
+fun Modifier.fonduBas(hauteur: Dp = 28.dp, air: Dp = AIR_DEFILEMENT, suite: () -> Boolean = { true }): Modifier = this
     .zoneHaussee(air)
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .graphicsLayer { compositingStrategy = if (suite()) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
     .drawWithContent {
         drawContent()
+        if (!suite()) return@drawWithContent
         val h = hauteur.toPx().coerceAtMost(size.height)
         drawRect(
             Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - h, endY = size.height),

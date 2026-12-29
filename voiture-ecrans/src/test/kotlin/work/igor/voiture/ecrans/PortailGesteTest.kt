@@ -54,16 +54,16 @@ class PortailGesteTest {
     @Test fun `un appui court n'ouvre rien`() { assertEquals(0, ordres(250)) }
     @Test fun `le doigt qui sort de la tuile annule`() { assertEquals(0, ordres(900, ou = .238f to .5f)) }
     @Test fun `deconnecte ou pendant l'envoi, rien ne part`() { assertEquals(0, ordres(900, portail = EtatPortail.Deconnecte)) }
-    @Test fun `le second, en attente de construction, ne se commande pas`() { assertEquals(0, ordres(900, tuile = .335f to .925f)) }
+    @Test fun `le second, en attente de construction, ne se commande pas`() { assertEquals(0, ordres(900, tuile = .457f to .925f)) }
     @Test fun `celui de l'interphone attend un oui`() {
         val e = EtatEcrans()
-        assertEquals(0, ordres(100, e, second = PortailVu(PortailVu.INTERPHONE, "Sud", EtatPortail.Pret), tuile = .335f to .925f))
+        assertEquals(0, ordres(100, e, second = PortailVu(PortailVu.INTERPHONE, "Sud", EtatPortail.Pret), tuile = .457f to .925f))
         assertEquals("Ouvrir le portail « Sud » ?", e.confirmation?.titre)
         assertEquals(GesteAutoradio.OuvrirPortail(PortailVu.INTERPHONE, "Sud"), e.confirme(Jeu.LECTURE, Jeu.MAINTENANT))
     }
     @Test fun `sa question s'en va seule`() {
         val e = EtatEcrans()
-        assertEquals(0, ordres(15_500, e, second = PortailVu(PortailVu.INTERPHONE, "Sud", EtatPortail.Pret), tuile = .335f to .925f, ou = .335f to .5f, avant = { e.demande(GesteAutoradio.OuvrirPortail(PortailVu.INTERPHONE), Jeu.LECTURE) }))
+        assertEquals(0, ordres(15_500, e, second = PortailVu(PortailVu.INTERPHONE, "Sud", EtatPortail.Pret), tuile = .457f to .925f, ou = .457f to .5f, avant = { e.demande(GesteAutoradio.OuvrirPortail(PortailVu.INTERPHONE), Jeu.LECTURE) }))
         assertEquals(null, e.confirmation)
     }
     @Test fun `sa question ne reste pas sous un message`() {
@@ -73,7 +73,7 @@ class PortailGesteTest {
     }
     @Test fun `celui de l'interphone, pendant l'envoi, ne demande rien`() {
         val e = EtatEcrans()
-        assertEquals(0, ordres(100, e, second = PortailVu(PortailVu.INTERPHONE, "Sud", EtatPortail.Envoi), tuile = .335f to .925f))
+        assertEquals(0, ordres(100, e, second = PortailVu(PortailVu.INTERPHONE, "Sud", EtatPortail.Envoi), tuile = .457f to .925f))
         assertEquals(null, e.confirmation)
     }
     @Test fun `pas deux ordres de suite`() { assertEquals(0, ordres(900, portail = EtatPortail.Envoi)) }

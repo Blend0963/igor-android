@@ -143,4 +143,16 @@ class SiteClientReviewTest {
     @Test fun `a disarm whose answer is uncertain says to check, never that it failed`() = runTest {
         assertEquals(Disarm.Failed("Réponse incertaine du site : vérifiez l'état de l'alarme avant de réessayer."), client(401 to """{"error":"replayed"}""").disarm("4321"))
     }
+
+    @Test fun `le son de l'enceinte est signe pour cette adresse-la, et l'heure du site s'apprend d'un refus`() = runTest {
+        val c = client(ScriptedTransport())
+        val chemin = "/site/app/musique/enceinte/flux/0123/4096"
+        val avant = c.lectureSignee(chemin)!!
+        assertEquals("https://igor.example$chemin", avant.url)
+        assertEquals("1000000", avant.entetes["X-Igor-Time"])
+        assertFalse(c.apprendHeure("""{"error":"refused"}"""))
+        assertTrue(c.apprendHeure("""{"error":"clock","serverTime":5000000}"""))
+        assertEquals("5000000", c.lectureSignee(chemin)!!.entetes["X-Igor-Time"])
+        assertEquals(null, client(ScriptedTransport(), id = null).lectureSignee(chemin))
+    }
 }

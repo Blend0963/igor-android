@@ -1,5 +1,6 @@
 package work.igor.telephone.page205
 
+import work.igor.theme.clavier.auDessusDuClavier
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.size
@@ -126,7 +126,7 @@ internal fun VoletIgor(
         Modifier.fillMaxWidth().clip(forme).drawBehind {
             val o = VerreAssistant.opacite(verre())
             drawRect(Brush.verticalGradient(listOf(Color(52, 52, 52).copy(alpha = o), Color(26, 26, 26).copy(alpha = maxOf(o, .86f)))))
-        }.border(1.dp, Color.White.copy(alpha = .1f), forme).graphicsLayer { translationY = monte() * density }.imePadding().padding(34.u),
+        }.border(1.dp, Color.White.copy(alpha = .1f), forme).graphicsLayer { translationY = monte() * density }.auDessusDuClavier().padding(34.u),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.u)) {
             Oeil(state, voice, reduit || fige, fin, onListen, onOeil)

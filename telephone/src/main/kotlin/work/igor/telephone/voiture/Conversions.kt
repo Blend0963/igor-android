@@ -237,6 +237,16 @@ object Conversions {
     const val CATEGORIE_VIDEO = 2
     const val CATEGORIE_CARTES = 6
 
+    /**
+     * Cette application a-t-elle besoin d'Internet (l'avertissement avant de quitter le tunnel) ? Celles de l'autoradio
+     * lui-même (réglages, son, radio, véhicule) demandent souvent la permission sans s'en servir.
+     */
+    fun internet(permission: Boolean, systeme: Boolean, genre: GenreApplication): Boolean = permission && when (genre) {
+        GenreApplication.Navigation, GenreApplication.Video, GenreApplication.Navigateur, GenreApplication.Boutique -> true
+        GenreApplication.Reglages, GenreApplication.Vehicule, GenreApplication.Radio, GenreApplication.Son -> false
+        else -> !systeme
+    }
+
     /** Le pictogramme d'une application : d'après sa catégorie d'Android, sinon quelques mots de son nom ; jamais un logo. */
     fun genre(categorie: Int, paquet: String, nom: String): GenreApplication {
         val mots = "$paquet $nom".lowercase()

@@ -16,7 +16,14 @@ import work.igor.voiture.ecrans.MusiqueVue
  * notifications d'Igor (comme la musique du téléphone, `MediaAbility`). Suivie en direct (sessions qui changent, lecture,
  * morceau) ; la session qui joue est préférée, sinon la première. Sans l'accès, [suit] rend false et rien n'est lu.
  */
-class MusiqueLocale(private val ctx: Context, private val change: (MusiqueVue?) -> Unit) {
+class MusiqueLocale(private val ctx: Context, private val interne: Interne? = null, private val change: (MusiqueVue?) -> Unit) {
+    /** Le lecteur d'Igor lui-même (l'enceinte de Music Assistant) : ses sessions ne passent pas par les notifications. */
+    interface Interne {
+        fun vue(): MusiqueVue?
+        fun lecture()
+        fun commande(c: CommandeMusique)
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private var gestionnaire: MediaSessionManager? = null
     private var sessions: List<MediaController> = emptyList()
@@ -57,7 +64,16 @@ class MusiqueLocale(private val ctx: Context, private val change: (MusiqueVue?) 
     private fun choisie(): MediaController? =
         sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
 
+    /** L'enceinte d'Igor passe d'abord, sauf en pause pendant qu'une autre application joue. */
+    private fun chezIgor(): Interne? = interne?.takeIf { i ->
+        i.vue()?.let { v -> v.joue || choisie()?.playbackState?.state != PlaybackState.STATE_PLAYING } == true
+    }
+
+    /** Ce que joue l'enceinte d'Igor a changé. */
+    fun relit() = publie()
+
     private fun publie() {
+        chezIgor()?.let { change(it.vue()); return }
         val c = choisie()
         change(c?.let { vue(it) })
     }
@@ -77,6 +93,7 @@ class MusiqueLocale(private val ctx: Context, private val change: (MusiqueVue?) 
      * lecture/pause de [commande], qui pourrait remettre en pause. False : aucune session.
      */
     fun lecture(): Boolean {
+        chezIgor()?.let { it.lecture(); return true }
         val c = choisie() ?: return false
         c.transportControls.play()
         return true
@@ -84,6 +101,7 @@ class MusiqueLocale(private val ctx: Context, private val change: (MusiqueVue?) 
 
     /** Une commande à la session montrée ; false : aucune session. */
     fun commande(cmd: CommandeMusique): Boolean {
+        chezIgor()?.let { it.commande(cmd); return true }
         val c = choisie() ?: return false
         val t = c.transportControls
         when (cmd) {

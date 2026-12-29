@@ -38,7 +38,7 @@ import work.igor.telephone.Kiosk
 import work.igor.telephone.Notices
 import work.igor.telephone.Site
 import work.igor.telephone.Store
-import work.igor.telephone.actions.CarPhoneActivity
+import work.igor.telephone.actions.LigneIgor
 import work.igor.telephone.actions.RemotePhone
 import work.igor.telephone.position.LocationAccess
 import work.igor.voiture.EtatVoiture
@@ -112,6 +112,10 @@ object Autoradio {
         fun notifications()
         /** « Oublier cet appareil », comme dans les réglages. */
         fun oublie()
+        /** Le fichier du tunnel, choisi sur l'appareil ou une clé USB ; [suite] reçoit son texte, null s'il est illisible. */
+        fun fichierTunnel(suite: (String?) -> Unit)
+        /** La question d'Android pour le tunnel. */
+        fun accordTunnel(question: Intent, suite: (Boolean) -> Unit)
     }
 
     @Volatile var ecran: Ecran? = null
@@ -162,7 +166,15 @@ object Autoradio {
     private val carnetGarde by lazy { CarnetGarde(MemoirePrefs(app, "voiture-carnet")) }
 
     /** La musique qui joue sur l'autoradio même (accès aux notifications d'Igor sur l'autoradio). */
-    private val musique by lazy { MusiqueLocale(app) { v -> _reglages.update { it.copy(musiqueLocale = v) } } }
+    private val musique by lazy { MusiqueLocale(app, enceinte) { v -> _reglages.update { it.copy(musiqueLocale = v) } } }
+    /** L'enceinte « Autoradio » de Music Assistant : le son vient du site, sans application de musique. */
+    private val enceinte: EnceinteAutoradio by lazy { EnceinteAutoradio(app, { client() }, portee) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
+    /** Le tunnel vers la maison ; quitté, l'enceinte se tait (le site est hors ligne). */
+    private val tunnel by lazy { TunnelAutoradio(app, portee, Voiture.journal::note) { portee.launch { ecouteMusique() } } }
+
+    private fun ecouteMusique() {
+        if (reglages.autoradio && appaire() && tunnel.vu.value.etat != work.igor.voiture.tunnel.EtatTunnel.Direct) enceinte.demarre() else enceinte.arrete()
+    }
 
     /** Ce qui joue, tel que l'écran le montre, et où irait sa relance : relevé par « Parler » avant la pause. */
     internal fun releveMusique(): ReleveMusique {
@@ -212,6 +224,8 @@ object Autoradio {
                 gpsUsb = { actif -> if (reglages.autoradio) portail.demarre(); gps.suit(actif) },
             )
         }
+        // Le tunnel et l'enceinte n'attendent pas l'écran : le processus renaît souvent sans lui.
+        portee.launch { if (etaitAutoradio(app)) { tunnel.demarre(); ecouteMusique() } }
     }
 
     /** `SuiviTrajet` (lot A1) sous l'interface que le service attend (lot A3), qui donne aussi la distance au kilométrage vivant. */
@@ -262,6 +276,7 @@ object Autoradio {
         runCatching { Voiture.role(ctx.applicationContext, autoradio) }
         // Le boîtier du portail n'est cherché que sur l'autoradio.
         if (::app.isInitialized) runCatching { if (autoradio) portail.demarre() else portail.arrete() }
+        if (::app.isInitialized) runCatching { if (autoradio) tunnel.demarre() else tunnel.arrete(); ecouteMusique() }
         // L'économie de batterie : demandée une seule fois, à l'ouverture sur l'autoradio.
         if (autoradio) runCatching { Veille.demandeUneFois(ctx.applicationContext) }
     }
@@ -292,6 +307,8 @@ object Autoradio {
         // La route : les derniers lieux, la mémoire d'Igor sur la route et la reprise du trajet.
         runCatching { RouteAutoradio.oublie() }
         synchronized(this) { client = null; appairage = null }
+        // Le tunnel menait à cette maison : sa clé s'en va avec l'appairage.
+        runCatching { enceinte.arrete(); tunnel.oublie() }
         runCatching { envoyeur.oublie() }
         runCatching { Voiture.oublieTrajets(app) }
         runCatching { Voiture.file(file.etat()) }
@@ -383,6 +400,8 @@ object Autoradio {
 
         override val route: StateFlow<RouteVue> get() = RouteAutoradio.route
         override val geo: ChercheurLieux get() = RouteAutoradio.chercheur
+        override val musique get() = enceinte.musique
+        override val appels: LigneIgor by lazy { LigneIgor(app, portee) }
     }
 
     private fun lectureMessages(): Boolean = memoire.lit(CLE_LECTURE_MESSAGES) == "1"
@@ -441,6 +460,7 @@ object Autoradio {
         if (reglages.autoradio) runCatching { portail.demarre() }
         portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, PortailVu::ensemble).collect { l -> _reglages.update { it.copy(portails = l) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
+        portee.launch { tunnel.vu.collect { t -> _reglages.update { it.copy(tunnel = t) } } }
         // Le téléphone, relu à chaque état reçu, à chaque changement du flux et toutes les 10 s (pour le dire absent
         // quand il se tait : éteint, application arrêtée, plus de réseau en partant).
         portee.launch {
@@ -479,8 +499,7 @@ object Autoradio {
     }
 
     private fun suitMusique() {
-        val ok = runCatching { musique.suit() }.getOrDefault(false)
-        _reglages.update { it.copy(accesMusique = ok) }
+        runCatching { musique.suit() }
     }
 
     private fun texteGps(e: EtatGpsUsb): String? = if (e is EtatGpsUsb.Arret) null else e.texte
@@ -651,7 +670,10 @@ object Autoradio {
             .map { info ->
                 val nom = info.applicationInfo.loadLabel(pm).toString().take(30)
                 val genre = Conversions.genre(info.applicationInfo.category, info.packageName, nom)
-                ApplicationVue(info.packageName, nom, genre, raccourci = genre in setOf(GenreApplication.Navigation, GenreApplication.Musique, GenreApplication.Radio))
+                val permission = pm.checkPermission(android.Manifest.permission.INTERNET, info.packageName) == PackageManager.PERMISSION_GRANTED
+                val systeme = info.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+                ApplicationVue(info.packageName, nom, genre, raccourci = genre in setOf(GenreApplication.Navigation, GenreApplication.Musique, GenreApplication.Radio),
+                    internet = Conversions.internet(permission, systeme, genre))
             }
             .sortedWith(compareByDescending<ApplicationVue> { it.raccourci }.thenBy { it.nom.lowercase() })
             .take(APPLICATIONS_MAX).toList()
@@ -700,7 +722,6 @@ object Autoradio {
                 }
             }
             Suite.Envoyer -> envoieFile()
-            Suite.Telephone -> runCatching { CarPhoneActivity.open(app) }
             Suite.Oublier -> ecran?.oublie() ?: Voiture.signale("Ouvrez Igor pour oublier cet appareil.")
             is Suite.Adaptateur -> connus().firstOrNull { it.adresse == s.id }?.let { a ->
                 reglages.adaptateur = a
@@ -728,20 +749,8 @@ object Autoradio {
                     envoieFile()
                 }
             }
-            is Suite.Musique -> when (Conversions.cibleMusique(_reglages.value.musiqueLocale, _telephone.value?.musique, appaire())) {
-                // La musique de l'autoradio même : ses commandes locales.
-                CibleMusique.Locale -> if (!runCatching { musique.commande(s.commande) }.getOrDefault(false)) Voiture.signale("Aucune musique sur l'autoradio.")
-                CibleMusique.Aucune -> Voiture.signale("Cet autoradio n'est pas appairé à Igor.")
-                CibleMusique.Telephone -> portee.launch(Dispatchers.IO) {
-                    val c = client() ?: return@launch
-                    val fait = try { c.remote(PhoneAction.Media(Conversions.commande(s.commande))) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                    if (fait !is ActionOutcome.Ok) { Voiture.signale("Le téléphone n'a pas répondu."); return@launch }
-                    // Ce qui joue maintenant, relu comme le fait l'écran « Téléphone »
-                    val etat = try { c.remote(PhoneAction.MediaState) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                    val media = (etat as? ActionOutcome.Ok)?.let { Results.readMedia(it.result) } ?: return@launch
-                    RemotePhone.state.value?.let { RemotePhone.update(it.copy(media = media)) }
-                }
-            }
+            // La tuile de Route commande la musique de la maison, jouée ici.
+            is Suite.Musique -> portee.launch { enceinte.demande(s.commande)?.let(Voiture::signale) }
             is Suite.Portail -> portail.ouvre(s.numero)
             Suite.PortailInterphone -> portee.launch(Dispatchers.IO) { interphone.ouvre() }
             // Seulement une application de la liste montrée (l'aiguillage l'a vérifié), par son entrée du lanceur.
@@ -752,6 +761,7 @@ object Autoradio {
             is Suite.ChiffreMoteur -> memoire.ecrit(Conversions.cleChiffre(s.champ), s.valeur?.toString())
             Suite.ReprendreChiffres -> ChampMoteur.entries.forEach { memoire.ecrit(Conversions.cleChiffre(it), null) }
             is Suite.SansEffet -> Voiture.signale(s.raison)
+            is Suite.Tunnel -> tunnel.geste(s.geste, ecran, Voiture::signale, ::geste)
             // La route guidée (bloc p8).
             is Suite.Trajet -> RouteAutoradio.trajet(s.geste)
             is Suite.Route -> {

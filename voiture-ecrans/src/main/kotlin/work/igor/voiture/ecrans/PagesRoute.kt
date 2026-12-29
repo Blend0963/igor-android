@@ -86,8 +86,7 @@ internal fun PageBoite(v: Vue) {
 /** Réglages → Cet écran → Lanceurs du bas. */
 @Composable
 internal fun PageLanceurs(v: Vue) {
-    val apps = v.reglages.applications
-    ReglageLanceurs(v.reglages.lanceurs ?: BarreLanceurs.parDefaut(apps), apps, { v.geste(GesteAutoradio.Lanceurs(it)) }, aLArret = !Regles.moteurTourne(v.voiture))
+    ReglageLanceurs(v.reglages.lanceurs ?: BarreLanceurs.DEPART, { v.geste(GesteAutoradio.Lanceurs(it)) }, aLArret = !Regles.moteurTourne(v.voiture))
 }
 
 /** Réglages → Igor → Voix d'Igor : la sensibilité du micro. */
