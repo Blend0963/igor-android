@@ -11,8 +11,10 @@ case "${1:-complet}" in
     ./gradlew --console=plain :telephone:compileDebugKotlin
     ;;
   complet)
-    echo "== Essais complets : exactement les tâches « Essais » de la CI =="
+    echo "== Essais complets : les tâches « Essais » de la CI, puis ses APK de débogage =="
     ./gradlew --console=plain :commun:test :theme-ecrans:testDebugUnitTest :voiture:test :voiture-android:testDebugUnitTest :voiture-ecrans:testDebugUnitTest :explorer-ecrans:testDebugUnitTest :telephone:testDebugUnitTest :liaison:testDebugUnitTest :connect-contrat:test :connect-fit:test :connect-garmin:test :connect:testDebugUnitTest
+    # Une bibliothèque peut passer tous les essais et refuser d'entrer dans l'APK.
+    ./gradlew --console=plain :telephone:assembleDebug :liaison:assembleDebug :connect:assembleDebug
     ;;
   apk)
     echo "== Construction des APK de débogage des trois applications =="
