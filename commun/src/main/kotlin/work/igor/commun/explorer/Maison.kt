@@ -46,6 +46,18 @@ object Maisons {
         return ici == null || Distance.metres(ici, maison.centre) < maison.rayonM + 80
     }
 
+    /**
+     * Où mène le bouton « Maison » de l'autoradio : là où mène « Maison » dans Explorer. L'autoradio ne connaît que la
+     * zone de Home Assistant et l'envoie sous le nom « Maison » ; si une Maison est gardée dans Explorer ([gardee]),
+     * c'est elle que l'on prend. Reconnu au nom ET au lieu (à [BOUTON_M] de la [zone]) : un autre lieu appelé
+     * « Maison », cherché ailleurs, reste où il est.
+     */
+    fun boutonAutoradio(demande: PointGeo, nom: String, zone: PointGeo?, gardee: PointGeo?): PointGeo =
+        if (gardee != null && zone != null && nom == BOUTON && Distance.metres(demande, zone) < BOUTON_M) gardee else demande
+
+    const val BOUTON = "Maison"
+    const val BOUTON_M = 50.0
+
     /** Le contour d'une zone : 48 côtés (zonesDraw). */
     fun cercle(z: ZoneMaison): List<PointGeo> = (0..48).map { i ->
         val t = i / 48.0 * Math.PI * 2

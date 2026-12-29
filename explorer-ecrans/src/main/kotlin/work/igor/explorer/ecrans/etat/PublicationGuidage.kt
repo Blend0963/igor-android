@@ -600,7 +600,10 @@ class PublicationGuidage(
         return when (g) {
             is GesteTrajet.Aller -> {
                 if (!pret()) return SuiteGeste.Refuse("La carte du téléphone n'est pas reliée au site d'Igor.")
-                it_.allerVers(PointGeo(g.lat, g.lon), g.nom, ModeTrajet.VOITURE)
+                // Le bouton « Maison » de l'autoradio mène où mène « Maison » dans Explorer (retour du 28 décembre 2026).
+                val ou = work.igor.commun.explorer.Maisons.boutonAutoradio(
+                    PointGeo(g.lat, g.lon), g.nom, etat.chercher.maison.value?.maison?.centre, etat.chercher.mesLieux.value.maison?.position)
+                it_.allerVers(ou, g.nom, ModeTrajet.VOITURE)
                 SuiteGeste.Fait
             }
             is GesteTrajet.Etape -> {
