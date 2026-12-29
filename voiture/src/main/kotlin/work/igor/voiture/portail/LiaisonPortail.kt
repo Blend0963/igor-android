@@ -10,12 +10,31 @@ enum class EtatPortail {
     /** Moins de 3 s après le précédent : le boîtier n'a rien émis. */
     Attendre,
     SansReponse,
+    /** L'interphone ou le site a refusé. */
+    Echec,
     /** Annoncé par le boîtier, pas encore construit : montré, jamais commandé. */
     EnAttente,
 }
 
 /** Un portail du boîtier. [nom] : celui que le boîtier donne (jamais écrit dans l'application) ; null : il n'en donne pas. */
-data class PortailVu(val numero: Int, val nom: String?, val etat: EtatPortail)
+data class PortailVu(val numero: Int, val nom: String?, val etat: EtatPortail) {
+    /** Ouvert par l'interphone, donc par Internet, d'où que soit la voiture : une confirmation est demandée. */
+    val interphone: Boolean get() = numero == INTERPHONE
+    companion object {
+        /** Le boîtier numérote ses portails à partir de 1. */
+        const val INTERPHONE = 0
+        /**
+         * Les boutons de la barre : ceux du boîtier, et celui de l'interphone. Ce dernier prend la place du premier
+         * portail que le boîtier dit « en attente » (et son nom s'il n'en a pas) ; sinon il vient après les autres.
+         */
+        fun ensemble(boitier: List<PortailVu>, interphone: PortailVu?): List<PortailVu> {
+            if (interphone == null) return boitier
+            val i = boitier.indexOfFirst { it.etat == EtatPortail.EnAttente }
+            if (i < 0) return boitier + interphone
+            return boitier.toMutableList().also { it[i] = interphone.copy(nom = interphone.nom ?: boitier[i].nom) }
+        }
+    }
+}
 
 /**
  * La conversation avec le boîtier du portail (un ESP32 sur l'USB de l'autoradio, qui appuie sur la vraie télécommande) :

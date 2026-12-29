@@ -108,29 +108,29 @@ abstract class CapturesDegrade(config: DeviceConfig) {
     @Composable private fun Vide(m: Modifier) = Carte(m.height(140.dp)) { Titre("Téléphone") }
 
     @Test fun interrompuAvecWaze() {
-        val c = capture({ ColonneInterrompue(interrompu, wazeInstalle = true, {}, {}, it) }, { Vide(it) })
-        assertEquals(listOf("Continuer avec Waze", "Arrêter"), c)
+        val c = capture({ ColonneInterrompue(interrompu, wazeInstalle = true, {}, it) }, { Vide(it) })
+        assertEquals(listOf("Continuer avec Waze"), c)
     }
 
     @Test fun interrompuSansWaze() {
-        val c = capture({ ColonneInterrompue(calcule, wazeInstalle = false, {}, {}, it) }, { Vide(it) })
-        assertEquals(listOf("Arrêter"), c)
+        val c = capture({ ColonneInterrompue(calcule, wazeInstalle = false, {}, it) }, { Vide(it) })
+        assertEquals(emptyList<String>(), c)
     }
 
     @Test fun degrade() {
-        val c = capture({ m -> assertTrue(ColonneSansTelephone(degrade, wazeInstalle = true, {}, {}, m)) }, { Vide(it) })
+        val c = capture({ m -> assertTrue(ColonneSansTelephone(degrade, wazeInstalle = true, {}, m)) }, { Vide(it) })
         assertEquals(listOf("Continuer avec Waze"), c)
     }
 
     /** Croquis 144 : « Rouvrir la carte » et Waze ensemble, chacun à sa taille (aucun écrasé). */
     @Test fun degradeAvecRouvrir() {
-        val c = capture({ m -> assertTrue(ColonneSansTelephone(degrade.copy(rouvrir = true), wazeInstalle = true, {}, {}, m, onRouvrir = {})) }, { Vide(it) })
+        val c = capture({ m -> assertTrue(ColonneSansTelephone(degrade.copy(rouvrir = true), wazeInstalle = true, {}, m, onRouvrir = {})) }, { Vide(it) })
         assertEquals(listOf(TextesDegrade.ROUVRIR, "Continuer avec Waze"), c)
     }
 
     @Test fun interrompuAvecRouvrir() {
-        val c = capture({ ColonneInterrompue(interrompu, wazeInstalle = true, {}, {}, it, onRouvrir = {}) }, { Vide(it) })
-        assertEquals(listOf(TextesDegrade.ROUVRIR, "Continuer avec Waze", "Arrêter"), c)
+        val c = capture({ ColonneInterrompue(interrompu, wazeInstalle = true, {}, it, onRouvrir = {}) }, { Vide(it) })
+        assertEquals(listOf(TextesDegrade.ROUVRIR, "Continuer avec Waze"), c)
     }
 
     @Test fun degradeSansWaze() {

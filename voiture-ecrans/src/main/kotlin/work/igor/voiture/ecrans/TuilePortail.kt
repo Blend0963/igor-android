@@ -29,11 +29,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import work.igor.voiture.portail.EtatPortail
@@ -50,6 +50,7 @@ internal fun motPortail(p: PortailVu, appui: Boolean): MotPortail = when (p.etat
     EtatPortail.Emis -> MotPortail("Émis", Couleurs.vert, false)
     EtatPortail.Attendre -> MotPortail("Patienter", Couleurs.ambre, false)
     EtatPortail.SansReponse -> MotPortail("Pas de réponse", Couleurs.rouge, false)
+    EtatPortail.Echec -> MotPortail("Échec", Couleurs.rouge, false)
     EtatPortail.EnAttente -> MotPortail(p.nom ?: "Portail", Couleurs.sourd, false)
 }
 
@@ -61,10 +62,12 @@ internal const val TENIR_MS = 500
 
 /**
  * Le bouton « Portail » : tenu [TENIR_MS], l'ordre part, une fois par appui. Lever le doigt, sortir de la tuile ou
- * glisser vers un autre onglet annule. Présent dans la barre seulement si le boîtier a été reconnu.
+ * glisser vers un autre onglet annule. Présent dans la barre seulement si le boîtier a été reconnu. Celui de l'interphone
+ * se touche simplement : l'écran demande ensuite une confirmation ([EtatEcrans.demande]).
  */
 @Composable
-internal fun TuilePortail(p: PortailVu, modifier: Modifier, actif: Boolean, onTenu: () -> Unit) {
+internal fun TuilePortail(p: PortailVu, modifier: Modifier, actif: Boolean, large: Boolean = false, onTenu: () -> Unit) {
+    val simple = p.interphone
     var tient by remember { mutableStateOf(false) }
     var leveTot by remember { mutableStateOf(false) }
     val tenu by rememberUpdatedState(onTenu)
@@ -72,16 +75,23 @@ internal fun TuilePortail(p: PortailVu, modifier: Modifier, actif: Boolean, onTe
     val prete = actif && vu.prete
     LaunchedEffect(leveTot, tient) { if (leveTot && !tient) { delay(1_500); leveTot = false } }
     val part by animateFloatAsState(if (tient && prete) 1f else 0f, if (tient) tween(TENIR_MS, easing = LinearEasing) else snap(), label = "portail")
-    Column(
-        modifier.height(66.dp).clip(RoundedCornerShape(33.dp))
+    CorpsTuile(
+        large,
+        modifier.height(66.dp).matiereTuile(large)
             .drawBehind { if (part > 0f) drawRect(Couleurs.ambre.copy(alpha = 0.28f), size = Size(size.width * part, size.height)) }
             .semantics(mergeDescendants = true) {
                 role = Role.Button; contentDescription = listOfNotNull("Portail", p.nom).joinToString(" ")
                 stateDescription = if (p.etat == EtatPortail.EnAttente) "En attente de construction" else vu.mot
-                if (prete) onLongClick("Ouvrir le portail") { tenu(); true } else disabled()
+                if (!prete) disabled()
+                else if (simple) onClick("Ouvrir le portail") { tenu(); true }
+                else onLongClick("Ouvrir le portail") { tenu(); true }
             }
-            .pointerInput(prete) {
+            .pointerInput(prete, simple) {
                 if (!prete) return@pointerInput
+                if (simple) {
+                    awaitEachGesture { awaitFirstDown(); if (waitForUpOrCancellation() != null) tenu() }
+                    return@pointerInput
+                }
                 try {
                     awaitEachGesture {
                         awaitFirstDown()
@@ -92,11 +102,10 @@ internal fun TuilePortail(p: PortailVu, modifier: Modifier, actif: Boolean, onTe
                         if (fini == null) tenu() else leveTot = true
                     }
                 } finally { tient = false }
-            }
-            .padding(horizontal = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+            },
     ) {
-        AuTrait(Trait.Portail, vu.couleur)
-        Mot(vu.mot, 14f, vu.couleur, FontWeight.Medium)
+        val c = if (!large) vu.couleur else when (vu.couleur) { GRIS_BARRE -> Couleurs.texte; Couleurs.rouge -> Color(0xFFFF9A9C); Couleurs.sourd -> Tons.gris; else -> vu.couleur }
+        AuTrait(Trait.Portail, c, if (large) 28.dp else 24.dp)
+        MotTuile(vu.mot, c, large)
     }
 }

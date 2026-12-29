@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.clavier.ClavierIgor
+import work.igor.theme.clavier.EtatClavier
+import work.igor.theme.clavier.Touche
 import work.igor.theme.defileSansCouper
 import work.igor.voiture.ecrans.pleinAmbre
 import work.igor.voiture.ecrans.ENCRE_AMBRE
@@ -102,63 +105,6 @@ object ReglesChercher {
      */
     fun historique(texte: String, lieux: List<LieuChoisi>): List<LieuTrouve> =
         (if (aChercher(texte) == null) lieux else LieuxRecents.filtre(lieux, texte)).map { LieuTrouve(it.nom, it.detail, it.lat, it.lon) }
-}
-
-// ── Le clavier ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-enum class PageClavier { Lettres, Accents, Chiffres }
-
-sealed interface Touche {
-    data class Lettre(val l: String) : Touche
-    data object Majuscule : Touche
-    data object Effacer : Touche
-    data object Espace : Touche
-    data object Valider : Touche
-    data class Page(val page: PageClavier) : Touche
-}
-
-/** Le clavier AZERTY d'Igor : trois pages, une majuscule qui ne vaut qu'une lettre. */
-class EtatClavier {
-    var page by mutableStateOf(PageClavier.Lettres)
-        private set
-    var majuscule by mutableStateOf(false)
-        private set
-
-    fun rangees(): List<List<Touche>> {
-        fun l(s: String) = s.split(' ').map { Touche.Lettre(it) }
-        return when (page) {
-            PageClavier.Lettres -> listOf(
-                l("a z e r t y u i o p"), l("q s d f g h j k l m"),
-                listOf(Touche.Majuscule) + l("w x c v b n ' -") + Touche.Effacer,
-                listOf(Touche.Page(PageClavier.Chiffres), Touche.Page(PageClavier.Accents), Touche.Espace, Touche.Lettre(","), Touche.Valider),
-            )
-            PageClavier.Accents -> listOf(
-                l("é è ê ë à â ù û ç ô"), l("î ï ö ü ä œ æ ÿ ' -"),
-                listOf(Touche.Majuscule) + l(". / & ( ) ? !") + Touche.Effacer,
-                listOf(Touche.Page(PageClavier.Chiffres), Touche.Page(PageClavier.Lettres), Touche.Espace, Touche.Lettre(","), Touche.Valider),
-            )
-            PageClavier.Chiffres -> listOf(
-                l("1 2 3 4 5 6 7 8 9 0"), l("- / : ; ( ) & @ ' #"),
-                l(". , ? ! + °") + Touche.Effacer,
-                listOf(Touche.Page(PageClavier.Lettres), Touche.Page(PageClavier.Accents), Touche.Espace, Touche.Lettre(","), Touche.Valider),
-            )
-        }
-    }
-
-    /** Le texte après la touche (80 caractères au plus). */
-    fun tape(texte: String, t: Touche): String = when (t) {
-        is Touche.Lettre -> {
-            val l = if (majuscule) t.l.uppercase() else t.l
-            majuscule = false
-            if (page == PageClavier.Accents) page = PageClavier.Lettres
-            (texte + l).take(ReglesChercher.MAX_CARACTERES)
-        }
-        Touche.Majuscule -> { majuscule = !majuscule; texte }
-        Touche.Effacer -> texte.dropLast(1)
-        Touche.Espace -> if (texte.isEmpty() || texte.endsWith(" ")) texte else (texte + " ").take(ReglesChercher.MAX_CARACTERES)
-        Touche.Valider -> texte
-        is Touche.Page -> { page = t.page; texte }
-    }
 }
 
 // ── L'état de la fenêtre ───────────────────────────────────────────────────────────────────────────────────────────
@@ -354,47 +300,3 @@ internal fun PetitBouton(nom: String, trace: String, k: Color = Couleurs.cyan, o
 
 @Composable
 private fun Clavier(etat: EtatChercher) = ClavierIgor(etat.clavier, "Chercher") { etat.touche(it) }
-
-/** Le clavier AZERTY d'Igor (Chercher, le nom d'un lanceur) ; [valider] : le mot de la touche verte. */
-@Composable
-internal fun ClavierIgor(clavier: EtatClavier, valider: String, onTouche: (Touche) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (rang in clavier.rangees()) {
-            Row(Modifier.fillMaxWidth().height(CIBLE), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (t in rang) Cle(t, clavier, valider) { onTouche(t) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RowScope.Cle(t: Touche, clavier: EtatClavier, motValider: String, onClick: () -> Unit) {
-    val (mot, nom, largeur) = when (t) {
-        is Touche.Lettre -> Triple(if (clavier.majuscule) t.l.uppercase() else t.l, t.l, 1f)
-        Touche.Majuscule -> Triple("", "Majuscule", 1.4f)
-        Touche.Effacer -> Triple("", "Effacer", 1.4f)
-        Touche.Espace -> Triple("espace", "Espace", 4f)
-        Touche.Valider -> Triple(motValider, motValider, 2.2f)
-        is Touche.Page -> when (t.page) {
-            PageClavier.Lettres -> Triple("abc", "Lettres", 1.4f)
-            PageClavier.Accents -> Triple("é è à ç", "Accents", 1.4f)
-            PageClavier.Chiffres -> Triple("123", "Chiffres", 1.4f)
-        }
-    }
-    val valider = t == Touche.Valider
-    val allumee = t == Touche.Majuscule && clavier.majuscule
-    val forme = RoundedCornerShape(10.dp)
-    Box(
-        Modifier.weight(largeur).fillMaxHeight()
-            .then(if (valider) Modifier.pleinAmbre(10.dp) else Modifier.verre(10.dp, allume = if (allumee) Couleurs.cyan else null))
-            .cible(nom, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (t) {
-            Touche.Majuscule -> PictoTrace(TracesRoute.MAJUSCULE, if (allumee) Couleurs.cyan else Couleurs.texte, 22.dp)
-            Touche.Effacer -> PictoTrace(TracesRoute.EFFACER, Couleurs.texte, 22.dp)
-            else -> Texte(mot, if (t is Touche.Lettre) 22 else 15, if (valider) ENCRE_AMBRE else if (t == Touche.Espace) Couleurs.pale else Couleurs.texte,
-                if (valider) FontWeight.Medium else FontWeight.Normal, lignes = 1, centre = true)
-        }
-    }
-}

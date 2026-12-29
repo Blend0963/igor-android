@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.bloc
 
+import work.igor.theme.clavier.placeDuClavier
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.snapshots.Snapshot
@@ -36,7 +37,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -309,7 +309,7 @@ private fun BoxScope.Exploration(etat: ExplorerEtat, ctx: ContexteExplorer, mote
     val h = pl.h
     val calques = { etat.onglet(Panneau.CALQUES) }
     val hauteur = rememberHauteurVolet(fige = LocalPiloteBloc.current != null)
-    val clavier = (WindowInsets.ime.asPaddingValues().calculateBottomPadding() - 78.dp - pl.bas).coerceAtLeast(0.dp)
+    val clavier = (placeDuClavier().asPaddingValues().calculateBottomPadding() - 78.dp - pl.bas).coerceAtLeast(0.dp)
     val densite = LocalDensity.current
     // Monté pour rien (son contenu tient déjà posé), le volet se comporte comme posé.
     val monte = pilote.monte && with(densite) { hauteur.contenu == HauteurVolet.ENTIER || hauteur.contenu.toDp() + POIGNEE > h - 82.dp - poseDe(pl) }

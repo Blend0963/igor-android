@@ -68,7 +68,8 @@ object TrajetDistant {
         }
         var vuA = 0L
         var permis = false
-        PontGuidage.ouvreCarte = { ouvreExplorer(app) }
+        // Le guidage repris tout seul : la carte ne s'ouvre d'elle-même que sur le socle ; sinon, une notification la propose.
+        PontGuidage.ouvreCarte = { SocleLink.montreCarte(app) }
         PontGuidage.enVoiture = {
             // Les réglages ne sont relus que toutes les 5 s (la publication regarde quatre fois par seconde).
             val t = System.currentTimeMillis()

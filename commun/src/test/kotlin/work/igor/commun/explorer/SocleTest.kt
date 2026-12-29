@@ -95,12 +95,12 @@ class SocleTest {
 
     @Test fun `the dock only switches to the map, once each time the phone is put on it in the car (sketch 153)`() {
         val p = PoseSocle()
-        assertFalse(p.etat(charge = true, voiture = false)) // un chargeur hors de la voiture
-        assertTrue(p.etat(charge = true, voiture = true)) // le Bluetooth arrive, le téléphone déjà en charge
-        assertFalse(p.etat(charge = true, voiture = true)) // pas deux fois
-        assertFalse(p.etat(charge = false, voiture = true))
-        assertTrue(p.etat(charge = true, voiture = true)) // reposé
-        assertFalse(p.etat(charge = false, voiture = false))
+        assertFalse(p.etat(surSocle = true, voiture = false)) // un chargeur hors de la voiture
+        assertTrue(p.etat(surSocle = true, voiture = true)) // le Bluetooth arrive, le téléphone déjà en charge
+        assertFalse(p.etat(surSocle = true, voiture = true)) // pas deux fois
+        assertFalse(p.etat(surSocle = false, voiture = true))
+        assertTrue(p.etat(surSocle = true, voiture = true)) // reposé
+        assertFalse(p.etat(surSocle = false, voiture = false))
     }
 
     // --- l'enregistrement : un point par seconde au plus, tous les 5 m au plus ---

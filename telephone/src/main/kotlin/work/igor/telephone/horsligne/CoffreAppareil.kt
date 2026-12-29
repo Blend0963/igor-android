@@ -29,6 +29,9 @@ object CoffreAppareil {
     /** Le jeton de la carte de Mapbox, gardé chiffré (Explorer, la carte Sport, la page de la montre). */
     fun jetonCarte(ctx: Context) = JetonCarteGarde(de(ctx))
 
+    /** Le fichier WireGuard de l'autoradio : son propre alias et ses propres préférences, effacés avec « Oublier ce tunnel ». */
+    fun tunnel(ctx: Context): CoffreCles = CoffreCles(ChiffreurKeystore("igor-tunnel"), SupportPrefs(ctx.applicationContext, "igor-tunnel"))
+
     /** L'oubli de l'appairage : toutes les clés gardées, et la clé du Keystore. */
     fun oublie(ctx: Context) { runCatching { de(ctx).effaceTout() } }
 }

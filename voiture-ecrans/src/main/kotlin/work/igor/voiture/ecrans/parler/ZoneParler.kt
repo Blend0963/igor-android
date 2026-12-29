@@ -101,7 +101,7 @@ fun ZoneParler(
     val pieces = repond?.let { PiecesEnRoulant.boutons(it.pieces) }.orEmpty()
     val boutons = repond != null && !fermeture && !ctx.manoeuvreProche && (repond.deezer != null || pieces.isNotEmpty())
     val permises = if (ctx.manoeuvreProche) 1 else S.lignesReponse(ctx.enRoulant)
-    val pilule = largeurPilule("Parler à Igor")
+    val pilule = work.igor.voiture.ecrans.LocalLargeurParler.current ?: largeurPilule("Parler à Igor")
     val mesure = rememberTextMeasurer()
 
     BoxWithConstraints(modifier.fillMaxSize().padding(start = MARGE_BARRE, end = MARGE_BARRE, bottom = 12.dp), contentAlignment = Alignment.BottomStart) {

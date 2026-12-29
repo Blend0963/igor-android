@@ -39,7 +39,6 @@ sealed interface Suite {
     /** L'essai des sources du micro (Réglages → Igor → Tester le micro). */
     data object EssaiMicro : Suite
     data object Envoyer : Suite
-    data object Telephone : Suite
     data object Oublier : Suite
     data class Adaptateur(val id: String) : Suite
     /** [nom] : celui de `ObdProtocol` ; null : automatique. */
@@ -55,6 +54,8 @@ sealed interface Suite {
     data class Application(val id: String) : Suite
     /** Un portail du boîtier branché sur l'USB de l'autoradio. */
     data class Portail(val numero: Int) : Suite
+    /** Le portail de l'interphone, par le site. */
+    data object PortailInterphone : Suite
     data class Systeme(val ecran: EcranSysteme) : Suite
     /** Un chiffre d'usine réglé ici (null : effacé), et l'oubli de tous ceux réglés ici. */
     data class ChiffreMoteur(val champ: ChampMoteur, val valeur: Int?) : Suite
@@ -62,6 +63,8 @@ sealed interface Suite {
     /** Le lanceur d'origine de l'autoradio (la sortie quand Igor est l'écran d'accueil). */
     data object AncienAccueil : Suite
     data class SansEffet(val raison: String) : Suite
+    /** Le tunnel vers la maison (TunnelAutoradio). */
+    data class Tunnel(val geste: work.igor.voiture.ecrans.GesteTunnel) : Suite
 
     // ── La route guidée (bloc p8) ──
     /** Un geste de trajet pour le téléphone, par la télécommande du site. */
@@ -140,9 +143,13 @@ object Aiguillage {
             if (g.litres in 0.1..100.0 && g.km in 0..999_999 && g.prixLitre.let { it == null || it in 0.0..4.0 }) Suite.Plein(g.litres, g.prixLitre, g.km)
             else Suite.SansEffet("Ce plein est hors des bornes.")
         // Tout se passe sur l'autoradio : ni appairage, ni site.
-        is GesteAutoradio.OuvrirPortail -> Suite.Portail(g.numero)
+        // Celui de l'interphone passe par le site.
+        is GesteAutoradio.OuvrirPortail -> when {
+            g.numero != work.igor.voiture.portail.PortailVu.INTERPHONE -> Suite.Portail(g.numero)
+            c.appaire -> Suite.PortailInterphone
+            else -> Suite.SansEffet(NON_APPAIRE)
+        }
         is GesteAutoradio.OuvrirApplication -> if (g.id in c.applications) Suite.Application(g.id) else Suite.SansEffet("Cette application n'est pas dans la liste.")
-        GesteAutoradio.OuvrirTelephone -> if (c.appaire) Suite.Telephone else Suite.SansEffet(NON_APPAIRE)
         is GesteAutoradio.Systeme -> Suite.Systeme(g.ecran)
         GesteAutoradio.OublierAppareil -> if (c.appaire) Suite.Oublier else Suite.SansEffet(NON_APPAIRE)
         GesteAutoradio.AncienAccueil -> Suite.AncienAccueil
@@ -169,6 +176,13 @@ object Aiguillage {
         GesteAutoradio.LireMessages -> if (c.appaire) Suite.LireMessages else Suite.SansEffet(NON_APPAIRE)
         is GesteAutoradio.ReponseMessage -> Suite.ReponseMessage(g.oui)
         GesteAutoradio.ArreterMessage -> Suite.ArreterMessage
+        // Un geste sans effet ne coupe pas le tunnel pour rien.
+        is work.igor.voiture.ecrans.GesteTunnel.EnDirect -> when (val s = suit(g.geste, c)) {
+            is Suite.Application, is Suite.Waze -> Suite.Tunnel(g)
+            is Suite.SansEffet -> s
+            else -> Suite.SansEffet("Ce geste n'a pas besoin de quitter le tunnel.")
+        }
+        is work.igor.voiture.ecrans.GesteTunnel -> Suite.Tunnel(g)
     }
 
     /** Un lien de Waze, et rien d'autre : `https://waze.com/ul`, avec ou sans paramètres. */

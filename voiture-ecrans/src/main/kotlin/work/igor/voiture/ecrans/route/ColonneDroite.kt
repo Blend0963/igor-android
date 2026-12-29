@@ -50,11 +50,11 @@ internal fun phraseMessages(n: Int): String {
 }
 
 @Composable
-internal fun ColonneDroite(telephone: TelephoneVu?, reglages: ReglagesAutoradio, geste: (GesteAutoradio) -> Unit, modifier: Modifier = Modifier) {
+internal fun ColonneDroite(telephone: TelephoneVu?, reglages: ReglagesAutoradio, geste: (GesteAutoradio) -> Unit, onMusique: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier, Arrangement.spacedBy(14.dp)) {
         TuileTelephone(telephone, Modifier.fillMaxWidth())
         Messages(telephone, Modifier.fillMaxWidth().weight(1f)) { geste(GesteAutoradio.LireMessages) }
-        Musique(Regles.musique(reglages.musiqueLocale, telephone?.musique), reglages, geste, Modifier.fillMaxWidth())
+        Musique(reglages.musiqueIgor, geste, onMusique, Modifier.fillMaxWidth())
     }
 }
 
@@ -96,14 +96,11 @@ private fun Messages(t: TelephoneVu?, modifier: Modifier, onLire: () -> Unit) {
 private val VIOLET_LECTURE = degradeCss(150f, listOf(Color(0xFFC4A8EE), Color(0xFF9A78D2)))
 
 @Composable
-private fun Musique(m: MusiqueVue?, r: ReglagesAutoradio, geste: (GesteAutoradio) -> Unit, modifier: Modifier) {
+private fun Musique(m: MusiqueVue?, geste: (GesteAutoradio) -> Unit, onMusique: () -> Unit, modifier: Modifier) {
     Column(modifier.bosse().padding(start = 18.dp, end = 18.dp, top = 15.dp, bottom = 17.dp)) {
-        // Sans l'accès aux notifications, la musique de l'autoradio (Deezer…) n'est pas visible : on le dit, et on y mène.
-        if (!r.accesMusique && m?.joue != true) Column(Modifier.fillMaxWidth().touche("Autoriser Igor à voir la musique") { geste(GesteAutoradio.Systeme(EcranSysteme.AccesNotifications)) }) {
+        // La musique de la maison (Music Assistant), jouée ici ; toucher le titre ouvre sa page.
+        Column(Modifier.fillMaxWidth().touche("Ouvrir la musique", onClick = onMusique)) {
             Cap("Musique")
-            Mot("Autoriser Igor à voir la musique ›", 17f, Tons.or, modifier = Modifier.padding(top = 8.dp), lignes = 2)
-        } else {
-            Cap(listOfNotNull("Musique", m?.source?.takeIf { !it.equals("musique", ignoreCase = true) }).joinToString(" · "))
             Mot(m?.titre ?: "Pas de musique", 20f, modifier = Modifier.padding(top = 8.dp))
             if (!m?.artiste.isNullOrBlank()) Mot(m.artiste, 16f, Tons.gris)
         }

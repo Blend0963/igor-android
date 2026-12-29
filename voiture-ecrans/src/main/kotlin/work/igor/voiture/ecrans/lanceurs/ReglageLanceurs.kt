@@ -5,7 +5,6 @@ import work.igor.theme.creux
 import work.igor.theme.verre
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import work.igor.theme.defileEnLigne
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import work.igor.voiture.ecrans.ApplicationVue
 import work.igor.voiture.ecrans.CIBLE
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Entete
@@ -34,15 +31,15 @@ import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.Section
 import work.igor.voiture.ecrans.Texte
 import work.igor.voiture.ecrans.cible
-import work.igor.voiture.ecrans.route.ClavierIgor
-import work.igor.voiture.ecrans.route.EtatClavier
+import work.igor.theme.clavier.ClavierIgor
+import work.igor.theme.clavier.EtatClavier
 import work.igor.voiture.ecrans.route.PictoTrace
-import work.igor.voiture.ecrans.route.Touche
+import work.igor.theme.clavier.Touche
 
 /*
  * Réglages → Lanceurs du bas (croquis 68, écran 8) : la barre telle qu'elle sera (Parler à Igor fixe, six places,
- * Plus), une place choisie avec Avancer, Reculer, Retirer, et dessous les écrans d'Igor et les applications de
- * l'autoradio, filtrés par genre, chacun avec le pictogramme de son genre (aucun logo). Coche verte : déjà dans la
+ * Plus), une place choisie avec Avancer, Reculer, Retirer, et dessous les pages d'Igor (les applications de l'autoradio
+ * sont dans « Plus »). Coche verte : déjà dans la
  * barre. Remplacer : la place choisie, puis un toucher dans la liste. Renommer (le clavier d'Igor) et Pictogramme (ceux
  * d'Igor, jamais un logo) changent ce que la rangée montre pour cette place ; « Rétablir » les remet.
  *
@@ -57,10 +54,9 @@ private const val TRACE_RENOMMER = "M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.3
 private const val TRACE_ORIGINE = "M12.5,8C9.85,8 7.45,9 5.6,10.6L2,7V16H11L7.38,12.38C8.77,11.22 10.54,10.5 12.5,10.5C16.04,10.5 19.05,12.81 20.1,16L22.47,15.22C21.08,11.03 17.15,8 12.5,8Z"
 private const val TRACE_DANS = "M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M10 17L5 12L6.41 10.59L10 14.17L17.59 6.58L19 8L10 17Z"
 
-/** Ce que l'écran garde le temps du réglage : la place choisie et le filtre. */
-class EtatReglageLanceurs(choisie: Int? = null, filtre: FiltreLanceurs = FiltreLanceurs.Tous) {
+/** Ce que l'écran garde le temps du réglage : la place choisie. */
+class EtatReglageLanceurs(choisie: Int? = null) {
     var choisie by mutableStateOf(choisie)
-    var filtre by mutableStateOf(filtre)
     /** Ce qu'on change sur la place choisie (son nom, son pictogramme) ; null : rien. */
     var edition by mutableStateOf<EditionLanceur?>(null)
     /** Le nom en cours de saisie. */
@@ -82,12 +78,12 @@ class EtatReglageLanceurs(choisie: Int? = null, filtre: FiltreLanceurs = FiltreL
 enum class EditionLanceur { Nom, Picto }
 
 /**
- * [barre] : la barre gardée (ou [BarreLanceurs.parDefaut]) ; [onChange] : la nouvelle barre, à garder par l'hôte
+ * [barre] : la barre gardée (ou [BarreLanceurs.DEPART]) ; [onChange] : la nouvelle barre, à garder par l'hôte
  * ([MemoireLanceurs.ecrit] de [BarreLanceurs.ecrit]).
  */
 @Composable
 fun ReglageLanceurs(
-    barre: BarreLanceurs, applications: List<ApplicationVue>, onChange: (BarreLanceurs) -> Unit,
+    barre: BarreLanceurs, onChange: (BarreLanceurs) -> Unit,
     aLArret: Boolean = true, etat: EtatReglageLanceurs = remember { EtatReglageLanceurs() }, modifier: Modifier = Modifier,
 ) {
     val choisie = etat.choisie?.takeIf { it in 0 until BarreLanceurs.PLACES && aLArret }
@@ -97,7 +93,7 @@ fun ReglageLanceurs(
             val m = Modifier.weight(1f).fillMaxHeight()
             TuileLanceur("Parler à Igor", null, m, oeil = true, detail = "fixe")
             for (i in 0 until BarreLanceurs.PLACES) {
-                val v = barre.places[i]?.let { barre.vu(it, applications) }
+                val v = barre.places[i]?.let(barre::vu)
                 val toucher = { etat.choisit(if (choisie == i) null else i) }
                 if (v == null) TuileLanceur("vide", null, m, actif = aLArret, choisie = choisie == i, vide = true, onClick = toucher)
                 else TuileLanceur(v.nom, traceLanceur(v), m, actif = aLArret, choisie = choisie == i, onClick = toucher)
@@ -109,7 +105,7 @@ fun ReglageLanceurs(
                 !aLArret -> Texte("Réglable à l'arrêt : la barre reste telle quelle en roulant.", 15, Couleurs.ambre, lignes = 2)
                 choisie == null -> Texte("Touchez une place pour l'avancer, la reculer, la vider ou la remplacer.", 15, Couleurs.pale, lignes = 2)
                 else -> {
-                    val nom = barre.places[choisie]?.let { barre.vu(it, applications)?.nom } ?: "Place ${choisie + 1} (vide)"
+                    val nom = barre.places[choisie]?.let { barre.vu(it).nom } ?: "Place ${choisie + 1} (vide)"
                     Texte("$nom :", 15, lignes = 1)
                     Action("Avancer", TRACE_AVANCER, actif = choisie > 0) { onChange(barre.avance(choisie)); etat.choisit(choisie - 1) }
                     Action("Reculer", TRACE_RECULER, actif = choisie < BarreLanceurs.PLACES - 1) { onChange(barre.recule(choisie)); etat.choisit(choisie + 1) }
@@ -120,10 +116,10 @@ fun ReglageLanceurs(
         }
         val lanceur = choisie?.let { barre.places[it] }
         if (choisie != null && lanceur != null) {
-            val vu = barre.vu(lanceur, applications)
+            val vu = barre.vu(lanceur)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(CIBLE), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action("Renommer", TRACE_RENOMMER, Couleurs.cyan) { etat.renomme(vu?.nom.orEmpty()) }
-                Action("Pictogramme", vu?.let(::traceLanceur) ?: Icone.Application.trace, Couleurs.cyan) { etat.edition = EditionLanceur.Picto }
+                Action("Renommer", TRACE_RENOMMER, Couleurs.cyan) { etat.renomme(vu.nom) }
+                Action("Pictogramme", traceLanceur(vu), Couleurs.cyan) { etat.edition = EditionLanceur.Picto }
                 Action("Rétablir", TRACE_ORIGINE, actif = barre.perso[lanceur] != null) { onChange(barre.retablit(choisie)); etat.edition = null }
             }
             when (etat.edition) {
@@ -161,16 +157,12 @@ fun ReglageLanceurs(
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Section("Écrans d'Igor et applications de l'autoradio", Modifier.padding(end = 10.dp))
+            Section("Pages d'Igor", Modifier.padding(end = 10.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp).defileEnLigne(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (f in Catalogue.filtres(applications)) Filtre(f.nom, f == etat.filtre) { etat.filtre = f }
-        }
-        val entrees = Catalogue.entrees(applications, etat.filtre)
         Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (rang in entrees.chunked(3)) {
+            for (rang in EcranLanceur.entries.map { LanceurVu(it, it.nom) }.chunked(3)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (v in rang) Entree(v, barre.ou(v.lanceur) >= 0, aLArret, Modifier.weight(1f)) { onChange(barre.touche(v.lanceur, choisie)) }
+                    for (v in rang) Entree(v, barre.ou(v.ecran) >= 0, aLArret, Modifier.weight(1f)) { onChange(barre.touche(v.ecran, choisie)) }
                     repeat(3 - rang.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -193,15 +185,6 @@ private fun Action(nom: String, trace: String, k: Color = Couleurs.texte, actif:
 }
 
 @Composable
-private fun Filtre(nom: String, choisi: Boolean, onClick: () -> Unit) {
-    val forme = RoundedCornerShape(12.dp)
-    Row(
-        Modifier.height(CIBLE).widthIn(min = CIBLE).verre(12.dp, allume = if (choisi) Couleurs.cyan else null).cible(nom, onClick = onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-    ) { Texte(nom, 15, if (choisi) Couleurs.cyan else Couleurs.texte, lignes = 1) }
-}
-
-@Composable
 private fun Entree(v: LanceurVu, dans: Boolean, actif: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val forme = RoundedCornerShape(14.dp)
     Row(
@@ -209,10 +192,7 @@ private fun Entree(v: LanceurVu, dans: Boolean, actif: Boolean, modifier: Modifi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PictoTrace(traceLanceur(v), Couleurs.pale, 22.dp, Modifier.padding(end = 10.dp))
-        Column(Modifier.weight(1f)) {
-            Texte(v.nom, 16, lignes = 1)
-            Texte(Catalogue.mot(v.genre), 12, Couleurs.sourd, lignes = 1)
-        }
+        Texte(v.nom, 16, lignes = 1, modifier = Modifier.weight(1f))
         PictoTrace(if (dans) TRACE_DANS else TRACE_AJOUTER, if (dans) Couleurs.vert else Couleurs.cyan, 22.dp)
     }
 }

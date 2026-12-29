@@ -41,6 +41,8 @@ object Notices {
     /** La montée en voiture : « Allumer le Bluetooth » et « Téléphone non connecté » (MonteeLink). */
     const val MONTEE_CONNEXION_ID = 42
     const val MONTEE_ALLUMER_ID = 43
+    /** « Afficher le GPS » : dans la voiture, le téléphone pas sur le socle (SocleLink). */
+    const val CARTE_VOITURE_ID = 48
     /** « La maison répond de nouveau » (lot 2, point 8) : discrète, effacée d'elle-même. */
     const val MAISON_REVENUE_ID = 44
     /** La maison qui écoute (maison/) : Igor en sourdine, le mode invité, l'alarme de la maison. */

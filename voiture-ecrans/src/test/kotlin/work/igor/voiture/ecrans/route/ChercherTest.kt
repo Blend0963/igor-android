@@ -1,5 +1,8 @@
 package work.igor.voiture.ecrans.route
 
+import work.igor.theme.clavier.EtatClavier
+import work.igor.theme.clavier.PageClavier
+import work.igor.theme.clavier.Touche
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

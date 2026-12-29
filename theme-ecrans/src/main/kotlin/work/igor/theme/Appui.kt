@@ -1,5 +1,6 @@
 package work.igor.theme
 
+import work.igor.theme.clavier.SaisieIgor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
@@ -256,8 +257,8 @@ internal class PieceNoeud(private var appui: PartAppui?, var lueur: (DrawScope.(
 
 /**
  * Le socle d'une application d'Igor : ce qui vaut pour tous ses écrans, posé une fois autour du contenu de chaque
- * activité. L'appui ([AppuiIgor]) et les lueurs vivantes du fond ([FondVivant]) ; les fenêtres et les feuilles ouvertes
+ * activité. L'appui ([AppuiIgor]) et les lueurs vivantes du fond ([FondVivant]), le clavier d'Igor ([SaisieIgor]) ; les fenêtres et les feuilles ouvertes
  * dedans en héritent.
  */
 @Composable
-fun SocleIgor(contenu: @Composable () -> Unit) = CompositionLocalProvider(LocalIndication provides AppuiIgor) { FondVivant(contenu) }
+fun SocleIgor(contenu: @Composable () -> Unit) = CompositionLocalProvider(LocalIndication provides AppuiIgor) { FondVivant { SaisieIgor(contenu) } }

@@ -5,91 +5,62 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import work.igor.voiture.ecrans.ApplicationVue
-import work.igor.voiture.ecrans.GenreApplication
+import work.igor.voiture.ecrans.lanceurs.EcranLanceur.Carnet
+import work.igor.voiture.ecrans.lanceurs.EcranLanceur.Chercher
+import work.igor.voiture.ecrans.lanceurs.EcranLanceur.Musique
+import work.igor.voiture.ecrans.lanceurs.EcranLanceur.Stations
+import work.igor.voiture.ecrans.lanceurs.EcranLanceur.Telephone
 
+/** La barre du bas : des pages d'Igor seulement, les applications sont dans « Plus » (demande du 29 décembre). */
 class BarreLanceursTest {
-    private val nav = ApplicationVue("org.exemple.nav", "Navigation", GenreApplication.Navigation, raccourci = true)
-    private val musique = ApplicationVue("org.exemple.musique", "Musique", GenreApplication.Musique, raccourci = true)
-    private val radio = ApplicationVue("org.exemple.radio", "Radio", GenreApplication.Radio, raccourci = true)
-    private val video = ApplicationVue("org.exemple.video", "Vidéo", GenreApplication.Video)
-    private val apps = listOf(nav, musique, radio, video)
-
-    private val tel = Lanceur.Ecran(EcranLanceur.Telephone)
-    private fun a(x: ApplicationVue) = Lanceur.Application(x.id)
-
-    @Test fun `par defaut - le telephone puis les raccourcis, comme avant`() {
-        val b = BarreLanceurs.parDefaut(apps)
-        assertEquals(listOf(tel, a(nav), a(musique), a(radio), null, null), b.places)
-        // Cinq raccourcis au plus après le téléphone.
-        val beaucoup = List(9) { ApplicationVue("org.x.a$it", "A$it", GenreApplication.Musique, raccourci = true) }
-        assertEquals(6, BarreLanceurs.parDefaut(beaucoup).places.count { it != null })
-    }
+    @Test fun `au depart, le telephone et la musique`() =
+        assertEquals(listOf("Téléphone", "Musique"), BarreLanceurs.DEPART.visibles().map { it.nom })
 
     @Test fun `ecrire puis relire - les places vides restent vides`() {
-        val b = BarreLanceurs(listOf(tel, null, a(nav), null, Lanceur.Ecran(EcranLanceur.Carnet), a(video)))
-        val mot = BarreLanceurs.ecrit(b)
-        assertEquals("2;e:telephone;;a:org.exemple.nav;;e:carnet;a:org.exemple.video", mot)
-        assertEquals(b, BarreLanceurs.lit(mot))
+        val b = BarreLanceurs(listOf(Telephone, null, Musique, null, Carnet, null))
+        assertEquals("3;e:telephone;;e:musique;;e:carnet;", BarreLanceurs.ecrit(b))
+        assertEquals(b, BarreLanceurs.lit(BarreLanceurs.ecrit(b)))
     }
 
-    @Test fun `relire un texte abime - rien de dangereux, rien en double, toujours 6 places`() {
-        assertNull(BarreLanceurs.lit(null))
-        assertNull(BarreLanceurs.lit(""))
-        assertNull(BarreLanceurs.lit("3;e:telephone"))
-        val b = BarreLanceurs.lit("1;e:telephone;e:telephone;a:../../etc;x:y;a:org.ok.app;e:inconnu;a:org.ok.app;e:carnet")!!
-        assertEquals(listOf(tel, null, null, null, Lanceur.Application("org.ok.app"), null), b.places)
-        assertEquals(6, BarreLanceurs.lit("1;e:carnet")!!.places.size)
+    @Test fun `une barre d'avant perd ses applications et gagne la musique`() {
+        assertEquals(listOf(Telephone, Musique, Carnet, null, null, null), BarreLanceurs.lit("2;e:telephone;a:org.exemple.nav;a:org.exemple.musique|Deezer|note;e:carnet;;")!!.places)
+        assertEquals(BarreLanceurs.DEPART.places, BarreLanceurs.lit("1;a:org.exemple.nav;;;;;")!!.places)
+        // La musique retirée depuis : elle ne revient pas.
+        assertEquals(listOf(Telephone, null, null, null, null, null), BarreLanceurs.lit("3;e:telephone;;;;;")!!.places)
+    }
+
+    @Test fun `relire un texte abime - rien en double, toujours 6 places`() {
+        assertNull(BarreLanceurs.lit(null)); assertNull(BarreLanceurs.lit("")); assertNull(BarreLanceurs.lit("4;e:telephone"))
+        assertEquals(listOf(Telephone, null, null, null, null, null), BarreLanceurs.lit("3;e:telephone;e:telephone;a:org.ok.app;x:y;e:inconnu;;e:carnet")!!.places)
+        assertEquals(6, BarreLanceurs.lit("3;e:carnet")!!.places.size)
     }
 
     @Test fun `ajouter - a la premiere place vide, jamais en double, rien si c'est plein`() {
-        val b = BarreLanceurs(listOf(tel, null, a(nav), null, null, null))
-        val b2 = b.ajoute(a(video))
-        assertEquals(a(video), b2.places[1])
-        assertSame(b2, b2.ajoute(a(video)))
-        val pleine = BarreLanceurs(List(6) { Lanceur.Application("org.x.a$it") })
+        val b = BarreLanceurs(listOf(Telephone, null, Musique, null, null, null)).ajoute(Carnet)
+        assertEquals(Carnet, b.places[1])
+        assertSame(b, b.ajoute(Carnet))
+        val pleine = BarreLanceurs(EcranLanceur.entries.take(6))
         assertTrue(pleine.pleine)
-        assertSame(pleine, pleine.ajoute(a(video)))
+        assertSame(pleine, pleine.ajoute(EcranLanceur.entries[6]))
     }
 
-    @Test fun `mettre a une place - remplace, et quitte son ancienne place`() {
-        val b = BarreLanceurs(listOf(tel, a(nav), a(musique), null, null, null))
-        assertEquals(listOf(tel, a(video), a(musique), null, null, null), b.place(1, a(video)).places)
-        assertEquals(listOf(tel, null, a(musique), a(nav), null, null), b.place(3, a(nav)).places)
-        assertSame(b, b.place(9, a(video)))
-    }
-
-    @Test fun `avancer, reculer, retirer`() {
-        val b = BarreLanceurs(listOf(tel, a(nav), a(musique), null, null, null))
-        assertEquals(listOf(a(nav), tel, a(musique), null, null, null), b.avance(1).places)
+    @Test fun `mettre a une place, avancer, reculer, retirer`() {
+        val b = BarreLanceurs(listOf(Telephone, Musique, Carnet, null, null, null))
+        assertEquals(listOf(Telephone, Stations, Carnet, null, null, null), b.place(1, Stations).places)
+        assertEquals(listOf(Telephone, null, Carnet, Musique, null, null), b.place(3, Musique).places)
+        assertSame(b, b.place(9, Stations))
+        assertEquals(listOf(Musique, Telephone, Carnet, null, null, null), b.avance(1).places)
         assertSame(b, b.avance(0))
-        assertEquals(listOf(tel, a(musique), a(nav), null, null, null), b.recule(1).places)
+        assertEquals(listOf(Telephone, Carnet, Musique, null, null, null), b.recule(1).places)
         assertSame(b, b.recule(5))
-        assertEquals(listOf(tel, null, a(musique), null, null, null), b.retire(1).places)
-        assertEquals(1, b.ou(a(nav)))
-        assertEquals(-1, b.ou(a(video)))
+        assertEquals(listOf(Telephone, null, Carnet, null, null, null), b.retire(1).places)
+        assertEquals(1, b.ou(Musique)); assertEquals(-1, b.ou(Stations))
     }
 
-    @Test fun `un toucher dans le catalogue - remplace la place choisie, sinon ajoute ou retire`() {
-        val b = BarreLanceurs(listOf(tel, a(nav), null, null, null, null))
-        assertEquals(listOf(tel, a(video), null, null, null, null), b.touche(a(video), choisie = 1).places)
-        assertEquals(listOf(tel, a(nav), a(video), null, null, null), b.touche(a(video), choisie = null).places)
-        assertEquals(listOf(tel, null, null, null, null, null), b.touche(a(nav), choisie = null).places)
-    }
-
-    @Test fun `ce qui se montre sur Route - les places vides et les applications desinstallees disparaissent`() {
-        val b = BarreLanceurs(listOf(tel, null, a(nav), Lanceur.Application("org.partie.app"), null, a(video)))
-        val v = b.visibles(apps)
-        assertEquals(listOf("Téléphone", "Navigation", "Vidéo"), v.map { it.nom })
-        assertEquals(GenreApplication.Video, v.last().genre)
-    }
-
-    @Test fun `le catalogue - les ecrans d'Igor puis les applications, filtrees par genre`() {
-        val tout = Catalogue.entrees(apps, FiltreLanceurs.Tous)
-        assertEquals(EcranLanceur.entries.size + apps.size, tout.size)
-        assertEquals(listOf("Musique", "Radio"), Catalogue.entrees(apps, FiltreLanceurs.Musique).map { it.nom })
-        assertTrue(Catalogue.entrees(apps, FiltreLanceurs.Igor).all { it.lanceur is Lanceur.Ecran })
-        // Les filtres sans aucune application ne sont pas proposés.
-        assertEquals(listOf(FiltreLanceurs.Tous, FiltreLanceurs.Igor, FiltreLanceurs.Musique, FiltreLanceurs.Navigation, FiltreLanceurs.Video), Catalogue.filtres(apps))
+    @Test fun `un toucher dans la liste - remplace la place choisie, sinon ajoute ou retire`() {
+        val b = BarreLanceurs(listOf(Telephone, Musique, null, null, null, null))
+        assertEquals(listOf(Telephone, Chercher, null, null, null, null), b.touche(Chercher, choisie = 1).places)
+        assertEquals(listOf(Telephone, Musique, Chercher, null, null, null), b.touche(Chercher, choisie = null).places)
+        assertEquals(listOf(Telephone, null, null, null, null, null), b.touche(Musique, choisie = null).places)
     }
 }

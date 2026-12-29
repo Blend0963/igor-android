@@ -86,6 +86,7 @@ private fun Pages(v: Vue, page: PageReglages) {
                 PageReglages.Journal -> Journal(v)
                 PageReglages.Gps -> Gps(v)
                 PageReglages.Igor -> Igor(v)
+                PageReglages.Tunnel -> PageTunnel(v)
                 PageReglages.Demarrage -> Demarrage(v)
                 PageReglages.CetEcran -> CetEcran(v)
                 PageReglages.APropos -> APropos(v)
@@ -119,6 +120,7 @@ private fun Accueil(v: Vue) {
         }
         Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(16.dp)) {
             val m = Modifier.weight(1f).fillMaxHeight()
+            Porte("Tunnel", Trait.Tunnel, m) { v.etat.ouvre(PageReglages.Tunnel) }
             Porte("Démarrage", Trait.Relire, m) { v.etat.ouvre(PageReglages.Demarrage) }
             Porte("Cet écran", Trait.Ecran, m) { v.etat.ouvre(PageReglages.CetEcran) }
             Porte("Journal", Trait.Liste, m) { v.etat.ouvre(PageReglages.Journal) }
@@ -193,6 +195,7 @@ private fun Liste(v: Vue, page: PageReglages) {
         Entree(PageReglages.Journal, Icone.Journal),
     ) else listOf(
         Entree(PageReglages.Obd, Icone.Liaison), Entree(PageReglages.Gps, Icone.Gps), Entree(PageReglages.Igor, null),
+        Entree(PageReglages.Tunnel, Icone.Verrou, v.reglages.tunnel.etat.let { if (it == work.igor.voiture.tunnel.EtatTunnel.Connecte) "relié" else "" }),
         Entree(PageReglages.Demarrage, Icone.Demarrage), Entree(PageReglages.CetEcran, Icone.Ecran), Entree(PageReglages.APropos, Icone.Info),
     )
     val parent = page.parent ?: PageReglages.Accueil
@@ -517,6 +520,8 @@ private fun Igor(v: Vue) {
         LigneInterrupteur("Piloter Deezer (à essayer)", v.allume(Interrupteur.PiloterDeezer), "Igor commande Deezer ; par l'accès aux notifications") {
             v.geste(GesteAutoradio.Regler(Interrupteur.PiloterDeezer, it))
         }
+        Filet()
+        Ligne("Accès aux notifications", "Android ›", detail = "pour voir la musique des autres applications", onClick = { v.geste(GesteAutoradio.Systeme(EcranSysteme.AccesNotifications)) })
         Filet()
         Ligne("Voix d'Igor", v.reglages.sensibilite.nom.lowercase() + " ›", onClick = { v.etat.ouvre(PageReglages.Voix) })
         Filet()

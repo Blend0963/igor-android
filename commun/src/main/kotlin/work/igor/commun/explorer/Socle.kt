@@ -296,22 +296,27 @@ object SocleTrajets {
 }
 
 /**
- * Le socle (croquis 153) : le téléphone posé en charge pendant qu'il est connecté au Bluetooth de la voiture. Il ne fait
+ * Le socle (croquis 153) : le téléphone posé sur le chargeur sans fil pendant qu'il est connecté au Bluetooth de la voiture.
+ * Un câble ne compte pas : brancher le téléphone n'ouvre pas la carte. Il ne fait
  * que basculer l'écran vers la carte (Explorer en mode trajet), une fois par pose ; il ne calcule rien et n'allume pas
  * le GPS (c'est le Bluetooth qui le fait).
  */
 class PoseSocle {
     private var pose = false
 
-    /** Vrai seulement au moment où le téléphone est posé (la charge et le Bluetooth réunis, et ils ne l'étaient pas). */
-    fun etat(charge: Boolean, voiture: Boolean): Boolean {
+    /** Vrai seulement au moment où le téléphone est posé (le chargeur sans fil et le Bluetooth réunis, et ils ne l'étaient pas). */
+    fun etat(surSocle: Boolean, voiture: Boolean): Boolean {
         val avant = pose
-        pose = charge && voiture
+        pose = surSocle && voiture
         return pose && !avant
     }
 }
 
 object Socle {
+    /** Dans la voiture, le téléphone pas sur le socle : la carte ne s'ouvre pas d'elle-même, elle est proposée. */
+    const val CARTE_TITRE = "Afficher le GPS"
+    const val CARTE_TEXTE = "Touchez cette notification, ou posez le téléphone sur le socle."
+
     fun notification(distanceM: Double, dureeMs: Long): String = "Trajet en cours · ${Formats.distance(distanceM)} · ${Formats.duree(dureeMs / 1000.0)}"
 
     /**

@@ -47,11 +47,9 @@ class AiguillageTest {
         sansEffet(GesteAutoradio.EnvoyerMaintenant, seul)
         // La musique peut jouer sur l'autoradio même : suivie sans appairage (Autoradio choisit la session)
         assertEquals(Suite.Musique(CommandeMusique.Suivant), Aiguillage.suit(GesteAutoradio.Musique(CommandeMusique.Suivant), seul))
-        sansEffet(GesteAutoradio.OuvrirTelephone, seul)
         sansEffet(GesteAutoradio.OublierAppareil, seul)
         assertEquals(Suite.Envoyer, Aiguillage.suit(GesteAutoradio.EnvoyerMaintenant, c))
         assertEquals(Suite.Musique(CommandeMusique.Suivant), Aiguillage.suit(GesteAutoradio.Musique(CommandeMusique.Suivant), c))
-        assertEquals(Suite.Telephone, Aiguillage.suit(GesteAutoradio.OuvrirTelephone, c))
         assertEquals(Suite.Oublier, Aiguillage.suit(GesteAutoradio.OublierAppareil, c))
     }
 
@@ -151,8 +149,14 @@ class AiguillageTest {
         assertEquals(Suite.Portail(2), Aiguillage.suit(GesteAutoradio.OuvrirPortail(2), Contexte(false, emptySet(), false, emptySet(), emptySet(), emptySet())))
     }
 
+    @Test fun `le portail de l'interphone passe par le site, donc demande l'appairage`() {
+        val g = GesteAutoradio.OuvrirPortail(work.igor.voiture.portail.PortailVu.INTERPHONE, "La cour")
+        assertEquals(Suite.PortailInterphone, Aiguillage.suit(g, c))
+        assertTrue(Aiguillage.suit(g, c.copy(appaire = false)) is Suite.SansEffet)
+    }
+
     @Test fun `les reglages de la route, lanceurs, voix, Igor, rapports, carburant`() {
-        val barre = work.igor.voiture.ecrans.lanceurs.BarreLanceurs.parDefaut(emptyList())
+        val barre = work.igor.voiture.ecrans.lanceurs.BarreLanceurs.DEPART
         assertEquals(Suite.Lanceurs(barre), Aiguillage.suit(GesteAutoradio.Lanceurs(barre), c))
         val s = work.igor.voiture.ecrans.parler.Sensibilite.PlusSensible
         assertEquals(Suite.Sensibilite(s), Aiguillage.suit(GesteAutoradio.ReglerSensibilite(s), c))
@@ -164,5 +168,10 @@ class AiguillageTest {
         assertEquals(Suite.OublierRapports, Aiguillage.suit(GesteAutoradio.OublierRapports, c))
         val k = work.igor.voiture.ecrans.route.Carburant.Gazole
         assertEquals(Suite.Carburant(k), Aiguillage.suit(GesteAutoradio.ChoisirCarburant(k), c))
+    }
+
+    @Test fun `les gestes du tunnel passent sans appairage, et ouvrir en direct verifie d'abord ce qu'on ouvre`() {
+        assertEquals(Suite.Tunnel(work.igor.voiture.ecrans.GesteTunnel.Reprendre), Aiguillage.suit(work.igor.voiture.ecrans.GesteTunnel.Reprendre, c.copy(appaire = false)))
+        sansEffet(work.igor.voiture.ecrans.GesteTunnel.EnDirect(GesteAutoradio.OuvrirApplication("org.inconnue")))
     }
 }

@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.clavier.auDessusDuClavier
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
@@ -117,15 +118,24 @@ fun HoteAutoradio(
             etat.refus = null
         }
     }
+    val recouvert = etat.parler || message != null || route.encartReprise != null
+    LaunchedEffect(etat.confirmation, recouvert) {
+        val c = etat.confirmation
+        if (c?.passagere == true) {
+            if (!recouvert) delay(Confirmation.PASSAGERE_MS)
+            if (etat.confirmation === c) etat.annule()
+        }
+    }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
         BackHandler(enabled = message != null) { portes.geste(GesteAutoradio.ArreterMessage) }
-        BackHandler(enabled = message == null && (etat.parler || etat.chercher != null || etat.stations != null || etat.surLeTrajet != null || etat.etapes || etat.confirmation != null || etat.plus || etat.onglet != Onglet.Route)) { etat.retour() }
+        BackHandler(enabled = message == null && etat.aRefermer) { etat.retour() }
     }
 
-    val vue = Vue(voiture, lien, carnet, telephone, reglages, maintenant, zone, etat) { g -> etat.demande(g, voiture)?.let(portes::geste) }
+    val vue = Vue(voiture, lien, carnet, telephone, reglages, maintenant, zone, etat) { g -> etat.demande(g, voiture, reglages)?.let(portes::geste) }
     // Croquis 201 : « Parler à Igor » étire la pilule rouge sur la barre du bas ; rien d'autre ne bouge à l'écran.
     val reduits = work.igor.theme.animationsReduites()
     val enGuidage = guide(route)
+    var largeurParler by remember { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
     var motParler by remember { mutableStateOf<String?>(null) }
     // Les lanceurs reviennent dès que la barre de la voix commence à rentrer dans sa pilule.
     var rentre by remember { mutableStateOf(false) }
@@ -147,17 +157,16 @@ fun HoteAutoradio(
     val auDepart = remember { etat.fenetresOuvertes() }
     val leve: @Composable (Any) -> Modifier = { f -> fenetreQuiSeLeve(posee = reduits || auDepart.any { it === f }) }
     val horsLigne = route.horsLigne != null || lien != EtatLien.EnDirect
-    val applications = reglages.applications
-    val lanceurs = remember(reglages.lanceurs, applications) { (reglages.lanceurs ?: BarreLanceurs.parDefaut(applications)).visibles(applications) }
+    val lanceurs = remember(reglages.lanceurs) { (reglages.lanceurs ?: BarreLanceurs.DEPART).visibles() }
     // La barre du bas est là sur les cinq onglets ; « Plus » et les pages des Réglages prennent toute la hauteur, comme avant.
     val barre = !etat.plus && !(etat.onglet == Onglet.Reglages && etat.page != PageReglages.Accueil)
     Planche {
       LueursDuFond(LueurAutoradio.voulue(LueurAutoradio.couleur(etat.onglet, etat.plus, route.milieu.milieu, route.guidage.etat, route.guidage.etape != null, route.igor.bandeauRougi)), null)
-      CompositionLocalProvider(LocalContexteEcoute provides contexte, LocalMotParler provides motParler) {
+      CompositionLocalProvider(LocalContexteEcoute provides contexte, LocalMotParler provides motParler, LocalLargeurParler provides largeurParler) {
         Box(Modifier.fillMaxSize().gardePourFlou(fondFlou)) {
         // La page commence sous la tête et va jusqu'au bas de l'écran ; elle se retire elle-même de ses bords ([corps]).
         // Rien ne la coupe en haut ni en bas : ses ombres passent sous la tête et sous la barre.
-        Box(Modifier.fillMaxSize().padding(top = HAUTEUR_TETE)) {
+        Box(Modifier.fillMaxSize().padding(top = HAUTEUR_TETE).auDessusDuClavier()) {
             if (etat.plus) CotesAnciennes { EcranPlus(vue) }
             else PagesOnglets(vue, route, chercheur = portes.geo, trajets = trajets, lisTrajets = portes::lisTrajets)
         }
@@ -165,10 +174,10 @@ fun HoteAutoradio(
         if (barre) BarreBas(
             lanceurs, onLanceur = { lance(vue, route, it) }, onParler = { etat.parler = true }, onPlus = { etat.plus = true },
             parlerActif = !horsLigne, partie = etat.parler && !rentre, reduits = reduits,
-            portails = reglages.portails,
+            portails = reglages.portails, onPilule = { largeurParler = it },
             // Rien ne doit pouvoir ouvrir le portail à travers une fenêtre ou une question posée par-dessus la barre.
             portailActif = etat.fenetresOuvertes().isEmpty() && !etat.parler && etat.confirmation == null && etat.refus == null && route.encartReprise == null && message == null,
-            onPortail = { vue.geste(GesteAutoradio.OuvrirPortail(it)) },
+            onPortail = { vue.geste(GesteAutoradio.OuvrirPortail(it.numero, it.nom)) },
             modifier = Modifier.align(Alignment.BottomCenter).padding(start = MARGE_BARRE, end = MARGE_BARRE, bottom = 12.dp),
         )
         CotesAnciennes {
@@ -199,6 +208,16 @@ fun HoteAutoradio(
                 )
             }
         }
+        etat.musique?.let { m ->
+            Box(Modifier.fillMaxSize().then(leve(m)).arreteToucher().fondIgor(autoradio = true)) {
+                work.igor.voiture.ecrans.musique.PageMusique(m, portes.musique, horsLigne = reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct || lien != EtatLien.EnDirect, onFerme = { etat.fermeFenetres() }, horloge = horloge)
+            }
+        }
+        etat.appels?.let { t ->
+            Box(Modifier.fillMaxSize().then(leve(t)).arreteToucher().fondIgor(autoradio = true)) {
+                work.igor.voiture.ecrans.telephone.PageTelephone(t, portes.appels, horsLigne = reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct || lien != EtatLien.EnDirect, zone = zone.toZoneId(), onFerme = { etat.fermeFenetres() })
+            }
+        }
         if (etat.etapes) {
             Box(Modifier.fillMaxSize().then(leve(etat.fenetreEtapes)).arreteToucher().fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreEtapes(
@@ -213,7 +232,7 @@ fun HoteAutoradio(
         CotesAnciennes {
         CompositionLocalProvider(LocalFondFlou provides fondFlou) { etat.refus?.let { Refus(it) { etat.refus = null } } }
         etat.confirmation?.let { c ->
-            Confirme(c, onNon = { etat.annule() }, onOui = { etat.confirme(voiture, horloge())?.let(portes::geste) })
+            Confirme(c, onNon = { etat.annule() }, onAutre = { etat.prendAutre()?.let(portes::geste) }, onOui = { etat.confirme(voiture, horloge())?.let(portes::geste) })
         }
         // « Reprendre le trajet ? » et le bandeau « Trajet repris » : par-dessus tous les onglets et fenêtres, sous la voix.
         CompositionLocalProvider(LocalFondFlou provides fondFlou) { route.encartReprise?.let { e -> CoucheReprise(e) { portes.geste(GesteAutoradio.Reprise(it)) } } }
@@ -248,7 +267,7 @@ private val NOMBRE_FRISE = Regex("""-?\d+(?:[,.:]\d+)?(?:\s?°C)?""")
 
 /** Le voile sous un panneau : le toucher ferme. */
 @Composable
-private fun Voile(nom: String, onFerme: () -> Unit) {
+internal fun Voile(nom: String, onFerme: () -> Unit) {
     Box(
         Modifier.fillMaxSize().background(Couleurs.voile)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = nom, role = Role.Button, onClick = onFerme),
@@ -256,7 +275,7 @@ private fun Voile(nom: String, onFerme: () -> Unit) {
 }
 
 @Composable
-private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
+private fun Confirme(c: Confirmation, onNon: () -> Unit, onAutre: () -> Unit, onOui: () -> Unit) {
     Voile("Annuler", onNon)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.width(540.dp).relief(22.dp).padding(24.dp)) {
@@ -264,9 +283,10 @@ private fun Confirme(c: Confirmation, onNon: () -> Unit, onOui: () -> Unit) {
             Texte(c.detail, 16, Couleurs.pale, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Bouton("Annuler", modifier = Modifier.weight(1f).height(CIBLE + 8.dp), onClick = onNon)
-                val k: Color = if (c.geste is GesteAutoradio.Carnet || c.geste is GesteAutoradio.RecalerKm) Couleurs.vert else Couleurs.rouge
+                val k: Color = if (c.geste is GesteAutoradio.Carnet || c.geste is GesteAutoradio.RecalerKm) Couleurs.vert else if (c.geste is GesteTunnel && c.geste != GesteTunnel.Oublier) Couleurs.ambre else Couleurs.rouge
                 Bouton(c.bouton, k = k, modifier = Modifier.weight(1f).height(CIBLE + 8.dp), onClick = onOui)
             }
+            c.autre?.let { Bouton(it.mot, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(CIBLE + 8.dp), onClick = onAutre) }
         }
     }
 }

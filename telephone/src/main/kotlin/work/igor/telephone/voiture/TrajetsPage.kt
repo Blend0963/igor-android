@@ -1,5 +1,6 @@
 package work.igor.telephone.voiture
 
+import work.igor.theme.clavier.auDessusDuClavier
 import work.igor.theme.ListeSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -121,7 +121,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null)
     }
     BackHandler { when { plein -> plein = false; fiche != null -> fiche = null; else -> onRetour() } }
 
-    Box(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().imePadding()) {
+    Box(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().auDessusDuClavier()) {
         Column(Modifier.fillMaxSize().widthIn(max = READING).align(Alignment.TopCenter)) {
             EnteteCoeur("Trajets en voiture", onRetour) {
                 Text("Plein fait", style = txt.copy(fontSize = 14.sp, color = IgorColors.vert), maxLines = 1,

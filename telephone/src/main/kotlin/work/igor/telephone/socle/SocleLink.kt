@@ -13,7 +13,6 @@ import android.content.IntentFilter
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -61,12 +60,13 @@ import java.lang.ref.WeakReference
  * Le trajet en voiture (conception « socle et mode trajet », § 4 ; croquis 64 ; croquis 153), sur la connexion permanente :
  * le téléphone dans la voiture = connecté à son Bluetooth (l'appareil choisi pour le déclencheur « voiture »), qu'il
  * charge ou non ; réglage « Enregistrer mes trajets en voiture » allumé (par défaut), sur un téléphone seulement.
- * Le socle (la charge pendant que le Bluetooth tient) ne fait que basculer l'écran vers Explorer en mode trajet ([PoseSocle]).
+ * Le socle (le chargeur sans fil pendant que le Bluetooth tient) ne fait que basculer l'écran vers Explorer en mode trajet
+ * ([PoseSocle]). Sans le socle, la carte ne s'ouvre jamais d'elle-même : la notification « Afficher le GPS » la propose.
  *
  * - le trajet s'enregistre : une position par seconde en roulant, 5 m d'écart au moins (Enregistreur, commun),
  *   écrite au fil de l'eau dans un fichier (FileTrajets) ; simplifiée à la fermeture ;
  * - la notification permanente « Trajet en cours · 12 km · 18 min » ; la toucher ouvre Explorer en mode trajet ;
- *   posé sur le socle, Explorer s'ouvre de lui-même si « Afficher par-dessus les autres applications » est accordé ;
+ *   posé sur le socle (et là seulement), Explorer s'ouvre de lui-même si « Afficher par-dessus les autres applications » est accordé ;
  * - fermé après 3 min sans Bluetooth (repris s'il revient avant) ou par « Terminer » ;
  * - envoyé à Igor (POST trips d'igor-geo), gardé jusqu'au « reçu », 30 jours au plus.
  * La logique est dans commun (Socle.kt) et y est essayée ; ici, seulement Android. Fil principal.
@@ -86,7 +86,8 @@ object SocleLink : ConnectionListener {
     private var envoiManque = false
     private val horsLigne get() = !lien || envoiManque
     private var envoi: Job? = null
-    private var charge = false
+    /** Sur le chargeur sans fil. */
+    private var surSocle = false
     /** Connecté au Bluetooth de la voiture. */
     private var voiture = false
     private val lienVoiture = LienVoiture()
@@ -176,8 +177,8 @@ object SocleLink : ConnectionListener {
         @SuppressLint("MissingPermission")
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_POWER_CONNECTED -> { branchement(c); charge = true }
-                Intent.ACTION_POWER_DISCONNECTED -> charge = false
+                Intent.ACTION_POWER_CONNECTED -> branchement(c)
+                Intent.ACTION_POWER_DISCONNECTED -> surSocle = false
                 BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                     @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     val voulu = c.carAddress
@@ -196,7 +197,8 @@ object SocleLink : ConnectionListener {
         // Le moteur coupé (Bluetooth perdu) ou revenu : « Fin de trajet » paraît ou part (croquis 154).
         notifie()
         // Croquis 153 : le socle ne fait que montrer la carte, une fois par pose.
-        if (pose.etat(charge, dansLaVoiture())) ouvreExplorer(c)
+        if (pose.etat(surSocle, dansLaVoiture())) ouvreExplorer(c)
+        if (!dansLaVoiture()) retireCarte(c)
     }
 
     private fun dansLaVoiture() = Socle.dansLaVoiture(voiture)
@@ -210,6 +212,8 @@ object SocleLink : ConnectionListener {
                 val id = TrajetFerme.nouvelId(e.t)
                 f.ouvre(id, e.t)
                 ouvre(c, e.t, emptyList())
+                // Sur le socle, la carte s'ouvre ; sinon elle est proposée, une fois par trajet.
+                if (!surSocle) proposeCarte(c)
             }
             is EvenementSocle.Reprend -> notifie()
             is EvenementSocle.Termine -> {
@@ -309,9 +313,41 @@ object SocleLink : ConnectionListener {
 
     /** Posé sur le socle, « Afficher par-dessus les autres applications » accordé : Explorer s'ouvre seul ; sinon, la notification suffit. */
     private fun ouvreExplorer(c: Context) {
-        if (!work.igor.telephone.Explorer.present(c) || !Settings.canDrawOverlays(c)) return
-        runCatching { c.startActivity(versExplorer(c)) }
+        if (!work.igor.telephone.Explorer.present(c)) return
+        if (Settings.canDrawOverlays(c) && runCatching { c.startActivity(versExplorer(c)) }.isSuccess) retireCarte(c) else proposeCarte(c)
     }
+
+    /**
+     * Le guidage reprend tout seul de retour dans la voiture : sur le socle, la carte s'ouvre ; ailleurs, elle est seulement
+     * proposée. Appelé d'un autre fil que le principal.
+     */
+    fun montreCarte(c: Context) {
+        val app = c.applicationContext
+        android.os.Handler(Looper.getMainLooper()).post { if (MonteeLink.sansFil(app)) ouvreExplorer(app) else proposeCarte(app) }
+    }
+
+    /** « Afficher le GPS » : la toucher ouvre la carte ; elle part avec le Bluetooth de la voiture, ou la carte ouverte par le socle. */
+    private fun proposeCarte(c: Context) {
+        if (!work.igor.telephone.Explorer.present(c)) return
+        val nm = c.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CANAL_CARTE, "Afficher le GPS en voiture", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "À la connexion au Bluetooth de la voiture, quand le téléphone n'est pas sur le socle."
+            setSound(null, null) // un bandeau, sans son
+        })
+        val n = NotificationCompat.Builder(c, CANAL_CARTE)
+            .setSmallIcon(R.drawable.ic_igor)
+            .setContentTitle(Socle.CARTE_TITRE)
+            .setContentText(Socle.CARTE_TEXTE)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(Socle.CARTE_TEXTE))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            .setAutoCancel(true).setOnlyAlertOnce(true)
+            .setContentIntent(PendingIntent.getActivity(c, Notices.CARTE_VOITURE_ID, versExplorer(c), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .build()
+        runCatching { nm.notify(Notices.CARTE_VOITURE_ID, n) }
+    }
+
+    private fun retireCarte(c: Context) { runCatching { c.getSystemService(NotificationManager::class.java).cancel(Notices.CARTE_VOITURE_ID) } }
 
     // --- l'envoi à Igor ---
     private fun envoie() {
@@ -331,16 +367,15 @@ object SocleLink : ConnectionListener {
         }
     }
 
-    /** La charge relue (l'annonce collante de la batterie, le chargeur sans fil compris) ; vrai si elle a changé. */
+    /** Le chargeur sans fil relu ; vrai s'il a changé. */
     private fun branchement(c: Context): Boolean {
-        val branche = runCatching { c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
-            ?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-        val avant = charge
-        charge = branche != 0
-        return avant != charge
+        val avant = surSocle
+        surSocle = MonteeLink.sansFil(c)
+        return avant != surSocle
     }
 
     private const val CANAL = "trajet"
+    private const val CANAL_CARTE = "carte-voiture"
     private const val NOTIF_ID = Notices.SOCLE_ID
     private const val EXPLORER = "work.igor.explorer.ExplorerActivity"
     /** Les mêmes que work.igor.explorer.ecrans.ui.HoteTrajets (le module telephone ne dépend pas d'Explorer). */

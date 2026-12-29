@@ -61,6 +61,18 @@ class SiteClientTest {
         assertTrue(t.sent[1].third["X-Igor-Signature"]!!.isNotBlank())
     }
 
+    @Test fun `le son de l'enceinte est signe pour cette adresse-la, et l'heure du site s'apprend d'un refus`() = runTest {
+        val c = SiteClient(site, signer, ScriptedTransport(), deviceId = "0123456789abcdef01234567", clock = { now })
+        val chemin = "/site/app/musique/enceinte/flux/0123/4096"
+        val avant = c.lectureSignee(chemin)!!
+        assertEquals("https://igor.example$chemin", avant.url)
+        assertEquals("1000000", avant.entetes["X-Igor-Time"])
+        assertFalse(c.apprendHeure("""{"error":"refused"}"""))
+        assertTrue(c.apprendHeure("""{"error":"clock","serverTime":5000000}"""))
+        assertEquals("5000000", c.lectureSignee(chemin)!!.entetes["X-Igor-Time"])
+        assertEquals(null, SiteClient(site, signer, ScriptedTransport(), deviceId = null, clock = { now }).lectureSignee(chemin))
+    }
+
     @Test fun `a phone whose clock is wrong takes the site's time and asks once more`() = runTest {
         val t = ScriptedTransport(401 to """{"error":"clock","serverTime":5000000}""", 200 to """[]""")
         val c = client(t)

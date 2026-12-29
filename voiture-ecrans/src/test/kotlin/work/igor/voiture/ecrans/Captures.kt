@@ -110,12 +110,6 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     /** Le croquis tel quel : contact mis, rien ne tourne, téléphone absent. */
     @Test fun routeContact() { capture(FaussesPortes(Jeu.CONTACT)) }
     @Test fun routeArret() { capture(FaussesPortes(Jeu.ARRET, carnet = null, meteo = null)) }
-    /** Sans l'accès aux notifications de l'autoradio, la tuile musique y mène. */
-    @Test fun routeMusiqueSansAcces() {
-        val r = capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(accesMusique = false)))
-        assertTrue(r.cibles.contains("Autoriser Igor à voir la musique"))
-    }
-    /** La musique de l'autoradio même (elle joue) passe avant celle du téléphone. */
     // ── Les messages du téléphone, lus à voix haute : la carte, puis les étapes du déroulé (jamais le texte du message) ──
     private val qui = "Camille · Messagerie"
     private fun messages(e: work.igor.voiture.ecrans.messages.EtapeMessage?) =
@@ -140,9 +134,21 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun messagesEnvoyer() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Question(qui, work.igor.voiture.ecrans.messages.QuestionMessage.Envoyer))) }
     @Test fun messagesEnvoye() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Fin(qui, "Réponse envoyée.", true))) }
 
-    @Test fun routeMusiqueLocale() {
-        val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(musiqueLocale = MusiqueVue("Lecteur inventé", "Un morceau d'ici", "Un groupe inventé", true))))
-        assertTrue(r.textes.any { it == "Un morceau d'ici" })
+    /** Deux portails et les deux pages d'origine : six boutons de la même taille. */
+    @Test fun routeDeuxPortails() { deuxPortails(work.igor.voiture.portail.EtatPortail.Pret) }
+    /** Un mot long rapetisse au lieu d'être coupé. */
+    @Test fun routePortailSansReponse() { deuxPortails(work.igor.voiture.portail.EtatPortail.SansReponse) }
+    private fun deuxPortails(e: work.igor.voiture.portail.EtatPortail) {
+        val p = { n: Int, nom: String, etat: work.igor.voiture.portail.EtatPortail -> work.igor.voiture.portail.PortailVu(n, nom, etat) }
+        capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = listOf(
+            p(1, "Val-Songe", e), p(work.igor.voiture.portail.PortailVu.INTERPHONE, "Belle-Rive", work.igor.voiture.portail.EtatPortail.Pret),
+        ))))
+    }
+
+    /** La tuile Musique est celle de la maison (Music Assistant), jamais Deezer ni le téléphone. */
+    @Test fun routeMusiqueIgor() {
+        val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(musiqueLocale = MusiqueVue("Lecteur inventé", "Un autre", null, true), musiqueIgor = MusiqueVue("Igor", "Un morceau d'ici", "Un groupe inventé", true))))
+        assertTrue(r.textes.any { "Un morceau d'ici" in it } && r.textes.none { "Un autre" in it })
     }
     /** Le carnet refusé par le site : la raison à la place de « pas encore reçu ». */
     @Test fun routeCarnetRefuse() {
