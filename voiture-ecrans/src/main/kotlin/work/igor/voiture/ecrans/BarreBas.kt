@@ -1,5 +1,6 @@
 package work.igor.voiture.ecrans
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -18,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -50,7 +52,11 @@ internal fun BarreBas(
     lanceurs: List<LanceurVu>, onLanceur: (EcranLanceur) -> Unit, onParler: () -> Unit, onPlus: () -> Unit,
     parlerActif: Boolean, partie: Boolean, reduits: Boolean, modifier: Modifier = Modifier,
     portails: List<PortailVu> = emptyList(), portailActif: Boolean = true, onPortail: (PortailVu) -> Unit = {},
+    /** La largeur de « Parler à Igor » : la barre de la voix en part et y revient. */
+    onPilule: (Dp) -> Unit = {},
 ) {
+    val vus = lanceurs.take(BarreLanceurs.PLACES)
+    val large = portails.size + vus.size + 1 <= TUILES_LARGES
     val part = animateFloatAsState(
         if (partie) 1f else 0f, tween(if (reduits) SpecEcouteAutoradio.REDUIT_MS else SpecEcouteAutoradio.LANCEURS_MS, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)), label = "barre",
     )
@@ -59,37 +65,65 @@ internal fun BarreBas(
             .fillMaxWidth().height(82.dp)
             .drawBehind { ombreCss(Color(0x99000000), 41.dp.toPx(), 0f, 10.dp.toPx(), 26.dp.toPx()) }
             .clip(RoundedCornerShape(41.dp)).drawBehind { drawRect(FOND_BARRE); contour(Color(0x10FFFFFF), 41.dp.toPx()) }
-            .padding(start = 8.dp, end = 14.dp),
+            .padding(start = 8.dp, end = if (large) 8.dp else 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val c = if (parlerActif) Color.White else Couleurs.sourd
+        val densite = LocalDensity.current
         Row(
-            (if (parlerActif) Modifier.pleine(33.dp, ROUGE_PILULE, Color(0x55E84648), 6.dp, 20.dp) else Modifier.voile(33.dp, Color(0x14FFFFFF)))
-                .touche(PARLER, parlerActif && !partie, onParler).height(66.dp).padding(start = 20.dp, end = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+            (if (large) Modifier.weight(1f) else Modifier).onSizeChanged { onPilule(with(densite) { it.width.toDp() }) }.then(if (parlerActif) Modifier.pleine(33.dp, ROUGE_PILULE, Color(0x55E84648), 6.dp, 20.dp) else Modifier.voile(33.dp, Color(0x14FFFFFF)))
+                .touche(PARLER, parlerActif && !partie, onParler).height(66.dp).padding(start = if (large) 12.dp else 20.dp, end = if (large) 12.dp else 28.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, if (large) Alignment.CenterHorizontally else Alignment.Start), verticalAlignment = Alignment.CenterVertically,
         ) {
             Oeil(30.dp, couleur = c, anneau = 3.dp, pupille = 12.dp)
             Mot(LocalMotParler.current ?: PARLER, 19f, c, FontWeight.SemiBold)
         }
-        for (p in portails) androidx.compose.runtime.key(p.numero) { TuilePortail(p, Modifier.weight(1.3f), !partie && portailActif) { onPortail(p) } }
-        for (l in lanceurs.take(BarreLanceurs.PLACES)) TuileBarre(l.nom, traitLanceur(l.ecran), Modifier.weight(1f), !partie, l.picto?.trace) { onLanceur(l.ecran) }
-        TuileBarre("Plus", Trait.Plus, Modifier.weight(1f), !partie, onClick = onPlus)
+        for (p in portails) androidx.compose.runtime.key(p.numero) { TuilePortail(p, Modifier.weight(if (large) 1f else 1.3f), !partie && portailActif, large) { onPortail(p) } }
+        for (l in vus) TuileBarre(l.nom, traitLanceur(l.ecran), Modifier.weight(1f), !partie, large, l.picto?.trace) { onLanceur(l.ecran) }
+        TuileBarre("Plus", Trait.Plus, Modifier.weight(1f), !partie, large, onClick = onPlus)
     }
 }
 
 private val FOND_BARRE = degradeCss(170f, listOf(Color(0xFF3A3A3A), Color(0xFF2C2C2C)))
 internal val ROUGE_PILULE = degradeCss(170f, listOf(Color(0xFFEE4248), Color(0xFFCF2530)))
+private val GRIS_PILULE = degradeCss(170f, listOf(Color(0xFF545454), Color(0xFF424242)))
 internal val GRIS_BARRE = Color(0xFFC9C4BA)
 
+/** Jusqu'à ce nombre de tuiles, chacune a la forme et la taille de « Parler à Igor », en gris ; au-delà, l'icône au-dessus du nom. */
+internal const val TUILES_LARGES = 5
+
 @Composable
-private fun TuileBarre(nom: String, trait: Trait, modifier: Modifier, actif: Boolean, choisi: String? = null, onClick: () -> Unit) {
-    Column(
-        modifier.height(66.dp).clip(RoundedCornerShape(33.dp)).touche(nom, actif, onClick).padding(horizontal = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+private fun TuileBarre(nom: String, trait: Trait, modifier: Modifier, actif: Boolean, large: Boolean, choisi: String? = null, onClick: () -> Unit) {
+    CorpsTuile(large, modifier.height(66.dp).matiereTuile(large).touche(nom, actif, onClick)) {
         // Un pictogramme choisi dans les Réglages (« Lanceurs du bas ») passe avant celui du genre.
-        if (choisi != null) PictoDeTrace(choisi, GRIS_BARRE, 24.dp, trait = 1.8f) else AuTrait(trait, GRIS_BARRE)
-        Mot(nom, 14f, GRIS_BARRE, FontWeight.Medium)
+        val c = if (large) Couleurs.texte else GRIS_BARRE; val taille = if (large) 28.dp else 24.dp
+        if (choisi != null) PictoDeTrace(choisi, c, taille, trait = 1.8f) else AuTrait(trait, c, taille)
+        MotTuile(nom, c, large)
+    }
+}
+
+@Composable
+internal fun Modifier.matiereTuile(large: Boolean): Modifier =
+    if (large) pleine(33.dp, GRIS_PILULE, Color(0x66000000), 6.dp, 16.dp) else clip(RoundedCornerShape(33.dp))
+
+/** L'icône et le nom : côte à côte dans une tuile large, l'un sous l'autre dans une petite. */
+@Composable
+internal fun CorpsTuile(large: Boolean, modifier: Modifier, contenu: @Composable () -> Unit) {
+    if (large) Row(modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { contenu() }
+    else Column(modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { contenu() }
+}
+
+/** Le nom d'une tuile. Large : la taille de « Parler à Igor », un peu moins pour un mot trop long, jamais coupé tant que 14 suffit. */
+@Composable
+internal fun MotTuile(mot: String, couleur: Color, large: Boolean) {
+    if (!large) { Mot(mot, 14f, couleur, FontWeight.Medium); return }
+    val mesure = rememberTextMeasurer()
+    val styles = listOf(19f, 17f, 15.5f, 14f).associateWith { lettres(it, couleur, FontWeight.SemiBold) }
+    BoxWithConstraints {
+        val place = constraints.maxWidth
+        val taille = remember(mot, place) { styles.entries.firstOrNull { mesure.measure(mot, it.value, maxLines = 1, softWrap = false).size.width <= place }?.key ?: 14f }
+        Mot(mot, taille, couleur, FontWeight.SemiBold)
     }
 }
 

@@ -56,7 +56,7 @@ object ReglesTunnel {
 @Composable
 internal fun PageTunnel(v: Vue) {
     val t = v.reglages.tunnel
-    Entete("Tunnel vers la maison", "Igor lance lui-même la liaison WireGuard, au démarrage et à chaque retour du réseau. Tout passe par elle, ou rien.")
+    Entete("Tunnel vers la maison", "Igor lance lui-même la liaison WireGuard, au démarrage et à chaque retour du réseau. Une fois établie, tout passe par elle, ou rien.")
     if (t.etat == EtatTunnel.Absent) {
         Groupe { Ligne("Fichier WireGuard", "à importer ›", detail = "le fichier « .conf » de l'autoradio, copié sur l'appareil ou une clé USB", onClick = { v.geste(GesteTunnel.Importer) }) }
         t.raison?.let { Texte(it, 17, Couleurs.ambre, modifier = Modifier.padding(top = 12.dp, start = 6.dp)) }

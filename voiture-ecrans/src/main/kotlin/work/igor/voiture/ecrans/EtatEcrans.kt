@@ -208,6 +208,9 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         refus = null
     }
 
+    /** Le bouton Retour d'Android a quelque chose à refermer ici ; sinon il quitte Igor. */
+    val aRefermer: Boolean get() = parler || chercher != null || stations != null || surLeTrajet != null || musique != null || appels != null || etapes || confirmation != null || plus || onglet != Onglet.Route
+
     /** Le retour d'Android : ferme ce qui est ouvert, remonte d'un cran ; false : plus rien à fermer (on est sur Route). */
     fun retour(): Boolean {
         when {

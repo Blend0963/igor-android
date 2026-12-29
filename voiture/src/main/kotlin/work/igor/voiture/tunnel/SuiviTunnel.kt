@@ -107,6 +107,18 @@ class SuiviTunnel {
     private fun remet() { essais = 0; dernierEssai = null; heureDepuis = null }
 
     companion object {
+        /** Ce qui est gardé en « Direct » : le démarrage de l'appareil, et la dernière fois que l'écran était allumé. */
+        fun gardeDirect(demarrage: String, maintenant: Long) = "$demarrage;$maintenant"
+
+        /**
+         * Igor relancé : « Direct » tient encore si c'est le même démarrage et que l'écran s'est éteint depuis moins de
+         * [ECRAN_MS]. Un autoradio qui dort sans redémarrer revient donc au tunnel le lendemain.
+         */
+        fun directTient(garde: String?, demarrage: String, maintenant: Long): Boolean {
+            val (d, t) = garde?.split(';')?.takeIf { it.size == 2 } ?: return false
+            return d == demarrage && maintenant - (t.toLongOrNull() ?: return false) in 0 until ECRAN_MS
+        }
+
         const val MUET_MS = 180_000L
         const val ECRAN_MS = 300_000L
         const val HEURE_MS = 60_000L

@@ -15,6 +15,11 @@ class BoutonsTest {
         waze: Boolean = false, largeur: Int = 1024, dest: work.igor.commun.guidage.DestinationTrame? = null) = EntreeBoutons(etat, tel, guide, dest, voix, maison, travail, waze, largeur)
     private fun VueBoutons.de(b: Bouton) = boutons.first { it.bouton == b }
 
+    @Test fun `le telephone perdu, Stop reste l'arret du guidage interrompu`() {
+        val b = Boutons.vue(EntreeBoutons(EtatColonne.Interrompu, false, false, null, ModeVoix.TOUT)).boutons.first { it.bouton == Bouton.Stop }
+        assertTrue(b.actif); assertEquals(ActionBouton.Trajet(work.igor.commun.guidage.GesteTrajet.Arreter), b.action)
+    }
+
     @Test fun `no route, the row and what each does`() {
         val v = Boutons.vue(entree())
         assertTrue(v.visible); assertTrue(v.noms)

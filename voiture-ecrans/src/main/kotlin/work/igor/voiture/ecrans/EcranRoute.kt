@@ -221,7 +221,7 @@ private fun ColonneGauche(v: Vue, r: RouteVue, horsLigne: VueHorsLigne?, choix: 
     when {
         horsLigne != null || g.etat == EtatColonne.VehiculeSeul -> CotesAnciennes { CarteVehicule(lignesVehicule(v), plein) }
         g.etat == EtatColonne.Interrompu || g.etat == EtatColonne.Degrade -> CotesAnciennes {
-            ColonneSansTelephone(g, v.reglages.wazeInstalle, { waze(v, r) }, { v.geste(GesteAutoradio.Trajet(GesteTrajet.Arreter)) }, plein,
+            ColonneSansTelephone(g, v.reglages.wazeInstalle, { waze(v, r) }, plein,
                 onRouvrir = { v.geste(GesteAutoradio.Trajet(GesteTrajet.Ouvrir)) })
         }
         g.etat == EtatColonne.Guide || g.etat == EtatColonne.Arrivee -> ColonneGuidage(g, plein, tenue, rueIci)

@@ -164,8 +164,9 @@ internal fun ClavierOuvert(s: SaisieEnCours) {
     BoxWithConstraints(
         Modifier.fillMaxWidth().onSizeChanged { s.hauteur = it.height }
             .background(Teintes.fondBas, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            // Un doigt entre deux touches ne touche rien de ce qui est derrière.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
+            // Un doigt entre deux touches ne touche rien de ce qui est derrière. Rien n'est consommé : un doigt qui glisse un peu
+            // en roulant (route cabossée) tape quand même sa lettre.
+            .pointerInput(Unit) {}
             .navigationBarsPadding(),
         Alignment.Center,
     ) {

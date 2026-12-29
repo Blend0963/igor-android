@@ -134,6 +134,17 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun messagesEnvoyer() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Question(qui, work.igor.voiture.ecrans.messages.QuestionMessage.Envoyer))) }
     @Test fun messagesEnvoye() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Fin(qui, "Réponse envoyée.", true))) }
 
+    /** Deux portails et les deux pages d'origine : six boutons de la même taille. */
+    @Test fun routeDeuxPortails() { deuxPortails(work.igor.voiture.portail.EtatPortail.Pret) }
+    /** Un mot long rapetisse au lieu d'être coupé. */
+    @Test fun routePortailSansReponse() { deuxPortails(work.igor.voiture.portail.EtatPortail.SansReponse) }
+    private fun deuxPortails(e: work.igor.voiture.portail.EtatPortail) {
+        val p = { n: Int, nom: String, etat: work.igor.voiture.portail.EtatPortail -> work.igor.voiture.portail.PortailVu(n, nom, etat) }
+        capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = listOf(
+            p(1, "Val-Songe", e), p(work.igor.voiture.portail.PortailVu.INTERPHONE, "Belle-Rive", work.igor.voiture.portail.EtatPortail.Pret),
+        ))))
+    }
+
     /** La tuile Musique est celle de la maison (Music Assistant), jamais Deezer ni le téléphone. */
     @Test fun routeMusiqueIgor() {
         val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(musiqueLocale = MusiqueVue("Lecteur inventé", "Un autre", null, true), musiqueIgor = MusiqueVue("Igor", "Un morceau d'ici", "Un groupe inventé", true))))

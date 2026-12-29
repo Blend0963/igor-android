@@ -101,4 +101,21 @@ class TunnelTest {
         t += 5_000; assertEquals(Ordre.Rien, vu(monte = false))
         t += 5_000; assertEquals(Ordre.Monter, vu(monte = false))
     }
+
+    @Test fun `l'adresse trouvee remplace le nom, le port reste`() {
+        val c = bonne(fichier())
+        assertEquals("vpn.exemple.org", c.hote)
+        assertTrue("Endpoint = 192.0.2.7:51820\n" in c.texte("192.0.2.7"))
+        assertTrue("Endpoint = [2001:db8::7]:51820\n" in c.texte("2001:db8::7"))
+        assertTrue("Endpoint = vpn.exemple.org:51820\n" in c.texte())
+    }
+
+    @Test fun `Igor relance - direct ne tient que cinq minutes apres l'ecran eteint`() {
+        val g = SuiviTunnel.gardeDirect("12", 1_000_000)
+        assertTrue(SuiviTunnel.directTient(g, "12", 1_299_999))
+        assertFalse(SuiviTunnel.directTient(g, "12", 1_300_000))
+        assertFalse(SuiviTunnel.directTient(g, "13", 1_000_001))
+        assertFalse(SuiviTunnel.directTient(g, "12", 5))
+        assertFalse(SuiviTunnel.directTient("12", "12", 5)); assertFalse(SuiviTunnel.directTient(null, "12", 5))
+    }
 }

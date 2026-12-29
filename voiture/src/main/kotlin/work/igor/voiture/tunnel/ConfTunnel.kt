@@ -20,8 +20,11 @@ class ConfTunnel private constructor(
     val point: String,
     private val entretien: Int,
 ) {
-    /** Le texte donné à WireGuard et rangé dans le coffre : il contient la clé privée. */
-    fun texte(): String = buildString {
+    /** L'hôte du serveur, sans son port ni ses crochets. */
+    val hote: String get() = point.substringBeforeLast(':').removePrefix("[").removeSuffix("]")
+
+    /** Le texte donné à WireGuard et rangé dans le coffre : il contient la clé privée. [ip] : l'adresse déjà trouvée du serveur. */
+    fun texte(ip: String? = null): String = buildString {
         appendLine("[Interface]")
         appendLine("PrivateKey = $clePrivee")
         appendLine("Address = ${adresses.joinToString(", ")}")
@@ -30,7 +33,7 @@ class ConfTunnel private constructor(
         appendLine("[Peer]")
         appendLine("PublicKey = $clePublique")
         clePartagee?.let { appendLine("PresharedKey = $it") }
-        appendLine("Endpoint = $point")
+        appendLine("Endpoint = ${if (ip == null) point else "${if (':' in ip) "[$ip]" else ip}:${point.substringAfterLast(':')}"}")
         appendLine("AllowedIPs = 0.0.0.0/0, ::/0")
         appendLine("PersistentKeepalive = $entretien")
     }

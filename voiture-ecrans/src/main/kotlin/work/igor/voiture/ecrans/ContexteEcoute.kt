@@ -12,5 +12,8 @@ class ContexteEcoute(
 
 val LocalContexteEcoute = staticCompositionLocalOf { ContexteEcoute() }
 
+/** La largeur de la pilule rouge telle qu'elle est posée ; null : celle de son mot. */
+val LocalLargeurParler = compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
+
 /** « Arrêté » ou « Annulé », laissé 1,5 s dans la pilule « Parler à Igor » ; null : son nom. */
 val LocalMotParler = compositionLocalOf<String?> { null }

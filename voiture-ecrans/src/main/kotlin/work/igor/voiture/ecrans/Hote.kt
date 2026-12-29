@@ -128,13 +128,14 @@ fun HoteAutoradio(
     }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
         BackHandler(enabled = message != null) { portes.geste(GesteAutoradio.ArreterMessage) }
-        BackHandler(enabled = message == null && (etat.parler || etat.chercher != null || etat.stations != null || etat.surLeTrajet != null || etat.musique != null || etat.etapes || etat.confirmation != null || etat.plus || etat.onglet != Onglet.Route)) { etat.retour() }
+        BackHandler(enabled = message == null && etat.aRefermer) { etat.retour() }
     }
 
     val vue = Vue(voiture, lien, carnet, telephone, reglages, maintenant, zone, etat) { g -> etat.demande(g, voiture, reglages)?.let(portes::geste) }
     // Croquis 201 : « Parler à Igor » étire la pilule rouge sur la barre du bas ; rien d'autre ne bouge à l'écran.
     val reduits = work.igor.theme.animationsReduites()
     val enGuidage = guide(route)
+    var largeurParler by remember { mutableStateOf<androidx.compose.ui.unit.Dp?>(null) }
     var motParler by remember { mutableStateOf<String?>(null) }
     // Les lanceurs reviennent dès que la barre de la voix commence à rentrer dans sa pilule.
     var rentre by remember { mutableStateOf(false) }
@@ -161,7 +162,7 @@ fun HoteAutoradio(
     val barre = !etat.plus && !(etat.onglet == Onglet.Reglages && etat.page != PageReglages.Accueil)
     Planche {
       LueursDuFond(LueurAutoradio.voulue(LueurAutoradio.couleur(etat.onglet, etat.plus, route.milieu.milieu, route.guidage.etat, route.guidage.etape != null, route.igor.bandeauRougi)), null)
-      CompositionLocalProvider(LocalContexteEcoute provides contexte, LocalMotParler provides motParler) {
+      CompositionLocalProvider(LocalContexteEcoute provides contexte, LocalMotParler provides motParler, LocalLargeurParler provides largeurParler) {
         Box(Modifier.fillMaxSize().gardePourFlou(fondFlou)) {
         // La page commence sous la tête et va jusqu'au bas de l'écran ; elle se retire elle-même de ses bords ([corps]).
         // Rien ne la coupe en haut ni en bas : ses ombres passent sous la tête et sous la barre.
@@ -173,7 +174,7 @@ fun HoteAutoradio(
         if (barre) BarreBas(
             lanceurs, onLanceur = { lance(vue, route, it) }, onParler = { etat.parler = true }, onPlus = { etat.plus = true },
             parlerActif = !horsLigne, partie = etat.parler && !rentre, reduits = reduits,
-            portails = reglages.portails,
+            portails = reglages.portails, onPilule = { largeurParler = it },
             // Rien ne doit pouvoir ouvrir le portail à travers une fenêtre ou une question posée par-dessus la barre.
             portailActif = etat.fenetresOuvertes().isEmpty() && !etat.parler && etat.confirmation == null && etat.refus == null && route.encartReprise == null && message == null,
             onPortail = { vue.geste(GesteAutoradio.OuvrirPortail(it.numero, it.nom)) },

@@ -85,6 +85,7 @@ internal class EnceinteAutoradio(
         travaux?.cancel()
         travaux = null
         platine?.vide()
+        while (dits.tryReceive().isSuccess) Unit // ce qui n'est pas parti ne vaut plus rien
         titre = null
         titreDe = null
         montre()

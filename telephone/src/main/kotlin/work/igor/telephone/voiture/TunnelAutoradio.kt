@@ -20,7 +20,9 @@ import com.wireguard.crypto.Key
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +38,7 @@ import work.igor.voiture.ecrans.TunnelVu
 import work.igor.voiture.tunnel.ConfTunnel
 import work.igor.voiture.tunnel.EtatTunnel
 import work.igor.voiture.tunnel.SuiviTunnel
+import java.net.Inet4Address
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -72,19 +75,26 @@ internal class TunnelAutoradio(
     @Volatile private var raison: String? = null
     @Volatile private var boucle: Job? = null
     private var branche = false
+    /** La dernière fois que « Direct » a été gardé (temps de l'appareil). */
+    private var directEcrit = 0L
 
     /** Au démarrage du processus, sur l'autoradio seulement ; sans effet si c'est fait, ou sans fichier importé. */
     fun demarre() {
+        synchronized(this) {
         if (boucle?.isActive == true) return
         boucle = portee.launch(Dispatchers.IO) {
-            val c = conf ?: lit() ?: return@launch
-            conf = c
-            verrou.withLock { regle() }
+            // Sous le verrou : un oubli arrivé pendant la lecture gagne, sa clé ne revient pas.
+            verrou.withLock {
+                ensureActive()
+                conf = conf ?: lit() ?: return@launch
+                regle()
+            }
             brancheAndroid()
             while (true) {
                 runCatching { verrou.withLock { tour() } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 withTimeoutOrNull(if (_vu.value.etat == EtatTunnel.Connecte) CALME_MS else TOUR_MS) { reveil.receive() }
             }
+        }
         }
     }
 
@@ -102,6 +112,7 @@ internal class TunnelAutoradio(
             raison = null
             memoire.ecrit(DIRECT, null)
             memoire.ecrit(HEURE, null)
+            memoire.ecrit(ADRESSE, null)
             suivi.regle(false)
             suivi.regle(true)
         }
@@ -115,7 +126,7 @@ internal class TunnelAutoradio(
     suspend fun quitte() = withContext(Dispatchers.IO) {
         verrou.withLock {
             suivi.quitte()
-            if (suivi.direct) memoire.ecrit(DIRECT, demarrages())
+            if (suivi.direct) gardeDirect()
             coupe()
             montre()
         }
@@ -141,6 +152,7 @@ internal class TunnelAutoradio(
                 runCatching { coffre.effaceTout() }
                 memoire.ecrit(DIRECT, null)
                 memoire.ecrit(HEURE, null)
+                memoire.ecrit(ADRESSE, null)
             }
         }
     }
@@ -185,16 +197,20 @@ internal class TunnelAutoradio(
     private fun regle() {
         suivi.regle(true)
         // Igor relancé pendant une navigation : il ne recoupe pas Waze. Au démarrage suivant de l'autoradio, le tunnel revient.
-        if (memoire.lit(DIRECT).let { it != null && it == demarrages() }) suivi.quitte() else memoire.ecrit(DIRECT, null)
+        if (SuiviTunnel.directTient(memoire.lit(DIRECT), demarrages(), SystemClock.elapsedRealtime())) suivi.quitte() else memoire.ecrit(DIRECT, null)
     }
 
-    private fun tour() {
+    private fun gardeDirect() { directEcrit = SystemClock.elapsedRealtime(); memoire.ecrit(DIRECT, SuiviTunnel.gardeDirect(demarrages(), directEcrit)) }
+
+    private suspend fun tour() {
         val c = conf ?: return
         val heure = System.currentTimeMillis()
         val gardee = memoire.lit(HEURE)?.toLongOrNull()
         val monte = monte()
         val maintenant = SystemClock.elapsedRealtime()
-        suivi.ecran(ctx.getSystemService(PowerManager::class.java)?.isInteractive != false, maintenant)
+        val allume = ctx.getSystemService(PowerManager::class.java)?.isInteractive != false
+        suivi.ecran(allume, maintenant)
+        if (suivi.direct && allume && maintenant - directEcrit >= DIRECT_MS) gardeDirect()
         val avantDirect = suivi.direct
         val ordre = suivi.suit(SuiviTunnel.Vu(
             maintenant, reseaux.isNotEmpty(), runCatching { VpnService.prepare(ctx) == null }.getOrDefault(false), monte,
@@ -216,14 +232,30 @@ internal class TunnelAutoradio(
     private fun monte(): Boolean = runCatching { moteur.getState(tunnel) == Tunnel.State.UP }.getOrDefault(false)
 
     private fun poignee(c: ConfTunnel, heure: Long): Long? = runCatching {
-        moteur.getStatistics(tunnel).peer(Key.fromBase64(c.clePublique))?.latestHandshakeEpochMillis()?.takeIf { it > 0 }?.let { (heure - it).coerceAtLeast(0) }
+        moteur.getStatistics(tunnel).peer(Key.fromBase64(c.clePublique))?.latestHandshakeEpochMillis()?.takeIf { it > 0 }?.let { heure - it }
+            // Dans le futur : l'horloge a été corrigée depuis, cet âge ne prouve plus rien.
+            ?.takeIf { it > -ECART_MS }?.coerceAtLeast(0)
     }.getOrNull()
 
-    /** Une configuration neuve à chaque fois : la bibliothèque relit alors l'adresse du serveur et relance un tunnel déjà monté. */
-    private fun monte(c: ConfTunnel) {
+    /**
+     * L'adresse du serveur, cherchée par le vrai réseau pendant que le tunnel en place reste fermé : la bibliothèque, elle, le
+     * descend d'abord et ne cherche qu'ensuite, tout sortirait entre-temps. Introuvable : la dernière connue.
+     */
+    private suspend fun adresse(c: ConfTunnel): String? {
+        val trouvee = portee.async(Dispatchers.IO) {
+            reseaux.firstNotNullOfOrNull { r -> runCatching { r.getAllByName(c.hote) }.getOrNull()?.let { l -> l.firstOrNull { it is Inet4Address } ?: l.firstOrNull() } }?.hostAddress?.substringBefore('%')
+        }
+        val a = withTimeoutOrNull(NOM_MS) { trouvee.await() }
+        if (a != null) memoire.ecrit(ADRESSE, a)
+        return a ?: memoire.lit(ADRESSE)
+    }
+
+    /** Monte le tunnel, ou le relance avec l'adresse du jour. */
+    private suspend fun monte(c: ConfTunnel) {
         val avant = raison
-        raison = try {
-            moteur.setState(tunnel, Tunnel.State.UP, config(c))
+        val ip = adresse(c)
+        raison = if (ip == null) "l'adresse du serveur est introuvable" else try {
+            moteur.setState(tunnel, Tunnel.State.UP, Config.parse(c.texte(ip).byteInputStream()))
             null
         } catch (e: BackendException) {
             when (e.reason) {
@@ -279,6 +311,9 @@ internal class TunnelAutoradio(
         const val CLE = "wireguard"
         const val DIRECT = "direct"
         const val HEURE = "heure"
+        const val ADRESSE = "adresse"
+        const val NOM_MS = 6_000L
+        const val DIRECT_MS = 60_000L
         const val TOUR_MS = 2_000L
         const val CALME_MS = 10_000L
         const val ECART_MS = 60_000L

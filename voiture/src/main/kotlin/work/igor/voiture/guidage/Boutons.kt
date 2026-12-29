@@ -106,8 +106,9 @@ object Boutons {
             picto = when (e.voix) { ModeVoix.TOUT -> "volume-high"; ModeVoix.ALERTES -> "volume-medium"; ModeVoix.MUET -> "volume-off" },
             accent = if (e.voix == ModeVoix.TOUT) AccentBouton.Aucun else AccentBouton.Allume)
         if (e.wazeInstalle) liste += b(Bouton.Waze, true, ActionBouton.Waze(lienWaze(e.destination)), accent = AccentBouton.Waze)
-        // L'original grisait Stop hors guidage ; ici il sert aussi à retirer une destination posée restée sans réponse.
-        liste += b(Bouton.Stop, e.guide || e.destination != null, ActionBouton.Trajet(GesteTrajet.Arreter), accent = AccentBouton.Rouge)
+        // L'original grisait Stop hors guidage ; ici il sert aussi à retirer une destination posée restée sans réponse, et
+        // c'est le seul arrêt d'un guidage interrompu.
+        liste += b(Bouton.Stop, e.guide || e.destination != null || e.etat == EtatColonne.Interrompu, ActionBouton.Trajet(GesteTrajet.Arreter), accent = AccentBouton.Rouge)
         return VueBoutons(true, e.largeurPx >= ETROIT_PX, liste)
     }
 

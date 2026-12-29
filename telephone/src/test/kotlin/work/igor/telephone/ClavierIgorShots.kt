@@ -71,4 +71,32 @@ class ClavierIgorShots {
         assertTrue("touches vues : $vues", vues.containsAll(listOf("Effacer", "é")))
         assertEquals("Igor é", texte)
     }
+
+    /** Un doigt qui glisse un peu (une route cabossée) tape quand même sa lettre. */
+    @Test fun unDoigtQuiGlisseTapeSaLettre() {
+        var texte = ""
+        paparazzi.gif(androidx.compose.ui.platform.ComposeView(paparazzi.context).apply {
+            val vue = this
+            setContent {
+                SocleIgor {
+                    var t by remember { mutableStateOf("") }
+                    val foyer = remember { FocusRequester() }
+                    LaunchedEffect(Unit) {
+                        foyer.requestFocus()
+                        var h = 1_000L
+                        fun doigt(action: Int, dx: Float) { h += 16; val m = android.view.MotionEvent.obtain(1_000L, h, action, vue.width * .149f + dx, vue.height * .77f + dx, 0); vue.dispatchTouchEvent(m); m.recycle() }
+                        kotlinx.coroutines.delay(600)
+                        doigt(android.view.MotionEvent.ACTION_DOWN, 0f); kotlinx.coroutines.delay(40)
+                        doigt(android.view.MotionEvent.ACTION_MOVE, 3f); kotlinx.coroutines.delay(40)
+                        doigt(android.view.MotionEvent.ACTION_MOVE, 5f); kotlinx.coroutines.delay(40)
+                        doigt(android.view.MotionEvent.ACTION_UP, 5f)
+                    }
+                    Box(Modifier.fillMaxSize().auDessusDuClavier(), Alignment.TopCenter) {
+                        BasicTextField(t, { t = it; texte = it }, Modifier.fillMaxWidth().height(56.dp).focusRequester(foyer))
+                    }
+                }
+            }
+        }, end = 1_200, fps = 20)
+        assertEquals("z", texte)
+    }
 }

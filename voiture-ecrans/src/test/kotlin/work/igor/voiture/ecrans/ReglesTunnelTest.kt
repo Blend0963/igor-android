@@ -49,4 +49,11 @@ class ReglesTunnelTest {
         assertTrue(e.retour()); assertFalse(e.musique!!.clavierOuvert); assertTrue(e.retour()); assertEquals("", e.musique!!.texte)
         assertTrue(e.retour()); assertNull(e.musique)
     }
+
+    @Test fun `Retour referme la page Telephone au lieu de quitter Igor`() {
+        val e = EtatEcrans()
+        assertFalse(e.aRefermer)
+        e.ouvreTelephone(); assertTrue(e.aRefermer)
+        e.retour(); assertEquals(null, e.appels); assertFalse(e.aRefermer)
+    }
 }
