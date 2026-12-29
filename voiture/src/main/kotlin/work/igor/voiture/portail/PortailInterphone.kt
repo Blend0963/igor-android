@@ -35,8 +35,7 @@ class PortailInterphone(private val lecture: () -> Porte?, private val ordre: ()
         val o = if (r.status == 200) objet(r.body) ?: return else null
         if (o == null && r.status != 403 && r.status != 404) return
         val regle = (o?.get("regle") as? JsonPrimitive)?.booleanOrNull == true
-        val nom = (o?.get("nom") as? JsonPrimitive)?.takeIf { it.isString }?.content
-            ?.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }?.trim()?.take(NOM_MAX)?.ifEmpty { null }
+        val nom = (o?.get("nom") as? JsonPrimitive)?.takeIf { it.isString }?.content?.let(PortailVu::nomPropre)
         synchronized(this) {
             if (tour != avant) return
             val v = _vu.value
@@ -44,7 +43,7 @@ class PortailInterphone(private val lecture: () -> Porte?, private val ordre: ()
         }
     }
 
-    /** L'ordre, déjà confirmé à l'écran. Sans effet si un autre est en cours ou si son résultat est encore montré. */
+    /** L'ordre, après un appui maintenu à l'écran. Sans effet si un autre est en cours ou si son résultat est encore montré. */
     suspend fun ouvre() {
         val mien = synchronized(this) {
             val v = _vu.value
@@ -61,7 +60,7 @@ class PortailInterphone(private val lecture: () -> Porte?, private val ordre: ()
             }
             fin = when {
                 p == null -> EtatPortail.Echec.also { signale("Cet autoradio n'est pas appairé à Igor.") }
-                pasParti -> EtatPortail.Echec.also { signale("Igor est hors ligne : l'ordre n'est pas parti.") }
+                pasParti -> EtatPortail.Echec.also { signale("Igor est hors ligne : l'impulsion n'est pas partie.") }
                 // L'ordre est peut-être parti : on ne dit pas qu'il a échoué.
                 r == null -> EtatPortail.SansReponse.also { signale(SANS_REPONSE) }
                 r.status == 200 -> EtatPortail.Emis
@@ -85,8 +84,7 @@ class PortailInterphone(private val lecture: () -> Porte?, private val ordre: ()
     companion object {
         const val CHEMIN = "/site/app/interphone"
         const val MONTRE_MS = 4_000L
-        const val NOM_MAX = 20
-        private const val SANS_REPONSE = "Portail : pas de réponse à temps. L'ordre est peut-être passé."
+        private const val SANS_REPONSE = "Portail sans réponse à temps : l'impulsion est peut-être partie."
         private val VIDE = "{}".encodeToByteArray()
         private fun objet(t: String): JsonObject? = runCatching { Json.parseToJsonElement(t) as? JsonObject }.getOrNull()
 
@@ -96,19 +94,19 @@ class PortailInterphone(private val lecture: () -> Porte?, private val ordre: ()
 
         /** Une phrase pour chaque refus ; le mot du site n'est jamais recopié à l'écran. */
         internal fun phrase(statut: Int, mot: String?): String = when (statut) {
-            401, 403 -> "Cet autoradio n'a pas le droit d'ouvrir ce portail."
-            404 -> "Igor doit être mis à jour pour ouvrir ce portail."
+            401, 403 -> "Cet autoradio n'a pas le droit de commander ce portail."
+            404 -> "Igor doit être mis à jour pour commander ce portail."
             503 -> "L'interphone n'est pas réglé dans Igor."
             502 -> when (mot) {
                 "expiree" -> "Le certificat de l'interphone a expiré."
                 "refusee", "identite" -> "L'interphone ne reconnaît plus Igor : appairage à refaire."
                 "injoignable" -> "Le service de l'interphone est hors ligne."
                 "occupee" -> "L'interphone est déjà en communication."
-                "rejetee" -> "L'interphone a refusé l'ouverture."
+                "rejetee" -> "L'interphone a refusé l'impulsion."
                 "delai" -> SANS_REPONSE
-                else -> "L'ouverture du portail a échoué."
+                else -> "L'impulsion a échoué."
             }
-            else -> "L'ouverture du portail a échoué."
+            else -> "L'impulsion a échoué."
         }
     }
 }

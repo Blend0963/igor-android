@@ -34,7 +34,6 @@ import work.igor.voiture.ecrans.Bouton
 import work.igor.voiture.ecrans.BoutonPicto
 import work.igor.voiture.ecrans.CIBLE
 import work.igor.voiture.ecrans.CommandeMusique
-import work.igor.voiture.ecrans.Confirmation
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Icone
 import work.igor.voiture.ecrans.MusiqueVue
@@ -64,7 +63,7 @@ fun PageTelephone(e: EtatTelephone, ligne: LigneTelephone?, horsLigne: Boolean, 
         // L'état poussé par Igor peut manquer (réseau) : relu pendant un appel, « Raccrocher » ne reste pas affiché pour rien.
         LaunchedEffect(ligne, enAppel) { while (enAppel) { delay(RELIT_MS); ligne.relit() } }
         // Une question oubliée s'en va seule, comme celle du portail.
-        LaunchedEffect(e.aConfirmer) { val c = e.aConfirmer; if (c != null) { delay(Confirmation.PASSAGERE_MS); if (e.aConfirmer === c) e.aConfirmer = null } }
+        LaunchedEffect(e.aConfirmer) { val c = e.aConfirmer; if (c != null) { delay(15_000L); if (e.aConfirmer === c) e.aConfirmer = null } }
         // Un appel fini s'ajoute à la liste.
         LaunchedEffect(ligne, vue.appel?.etat) { e.litDerniers(ligne) }
         LaunchedEffect(ligne, e.texte) { if (e.recherche != null) { delay(ReglesChercher.PAUSE_MS); e.litContacts(ligne) } }

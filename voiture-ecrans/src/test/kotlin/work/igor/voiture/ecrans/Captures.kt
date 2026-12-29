@@ -134,15 +134,20 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun messagesEnvoyer() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Question(qui, work.igor.voiture.ecrans.messages.QuestionMessage.Envoyer))) }
     @Test fun messagesEnvoye() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Fin(qui, "Réponse envoyée.", true))) }
 
-    /** Deux portails et les deux pages d'origine : six boutons de la même taille. */
+    /** Deux portails et les deux pages d'origine : un seul bouton « Portails », cinq boutons de la même taille. */
     @Test fun routeDeuxPortails() { deuxPortails(work.igor.voiture.portail.EtatPortail.Pret) }
-    /** Un mot long rapetisse au lieu d'être coupé. */
-    @Test fun routePortailSansReponse() { deuxPortails(work.igor.voiture.portail.EtatPortail.SansReponse) }
-    private fun deuxPortails(e: work.igor.voiture.portail.EtatPortail) {
-        val p = { n: Int, nom: String, etat: work.igor.voiture.portail.EtatPortail -> work.igor.voiture.portail.PortailVu(n, nom, etat) }
-        capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = listOf(
-            p(1, "Val-Songe", e), p(work.igor.voiture.portail.PortailVu.INTERPHONE, "Belle-Rive", work.igor.voiture.portail.EtatPortail.Pret),
-        ))))
+    /** La fenêtre des portails : deux cartes identiques, chacune dans un état. */
+    @Test fun portailsPrets() { deuxPortails(work.igor.voiture.portail.EtatPortail.Pret, fenetre = true) }
+    @Test fun portailsEnvoi() { deuxPortails(work.igor.voiture.portail.EtatPortail.Envoi, work.igor.voiture.portail.EtatPortail.Emis, true) }
+    @Test fun portailsSansReponse() { deuxPortails(work.igor.voiture.portail.EtatPortail.SansReponse, work.igor.voiture.portail.EtatPortail.Deconnecte, true) }
+    @Test fun portailSeulOuvert() { capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = listOf(work.igor.voiture.portail.PortailVu(1, null, work.igor.voiture.portail.EtatPortail.Attendre)))), EtatEcrans().apply { basculePortails() }) }
+    @Test fun reglagesPortails() { capture(FaussesPortes(Jeu.LECTURE, reglages = Jeu.REGLAGES.copy(portails = portails(work.igor.voiture.portail.EtatPortail.Pret, work.igor.voiture.portail.EtatPortail.Pret))), page(PageReglages.Portails)) }
+    private fun portails(un: work.igor.voiture.portail.EtatPortail, deux: work.igor.voiture.portail.EtatPortail) =
+        listOf(work.igor.voiture.portail.PortailVu(1, "Val-Songe", un), work.igor.voiture.portail.PortailVu(work.igor.voiture.portail.PortailVu.INTERPHONE, "Belle-Rive", deux))
+    private fun deuxPortails(un: work.igor.voiture.portail.EtatPortail, deux: work.igor.voiture.portail.EtatPortail = work.igor.voiture.portail.EtatPortail.Pret, fenetre: Boolean = false) {
+        val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = portails(un, deux))), EtatEcrans().apply { if (fenetre) basculePortails() })
+        assertTrue("Portails" in r.cibles); assertTrue((r.cibles + r.textes).none { it.contains("ouvrir le portail", true) })
+        if (fenetre) assertTrue(r.textes.any { "Belle-Rive" in it })
     }
 
     /** La tuile Musique est celle de la maison (Music Assistant), jamais Deezer ni le téléphone. */

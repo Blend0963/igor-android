@@ -73,7 +73,7 @@ class PortailInterphoneTest {
     }
 
     @Test fun `un mot inconnu n'est jamais recopie`() {
-        assertEquals("L'ouverture du portail a échoué.", PortailInterphone.phrase(502, "<b>x</b>"))
+        assertEquals("L'impulsion a échoué.", PortailInterphone.phrase(502, "<b>x</b>"))
     }
 
     @Test fun `oublier l'appareil retire le bouton, meme pendant un ordre`() = runTest {
@@ -93,5 +93,15 @@ class PortailInterphoneTest {
         assertEquals(listOf(un, pret.copy(nom = "Sud")), PortailVu.ensemble(listOf(un, deux), pret.copy(nom = null)))
         assertEquals(listOf(un, pret), PortailVu.ensemble(listOf(un), pret))
         assertEquals(listOf(pret), PortailVu.ensemble(emptyList(), pret))
+    }
+
+    @Test fun `le nom choisi sur l'autoradio passe avant les autres, et se garde`() {
+        val l = listOf(PortailVu(1, null, EtatPortail.Pret), pret)
+        val noms = mapOf(1 to "Nord", PortailVu.INTERPHONE to "Sud = est")
+        assertEquals(listOf("Nord", "Sud = est"), PortailVu.nommes(l, noms).map { it.nom })
+        assertEquals(l, PortailVu.nommes(l, emptyMap()))
+        assertEquals(noms, PortailVu.litNoms(PortailVu.ecritNoms(noms)))
+        assertEquals(null, PortailVu.ecritNoms(emptyMap())); assertEquals(emptyMap<Int, String>(), PortailVu.litNoms("abc\t=x\t3="))
+        assertEquals("Nord", PortailVu.nomPropre(" No\trd\u200e ")); assertEquals(null, PortailVu.nomPropre("  ")); assertEquals(20, PortailVu.nomPropre("x".repeat(40))!!.length)
     }
 }

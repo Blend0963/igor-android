@@ -24,7 +24,7 @@ enum class PageReglages(val nom: String, val parent: PageReglages?) {
     Boite("Rapports de boîte", Obd),
     Gps("GPS", Accueil), Igor("Igor", Accueil), Voix("Voix d'Igor", Igor), IgorRoute("Igor sur la route", Igor),
     EssaiMicro("Tester le micro", Igor), Micro("Micro de Parler à Igor", Igor),
-    Tunnel("Tunnel", Accueil), Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), Lanceurs("Lanceurs du bas", CetEcran), APropos("À propos", Accueil);
+    Tunnel("Tunnel", Accueil), Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), Lanceurs("Lanceurs du bas", CetEcran), Portails("Noms des portails", CetEcran), APropos("À propos", Accueil);
 
     /** Dans le menu « Voiture · OBD » (sa liste à gauche). */
     val dansObd: Boolean get() = this == Obd || parent == Obd
@@ -34,9 +34,6 @@ enum class PageReglages(val nom: String, val parent: PageReglages?) {
 data class Confirmation(val geste: GesteAutoradio, val titre: String, val detail: String, val bouton: String, val autre: AutreChoix? = null) {
     /** Un second choix, entre renoncer et accepter. */
     data class AutreChoix(val mot: String, val geste: GesteAutoradio)
-    /** Un portail ne s'ouvre pas sur une question oubliée : au bout de ce temps, ou sous un autre écran, elle s'en va. */
-    val passagere: Boolean get() = geste is GesteAutoradio.OuvrirPortail
-    companion object { const val PASSAGERE_MS = 15_000L }
 }
 
 /**
@@ -69,12 +66,12 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     private var genreLeLong = GenreAutoradio.Carburant
 
     fun ouvreSurLeTrajet(carburant: String) {
-        chercher = null; stations = null; etapes = false; musique = null; appels = null
+        chercher = null; stations = null; etapes = false; musique = null; appels = null; portails = null
         surLeTrajet = EtatSurLeTrajetAutoradio(genreLeLong, carburant)
     }
 
     fun ouvreEtapes() {
-        chercher = null; stations = null; surLeTrajet = null; musique = null; appels = null
+        chercher = null; stations = null; surLeTrajet = null; musique = null; appels = null; portails = null
         etapes = true
         fenetreEtapes = Any()
     }
@@ -84,7 +81,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         private set
 
     /** Les fenêtres ouvertes en ce moment, chacune désignée par l'objet de CETTE ouverture : rouverte, c'en est une autre. */
-    fun fenetresOuvertes(): List<Any> = listOfNotNull(chercher, stations, surLeTrajet, musique, appels, fenetreEtapes.takeIf { etapes })
+    fun fenetresOuvertes(): List<Any> = listOfNotNull(chercher, stations, surLeTrajet, musique, appels, portails, fenetreEtapes.takeIf { etapes })
 
     fun ouvreChercher(sorte: SorteRecherche) {
         fermeFenetres()
@@ -96,6 +93,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         surLeTrajet = null
         musique = null
         appels = null
+        portails = null
         stations = EtatStations(guide, carburant)
     }
 
@@ -117,7 +115,18 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         appels = e
     }
 
+    /** La fenêtre « Portails », posée sur la page ; null : fermée. Neuve à chaque ouverture. */
+    var portails by mutableStateOf<Any?>(null)
+        private set
+
+    fun basculePortails() {
+        val ouverte = portails != null
+        fermeFenetres()
+        if (!ouverte) portails = Any()
+    }
+
     fun fermeFenetres() {
+        portails = null
         musique = null
         appels = null
         surLeTrajet?.let { genreLeLong = it.genre }
@@ -209,7 +218,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     }
 
     /** Le bouton Retour d'Android a quelque chose à refermer ici ; sinon il quitte Igor. */
-    val aRefermer: Boolean get() = parler || chercher != null || stations != null || surLeTrajet != null || musique != null || appels != null || etapes || confirmation != null || plus || onglet != Onglet.Route
+    val aRefermer: Boolean get() = parler || chercher != null || stations != null || surLeTrajet != null || musique != null || appels != null || portails != null || etapes || confirmation != null || plus || onglet != Onglet.Route
 
     /** Le retour d'Android : ferme ce qui est ouvert, remonte d'un cran ; false : plus rien à fermer (on est sur Route). */
     fun retour(): Boolean {
@@ -218,6 +227,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
             chercher != null -> chercher = null
             musique != null -> if (musique?.retour() != true) musique = null
             appels != null -> if (appels?.retour() != true) appels = null
+            portails != null -> portails = null
             stations != null -> stations = null
             surLeTrajet != null -> fermeFenetres()
             etapes -> etapes = false
@@ -275,11 +285,6 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
                     saisiePlein = null
                     confirmation = Confirmation(g, "Noter le plein ?", ReglesPlein.detail(g), "Noter")
                 }
-                null
-            }
-            is GesteAutoradio.OuvrirPortail -> if (g.numero != work.igor.voiture.portail.PortailVu.INTERPHONE) g else {
-                // Par Internet, d'où que soit la voiture : jamais sur un seul toucher.
-                confirmation = Confirmation(g, "Ouvrir le portail${g.nom?.let { " « $it »" } ?: ""} ?", "Par l'interphone, avec Internet. L'ouverture prend quelques secondes.", "Ouvrir")
                 null
             }
             GesteAutoradio.EffacerHistorique -> {

@@ -18,11 +18,24 @@ enum class EtatPortail {
 
 /** Un portail du boîtier. [nom] : celui que le boîtier donne (jamais écrit dans l'application) ; null : il n'en donne pas. */
 data class PortailVu(val numero: Int, val nom: String?, val etat: EtatPortail) {
-    /** Ouvert par l'interphone, donc par Internet, d'où que soit la voiture : une confirmation est demandée. */
+    /** Commandé par l'interphone, donc par Internet, d'où que soit la voiture. */
     val interphone: Boolean get() = numero == INTERPHONE
     companion object {
         /** Le boîtier numérote ses portails à partir de 1. */
         const val INTERPHONE = 0
+        const val NOM_MAX = 20
+
+        /** Un nom d'une ligne, court, sans caractère invisible ; null : vide. */
+        fun nomPropre(t: String): String? = t.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }.trim().take(NOM_MAX).trim().ifEmpty { null }
+
+        /** Les noms choisis sur l'autoradio passent avant ceux du boîtier et d'Igor. */
+        fun nommes(l: List<PortailVu>, noms: Map<Int, String>): List<PortailVu> = l.map { p -> noms[p.numero]?.let { p.copy(nom = it) } ?: p }
+
+        // Gardés en une ligne : « numéro=nom », séparés par une tabulation (aucun nom n'en contient).
+        fun ecritNoms(noms: Map<Int, String>): String? = noms.entries.joinToString("\t") { "${it.key}=${it.value}" }.ifEmpty { null }
+        fun litNoms(t: String?): Map<Int, String> = t.orEmpty().split('\t').mapNotNull { x ->
+            (x.substringBefore('=', "").toIntOrNull() ?: return@mapNotNull null) to (nomPropre(x.substringAfter('=')) ?: return@mapNotNull null)
+        }.toMap()
         /**
          * Les boutons de la barre : ceux du boîtier, et celui de l'interphone. Ce dernier prend la place du premier
          * portail que le boîtier dit « en attente » (et son nom s'il n'en a pas) ; sinon il vient après les autres.
