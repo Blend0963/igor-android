@@ -14,7 +14,9 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import work.igor.theme.clavier.EtatClavier
@@ -138,7 +140,9 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
         private set
     val images = mutableStateMapOf<String, ImageBitmap>()
     private val ordre = ArrayDeque<String>()
-    private val demandees = mutableSetOf<String>()
+    private val demandees = mutableMapOf<String, Demande>()
+    /** Une image en route : ceux qui la veulent aussi attendent, et le suivant reprend si le premier s'en va avant la fin. */
+    private class Demande { val tour = Mutex(); var attendent = 0; var finie = false }
     private val ensemble = Semaphore(4)
     private var pochetteDe: String? = null
     private var essais = 0
@@ -153,7 +157,8 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     fun ecrit(t: String) { libre = false; texte = t.take(80); recherche = texte.isNotEmpty(); if (!recherche) resultats = ListeMusique.Elements(emptyList()) }
     fun fermeRecherche() { recherche = false; clavierOuvert = false; texte = ""; resultats = ListeMusique.Elements(emptyList()) }
     /** Une autre enceinte : ce que jouait la précédente ne reste pas affiché. */
-    fun choisitEnceinte(id: String?) { if (id == enceinte) return; enceinte = id; gestes++; lecture = null; pose(null, null); pochetteDe = null; panne = null }
+    fun choisitEnceinte(id: String?) { if (id == enceinte) return; oublieEnceinte(); enceinte = id }
+    private fun oublieEnceinte() { enceinte = null; gestes++; lecture = null; pose(null, null); pochetteDe = null; panne = null; refus = 0 }
 
     fun touche(t: Touche) {
         texte = clavier.tape(texte, t)
@@ -175,7 +180,13 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     suspend fun litLecture(c: ClientMusique, maintenant: () -> Long) {
         val avant = gestes
         when (val r = c.lecture()) {
-            is ReponseMusique.Refus -> if (avant == gestes) { panne = r.phrase; refus = r.code; if (r.code != 0) lecture = null }
+            is ReponseMusique.Refus -> if (avant == gestes) {
+                // L'enceinte montrée a disparu (éteinte, débranchée) : retour à celle par défaut, relue au tour suivant.
+                if (r.code == 404 && (enceinte != null || lecture != null)) { oublieEnceinte(); avis = "Cette enceinte n'est plus là"; return }
+                panne = r.phrase; refus = r.code
+                // Un refus passager (trop de demandes, Music Assistant occupé) ne vide pas l'écran.
+                if (r.code in SANS_MUSIQUE) lecture = null
+            }
             is ReponseMusique.Ok -> if (avant == gestes) {
                 panne = null; refus = 0
                 pose(r.valeur, maintenant())
@@ -194,7 +205,7 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
         if (l.pochette != pochetteDe) return
         if (p != null) essais = 0
         val t = p?.let { withContext(Dispatchers.Default) { couleurDe(it) } }
-        pose(p, t)
+        if (l.pochette == pochetteDe) pose(p, t)
     }
 
     /** Un geste : l'écran d'abord, Igor ensuite ; un refus est dit. */
@@ -219,7 +230,8 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
 
     /** Une playlist entière, dans l'ordre ou non : l'ordre se pose avant de la lancer, son premier titre en dépend. */
     suspend fun ecoute(c: ClientMusique, e: ElementMusique, auHasard: Boolean) {
-        if (lecture?.aleatoire != null && lecture!!.aleatoire != auHasard) commande(c, CommandeLecteur.Aleatoire)
+        val la = lecture?.aleatoire ?: (c.lecture() as? ReponseMusique.Ok)?.valeur?.aleatoire
+        if (la != null && la != auHasard) commande(c, CommandeLecteur.Aleatoire)
         joue(c, e, ModeJouer.Remplacer)
     }
 
@@ -258,16 +270,20 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
 
     /** L'image d'un élément, une seule fois chacune, quatre à la fois ; trois essais, car un réseau de voiture en perd. */
     suspend fun litImage(c: ClientMusique, id: String) {
-        if (id in images || !demandees.add(id)) return
-        try {
-            for (n in 0 until ESSAIS) {
-                if (n > 0) delay(if (n == 1) 800L else 2_500L)
-                val i = ensemble.withPermit { c.image(id)?.let { image(it, 300) } } ?: continue
-                while (ordre.size >= IMAGES_MAX) images.remove(ordre.removeFirst())
-                images[id] = i; ordre.addLast(id)
-                return
-            }
-        } finally { demandees.remove(id) }
+        if (id in images) return
+        val d = demandees.getOrPut(id) { Demande() }
+        d.attendent++
+        try { d.tour.withLock { if (!d.finie) { charge(c, id); d.finie = true } } } finally { if (--d.attendent == 0) demandees.remove(id) }
+    }
+
+    private suspend fun charge(c: ClientMusique, id: String) {
+        for (n in 0 until ESSAIS) {
+            if (n > 0) delay(if (n == 1) 800L else 2_500L)
+            val i = ensemble.withPermit { c.image(id)?.let { image(it, 300) } } ?: continue
+            while (ordre.size >= IMAGES_MAX) images.remove(ordre.removeFirst())
+            images[id] = i; ordre.addLast(id)
+            return
+        }
     }
 
     /** Décodée hors du fil de l'écran, à la taille voulue : jamais une grande image en mémoire. */
@@ -288,6 +304,8 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     companion object {
         private const val IMAGES_MAX = 90
         private const val ESSAIS = 3
+        /** Non autorisée, inconnue, absente de Music Assistant, à régler : là, il n'y a plus rien à montrer. */
+        private val SANS_MUSIQUE = setOf(403, 404, 409, 503)
 
         /** La couleur dominante d'une pochette : ses points les plus vifs comptent le plus, jamais trop claire pour un fond. */
         fun couleurDe(i: ImageBitmap): Color {

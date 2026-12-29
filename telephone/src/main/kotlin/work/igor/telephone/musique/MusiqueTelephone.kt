@@ -37,9 +37,10 @@ class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: Client
     }
 
     companion object {
+        /** Un geste part toujours vers l'enceinte affichée, même si celle par défaut change entre-temps. */
         fun duSite(context: Context): MusiqueTelephone {
             val ctx = context.applicationContext; val etat = EtatMusique()
-            return MusiqueTelephone(etat, ClientMusique(ImagesGardees(File(ctx.cacheDir, "pochettes")), { etat.enceinte }) { House.client(ctx)?.porte() })
+            return MusiqueTelephone(etat, ClientMusique(ImagesGardees(File(ctx.cacheDir, "pochettes")), { etat.enceinte ?: etat.lecture?.lecteur }) { House.client(ctx)?.porte() })
         }
     }
 }

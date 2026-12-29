@@ -19,7 +19,7 @@ class ImagesGardees(private val dossier: File, private val max: Long = 40L * 102
             val f = fichier(cle) ?: return
             dossier.mkdirs()
             // Écrit à côté puis renommé : une coupure de courant ne laisse jamais une moitié d'image sous le bon nom.
-            val t = File(dossier, "$cle.tmp"); t.writeBytes(octets)
+            val t = File(dossier, "$cle.tmp"); t.outputStream().use { it.write(octets); it.fd.sync() }
             val avant = f.length()
             if (!t.renameTo(f)) { t.delete(); return }
             if (total < 0) total = dossier.listFiles().orEmpty().sumOf { it.length() } else total += octets.size - avant

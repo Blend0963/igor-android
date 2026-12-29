@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import app.cash.paparazzi.Paparazzi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,6 +114,33 @@ class ReglesMusiqueTelephoneTest {
             val m = MusiqueTelephone(client = null); m.etat.litLecture(client(mutableListOf(), code)) { 0 }; assertEquals("$code", absente, m.absente)
         }
         assertFalse(MusiqueTelephone(client = null).absente)
+    }
+
+    @Test fun `une enceinte disparue - retour a celle par defaut, un refus passager ne vide rien`() = runBlocking {
+        val m = MusiqueEssai.musique(VueMusique.Lecture); m.etat.choisitEnceinte("media_player.d"); m.etat.pose(j.copy(lecteur = "media_player.d"), 0)
+        for (code in listOf(429, 502)) { m.etat.litLecture(client(mutableListOf(), code)) { 0 }; assertEquals("media_player.d", m.etat.lecture?.lecteur) }
+        m.etat.litLecture(client(mutableListOf(), 404)) { 0 }
+        assertEquals(null, m.etat.enceinte); assertEquals(null, m.etat.lecture); assertEquals("Cette enceinte n'est plus là", m.etat.avis); assertFalse(m.absente)
+    }
+
+    @Test fun `une image en route - le second demandeur la reprend si le premier s'en va`() = runBlocking {
+        var n = 0; val e = EtatMusique(VueMusique.Lecture); val bloque = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val porte = object : Porte, work.igor.commun.PorteOctets {
+            override suspend fun octets(path: String): work.igor.commun.BinaryAnswer { if (n++ == 0) bloque.await(); error("pas de réseau") }
+            override suspend fun appel(method: String, path: String, body: ByteArray?) = Answer(500, "{}")
+        }
+        val c = ClientMusique { porte }
+        val un = launch(kotlinx.coroutines.Dispatchers.Unconfined) { e.litImage(c, "a") }
+        val deux = launch(kotlinx.coroutines.Dispatchers.Unconfined) { e.litImage(c, "a") }
+        assertEquals(1, n); un.cancelAndJoin(); kotlinx.coroutines.withTimeout(20_000) { deux.join() }
+        assertTrue(n > 1)
+    }
+
+    @Test fun `aleatoire sans lecture connue - l'etat est relu d'abord`() = runBlocking {
+        val vu = mutableListOf<String>(); val e = EtatMusique(VueMusique.Bibliotheque)
+        val c = ClientMusique { Porte { m, p, b -> vu += "$m ${p.substringAfter("/lecteur")} ${b?.decodeToString().orEmpty()}"; Answer(200, if (m == "GET") """{"lecteur":"media_player.a","etat":{"etat":"pause","aleatoire":false},"lecteurs":[]}""" else "{}") } }
+        e.ecoute(c, MusiqueEssai.joue.suivants.first(), true)
+        assertTrue(vu.toString(), vu[0].startsWith("GET") && "aleatoire" in vu[1] && "/jouer" in vu[2])
     }
 
     @Test fun `le champ de recherche - ecrire, puis le retour l'efface`() {
