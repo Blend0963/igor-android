@@ -184,6 +184,12 @@ fun HoteAutoradio(
             onPortails = { etat.basculePortails() },
             modifier = Modifier.align(Alignment.BottomCenter).padding(start = MARGE_BARRE, end = MARGE_BARRE, bottom = 12.dp),
         )
+        // Aux cotes du croquis 238.
+        etat.musique?.let { m ->
+            Box(Modifier.fillMaxSize().then(leve(m)).arreteToucher().fondIgor(autoradio = true)) {
+                work.igor.voiture.ecrans.musique.PageMusique(m, portes.musique, horsLigne = reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct || lien != EtatLien.EnDirect, onFerme = { etat.fermeFenetres() }, horloge = horloge)
+            }
+        }
         CotesAnciennes {
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
         etat.chercher?.let { c ->
@@ -210,11 +216,6 @@ fun HoteAutoradio(
                 work.igor.voiture.ecrans.route.FenetreSurLeTrajet(
                     s, onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
                 )
-            }
-        }
-        etat.musique?.let { m ->
-            Box(Modifier.fillMaxSize().then(leve(m)).arreteToucher().fondIgor(autoradio = true)) {
-                work.igor.voiture.ecrans.musique.PageMusique(m, portes.musique, horsLigne = reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct || lien != EtatLien.EnDirect, onFerme = { etat.fermeFenetres() }, horloge = horloge)
             }
         }
         etat.appels?.let { t ->

@@ -51,18 +51,18 @@ private val EFFACER by lazy { chemin("M9 6h11v12H9l-6-6zM12 9.500l5 5M17 9.500l-
 private val RANGER by lazy { chemin("M4 5h16v9H4zM8 9.500h8M9 18l3 3 3-3") }
 private val AMBRE = listOf(Color(0xFFF0BD62), Color(0xFFC98F33))
 
-/** Le clavier d'Igor ; [valider] : le mot de la touche ambre ; [rangeable] : avec la touche qui le range. */
+/** Le clavier d'Igor ; [valider] : le mot de la touche pleine, de la couleur [teinte] ; [rangeable] : avec la touche qui le range. */
 @Composable
-fun ClavierIgor(clavier: EtatClavier, valider: String, rangeable: Boolean = false, ecart: Dp = 6.dp, onTouche: (Touche) -> Unit) {
+fun ClavierIgor(clavier: EtatClavier, valider: String, rangeable: Boolean = false, ecart: Dp = 6.dp, teinte: List<Color> = AMBRE, onTouche: (Touche) -> Unit) {
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         for (rang in clavier.rangees(rangeable)) {
-            Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.spacedBy(ecart)) { for (t in rang) Cle(t, clavier, valider) { onTouche(t) } }
+            Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.spacedBy(ecart)) { for (t in rang) Cle(t, clavier, valider, teinte) { onTouche(t) } }
         }
     }
 }
 
 @Composable
-private fun RowScope.Cle(t: Touche, clavier: EtatClavier, motValider: String, onClick: () -> Unit) {
+private fun RowScope.Cle(t: Touche, clavier: EtatClavier, motValider: String, teinte: List<Color>, onClick: () -> Unit) {
     val (mot, nom, largeur) = when (t) {
         is Touche.Lettre -> Triple(if (clavier.majuscule) t.l.uppercase() else t.l, t.l, 1f)
         Touche.Majuscule -> Triple("", "Majuscule", 1.4f)
@@ -83,7 +83,7 @@ private fun RowScope.Cle(t: Touche, clavier: EtatClavier, motValider: String, on
     Box(
         Modifier.weight(largeur).fillMaxHeight()
             .verre(10.dp, allume = if (allumee) Teintes.ambre else null)
-            .then(if (valide) Modifier.drawBehind { drawRect(Brush.linearGradient(AMBRE, Offset.Zero, Offset(size.width, size.height))) } else Modifier)
+            .then(if (valide) Modifier.drawBehind { drawRect(Brush.linearGradient(teinte, Offset.Zero, Offset(size.width, size.height))) } else Modifier)
             .then(if (t == Touche.Effacer) Modifier.repete(onClick) else Modifier)
             .clickable(onClickLabel = nom, role = Role.Button, onClick = onClick)
             .semantics { if (mot.isEmpty()) contentDescription = nom },

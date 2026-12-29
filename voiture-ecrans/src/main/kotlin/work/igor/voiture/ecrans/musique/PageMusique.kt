@@ -1,73 +1,83 @@
 package work.igor.voiture.ecrans.musique
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import work.igor.theme.CourbeIgor
 import work.igor.theme.ListeSansCouper
+import work.igor.theme.animationsReduites
+import work.igor.theme.clavier.ClavierIgor
+import work.igor.theme.creux
 import work.igor.theme.defileEnLigne
 import work.igor.theme.fonduBas
 import work.igor.voiture.ecrans.AuTrait
-import work.igor.voiture.ecrans.CIBLE
-import work.igor.voiture.ecrans.Couleurs
-import work.igor.voiture.ecrans.Jauge
-import work.igor.voiture.ecrans.Texte
+import work.igor.voiture.ecrans.CotesAnciennes
+import work.igor.voiture.ecrans.Mot
+import work.igor.voiture.ecrans.Chiffre
+import work.igor.voiture.ecrans.Tons
 import work.igor.voiture.ecrans.Trait
-import work.igor.voiture.ecrans.cible
-import work.igor.theme.creux
-import work.igor.voiture.ecrans.degradeCss
-import work.igor.voiture.ecrans.pleine
 import work.igor.voiture.ecrans.relief
-import work.igor.theme.clavier.ClavierIgor
 import work.igor.voiture.ecrans.route.ReglesChercher
+import work.igor.voiture.ecrans.touche
 import work.igor.voiture.musique.ClientMusique
 import work.igor.voiture.musique.ElementMusique
 import work.igor.voiture.musique.EtatLecture
-import work.igor.voiture.musique.LectureVue
 import work.igor.voiture.musique.ModeJouer
 import work.igor.voiture.musique.Repetition
-import work.igor.voiture.musique.TypeMusique
 
-private val VIOLET = degradeCss(150f, listOf(Color(0xFFC4A8EE), Color(0xFF9A78D2)))
+private const val RELECTURE_MS = 3_000L
+private const val AVIS_MS = 4_000L
+
+/** Ce que les vues font faire à Igor. */
+private class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val volume: (Int) -> Unit, val favori: () -> Unit, val joue: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit)
 
 /**
- * La page Musique de l'autoradio : la musique de la maison (Music Assistant), jouée ici même. À gauche ce qui joue et ses
- * commandes, à droite la bibliothèque ou la recherche. [client] null dans les captures : rien n'est demandé.
+ * La page Musique de l'autoradio (croquis 238) : la musique de la maison, jouée ici même. Trois vues, une chose à la fois : ce
+ * qui joue, la bibliothèque, la suite ; la recherche prend tout l'écran. [client] null dans les captures : rien n'est demandé.
  */
 @Composable
 fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFerme: () -> Unit, horloge: () -> Long = System::currentTimeMillis) {
@@ -77,154 +87,228 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
     if (client != null && !horsLigne) {
         LaunchedEffect(client) { while (true) { e.litLecture(client, horloge); delay(RELECTURE_MS) } }
         LaunchedEffect(client) { while (true) { delay(1_000); maintenant = horloge() } }
-        LaunchedEffect(client, e.texte, e.rayon, e.relance) {
-            if (e.clavierOuvert) delay(ReglesChercher.PAUSE_MS)
-            e.litListe(client)
-        }
+        LaunchedEffect(client, e.rayon, e.relance, e.vue) { if (e.vue == VueMusique.Bibliotheque) e.litRayon(client) }
+        LaunchedEffect(client, e.texte, e.relance) { if (e.recherche) { if (e.clavierOuvert) delay(ReglesChercher.PAUSE_MS); e.litRecherche(client) } }
+        LaunchedEffect(client, e.ouvert?.element) { e.litContenu(client) }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
-        EnTetePage("Fermer la musique", "Chercher une musique", "Titre, artiste, album, radio…", e.texte, e.clavierOuvert, onFerme) { e.clavierOuvert = true }
-        if (horsLigne) {
-            Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { Texte("La musique de la maison passe par Igor, qui est hors ligne.", 20, Couleurs.ambre, centre = true) }
-            return@Column
+    LaunchedEffect(e.avis) { if (e.avis != null) { delay(AVIS_MS); e.avis = null } }
+    val g = GestesMusique(
+        { k -> fais { e.commande(it, k) } }, { s -> fais { e.va(it, s, horloge) } }, { v -> fais { e.volume(it, v) } }, { fais { e.favori(it) } },
+        { x -> if (ReglesMusique.sOuvre(x)) e.ouvre(x) else fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x, ModeJouer.Ensuite) } }, { x, h -> fais { e.ecoute(it, x, h) } },
+    )
+    val reduites = animationsReduites()
+    val teinte by animateColorAsState(e.teinte ?: Color.Transparent, tween(if (reduites) 0 else 800), label = "lueur")
+    val lecture = e.vue == VueMusique.Lecture && e.ouvert == null && !e.recherche
+    Box(Modifier.fillMaxSize().lueurPochette({ teinte }, if (lecture) .2f else .08f, if (lecture) .45f else .8f)) {
+        if (horsLigne) Mot("Igor est hors ligne", 30f, Tons.or, FontWeight.Light, Modifier.align(Alignment.Center))
+        else {
+            val ou: Any = if (e.recherche && e.ouvert == null) "recherche" else e.ouvert?.element ?: e.vue
+            AnimatedContent(
+                ou, Modifier.fillMaxSize(), label = "musique", transitionSpec = {
+                    if (reduites) (fadeIn(tween(0)) togetherWith fadeOut(tween(0))).using(SizeTransform(clip = false))
+                    else {
+                        val sens = if (rang(targetState) >= rang(initialState)) 1 else -1
+                        (fadeIn(tween(280)) + slideInHorizontally(tween(380, easing = CourbeIgor)) { sens * it / 16 } togetherWith fadeOut(tween(160))).using(SizeTransform(clip = false))
+                    }
+                },
+            ) { v ->
+                Box(Modifier.fillMaxSize()) {
+                    when (v) {
+                        is ElementMusique -> Contenu(e, client, v, g)
+                        VueMusique.Lecture -> Lecture(e, maintenant, g)
+                        VueMusique.Bibliotheque -> Bibliotheque(e, client, g)
+                        VueMusique.Suite -> Suite(e, client)
+                        else -> Recherche(e, client, g)
+                    }
+                }
+            }
+            val mini = !lecture && !e.clavierOuvert && e.vue != VueMusique.Suite || e.ouvert != null
+            if (mini && e.lecture?.titre != null) LecteurDuBas(e, maintenant, g, Modifier.align(Alignment.BottomCenter))
         }
-        // Le clavier prend la moitié de l'écran : la recherche a alors toute la largeur.
-        CoupleDePanneaux(
-            Modifier.fillMaxWidth().weight(1f), seulDroite = e.clavierOuvert,
-            gauche = { Lecteur(e, maintenant, Modifier.fillMaxSize(), { k -> fais { e.commande(it, k) } }, { s -> fais { e.va(it, s, horloge) } }) { fais { e.favori(it) } } },
-            droite = {
-                if (!e.clavierOuvert) Rayons(e)
-                Liste(e, client, if (e.clavierOuvert) 2 else 1, Modifier.fillMaxWidth().weight(1f)) { x, m -> fais { e.joue(it, x, m) } }
-            },
-        )
-        if (e.clavierOuvert) ClavierIgor(e.clavier, "Chercher") { e.touche(it) }
+        Haut(e, horsLigne, onFerme)
+        e.avis?.let { a ->
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (e.clavierOuvert) 290.dp else if (lecture || e.vue == VueMusique.Suite && e.ouvert == null) 10.dp else 126.dp).relief(23.dp).padding(horizontal = 24.dp, vertical = 10.dp)) { Mot(a, 20f, Tons.texte, lignes = 2, centre = true) }
+        }
     }
 }
 
-private const val RELECTURE_MS = 3_000L
+private fun rang(v: Any): Int = when (v) { is VueMusique -> v.ordinal; is ElementMusique -> 5; else -> 4 }
 
+/** En haut : le retour, les trois vues, la loupe ; pendant une recherche, le champ. */
 @Composable
-private fun Rayons(e: EtatMusique) {
-    Row(Modifier.fillMaxWidth().defileEnLigne().padding(bottom = 6.dp), Arrangement.spacedBy(7.dp)) {
-        for (r in Rayon.entries) {
-            val choisi = r == e.rayon && e.texte.isEmpty()
-            Box(Modifier.height(CIBLE).then(if (choisi) Modifier.creux(16.dp) else Modifier.relief(16.dp)).cible(r.nom) { e.choisit(r) }.padding(horizontal = 12.dp), Alignment.Center) {
-                Texte(r.nom, 17, if (choisi) Couleurs.violet else Couleurs.texte, lignes = 1)
+private fun BoxScope.Haut(e: EtatMusique, horsLigne: Boolean, onFerme: () -> Unit) {
+    val seule = e.ouvert == null && !e.recherche
+    Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 24.dp).height(66.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Rond(if (seule) "Fermer la musique" else "Retour", Trait.Retour, 66.dp, 30.dp) { if (seule) onFerme() else { if (e.ouvert != null) e.ouvert = null else e.fermeRecherche() } }
+        if (horsLigne) return@Row
+        if (e.recherche && e.ouvert == null) {
+            Row(Modifier.padding(start = 20.dp).weight(1f).height(66.dp).creux(33.dp).touche("Rechercher une musique") { e.clavierOuvert = true }.padding(horizontal = 26.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                AuTrait(Trait.Loupe, Tons.gris, 26.dp)
+                if (e.texte.isEmpty()) Mot("Titre, artiste, album, radio", 26f, Color(0xFF8F897F))
+                else {
+                    Mot(e.texte, 26f, modifier = Modifier.weight(1f, fill = false))
+                    if (e.clavierOuvert) Box(Modifier.offset(x = (-12).dp).width(2.dp).height(30.dp).drawBehind { drawRect(VIOLET_CLAIR) })
+                }
+            }
+            return@Row
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            for (v in VueMusique.entries) {
+                val ici = v == e.vue
+                Box(
+                    Modifier.height(66.dp).semantics { selected = ici }.touche(v.nom) { e.montre(v) }.drawBehind {
+                        if (ici) { val l = 26.dp.toPx(); val h = 4.dp.toPx(); drawRoundRect(VIOLET_CLAIR, Offset((size.width - l) / 2, size.height - 12.dp.toPx()), Size(l, h), CornerRadius(h / 2)) }
+                    }.padding(horizontal = 12.dp), Alignment.Center,
+                ) { Mot(v.nom, 25f, if (ici) Color(0xFFF4EFE6) else Color(0xFF8F897F)) }
             }
         }
+        Rond("Rechercher", Trait.Loupe, 66.dp, 30.dp) { e.ouvreRecherche() }
     }
 }
 
-// ── À gauche : ce qui joue ──
+// ── Lecture ──
 
 @Composable
-private fun Lecteur(e: EtatMusique, maintenant: Long, modifier: Modifier, onCommande: (CommandeLecteur) -> Unit, onVa: (Int) -> Unit, onFavori: () -> Unit) {
+private fun Lecture(e: EtatMusique, maintenant: Long, g: GestesMusique) {
     val l = e.lecture
     val joue = l?.etat == EtatLecture.Lecture
-    Column(modifier, Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Vignette(e.pochette, Trait.Note, 184.dp, 20.dp)
-            Texte(l?.titre ?: if (l == null && e.refus == null) "…" else "Rien ne joue", 23, lignes = 1, centre = true, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
-            Texte(e.refus ?: listOfNotNull(l?.artiste, l?.album).joinToString(" · "), 16, if (e.refus != null) Couleurs.ambre else Couleurs.pale, lignes = if (e.refus != null) 2 else 1, centre = true, modifier = Modifier.fillMaxWidth())
-        }
-        Avance(l, if (l == null) 0L else e.recueA, maintenant, onVa)
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Commande("Lecture aléatoire", Trait.Aleatoire, l?.aleatoire == true) { onCommande(CommandeLecteur.Aleatoire) }
-            Commande("Morceau précédent", Trait.Prec) { onCommande(CommandeLecteur.Precedent) }
-            Box(Modifier.size(76.dp).then(if (joue) Modifier.pleine(38.dp, VIOLET, Color(0x559A78D2), flou = 20.dp) else Modifier.relief(38.dp)).cible(if (joue) "Pause" else "Lecture") { onCommande(CommandeLecteur.Basculer) }, Alignment.Center) {
-                AuTrait(if (joue) Trait.Pause else Trait.Lecture, if (joue) Color(0xFF1C1230) else Couleurs.texte, 30.dp)
+    Row(Modifier.fillMaxSize().padding(start = 86.dp, end = 86.dp, top = 122.dp, bottom = 58.dp), Arrangement.spacedBy(78.dp), Alignment.CenterVertically) {
+        Pochette(e.pochette, Trait.Note, Modifier.fillMaxHeight().padding(vertical = 10.dp).aspectRatio(1f, matchHeightConstraintsFirst = true), 30.dp, grande = true)
+        Column(Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp), Arrangement.SpaceBetween) {
+            Column {
+                Mot(l?.titre ?: if (l == null && e.panne == null) "" else "Aucune musique", 54f, Color(0xFFF4EFE6), FontWeight.Light, lignes = 2, interligne = 1.1f)
+                Mot(e.panne ?: l?.artiste ?: "", if (e.panne != null) 22f else 27f, if (e.panne != null) Tons.or else Tons.gris, modifier = Modifier.padding(top = 10.dp), lignes = if (e.panne != null) 2 else 1)
             }
-            Commande("Morceau suivant", Trait.Suiv) { onCommande(CommandeLecteur.Suivant) }
-            val rep = l?.repetition ?: Repetition.Non
-            Commande(when (rep) { Repetition.Non -> "Répéter la file"; Repetition.Tout -> "Répéter ce titre"; Repetition.Un -> "Ne plus répéter" }, if (rep == Repetition.Un) Trait.RepeteUn else Trait.Repete, rep != Repetition.Non) { onCommande(CommandeLecteur.Repetition) }
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Commande("Baisser le son", Trait.Moins) { onCommande(CommandeLecteur.Moins) }
-            Jauge((l?.volume ?: 0) / 100f, Couleurs.violet, Modifier.weight(1f).semantics { contentDescription = "Volume ${l?.volume ?: 0} %" })
-            Commande("Monter le son", Trait.Ajoute) { onCommande(CommandeLecteur.Plus) }
-            Commande("Ajouter aux favoris", Trait.Coeur, onClick = onFavori)
+            Avancee(e, maintenant, g.va)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Rond("Lecture aléatoire", Trait.Aleatoire, 66.dp, 31.dp, nu = true, allume = l?.aleatoire == true) { g.commande(CommandeLecteur.Aleatoire) }
+                Rond("Morceau précédent", Trait.Prec, 88.dp, 38.dp) { g.commande(CommandeLecteur.Precedent) }
+                Rond(if (joue) "Pause" else "Lecture", if (joue) Trait.Pause else Trait.Lecture, 124.dp, 54.dp, fort = true) { g.commande(CommandeLecteur.Basculer) }
+                Rond("Morceau suivant", Trait.Suiv, 88.dp, 38.dp) { g.commande(CommandeLecteur.Suivant) }
+                val rep = l?.repetition ?: Repetition.Non
+                Rond(when (rep) { Repetition.Non -> "Répéter la file"; Repetition.Tout -> "Répéter ce titre"; Repetition.Un -> "Arrêter la répétition" }, if (rep == Repetition.Un) Trait.RepeteUn else Trait.Repete, 66.dp, 31.dp, nu = true, allume = rep != Repetition.Non) { g.commande(CommandeLecteur.Repetition) }
+            }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+                AuTrait(Trait.Voix, Tons.gris, 28.dp)
+                Curseur(l?.volume?.let { it / 100f }, "Volume", Modifier.weight(1f)) { g.volume((it * 100).toInt()) }
+                Rond("Ajouter aux favoris", Trait.Coeur, 60.dp, 30.dp, nu = true, onClick = g.favori)
+            }
         }
     }
 }
 
-/** Où en est le morceau ; le toucher y va, sur toute la hauteur d'une cible. Une radio n'a pas de durée : rien à toucher. */
+/** Où en est le morceau. Une radio n'a pas de durée : « en direct ». */
 @Composable
-private fun Avance(l: LectureVue?, recueA: Long, maintenant: Long, onVa: (Int) -> Unit) {
+private fun Avancee(e: EtatMusique, maintenant: Long, onVa: (Int) -> Unit) {
+    val l = e.lecture
     val duree = l?.dureeS?.takeIf { it > 0 }
-    val p = l?.let { ReglesMusique.position(it, recueA, maintenant) }
-    val va by rememberUpdatedState(onVa)
+    var tient by remember { mutableStateOf<Float?>(null) }
+    val p = l?.let { ReglesMusique.position(it, e.recueA, maintenant) }
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(34.dp).pointerInput(duree) { if (duree != null) detectTapGestures { va((it.x / size.width * duree).toInt().coerceIn(0, duree)) } }, Alignment.Center) {
-            Jauge(if (duree != null && p != null) p.toFloat() / duree else 0f, Couleurs.violet, Modifier.fillMaxWidth())
-        }
+        Curseur(if (duree != null && p != null) p.toFloat() / duree else null, "Avancée du morceau", Modifier.fillMaxWidth(), { tient = it }) { if (duree != null) onVa((it * duree).toInt()) }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Texte(if (p != null) ReglesMusique.duree(p) else "", 14, Couleurs.pale)
-            Texte(if (duree != null) ReglesMusique.duree(duree) else if (l?.etat == EtatLecture.Lecture) "en direct" else "", 14, Couleurs.pale)
+            val vue = if (duree != null) tient?.let { (it * duree).toInt() } ?: p else p
+            Chiffre(vue?.let(ReglesMusique::duree) ?: "", 19, Tons.gris)
+            if (duree != null) Chiffre(ReglesMusique.duree(duree), 19, Tons.gris) else Mot(if (l?.etat == EtatLecture.Lecture) "en direct" else "", 19f, Tons.gris)
         }
     }
 }
 
+/** Ce qui joue, posé en bas des autres vues ; le toucher ramène à Lecture. */
 @Composable
-private fun Commande(nom: String, t: Trait, allume: Boolean = false, onClick: () -> Unit) =
-    Box(Modifier.size(58.dp).then(if (allume) Modifier.creux(29.dp) else Modifier.relief(29.dp)).cible(nom, onClick = onClick), Alignment.Center) { AuTrait(t, if (allume) Couleurs.violet else Couleurs.texte, 24.dp) }
-
-@Composable
-private fun Vignette(image: ImageBitmap?, sinon: Trait, cote: Dp, rayon: Dp) {
-    if (image == null) Box(Modifier.size(cote).creux(rayon), Alignment.Center) { AuTrait(sinon, Couleurs.sourd, cote * .42f) }
-    else Image(image, null, Modifier.size(cote).clip(RoundedCornerShape(rayon)), contentScale = ContentScale.Crop)
+private fun LecteurDuBas(e: EtatMusique, maintenant: Long, g: GestesMusique, modifier: Modifier) {
+    val l = e.lecture ?: return
+    val joue = l.etat == EtatLecture.Lecture
+    val part = l.dureeS?.takeIf { it > 0 }?.let { d -> ReglesMusique.position(l, e.recueA, maintenant)?.let { it.toFloat() / d } }
+    Row(
+        modifier.padding(start = 32.dp, end = 32.dp, bottom = 22.dp).fillMaxWidth().height(92.dp).relief(46.dp)
+            .drawWithContent { drawContent(); if (part != null) drawRect(VIOLET_CLAIR, Offset(0f, size.height - 3.dp.toPx()), Size(size.width * part, 3.dp.toPx())) }
+            .touche("Voir la lecture") { e.montre(VueMusique.Lecture) }.padding(start = 14.dp, end = 16.dp),
+        Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
+    ) {
+        Pochette(e.pochette, Trait.Note, Modifier.size(66.dp), 33.dp)
+        Column(Modifier.weight(1f)) { Mot(l.titre.orEmpty(), 23f); l.artiste?.let { Mot(it, 18f, Tons.gris) } }
+        Rond(if (joue) "Pause" else "Lecture", if (joue) Trait.Pause else Trait.Lecture, 66.dp, 30.dp, nu = true) { g.commande(CommandeLecteur.Basculer) }
+        Rond("Morceau suivant", Trait.Suiv, 66.dp, 30.dp, nu = true) { g.commande(CommandeLecteur.Suivant) }
+    }
 }
 
-// ── À droite : la bibliothèque, la file ou la recherche ──
+// ── Bibliothèque ──
 
 @Composable
-private fun Liste(e: EtatMusique, client: ClientMusique?, colonnes: Int, modifier: Modifier, onJoue: (ElementMusique, ModeJouer) -> Unit) {
-    val file = e.rayon == Rayon.Suite && ReglesChercher.aChercher(e.texte) == null
-    val liste = if (file) ListeMusique.Groupes(e.lecture?.suivants.orEmpty().let { if (it.isEmpty()) emptyList() else listOf("" to it) }) else e.liste
-    val groupes = (liste as? ListeMusique.Groupes)?.groupes
-    if (groupes.isNullOrEmpty()) {
-        Box(modifier.padding(top = 18.dp, start = 6.dp)) {
-            when {
-                liste is ListeMusique.Refus -> Texte(liste.phrase, 18, Couleurs.ambre)
-                liste == ListeMusique.EnCours -> Texte("Un instant…", 18, Couleurs.pale)
-                file -> Texte("Rien après ce morceau.", 18, Couleurs.pale)
-                e.texte.isNotEmpty() -> Texte("Rien trouvé.", 18, Couleurs.pale)
-                else -> Texte("Ce rayon est vide.", 18, Couleurs.pale)
+private fun BoxScope.Bibliotheque(e: EtatMusique, client: ClientMusique?, g: GestesMusique) {
+    Row(Modifier.padding(start = 64.dp, top = 124.dp), Arrangement.spacedBy(14.dp)) {
+        for (r in Rayon.entries) {
+            val ici = r == e.rayon
+            Box(Modifier.height(60.dp).then(if (ici) Modifier.creux(30.dp) else Modifier).semantics { selected = ici }.touche(r.nom) { e.choisit(r) }.padding(horizontal = 26.dp), Alignment.Center) { Mot(r.nom, 22f, if (ici) Color(0xFFF4EFE6) else Tons.gris) }
+        }
+    }
+    key(e.rayon) { Rangee(e, client, e.liste, 244, genre = false, Modifier.padding(top = 214.dp), "Aucun élément dans ce rayon", g) }
+}
+
+/** Une rangée de pochettes qui défile de côté et s'efface aux bords. */
+@Composable
+private fun Rangee(e: EtatMusique, client: ClientMusique?, liste: ListeMusique, cote: Int, genre: Boolean, modifier: Modifier, vide: String, g: GestesMusique) {
+    val l = (liste as? ListeMusique.Elements)?.elements
+    if (l.isNullOrEmpty()) { Mot(when (liste) { is ListeMusique.Refus -> liste.phrase; ListeMusique.EnCours -> "Chargement"; else -> vide }, 24f, if (liste is ListeMusique.Refus) Tons.or else Tons.gris, modifier = modifier.padding(start = 90.dp, top = 40.dp)); return }
+    val etat = rememberScrollState()
+    Row(modifier.fillMaxWidth().defileEnLigne(etat, fondu = 110.dp).padding(horizontal = 64.dp), Arrangement.spacedBy(if (genre) 30.dp else 34.dp)) {
+        for (x in l) key(x.uri) { CarteMusique(e, client, x, cote.dp, genre, { g.joue(x) }) { g.ensuite(x) } }
+    }
+}
+
+/** Une playlist, un album ou un artiste ouvert : sa pochette à gauche, ses titres à droite. */
+@Composable
+private fun Contenu(e: EtatMusique, client: ClientMusique?, x: ElementMusique, g: GestesMusique) {
+    val liste = e.ouvert?.takeIf { it.element == x }?.liste ?: ListeMusique.EnCours
+    val l = (liste as? ListeMusique.Elements)?.elements
+    val bas = if (e.lecture?.titre != null) 128.dp else 24.dp
+    Row(Modifier.fillMaxSize().padding(start = 76.dp, end = 60.dp, top = 126.dp), Arrangement.spacedBy(56.dp)) {
+        Column(Modifier.width(330.dp)) {
+            Pochette(imageDe(e, client, x), traitDe(x.type), Modifier.size(330.dp), 26.dp, grande = true)
+            Mot(x.nom, 34f, poids = FontWeight.Light, modifier = Modifier.padding(top = 22.dp))
+            Mot(listOfNotNull(x.artiste, l?.size?.takeIf { it > 0 }?.let { n -> if (l.all { ReglesMusique.sOuvre(it) }) (if (n > 1) "$n albums" else "1 album") else if (n > 1) "$n titres" else "1 titre" }).joinToString(" · "), 21f, Tons.gris, modifier = Modifier.padding(top = 4.dp))
+        }
+        Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = bas)) {
+            Row(Modifier.padding(bottom = 18.dp), Arrangement.spacedBy(16.dp)) {
+                GrosBouton("Écouter", Trait.Lecture, fort = true) { g.ecoute(x, false) }
+                GrosBouton("Aléatoire", Trait.Aleatoire, fort = false) { g.ecoute(x, true) }
             }
-        }
-        return
-    }
-    key(e.rayon, e.texte) {
-        val etat = rememberLazyListState()
-        ListeSansCouper(modifier.fonduBas(40.dp) { etat.canScrollForward }, etat) {
-            for ((nom, elements) in groupes) {
-                if (nom.isNotEmpty()) item { Texte(nom, 15, Couleurs.pale, FontWeight.Medium, modifier = Modifier.padding(top = 12.dp, start = 4.dp, bottom = 2.dp)) }
-                val rangs = elements.chunked(colonnes)
-                items(rangs.size) { i ->
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
-                        for (x in rangs[i]) Element(e, client, x, file, Modifier.weight(1f), onJoue)
-                        if (rangs[i].size < colonnes) Spacer(Modifier.weight(1f))
-                    }
+            if (l.isNullOrEmpty()) Mot(when (liste) { is ListeMusique.Refus -> liste.phrase; ListeMusique.EnCours -> "Chargement"; else -> "Aucun titre" }, 22f, if (liste is ListeMusique.Refus) Tons.or else Tons.gris, modifier = Modifier.padding(20.dp))
+            else {
+                val etat = rememberLazyListState()
+                ListeSansCouper(Modifier.fillMaxWidth().weight(1f).fonduBas(64.dp) { etat.canScrollForward }, etat) {
+                    items(l.size) { i -> val t = l[i]; LigneMusique(t, ReglesMusique.joue(t, e.lecture), i + 1, null, { g.joue(t) }) { g.ensuite(t) } }
                 }
             }
         }
     }
 }
 
+// ── À suivre ──
+
 @Composable
-private fun Element(e: EtatMusique, client: ClientMusique?, x: ElementMusique, file: Boolean, modifier: Modifier, onJoue: (ElementMusique, ModeJouer) -> Unit) {
-    val id = x.image
-    if (client != null && id != null) LaunchedEffect(id) { e.litImage(client, id) }
-    Row(modifier.height(68.dp).drawBehind { drawRect(Couleurs.trait, size = Size(size.width, 1.dp.toPx())) }, verticalAlignment = Alignment.CenterVertically) {
-        val ligne = Modifier.weight(1f).height(CIBLE)
-        Row(if (file) ligne else ligne.cible("Écouter : ${x.nom}") { onJoue(x, ReglesMusique.mode(x)) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Vignette(id?.let { e.images[it] }, if (x.type == TypeMusique.Radio) Trait.Radio else Trait.Note, 52.dp, if (x.type == TypeMusique.Artiste) 26.dp else 10.dp)
-            Column(Modifier.weight(1f)) {
-                Texte(x.nom, 18, lignes = 1)
-                val detail = listOfNotNull(x.artiste, x.album).joinToString(" · ")
-                if (detail.isNotEmpty()) Texte(detail, 14, Couleurs.pale, lignes = 1)
-            }
-            x.dureeS?.takeIf { it > 0 }?.let { Texte(ReglesMusique.duree(it), 14, Couleurs.pale, lignes = 1) }
+private fun BoxScope.Suite(e: EtatMusique, client: ClientMusique?) {
+    val l = e.lecture
+    if (l?.titre == null) { Mot(e.panne ?: "Aucune musique", 26f, if (e.panne != null) Tons.or else Tons.gris, modifier = Modifier.align(Alignment.Center)); return }
+    val etat = rememberLazyListState()
+    Column(Modifier.fillMaxSize().padding(start = 150.dp, end = 150.dp, top = 122.dp)) {
+        ListeSansCouper(Modifier.fillMaxWidth().weight(1f).fonduBas(90.dp) { etat.canScrollForward }, etat) {
+            item { LigneMusique(ElementMusique("", work.igor.voiture.musique.TypeMusique.Titre, l.titre!!, l.artiste, dureeS = l.dureeS), true, null, e.pochette, null, null) }
+            items(l.suivants.size) { i -> val x = l.suivants[i]; LigneMusique(x, false, null, imageDe(e, client, x), null, null) }
+            if (l.suivants.isEmpty()) item { Mot("Aucun titre à suivre", 22f, Tons.gris, modifier = Modifier.padding(20.dp)) }
+            item { Box(Modifier.height(24.dp)) }
         }
-        if (!file && x.type != TypeMusique.Radio) Box(Modifier.padding(start = 6.dp).size(CIBLE).cible("Écouter ensuite : ${x.nom}") { onJoue(x, ModeJouer.Ensuite) }, Alignment.Center) { AuTrait(Trait.Ensuite, Couleurs.pale, 24.dp) }
+    }
+}
+
+// ── Recherche ──
+
+@Composable
+private fun BoxScope.Recherche(e: EtatMusique, client: ClientMusique?, g: GestesMusique) {
+    val rien = ReglesChercher.aChercher(e.texte) == null
+    if (!rien) Rangee(e, client, e.resultats, if (e.clavierOuvert) 178 else 244, genre = true, Modifier.padding(top = if (e.clavierOuvert) 122.dp else 190.dp), "Aucun résultat", g)
+    if (e.clavierOuvert) CotesAnciennes {
+        Box(Modifier.align(Alignment.BottomCenter).padding(start = 26.dp, end = 26.dp, bottom = 18.dp)) { ClavierIgor(e.clavier, "Rechercher", teinte = listOf(Color(0xFFCDB4F3), Color(0xFF9775D0))) { e.touche(it) } }
     }
 }

@@ -1,5 +1,14 @@
 package work.igor.voiture.ecrans
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import work.igor.voiture.ecrans.musique.ContenuOuvert
+import work.igor.voiture.ecrans.musique.VueMusique
 import work.igor.voiture.ecrans.telephone.AppelPasse
 import work.igor.voiture.ecrans.telephone.AppelVu
 import work.igor.voiture.ecrans.telephone.EtatAppel
@@ -63,24 +72,49 @@ abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
         return cibles.toList() to textes.toList()
     }
 
-    private fun titre(n: Int, nom: String, artiste: String, s: Int) = ElementMusique("x://track/$n", TypeMusique.Titre, nom, artiste, "Un album", s)
+    // Des pochettes dessinées ici, jamais de vraies : un dégradé et un astre.
+    private val couleurs = listOf(0xFF241A52 to 0xFF8E6BC9, 0xFFB4483C to 0xFFF2B266, 0xFF123A48 to 0xFF5FA3AE, 0xFF2D0F2E to 0xFFE0508C, 0xFF1F4A32 to 0xFFDCE0A8, 0xFF1C2230 to 0xFFE8D7A8)
+    private fun pochette(n: Int): ImageBitmap {
+        val b = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888); val c = Canvas(b); val (bas, haut) = couleurs[n % couleurs.size]
+        c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, 300f, haut.toInt(), bas.toInt(), Shader.TileMode.CLAMP) })
+        c.drawCircle(90f + 40 * (n % 4), 150f, 50f, Paint().apply { isAntiAlias = true; color = 0xE6FFF1C8.toInt() }); c.drawRect(0f, 200f, 300f, 300f, Paint().apply { color = bas.toInt() })
+        return b.asImageBitmap()
+    }
+    private fun titre(n: Int, nom: String, artiste: String, s: Int) = ElementMusique("x://track/$n", TypeMusique.Titre, nom, artiste, "Un album", s, "i$n")
     private val titres = listOf(
         titre(1, "Les phares dans la brume", "Groupe inventé", 214), titre(2, "Nationale 12", "Camille Untel", 187), titre(3, "Un très long titre qui n'en finit pas de se dérouler sur la route", "Orchestre des Aulnaies", 402),
         titre(4, "Pluie d'été", "Camille Untel", 199), titre(5, "Station-service", "Groupe inventé", 251), titre(6, "Retour", "Les Peupliers", 230), titre(7, "Minuit au péage", "Les Peupliers", 305), titre(8, "Val-Songe", "Orchestre", 280),
     )
-    private fun musique(rayon: Rayon = Rayon.Playlists, f: EtatMusique.() -> Unit) = EtatEcrans().also { it.ouvreMusique(EtatMusique(rayon).apply(f)) }
+    private val listes = listOf("Longue route", "Dimanche", "Nuit calme", "Pluie", "Tout va vite", "Au bord de l'eau").mapIndexed { i, n -> ElementMusique("x://playlist/$i", TypeMusique.Playlist, n, image = "i${i + 1}") }
+    private fun musique(vue: VueMusique, rayon: Rayon = Rayon.Playlists, f: EtatMusique.() -> Unit) = EtatEcrans().also { e -> e.ouvreMusique(EtatMusique(vue, rayon).apply { for (i in 1..8) images["i$i"] = pochette(i - 1); f() }) }
+    private fun EtatMusique.enCours(l: LectureVue = joue) { pose(l, Jeu.MAINTENANT); val p = pochette(0); pose(p, EtatMusique.couleurDe(p)) }
     private val joue = LectureVue("media_player.x", EtatLecture.Lecture, "Les phares dans la brume", "Groupe inventé", "Un album", 214, 71, 55, true, Repetition.Tout, null, titres.drop(1))
 
-    @Test fun musiqueBibliotheque() {
-        val (c, t) = capture(musique(Rayon.Favoris) { pose(joue, Jeu.MAINTENANT); liste = ListeMusique.Groupes(listOf("" to titres)) })
-        assertTrue(c.containsAll(listOf("Pause", "Lecture aléatoire", "Répéter ce titre", "Ajouter aux favoris", "Playlists", "À suivre", "Écouter : Nationale 12", "Écouter ensuite : Nationale 12")))
+    @Test fun musiqueLecture() {
+        val (c, t) = capture(musique(VueMusique.Lecture) { enCours() })
+        assertTrue(c.containsAll(listOf("Pause", "Lecture aléatoire", "Répéter ce titre", "Ajouter aux favoris", "Lecture", "Bibliothèque", "À suivre", "Rechercher")))
         assertTrue("1:11" in t && "3:34" in t)
     }
-    @Test fun musiqueRecherche() {
-        capture(musique { pose(joue, Jeu.MAINTENANT); texte = "peup"; clavierOuvert = true; liste = ListeMusique.Groupes(listOf("Titres" to titres.take(3), "Artistes" to listOf(ElementMusique("x://a", TypeMusique.Artiste, "Les Peupliers")))) })
+    @Test fun musiqueLongTitre() { capture(musique(VueMusique.Lecture) { enCours(joue.copy(titre = titres[2].nom, artiste = titres[2].artiste, etat = EtatLecture.Pause, dureeS = null, aleatoire = false, repetition = Repetition.Un)); avis = "Ajouté aux favoris" }) }
+    @Test fun musiqueBibliotheque() {
+        val c = capture(musique(VueMusique.Bibliotheque) { enCours(); rayons[Rayon.Playlists] = ListeMusique.Elements(listes) }).first
+        assertTrue(c.containsAll(listOf("Playlists", "Radios", "Ouvrir : Dimanche", "Voir la lecture")))
     }
-    @Test fun musiqueSuite() { capture(musique(Rayon.Suite) { pose(joue.copy(etat = EtatLecture.Pause, aleatoire = false, repetition = Repetition.Un), Jeu.MAINTENANT) }) }
-    @Test fun musiqueAbsente() { capture(musique { refus = "L'enceinte « Autoradio » n'est pas encore dans Music Assistant."; liste = ListeMusique.Refus("Music Assistant ne répond pas.") }) }
+    @Test fun musiqueFavoris() {
+        val c = capture(musique(VueMusique.Bibliotheque, Rayon.Favoris) { enCours(); rayons[Rayon.Favoris] = ListeMusique.Elements(titres) }).first
+        assertTrue(c.containsAll(listOf("Écouter : Nationale 12", "Écouter ensuite : Nationale 12")))
+    }
+    @Test fun musiquePlaylist() {
+        val c = capture(musique(VueMusique.Bibliotheque) { enCours(joue.copy(titre = "Nationale 12", artiste = "Camille Untel")); ouvert = ContenuOuvert(listes[0], ListeMusique.Elements(titres.map { it.copy(dureeS = null) })) }).first
+        assertTrue(c.containsAll(listOf("Écouter", "Aléatoire", "Retour", "Écouter : Pluie d'été")))
+    }
+    @Test fun musiquePlaylistRefus() { capture(musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(listes[1], ListeMusique.Refus("Le détail demande un Igor plus récent.")) }) }
+    @Test fun musiqueRecherche() {
+        capture(musique(VueMusique.Lecture) { enCours(); ouvreRecherche("phares"); resultats = ListeMusique.Elements(titres.take(3) + ElementMusique("x://a", TypeMusique.Artiste, "Les Peupliers") + listes) })
+    }
+    @Test fun musiqueRechercheFinie() { capture(musique(VueMusique.Lecture) { enCours(); ouvreRecherche("phares"); clavierOuvert = false; resultats = ListeMusique.Elements(titres.take(3) + listes) }) }
+    @Test fun musiqueSuite() { capture(musique(VueMusique.Suite) { enCours() }) }
+    @Test fun musiqueAbsente() { capture(musique(VueMusique.Lecture) { panne = "L'enceinte « Autoradio » n'est pas encore dans Music Assistant." }) }
 
     private val applis = listOf(ApplicationVue("org.exemple.musique", "Deezer", GenreApplication.Musique, true, internet = true))
     private fun regl(e: EtatTunnel, raison: String? = null) = Jeu.REGLAGES.copy(applications = applis, tunnel = TunnelVu(e, raison))
