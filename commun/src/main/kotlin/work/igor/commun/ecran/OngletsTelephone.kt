@@ -1,8 +1,11 @@
 package work.igor.commun.ecran
 
 import work.igor.commun.Board
+import work.igor.commun.ButtonAction
 import work.igor.commun.Card
+import work.igor.commun.JournalCard
 import work.igor.commun.MusicCard
+import work.igor.commun.NewsCard
 import work.igor.commun.NotificationsCard
 import work.igor.commun.ProxmoxCard
 import work.igor.commun.SecurityCard
@@ -53,6 +56,35 @@ object OngletsTelephone {
     fun roles(b: Board): Map<String, RolePage> {
         val pris = mutableSetOf<RolePage>()
         return b.tabs.associate { v -> v.path to roleDe(v, b).let { r -> if (r == RolePage.AUTRE || pris.add(r)) r else RolePage.AUTRE } }
+    }
+
+    /**
+     * Les vues dont le téléphone n'a pas besoin : elles ne portent que des raccourcis vers le site de la maison, des nouvelles
+     * que la page Actualités donne déjà ([actualites] : elle est là), ou le journal d'Igor, que la page Notifications reprend.
+     * Reconnues à ce qu'elles contiennent : une seule autre carte, ou un bouton qui commande la maison, et la vue reste.
+     */
+    fun superflues(b: Board, actualites: Boolean): Set<String> {
+        val roles = roles(b)
+        val notifications = roles.containsValue(RolePage.NOTIFICATIONS)
+        return b.tabs.filter { v ->
+            val c = cartes(v)
+            roles[v.path] == RolePage.AUTRE && c.isNotEmpty() && c.all {
+                when (it) {
+                    is Card.Assist -> true
+                    is Card.Buttons -> it.buttons.none { x -> x.action is ButtonAction.Service }
+                    is NewsCard -> actualites
+                    is JournalCard -> notifications
+                    else -> false
+                }
+            }
+        }.map { it.path }.toSet()
+    }
+
+    /** Le journal d'Igor des vues retirées, à montrer dans [v] (la page Notifications) ; elle en a déjà un : rien à ajouter. */
+    fun avecJournal(v: View, b: Board, retirees: Set<String>): View {
+        if (cartes(v).any { it is JournalCard }) return v
+        val j = b.tabs.filter { it.path in retirees }.flatMap(::cartes).firstOrNull { it is JournalCard } ?: return v
+        return v.copy(columns = v.columns + listOf(listOf(j)))
     }
 
     /** Range des pages dans l'ordre du croquis (l'ordre donné départage) ; celles hors de la rangée n'y sont pas. */
