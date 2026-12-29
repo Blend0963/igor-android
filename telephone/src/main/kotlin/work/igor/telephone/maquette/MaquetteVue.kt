@@ -35,6 +35,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -60,13 +63,15 @@ import work.igor.commun.maquette.VueMaquette
 /** Une maquette et sa lumière, calculées une fois et gardées tant que le plan ne change pas. (Long : hors du fil de l'écran.) */
 class MaquettePrete private constructor(geometrie: Geometrie, val lumiere: Lumiere, internal val jour: ByteArray, contact: ByteArray) {
     private constructor(l: Lumiere) : this(l.g, l, l.jour(), l.contact())
-    constructor(plan: PlanMaison, portee: Float = 250f) : this(Lumiere(Geometrie(plan), portee))
+    constructor(plan: PlanMaison, portee: Float = 250f, libres: FloatArray = FloatArray(0)) : this(Lumiere(Geometrie(plan, libres), portee))
 
     /** Ses boîtes et l'ombre à leur pied ; « Placer » les change ([bouge], [ombres]), le dessin s'en aperçoit tout seul. */
     @Volatile var geometrie = geometrie; private set
     @Volatile internal var contact = contact; private set
     /** Les murs ne bougent jamais ici : la lumière déjà calculée reste vraie. */
-    fun bouge(plan: PlanMaison) { geometrie = Geometrie(plan) }
+    fun bouge(plan: PlanMaison, libres: FloatArray = FloatArray(0)) { geometrie = Geometrie(plan, libres) }
+    /** Ce qui circule par-dessus (les paquets du réseau) : peu de sommets, changés à chaque image. La maison n'en a pas. */
+    @Volatile internal var mobiles = FloatArray(0)
     /** Long : hors du fil de l'écran. */
     fun ombres(plan: PlanMaison) { contact = lumiere.contact(plan.meubles) }
     /** La même, à part : ce qu'on y déplace ne se voit pas sur l'autre. */
@@ -95,11 +100,14 @@ class Projection(private val vue: VueMaquette, private val image: State<ImageMaq
  * La maquette [prete], regardée de [repos], éclairée par [lampes], le [jour] et le [volet]. [visible] : sa page est celle qu'on
  * regarde. [vif], [vif2] : les deux couleurs des filets. [dessus] : ce qui est posé dessus. « Placer » : [depart], d'où le regard
  * arrive ; [revient], s'il revient tout seul ; [tenue], la lampe qui suit le doigt ; [change], ce qui a bougé et se redessine.
+ * Le réseau en blocs : [gestes] faux, le regard est fixe et le doigt fait défiler la page ; [mobiles], ce qui circule à un instant
+ * (en points du plan) : redessiné vingt fois par seconde tant que la page est regardée, jamais sinon.
  */
 @Composable
 fun MaquetteVue(
     prete: MaquettePrete, repos: Angle, lampes: List<LampeMaquette>, jour: Float, volet: Float, visible: Boolean, modifier: Modifier = Modifier,
-    vif: FloatArray = RenduLogiciel.VIF, vif2: FloatArray = RenduLogiciel.VIF2, depart: Angle = repos, revient: Boolean = true, tenue: String? = null, change: Any? = null, dessus: @Composable BoxScope.(Projection) -> Unit = {},
+    vif: FloatArray = RenduLogiciel.VIF, vif2: FloatArray = RenduLogiciel.VIF2, depart: Angle = repos, revient: Boolean = true, tenue: String? = null, change: Any? = null,
+    gestes: Boolean = true, mobiles: ((Long) -> FloatArray)? = null, dessus: @Composable BoxScope.(Projection) -> Unit = {},
 ) = BoxWithConstraints(modifier) {
     val l = constraints.maxWidth; val h = constraints.maxHeight
     if (l <= 0 || h <= 0) return@BoxWithConstraints
@@ -151,15 +159,22 @@ fun MaquetteVue(
                     avant = ns
                     vue.avance(dt, SystemClock.uptimeMillis()).also {
                         val im = ImageMaquette.de(prete.geometrie, vue, lampesVues, l.toFloat(), h.toFloat())
-                        image.value = im; t.dessine(im, l, h, couleurs.first, couleurs.second)
+                        // Le regard n'a pas bougé : ce qui est posé dessus n'a pas à être replacé.
+                        if (image.value?.m?.contentEquals(im.m) != true) image.value = im
+                        t.dessine(im, l, h, couleurs.first, couleurs.second)
                     }
                 }
             } while (encore && visible)
         }
     }
+    val devant = LocalLifecycleOwner.current
+    LaunchedEffect(prete, toile, visible, mobiles) {
+        if (mobiles == null || toile == null || !visible) { if (prete.mobiles.isNotEmpty()) { prete.mobiles = FloatArray(0); demande.trySend(Unit) }; return@LaunchedEffect }
+        devant.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { prete.mobiles = prete.geometrie.autourDuMilieu(mobiles(SystemClock.uptimeMillis())); demande.trySend(Unit); delay(50) } }
+    }
     val portee = rememberCoroutineScope()
     Box(
-        Modifier.fillMaxSize().bordsDoux().pointerInput(vue) {
+        Modifier.fillMaxSize().bordsDoux().then(if (!gestes) Modifier else Modifier.pointerInput(vue) {
             var retour: Job? = null
             fun la() = SystemClock.uptimeMillis()
             awaitEachGesture {
@@ -192,7 +207,7 @@ fun MaquetteVue(
                 demande.trySend(Unit)
                 retour = portee.launch { delay(VueMaquette.RETOUR_MS + 50); demande.trySend(Unit) }
             }
-        },
+        }),
     ) {
         AndroidView(
             factory = { c ->

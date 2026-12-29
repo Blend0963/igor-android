@@ -133,7 +133,7 @@ internal object MaquetteGl {
         private val g = prete.geometrie   // les murs et le tour du plan ; les boîtes envoyées : [boites]
         private var boites: Geometrie? = null
         private var ombres: ByteArray? = null
-        private val tampon = IntArray(1); private val images = IntArray(2)   // les lumières, puis les ombres et le jour
+        private val tampon = IntArray(2); private val images = IntArray(2)   // les lumières, puis les ombres et le jour
         private class Programme(val id: Int) { private val places = HashMap<String, Int>(); fun u(n: String) = places.getOrPut(n) { GLES20.glGetUniformLocation(id, n) } }
         private val programmes = HashMap<Int, Programme>()
         /** Les lampes rangées dans l'image des lumières, quatre par paquet, et leur lumière déjà envoyée. */
@@ -148,7 +148,7 @@ internal object MaquetteGl {
             GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, v, 0); plafond = (v[0].coerceAtLeast(2048) / Lumiere.LY).coerceAtLeast(1)
             // Neuf vecteurs par paquet, une douzaine pour le reste : au-delà, les lampes en trop n'éclairent pas la maquette.
             GLES20.glGetIntegerv(GLES20.GL_MAX_FRAGMENT_UNIFORM_VECTORS, v, 0); paquetsMax = ((v[0] - 12) / 9).coerceIn(1, 12)
-            GLES20.glGenBuffers(1, tampon, 0); GLES20.glGenTextures(2, images, 0)
+            GLES20.glGenBuffers(2, tampon, 0); GLES20.glGenTextures(2, images, 0)
             envoie()
         }
 
@@ -232,8 +232,7 @@ internal object MaquetteGl {
             GLES20.glUseProgram(p.id); GLES20.glViewport(0, 0, l, h); GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glClearColor(0f, 0f, 0f, 0f); GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, images[1])
-            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, tampon[0])
-            for ((i, x) in listOf(3 to 0, 3 to 12, 2 to 24, 2 to 32).withIndex()) { GLES20.glEnableVertexAttribArray(i); GLES20.glVertexAttribPointer(i, x.first, GLES20.GL_FLOAT, false, Geometrie.PAS * 4, x.second) }
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, tampon[0]); places()
             GLES20.glUniform1i(p.u("L"), 0); GLES20.glUniform1i(p.u("A"), 1)
             GLES20.glUniform3fv(p.u("E0"), 1, vif, 0); GLES20.glUniform3fv(p.u("E1"), 1, vif2, 0)
             GLES20.glUniformMatrix4fv(p.u("m"), 1, false, im.m, 0); GLES20.glUniform2f(p.u("vue"), im.vueX, im.vueY)
@@ -241,8 +240,19 @@ internal object MaquetteGl {
             GLES20.glUniform3fv(p.u("c[0]"), np * 4, c, 0); GLES20.glUniform3fv(p.u("s[0]"), np * 4, s, 0); GLES20.glUniform1fv(p.u("k[0]"), np, k, 0)
             GLES20.glUniform2f(p.u("LG"), colonnes.toFloat(), rangees.toFloat())
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, boites?.nombre ?: 0)
+            // Ce qui circule (les paquets du réseau) : quelques boîtes, renvoyées à chaque image.
+            val mobiles = prete.mobiles
+            if (mobiles.isNotEmpty()) {
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, tampon[1])
+                val b = ByteBuffer.allocateDirect(mobiles.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(mobiles).apply { position(0) }
+                GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, mobiles.size * 4, b, GLES20.GL_STREAM_DRAW); places()
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mobiles.size / Geometrie.PAS)
+            }
         }
 
-        fun rend() { GLES20.glDeleteBuffers(1, tampon, 0); GLES20.glDeleteTextures(2, images, 0); programmes.values.forEach { GLES20.glDeleteProgram(it.id) }; programmes.clear() }
+        /** Où lire chaque nombre d'un sommet, dans le tampon du moment. */
+        private fun places() { for ((i, x) in listOf(3 to 0, 3 to 12, 2 to 24, 2 to 32).withIndex()) { GLES20.glEnableVertexAttribArray(i); GLES20.glVertexAttribPointer(i, x.first, GLES20.GL_FLOAT, false, Geometrie.PAS * 4, x.second) } }
+
+        fun rend() { GLES20.glDeleteBuffers(2, tampon, 0); GLES20.glDeleteTextures(2, images, 0); programmes.values.forEach { GLES20.glDeleteProgram(it.id) }; programmes.clear() }
     }
 }

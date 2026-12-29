@@ -8,8 +8,9 @@ import kotlin.math.sin
  * La maquette en trois dimensions (croquis 192, 193 et 205), la même que celle du mur : des boîtes. Ici, les calculs seuls, sans
  * dessin ni Android : ils sont essayés, et le dessin (OpenGL au téléphone, un rendu logiciel dans les essais) les reprend tels
  * quels. Par sommet, [PAS] nombres : position (3), normale (3), teinte, genre, et la normale du mur extérieur (2).
+ * [libres] : des formes toutes faites en plus des boîtes ([Volumes]), en points du plan ; la maison n'en a pas.
  */
-class Geometrie(val plan: PlanMaison) {
+class Geometrie(val plan: PlanMaison, libres: FloatArray = FloatArray(0)) {
     val cadre = plan.cadre
     val hauteur = plan.hauteur
     val large = cadre.x1 - cadre.x0
@@ -28,9 +29,12 @@ class Geometrie(val plan: PlanMaison) {
 
     init {
         construit()
-        sommets = s.toFloatArray()
+        sommets = if (libres.isEmpty()) s.toFloatArray() else s.toFloatArray() + autourDuMilieu(libres)
         s.clear()
     }
+
+    /** Des sommets en points du plan, ramenés autour du milieu comme les autres. */
+    fun autourDuMilieu(libres: FloatArray): FloatArray = libres.copyOf().also { l -> for (i in 0 until l.size / PAS) { l[i * PAS] -= cx; l[i * PAS + 1] -= cy } }
 
     private fun face(p: Array<FloatArray>, nx: Float, ny: Float, nz: Float, teinte: Float, genre: Int, ext: Pair<Float, Float>?) {
         for (k in ORDRE) { val q = p[k]; s.add(q[0]); s.add(q[1]); s.add(q[2]); s.add(nx); s.add(ny); s.add(nz); s.add(teinte); s.add(genre.toFloat()); s.add(ext?.first ?: 0f); s.add(ext?.second ?: 0f) }
