@@ -52,7 +52,7 @@ internal fun AVoir(h: Homelab, e: EtatHomelab) {
     if (l.isNotEmpty()) Carte("À voir") {
         ListeLab(l, 6) { x, premiere ->
             Ligne(Traits205.alerte, x.titre, x.detail, couleur = Tons.ambre, premiere = premiere, onClick = x.cible?.let { c -> { e.cible = c } }) { x.valeur?.let { Text(it, style = chiffres(28, Tons.ambre), maxLines = 1) } }
-            x.commande?.let { c -> BoutonLab(if (e.enCours == c.demande) "Envoi" else c.nom, Modifier.padding(start = 76.u, bottom = 16.u), clair = c.clair, actif = e.enCours == null) { e.envoie(c.demande) } }
+            x.commande?.let { c -> BoutonLab(if (e.enCours == c.demande) "En cours" else c.nom, Modifier.padding(start = 76.u, bottom = 16.u), clair = c.clair, actif = e.enCours == null) { e.envoie(c.demande) } }
         }
     }
 }
@@ -132,7 +132,8 @@ internal fun OngletConteneurs(h: Homelab, e: EtatHomelab) {
 internal fun OngletDns(h: Homelab, e: EtatHomelab, env: CardEnv) {
     val d = e.dns; val cherche = e.q != null; val maintenant = env.now().toInstant().toEpochMilli(); val zone = env.now().zone
     if (!cherche) {
-        val t = d?.total
+        // Les totaux de la maison entière : jamais ceux d'une liste filtrée.
+        val d = e.resumeDns; val t = d?.total
         if (d != null && t != null && t > 0 && d.bloquees != null) Carte("Requêtes bloquées") { GrosChiffre("${(100.0 * d.bloquees!! / t).roundToInt()}", "%", "${DitsHomelab.entier(d.bloquees!!)} sur ${DitsHomelab.entier(t)}" + (d.depuis?.let { ", depuis " + DitsHomelab.heure(it, maintenant, zone) } ?: "")) }
         h.dns?.let { r ->
             val pause = r.pauseJusqua?.takeIf { it > maintenant }; val l = listOfNotNull(r.protection) + r.reglages

@@ -74,7 +74,11 @@ object DitsHomelab {
         .groupBy { h.nomHote(it.hote).ifEmpty { "Autres" } }.toList().sortedBy { it.first }.map { (n, l) -> n to l.sortedWith(compareBy({ it.etat != EtatConteneur.ALERTE }, { !it.majDispo }, { it.etat == EtatConteneur.ARRET }, { it.nom })) }
     fun compteConteneurs(h: Homelab): String { val l = h.conteneurs.orEmpty(); return "${l.count { it.etat == EtatConteneur.MARCHE || it.etat == EtatConteneur.ALERTE }} en marche sur ${l.size}" }
     /** Le mot d'un conteneur : ce qui demande quelque chose l'emporte. */
-    fun etat(c: ConteneurLab) = if (c.etat == EtatConteneur.MARCHE && c.majDispo) "À mettre à jour" else c.etat.dit
+    fun etat(c: ConteneurLab) = when {
+        c.etat == EtatConteneur.MARCHE && c.majDispo -> "À mettre à jour"
+        c.etat == EtatConteneur.ALERTE -> when (c.raison) { "memoire" -> "Mémoire épuisée"; "sante" -> "En mauvaise santé"; "relances" -> "Redémarre sans cesse"; else -> c.etat.dit }
+        else -> c.etat.dit
+    }
 
     // --- la recherche
     data class Trouve(val cible: CibleLab, val nom: String, val detail: String)
@@ -87,8 +91,10 @@ object DitsHomelab {
     }
 
     // --- la frise
-    /** « 20 h 45 », « hier 20 h 45 ». */
-    fun heure(t: Long, maintenant: Long, zone: ZoneId): String { val z = Instant.ofEpochMilli(t).atZone(zone); val h = "${z.hour} h %02d".format(z.minute); return if (z.toLocalDate() < Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate()) "hier $h" else h }
+    /** « 20 h 45 », « hier 20 h 45 », « le 27 décembre, 20 h 45 ». */
+    fun heure(t: Long, maintenant: Long, zone: ZoneId): String { val z = Instant.ofEpochMilli(t).atZone(zone); val h = "${z.hour} h %02d".format(z.minute); return when (jours(z, maintenant)) { in Long.MIN_VALUE..0 -> h; 1L -> "hier $h"; else -> "le ${z.format(JOUR)}, $h" } }
+    private fun jours(z: java.time.ZonedDateTime, maintenant: Long) = java.time.temporal.ChronoUnit.DAYS.between(z.toLocalDate(), Instant.ofEpochMilli(maintenant).atZone(z.zone).toLocalDate())
+    private val JOUR = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.FRENCH)
     /** Le point le plus proche de la place [part] (0 à 1) dans le temps. */
     fun point(t: TraficLab, part: Float): Int { if (t.points.isEmpty()) return 0; val a = t.points.first().t; val v = a + ((t.points.last().t - a) * part.coerceIn(0f, 1f)).toLong(); return t.points.indices.minBy { kotlin.math.abs(t.points[it].t - v) } }
     /** Les repères sous la frise : quatre heures, puis « maintenant ». */
@@ -98,9 +104,9 @@ object DitsHomelab {
     }
     /** Un moment passé ou à venir, en court. */
     fun quand(t: Long, maintenant: Long, zone: ZoneId): String {
-        val z = Instant.ofEpochMilli(t).atZone(zone); val jours = java.time.temporal.ChronoUnit.DAYS.between(z.toLocalDate(), Instant.ofEpochMilli(maintenant).atZone(zone).toLocalDate())
+        val z = Instant.ofEpochMilli(t).atZone(zone)
         val h = "${z.hour} h %02d".format(z.minute)
-        return when (jours) { 0L -> "Aujourd'hui, $h"; 1L -> "Hier, $h"; else -> z.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.FRENCH)) + ", $h" }
+        return when (jours(z, maintenant)) { 0L -> "Aujourd'hui, $h"; 1L -> "Hier, $h"; else -> z.format(JOUR) + ", $h" }
     }
 }
 

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,11 +37,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import work.igor.commun.homelab.CibleLab
 import work.igor.commun.homelab.DemandeLab
 import work.igor.commun.homelab.DitsHomelab
@@ -48,7 +53,10 @@ import work.igor.commun.homelab.FicheLab
 import work.igor.telephone.READING
 import work.igor.telephone.coeur.fondFeuille
 import work.igor.telephone.margeBas
+import work.igor.telephone.maquette.bordABord
+import work.igor.telephone.page205.LocalMargesSocle
 import work.igor.telephone.page205.ParDessus
+import work.igor.telephone.page205.flottant
 import work.igor.telephone.page205.Rond
 import work.igor.telephone.page205.Tons
 import work.igor.telephone.page205.Traits205
@@ -63,17 +71,33 @@ import work.igor.telephone.page205.u
 internal fun FicheHomelab(e: EtatHomelab) {
     val h = e.h ?: return
     val q = e.question
+    // Vu quelques secondes, le résultat s'efface ; il attend tant que la page n'est pas regardée.
+    LaunchedEffect(e.message) { val m = e.message; if (m != null) { delay(4000L + 60L * m.first.length); if (e.message === m) e.message = null } }
     if (q != null) return PanneauLab("Confirmation", { e.question = null }, voile = true) {
-        Text(q.second.question, style = mots(30, Tons.clair, FontWeight.Medium, 1.3f))
+        val d = rememberScrollState()
+        Text(q.second.question, style = mots(30, Tons.clair, FontWeight.Medium, 1.3f), modifier = Modifier.weight(1f, fill = false).bordsFondus(d).verticalScroll(d))
         Spacer(Modifier.height(30.u))
         Row(horizontalArrangement = Arrangement.spacedBy(16.u)) {
             BoutonLab("Annuler", Modifier.weight(1f)) { e.question = null }
-            BoutonLab(if (e.enCours != null) "Envoi" else "Confirmer", Modifier.weight(1f), clair = true, actif = e.enCours == null) { e.confirme() }
+            BoutonLab("Confirmer", Modifier.weight(1f), clair = true) { e.confirme() }
+        }
+        Spacer(Modifier.height(14.u))
+    }
+    val c = e.cible ?: return Resultat(e)
+    val f = FicheLab.de(h, c, e.regles)
+    PanneauLab(f?.titre ?: "Fiche", { e.cible = null }) { haut -> key(c) { if (f == null) { Entete("Plus dans la maison", "") { e.cible = null }; Message(e) } else Contenu(f, e, haut) } }
+}
+
+/** Sans fiche ouverte, au-dessus de la barre : la commande en cours, puis ce qu'elle a donné. */
+@Composable
+private fun Resultat(e: EtatHomelab) {
+    val (t, ton) = e.message?.let { (t, refus) -> t to if (refus) Tons.ambre else Tons.vert } ?: e.enCours?.let { "${it.nom} : en cours" to Tons.clair } ?: return
+    val bas = LocalMargesSocle.current.bas
+    ParDessus {
+        Box(Modifier.fillMaxSize().margeBas().padding(start = 28.u, end = 28.u, bottom = bas + 16.u), contentAlignment = Alignment.BottomCenter) {
+            Text(t, style = mots(24, ton, FontWeight.Medium), modifier = Modifier.widthIn(max = READING).flottant(34.u, listOf(Color(0xF2464646), Color(0xF22A2A2A)), .14f).semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 32.u, vertical = 22.u))
         }
     }
-    val c = e.cible ?: return
-    val f = FicheLab.de(h, c, e.regles)
-    PanneauLab(f?.titre ?: "Fiche", { e.cible = null }) { key(c) { if (f == null) { Entete("Plus dans la maison", "") { e.cible = null } } else Contenu(f, e) } }
 }
 
 @Composable
@@ -87,7 +111,7 @@ private fun Entete(titre: String, sous: String, onFerme: () -> Unit) = Row(verti
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.Contenu(f: FicheLab, e: EtatHomelab) {
+private fun ColumnScope.Contenu(f: FicheLab, e: EtatHomelab, haut: Dp) {
     Entete(f.titre, f.sous) { e.cible = null }
     val d = rememberScrollState()
     Column(Modifier.weight(1f, fill = false).bordsFondus(d).verticalScroll(d).padding(top = 14.u, bottom = 14.u)) {
@@ -100,8 +124,12 @@ private fun ColumnScope.Contenu(f: FicheLab, e: EtatHomelab) {
         }
     }
     Message(e)
-    if (f.commandes.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(top = 14.u), horizontalArrangement = Arrangement.spacedBy(14.u), verticalArrangement = Arrangement.spacedBy(14.u)) {
-        f.commandes.forEach { c -> BoutonLab(if (e.enCours == c.demande) "Envoi" else c.nom, clair = c.clair, actif = e.enCours == null) { e.envoie(c.demande) } }
+    if (f.commandes.isNotEmpty()) {
+        // Beaucoup de commandes sur un écran bas : elles défilent à part, sans prendre toute la fiche. Les ombres gardent leur place.
+        val b = rememberScrollState()
+        FlowRow(Modifier.bordABord(28.u).heightIn(max = (haut * .4f).coerceAtLeast((CIBLE + 40).u)).bordsFondus(b).verticalScroll(b).padding(horizontal = 28.u, vertical = 14.u), horizontalArrangement = Arrangement.spacedBy(14.u), verticalArrangement = Arrangement.spacedBy(14.u)) {
+            f.commandes.forEach { c -> BoutonLab(if (e.enCours == c.demande) "En cours" else c.nom, clair = c.clair, actif = e.enCours == null) { e.envoie(c.demande) } }
+        }
     }
 }
 
@@ -118,14 +146,16 @@ internal fun Modifier.bordsFondus(d: ScrollState): Modifier = graphicsLayer { co
 
 /** La feuille du bas ; toucher au-dessus la ferme. [voile] : le reste s'assombrit (une question attend). */
 @Composable
-private fun PanneauLab(nom: String, onFerme: () -> Unit, voile: Boolean = false, contenu: @Composable ColumnScope.() -> Unit) = ParDessus {
+private fun PanneauLab(nom: String, onFerme: () -> Unit, voile: Boolean = false, contenu: @Composable ColumnScope.(Dp) -> Unit) = ParDessus {
+    // Un écran bas (couché) : la fiche en prend presque toute la hauteur.
     BoxWithConstraints(Modifier.fillMaxSize().then(if (voile) Modifier.background(work.igor.theme.Teintes.voile) else Modifier).clickable(null, null, onClick = onFerme), contentAlignment = Alignment.BottomCenter) {
+        val haut = if (maxHeight < 520.dp) maxHeight * .94f else maxHeight * .62f
         Column(
             Modifier.widthIn(max = READING).fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(fondFeuille).drawWithContent { drawContent(); drawRect(Color.White.copy(alpha = .12f), size = Size(size.width, 1.dp.toPx())) }
-                .clickable(null, null) {}.semantics { paneTitle = nom }.margeBas().heightIn(max = maxHeight * .62f).padding(start = 28.u, end = 28.u, top = 16.u, bottom = 34.u),
+                .clickable(null, null) {}.semantics { paneTitle = nom }.margeBas().heightIn(max = haut).padding(start = 28.u, end = 28.u, top = 16.u, bottom = 20.u),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).width(64.u).height(7.u).clip(RoundedCornerShape(4.u)).background(Color.White.copy(alpha = .18f)))
-            Spacer(Modifier.height(20.u)); contenu()
+            Spacer(Modifier.height(20.u)); contenu(haut)
         }
     }
 }

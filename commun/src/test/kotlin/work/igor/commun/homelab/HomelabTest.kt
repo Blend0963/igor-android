@@ -42,6 +42,15 @@ class HomelabModelesTest {
         val f = FicheLab.de(x, CibleLab.Pile("applis", ""))!!; assertEquals("Pile", f.sous); assertEquals("seul", f.sections[0].second.single().nom); assertEquals("Redémarrer", f.commandes.single().nom)
         assertTrue(Homelab.lis("""{"proxmox":[]}""").proxmox.isEmpty()); assertEquals("absente", ReglesLab.lis("""{"etat":"absente","zones":[],"cases":[]}""").etat)
     }
+    @Test fun `un conteneur dit sa vraie raison, et n'en invente pas`() {
+        fun c(r: String) = Homelab.lis("""{"conteneurs":[{"id":"h_c","nom":"seul","etat":"alerte","raison":$r,"majDispo":false,"actions":[]}]}""").conteneurs!!.single().let(DitsHomelab::etat)
+        assertEquals(listOf("Mémoire épuisée", "En mauvaise santé", "Redémarre sans cesse", "À surveiller", "À surveiller"), listOf("\"memoire\"", "\"sante\"", "\"relances\"", "null", "\"autre\"").map(::c))
+    }
+    @Test fun `au-dela d'hier, la date se dit`() {
+        val z = java.time.ZoneId.of("Europe/Paris"); fun t(s: String) = java.time.LocalDateTime.parse(s).atZone(z).toInstant().toEpochMilli()
+        val m = t("2026-12-29T18:00")
+        assertEquals(listOf("5 h 07", "hier 5 h 07", "le 27 décembre, 5 h 07"), listOf("29", "28", "27").map { DitsHomelab.heure(t("2026-12-${it}T05:07"), m, z) })
+    }
     @Test fun `les regles gardent Internet en premier et ne devinent pas un mot inconnu`() {
         val r = ReglesLab.lis(HomelabEssai.REGLES)
         assertEquals(listOf("internet", "10", "30"), r.colonnes.map { it.first }); assertEquals("inconnu", r.la("10", "internet")!!.etat); assertEquals(212, r.la("30", "10")!!.refus)
@@ -81,6 +90,15 @@ class ClientHomelabTest {
         val d = ClientHomelab(f).dns(" pub & co ", true)
         assertEquals("/site/app/homelab/dns?q=pub%20%26%20co&bloquees=1", f.vus[0].second); assertTrue(d.requetes[0].bloquee); assertNull(d.total)
         ClientHomelab(f).dns(); assertEquals("/site/app/homelab/dns", f.vus[1].second)
+    }
+    @Test fun `deux refus 429 ne se confondent pas, un delai depasse n'est pas un echec`() = runBlocking {
+        suspend fun dit(s: Int, corps: String, d: DemandeLab = DemandeLab.maj(listOf("c1"))) = (ClientHomelab(Faux { _, _ -> Answer(s, corps) }).envoie(d) as ReponseLab.Refus).dit
+        assertEquals("Une mise à jour est déjà en cours.", dit(429, """{"error":"en_cours"}""")); assertEquals("Trop de demandes en une minute.", dit(429, """{"error":"too many requests"}"""))
+        assertEquals("La mise à jour se poursuit peut-être, à vérifier dans Conteneurs.", dit(504, "")); assertEquals("Home Assistant est hors ligne.", dit(504, "", DemandeLab.pause(5)))
+    }
+    @Test fun `les instantanes non verifies se lisent, et peuvent manquer`() = runBlocking {
+        val r = ClientHomelab(Faux { _, _ -> Answer(200, """{"ok":true,"faites":1,"instantanes":[],"nonVerifies":["vm-exemple"],"refusees":[]}""") }).envoie(DemandeLab.maj(listOf("c1")))
+        assertEquals(ReponseLab.Faite(lancees = 1, nonVerifies = listOf("vm-exemple")), r)
     }
     @Test fun `la mise a jour dit ses instantanes`() = runBlocking {
         val f = Faux { _, _ -> Answer(200, """{"ok":true,"faites":2,"instantanes":["vm-exemple"],"refusees":["appli-deux"]}""") }
@@ -177,7 +195,7 @@ class DitsHomelabTest {
         assertEquals(listOf("Redémarrer", "Éteindre", "Activer 2 commandes"), f.commandes.map { it.nom }); assertEquals(1, f.bascules.size); assertEquals(listOf("Processeur", "Mémoire"), f.jauges.map { it.first }); assertEquals(3, f.sections[0].second.size)
         assertTrue("arrêtée : pas de jauge à zéro", FicheLab.de(h, CibleLab.Element("h_atelier"))!!.jauges.isEmpty())
         val c = FicheLab.de(h, CibleLab.Conteneur("c2"))!!
-        assertEquals("Redémarre sans cesse, vm-exemple", c.sous); assertEquals(listOf("Mettre à jour"), c.commandes.map { it.nom }); assertTrue(c.lignes.none { it.nom == "Mémoire" })
+        assertEquals("À surveiller, vm-exemple", c.sous); assertEquals(listOf("Mettre à jour"), c.commandes.map { it.nom }); assertTrue(c.lignes.none { it.nom == "Mémoire" })
         assertNull("partie entre-temps", FicheLab.de(h, CibleLab.Element("parti")))
     }
     @Test fun `la fiche du tunnel n'offre la relance que si elle existe et n'est pas en cours`() {

@@ -41,13 +41,13 @@ internal object MaquetteGl {
     private val pieces = HashMap<MaquettePrete, Pieces>()
 
     /** La surface d'une page. Ses fonctions s'appellent du fil de l'écran. */
-    class Toile(private val texture: SurfaceTexture, private val prete: MaquettePrete) {
+    class Toile(private val texture: SurfaceTexture, private val prete: MaquettePrete) : ToileMaquette {
         private class Demande(val im: ImageMaquette, val cuites: Map<String, ByteArray>, val l: Int, val h: Int, val vif: FloatArray, val vif2: FloatArray)
         private val attend = java.util.concurrent.atomic.AtomicReference<Demande?>(null)
         @Volatile private var fermee = false
 
         /** Dessine cette image ; une plus récente remplace celle qui attendait. */
-        fun dessine(im: ImageMaquette, l: Int, h: Int, vif: FloatArray, vif2: FloatArray) {
+        override fun dessine(im: ImageMaquette, l: Int, h: Int, vif: FloatArray, vif2: FloatArray) {
             if (fermee || l <= 0 || h <= 0) return
             // Les lumières sont lues ici (fil de l'écran) : le dessin n'en reçoit qu'une copie de la liste.
             if (attend.getAndSet(Demande(im, prete.cuites.toMap(), l, h, vif, vif2)) == null) fil.post {
@@ -58,7 +58,7 @@ internal object MaquetteGl {
         }
 
         /** La page s'en va : la surface est rendue, puis la texture d'Android. */
-        fun ferme() { fermee = true; fil.post { runCatching { lache(this) }; texture.release() } }
+        override fun ferme() { fermee = true; fil.post { runCatching { lache(this) }; texture.release() } }
     }
 
     private fun panne(e: Throwable) {

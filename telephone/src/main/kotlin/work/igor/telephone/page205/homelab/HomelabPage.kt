@@ -60,10 +60,9 @@ internal fun PageHomelab(vue: View, env: CardEnv, visible: Boolean) {
     }
     if (visible && LocalOnBackPressedDispatcherOwner.current != null) BackHandler(e.question != null || e.cible != null || e.q != null) { if (e.question != null) e.question = null else if (e.cible != null) e.cible = null else e.q = null }
     val deplie = LocalForme.current.deplie; val reseau = e.onglet == OngletLab.RESEAU && e.q == null
-    PageObjet(if (deplie && !reseau) null else ({ if (!deplie) Tete(e); if (reseau) ObjetReseau(h, e, visible) })) {
-        if (deplie) Tete(e)
+    PageObjet(if (deplie && !reseau) null else ({ if (!deplie) Tete(e, visible); if (reseau) ObjetReseau(h, e, visible) })) {
+        if (deplie) Tete(e, visible)
         e.souci?.let { Text(it, style = mots(23, Tons.ambre)) }
-        if (e.cible == null && e.question == null) Message(e)
         val q = e.q
         when {
             q != null && e.onglet != OngletLab.DNS -> Trouves(h, q, e)
@@ -82,15 +81,16 @@ internal fun PageHomelab(vue: View, env: CardEnv, visible: Boolean) {
 
 /** Les onglets et la recherche. */
 @Composable
-private fun Tete(e: EtatHomelab) = Column(Modifier.padding(top = 10.u, bottom = 14.u), verticalArrangement = Arrangement.spacedBy(14.u)) {
+internal fun Tete(e: EtatHomelab, visible: Boolean) = Column(Modifier.padding(top = 10.u, bottom = 14.u), verticalArrangement = Arrangement.spacedBy(14.u)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.u)) {
         OngletsLab(OngletLab.entries.map { it.titre }, e.onglet.ordinal, Modifier.weight(1f)) { e.change(OngletLab.entries[it]) }
-        if (e.q == null) Rond(LOUPE, "Rechercher", 84, picto = 34) { e.q = "" } else Rond(Traits205.croix, "Fermer la recherche", 84, picto = 30) { e.q = null }
+        if (e.q == null) Rond(LOUPE, "Rechercher", 84, picto = 34) { e.cherche() } else Rond(Traits205.croix, "Fermer la recherche", 84, picto = 30) { e.q = null }
     }
     e.q?.let { q ->
         val doigt = remember { FocusRequester() }
         ChampCreux(q, if (e.onglet == OngletLab.DNS) "Domaine ou appareil" else "Machine, conteneur ou réseau", Modifier.focusRequester(doigt), onEntree = {}) { e.q = it.take(100) }
-        LaunchedEffect(Unit) { runCatching { doigt.requestFocus() } }
+        // Seulement au toucher de la loupe, et sur la page regardée : jamais un clavier venu d'une page voisine.
+        LaunchedEffect(e.saisie, visible) { if (e.saisie) { e.saisie = false; if (visible) runCatching { doigt.requestFocus() } } }
     }
 }
 

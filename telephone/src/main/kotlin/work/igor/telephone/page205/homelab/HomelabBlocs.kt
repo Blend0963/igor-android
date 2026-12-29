@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import work.igor.commun.homelab.BlocLab
 import work.igor.commun.homelab.BlocsReseau
@@ -58,7 +61,7 @@ import kotlin.math.roundToInt
  * Le réseau en blocs, dessiné par le moteur de la maquette (croquis 235). Le regard est fixe : le doigt touche un bloc, ou fait
  * défiler la page. Sans carte graphique, les mêmes blocs en liste.
  */
-private class Prets(val vue: VueBlocs, val choix: String?, val maquette: MaquettePrete)
+internal class Prets(val vue: VueBlocs, val choix: String?, val maquette: MaquettePrete)
 
 @Composable
 internal fun BlocsVue(v: VueBlocs, choix: String?, visible: Boolean, onBloc: (String) -> Unit) {
@@ -77,10 +80,26 @@ internal fun BlocsVue(v: VueBlocs, choix: String?, visible: Boolean, onBloc: (St
         if (p == null) return@Box
         val circule = !capture && !animationsReduites() && p.vue.circule
         val lampes = remember(p.vue.cadre) { BlocsReseau.lampes(p.vue.cadre) }
-        MaquetteVue(
+        // Un autre socle, une autre surface : la fabrique d'une TextureView ne tourne qu'une fois.
+        key(p.maquette) { MaquetteVue(
             p.maquette, remember(p.vue.zoom) { Angle(0f, BlocsReseau.INCLINE, p.vue.zoom) }, lampes, BlocsReseau.JOUR, 1f, visible, Modifier.fillMaxSize(), vif = BlocsReseau.VIF, vif2 = BlocsReseau.VIF2,
             change = p, gestes = false, mobiles = if (circule) remember(p) { { ms: Long -> p.vue.paquets(ms, p.choix) } } else null,
-        ) { projection -> p.vue.blocs.forEach { b -> Etiquette3d(b, p, projection) { onBloc(b.id) } } }
+        ) { projection -> p.vue.blocs.forEach { b -> Etiquette3d(b, p, projection) { onBloc(b.id) } } } }
+    }
+}
+
+/** Pose les blocs, un calcul à la fois. Il retient ce qui est vraiment posé, même si l'écran a déjà changé d'avis entre-temps. */
+internal class AtelierBlocs {
+    private val verrou = Mutex()
+    private var pose: Prets? = null
+    suspend fun pose(v: VueBlocs, choix: String?): Prets = withContext(Dispatchers.Default) {
+        verrou.withLock {
+            val avant = pose
+            if (avant != null && avant.vue === v && avant.choix == choix) return@withLock avant
+            val plan = v.plan(choix); val volumes = v.volumes(choix)
+            val m = avant?.maquette?.takeIf { avant.vue.cadre == v.cadre }?.also { it.bouge(plan, volumes); it.ombres(plan) } ?: MaquettePrete(plan, BlocsReseau.PORTEE, volumes)
+            Prets(v, choix, m).also { pose = it }
+        }
     }
 }
 
@@ -90,15 +109,8 @@ private fun prets(v: VueBlocs, choix: String?, visible: Boolean, capture: Boolea
     // Une capture ne bouge pas : ses paquets sont posés avec le reste.
     if (capture) return remember(v, choix) { Prets(v, choix, MaquettePrete(v.plan(choix), BlocsReseau.PORTEE, v.volumes(choix) + v.paquets(1200, choix))) }
     var p by remember { mutableStateOf<Prets?>(null) }
-    LaunchedEffect(v, choix, visible) {
-        val avant = p
-        if (!visible || (avant?.vue === v && avant.choix == choix)) return@LaunchedEffect
-        p = withContext(Dispatchers.Default) {
-            val plan = v.plan(choix)
-            val m = avant?.maquette?.takeIf { avant.vue.cadre == v.cadre }?.also { it.bouge(plan, v.volumes(choix)); it.ombres(plan) } ?: MaquettePrete(plan, BlocsReseau.PORTEE, v.volumes(choix))
-            Prets(v, choix, m)
-        }
-    }
+    val atelier = remember { AtelierBlocs() }
+    LaunchedEffect(v, choix, visible) { if (visible) p = atelier.pose(v, choix) }
     return p
 }
 

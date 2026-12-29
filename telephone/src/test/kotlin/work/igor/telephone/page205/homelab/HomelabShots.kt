@@ -16,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import work.igor.commun.Porte
 import work.igor.commun.SiteException
+import work.igor.commun.homelab.ActionLab
 import work.igor.commun.homelab.CibleLab
 import work.igor.commun.homelab.ClientHomelab
 import work.igor.commun.homelab.CompteDns
@@ -59,7 +60,7 @@ internal object LabEssai {
         ${vms.joinToString { (n, c) -> """{"id":"h_${n.drop(3)}","nom":"$n","type":"vm","zone":"10","hote":"h_un","etat":"${if (c == 0) "off" else "on"}","cpu":$c,"memoire":${if (c == 0) "null" else 40 + c / 2},"adresse":"192.0.2.${20 + c}","infos":[{"nom":"Disque","valeur":"41 %"}],"actions":[${if (c == 0) action(3, "Démarrer") else action(4, "Redémarrer", coupe = true) + "," + action(5, "Arrêter", coupe = true)}]}""" }},
         {"id":"r_commut","nom":"Commutateur","type":"reseau","zone":"10","etat":"on","infos":[],"actions":[]},{"id":"a_lampe","nom":"Lampe un","type":"appareil","zone":"30","etat":"on","infos":[],"actions":[]},{"id":"a_prise","nom":"Prise du salon","type":"appareil","zone":"30","etat":"on","infos":[],"actions":[]}],
       "parefeu":[{"ref":"c_00000000000b","nom":"DNS","groupe":"Services","actif":true},{"ref":"c_00000000000c","nom":"Objets vers Internet","groupe":"Règles","actif":false}],
-      "conteneurs":[${conteneurs.mapIndexed { i, (n, hote) -> """{"id":"c$i","nom":"$n","hote":"$hote","pile":${if (i < 3) "\"applis\"" else "null"},"etat":"${if (i == 5) "alerte" else "on"}","cpu":${1.5 + i},"memoireMo":${120 * (i + 1)},"redemarrages":${if (i == 5) 7 else 0},"image":"exemple/$n:1.$i","majDispo":${i == 0 || i == 4},"actions":[${action(20 + i, "Redémarrer", coupe = true)}]}""" }.joinToString()}],
+      "conteneurs":[${conteneurs.mapIndexed { i, (n, hote) -> """{"id":"c$i","nom":"$n","hote":"$hote","pile":${if (i < 3) "\"applis\"" else "null"},"etat":"${if (i == 5) "alerte" else "on"}","cpu":${1.5 + i},"memoireMo":${120 * (i + 1)},"raison":${if (i == 5) "\"relances\"" else null},"redemarrages":${if (i == 5) 7 else 0},"image":"exemple/$n:1.$i","majDispo":${i == 0 || i == 4},"actions":[${action(20 + i, "Redémarrer", coupe = true)}]}""" }.joinToString()}],
       "piles":[{"nom":"applis","hote":"h_web","actions":[${action(30, "Redémarrer", coupe = true)}]}],
       "docker":[{"hote":"h_web","imagesOctets":12400000000,"volumesOctets":3100000000,"nettoyer":${action(6, "Nettoyer", coupe = true)}}],
       "proxmox":[{"hote":"h_un","stockages":[{"nom":"disque-1","utilise":412000000000,"total":1000000000000},{"nom":"sauvegardes","utilise":3700000000000,"total":4000000000000}],"sauvegarde":{"quand":1796270400000,"ok":true}}],
@@ -77,7 +78,7 @@ internal object LabEssai {
     fun serveurs(n: Int): Homelab { val h = h; val s = (1..n).map { ServeurLab("h_s$it", "serveur-$it", EtatLab.MARCHE, 20, 30 / n, 0) }
         return h.copy(schema = h.schema!!.copy(serveurs = s), elements = s.map { ElementLab(it.id, it.nom, TypeLab.HOTE, it.etat) } + (0 until 30).map { ElementLab("h_m$it", "vm-numero-${it + 1}", TypeLab.VM, EtatLab.MARCHE, hote = "h_s${it % n + 1}", cpu = 1.0 + it) }) }
 
-    fun etat(source: SourceHomelab = MUETTE, fait: EtatHomelab.() -> Unit = {}) = EtatHomelab(source, CoroutineScope(Dispatchers.Unconfined)).also { it.h = h; it.trafic = trafic; it.regles = regles; it.reseau = reseau; it.dns = dns; it.fait() }
+    fun etat(source: SourceHomelab = MUETTE, fait: EtatHomelab.() -> Unit = {}) = EtatHomelab(source, CoroutineScope(Dispatchers.Unconfined)).also { it.h = h; it.trafic = trafic; it.regles = regles; it.reseau = reseau; it.dns = dns; it.resumeDns = dns; it.fait() }
     /** Ne répond jamais : une capture garde ce qu'on lui a donné. */
     val MUETTE = object : SourceHomelab { override suspend fun <T> appel(delaiMs: Int, bloc: suspend (ClientHomelab) -> T): Result<T> = kotlinx.coroutines.awaitCancellation() }
     val PORTE_FERMEE = object : SourceHomelab { override suspend fun <T> appel(delaiMs: Int, bloc: suspend (ClientHomelab) -> T): Result<T> = Result.failure(SiteException(0, "")) }
@@ -86,6 +87,7 @@ internal object LabEssai {
     @Composable fun Fiche(fait: EtatHomelab.() -> Unit) { val e = remember { etat(fait = fait) }; CompositionLocalProvider(LocalHomelab provides e) { SuiteEssai.Vue("machines"); FicheHomelab(e) } }
 }
 
+private val COUCHE = Pliant.EXTERIEUR.copy(screenWidth = 2364, screenHeight = 1000, orientation = com.android.resources.ScreenOrientation.LANDSCAPE)
 private val LONG = Pliant.EXTERIEUR.copy(screenHeight = 5200)
 
 class HomelabShots {
@@ -96,6 +98,7 @@ class HomelabShots {
     @Test fun ficheMachine() = paparazzi.snapshot { LabEssai.Fiche { vue = VueLab.SERVEUR; cible = CibleLab.Element("h_web") } }
     @Test fun ficheReseau() = paparazzi.snapshot { LabEssai.Fiche { cible = CibleLab.Zone("30") } }
     @Test fun confirmation() = paparazzi.snapshot { LabEssai.Fiche { question = DemandeLab.activer("h_web") to ReponseLab.Question("Redémarrer vm-web ? Ses 3 conteneurs s'arrêtent pendant ce temps.", "x") } }
+    @Test fun resultat() = paparazzi.snapshot { LabEssai.Fiche { message = "2 mises à jour lancées. Instantané demandé, non vérifié : vm-web. Mise à jour refusée : lecteur" to true } }
     @Test fun recherche() = paparazzi.snapshot { LabEssai.Vue { q = "web" } }
     @Test fun deuxServeurs() = paparazzi.snapshot { LabEssai.Vue { h = LabEssai.serveurs(2); vue = VueLab.EQUIPEMENTS } }
     @Test fun quatreServeurs() = paparazzi.snapshot { LabEssai.Vue { h = LabEssai.serveurs(4); vue = VueLab.SERVEUR; serveur = "h_s2" } }
@@ -113,6 +116,13 @@ class HomelabLongShots {
     @Test fun sansCarteGraphique() = paparazzi.snapshot { val e = remember { LabEssai.etat() }; CompositionLocalProvider(LocalHomelab provides e, androidx.compose.ui.platform.LocalInspectionMode provides true) { EcranEssai.Vue("machines", SuiteEssai.env, board = SuiteEssai.board) } }
 }
 
+/** Un écran bas : beaucoup de commandes, et une longue question. */
+class HomelabCoucheShots {
+    @get:Rule val paparazzi = Paparazzi(deviceConfig = COUCHE)
+    @Test fun ficheCouchee() = paparazzi.snapshot { LabEssai.Fiche { h = LabEssai.h.let { h -> h.copy(elements = h.elements.map { e -> if (e.id == "h_web") e.copy(actions = (1..14).map { ActionLab("c_$it", "Commande numéro $it", false) }) else e }) }; cible = CibleLab.Element("h_web") } }
+    @Test fun questionCouchee() = paparazzi.snapshot { LabEssai.Fiche { question = DemandeLab.pause(5) to ReponseLab.Question("Mettre à jour les conteneurs suivants ? " + (1..24).joinToString(", ") { "conteneur-exemple-$it" }, "x") } }
+}
+
 class HomelabDeplieShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = Pliant.ou(Pliant.DEPLIE))
     @Test fun echangesDeplie() = paparazzi.snapshot { LabEssai.Vue() }
@@ -128,28 +138,46 @@ class HomelabEtatTest {
         val reponses = r.toMutableList(); val recus = mutableListOf<Pair<String, String?>>()
         override suspend fun <T> appel(delaiMs: Int, bloc: suspend (ClientHomelab) -> T): Result<T> = runCatching { bloc(ClientHomelab(Porte { _, chemin, corps -> recus += chemin to corps?.decodeToString(); val (s, t) = reponses.removeAt(0); work.igor.commun.Answer(s, t) })) }
     }
-    private fun etat(c: SourceHomelab) = EtatHomelab(c, CoroutineScope(Dispatchers.Unconfined))
+    private var temps = 0L
+    private fun etat(c: SourceHomelab) = EtatHomelab(c, CoroutineScope(Dispatchers.Unconfined)) { temps }
 
     @Test fun `ce qui coupe attend la confirmation, et repart avec le jeton du coeur`() {
         val c = Coeur(409 to """{"question":"Redémarrer vm-web ?","confirme":"jeton-1"}""", 409 to """{"question":"Toujours redémarrer vm-web ?","confirme":"jeton-2"}""", 200 to """{"ok":true}"""); val e = etat(c)
         val d = DemandeLab.action(LabEssai.h.element("h_web")!!.actions[0]); e.envoie(d)
         assertEquals("Redémarrer vm-web ?", e.question!!.second.question); assertEquals(1, c.recus.size); assertFalse("jeton" in c.recus[0].second!!)
-        e.confirme(); assertTrue("jeton-1" in c.recus[1].second!!); assertEquals("Toujours redémarrer vm-web ?", e.question!!.second.question)
-        e.confirme(); assertTrue("jeton-2" in c.recus[2].second!!); assertNull(e.question); assertNull(e.enCours); assertEquals("Redémarrer : commande envoyée" to false, e.message)
+        temps += 1000; e.confirme(); assertTrue("jeton-1" in c.recus[1].second!!); assertEquals("Toujours redémarrer vm-web ?", e.question!!.second.question)
+        temps += 200; e.confirme(); assertEquals("un double appui ne confirme pas la nouvelle question", 2, c.recus.size)
+        temps += 1000; e.confirme(); assertTrue("jeton-2" in c.recus[2].second!!); assertNull(e.question); assertNull(e.enCours); assertEquals("Redémarrer : commande envoyée" to false, e.message)
     }
     @Test fun `annuler n'envoie aucune commande`() { val c = Coeur(409 to """{"question":"Couper ?","confirme":"j"}"""); val e = etat(c); e.envoie(DemandeLab.pause(5)); e.question = null; e.confirme(); assertEquals(1, c.recus.size) }
     @Test fun `un coeur d'avant laisse la page Machines`() = runBlocking { val e = etat(Coeur(404 to "")); e.lis(); assertTrue(e.ancien); assertNull(e.h) }
     @Test fun `hors ligne, ce qui etait lu reste, avec le mot`() = runBlocking { val e = LabEssai.etat(LabEssai.PORTE_FERMEE); e.lis(); assertNotNull(e.h); assertFalse(e.ancien); assertEquals("Igor est hors ligne.", e.souci) }
     @Test fun `une mise a jour est dite lancee, jamais terminee, et une seule a la fois`() {
-        val e = etat(Coeur(200 to """{"ok":true,"faites":2,"instantanes":["vm-web"],"refusees":["lecteur"]}""", 429 to "")); e.envoie(DemandeLab.maj(listOf("c0")))
-        assertEquals("2 mises à jour lancées, instantané de vm-web, refusée pour lecteur" to true, e.message); e.envoie(DemandeLab.maj(listOf("c0"))); assertEquals("Une mise à jour est déjà en cours.", e.message!!.first)
+        val e = etat(Coeur(200 to """{"ok":true,"faites":2,"instantanes":["vm-web"],"nonVerifies":["vm-media"],"refusees":["lecteur","appli-web"]}""", 429 to """{"error":"en_cours"}""")); e.envoie(DemandeLab.maj(listOf("c0")))
+        assertEquals("2 mises à jour lancées. Instantané créé : vm-web. Instantané demandé, non vérifié : vm-media. Mise à jour refusée : lecteur, appli-web" to true, e.message); e.envoie(DemandeLab.maj(listOf("c0"))); assertEquals("Une mise à jour est déjà en cours.", e.message!!.first)
+    }
+    @Test fun `la question se ferme des la confirmation, la commande est en cours`() {
+        val attente = kotlinx.coroutines.CompletableDeferred<Unit>(); var n = 0
+        val c = object : SourceHomelab { override suspend fun <T> appel(delaiMs: Int, bloc: suspend (ClientHomelab) -> T): Result<T> { if (n++ == 1) attente.await(); return runCatching { bloc(ClientHomelab(Porte { _, _, _ -> if (n == 1) work.igor.commun.Answer(409, """{"question":"Couper ?","confirme":"j"}""") else work.igor.commun.Answer(200, "{}") })) } } }
+        val e = etat(c); e.envoie(DemandeLab.pause(5)); temps += 1000; e.confirme()
+        assertNull("plus rien à annuler", e.question); assertNotNull(e.enCours); attente.complete(Unit); assertNull(e.enCours); assertEquals("Suspendre : commande envoyée", e.message!!.first)
+    }
+    @Test fun `une mise a jour trop longue n'est pas dite hors ligne`() {
+        fun essai(duree: Long): String { val e = etat(object : SourceHomelab { override suspend fun <T> appel(delaiMs: Int, bloc: suspend (ClientHomelab) -> T): Result<T> { temps += duree; return Result.failure(SiteException(0, "")) } }); e.envoie(DemandeLab.maj(listOf("c0"))); return e.message!!.first }
+        assertEquals("La mise à jour se poursuit peut-être, à vérifier dans Conteneurs.", essai(300_000)); assertEquals("Igor est hors ligne.", essai(100))
+    }
+    @Test fun `les totaux du DNS sont ceux de la lecture sans filtre`() = runBlocking {
+        fun r(t: Int, b: Int) = 200 to """{"etat":"ok","requetes":[],"resume":{"total":$t,"bloquees":$b,"clients":[],"domaines":[]}}"""
+        val e = etat(Coeur(r(100, 19), r(19, 19), r(5, 1), r(120, 20))); e.onglet = OngletLab.DNS
+        e.lisOnglet(); assertEquals(100, e.resumeDns?.total); e.bloquees = true; e.lisOnglet(); assertEquals(100, e.resumeDns?.total); assertEquals(19, e.dns?.total)
+        e.bloquees = false; e.q = "pub"; e.lisOnglet(); assertEquals(100, e.resumeDns?.total); e.q = ""; e.lisOnglet(); assertEquals(120, e.resumeDns?.total)
     }
     @Test fun `un refus se dit, sans question`() { val e = etat(Coeur(429 to "")); e.envoie(DemandeLab.pause(5)); assertNull(e.question); assertTrue(e.message!!.second) }
 }
 
 /** Les mots du homelab : ceux que l'utilisateur a refusés (la liste du bureau) n'y sont pas ; rien n'est écrit sur le téléphone. */
 class HomelabMotsTest {
-    private val refuses = listOf("""\bfils?\b""", """\bmaquette\b""", """\bportes?\b(?! d'entrée)""", """\btuiles?\b""", """\bpanneau\b""", "rendez-vous", """\b(?:ce|cet|le|votre) (?:pc|portable)\b""", "cette machine", """\boui\b""", """\bnon\b(?! (?:armée|autorisée?|appairée?|affichés?|enregistrée?|comprise))""",
+    private val refuses = listOf("""\bfils?\b""", """\bmaquette\b""", """\bportes?\b(?! d'entrée)""", """\btuiles?\b""", """\bpanneau\b""", "rendez-vous", """\b(?:ce|cet|le|votre) (?:pc|portable)\b""", "cette machine", """\boui\b""", """\bnon\b(?! (?:armée|autorisée?|appairée?|affichés?|enregistrée?|comprise|vérifiée?))""",
         """\breli[ée]e?s?\b""", """\bjeter\b""", """\boublier\b""", """\bvider\b""", """\bgarder\b""", """\bgardez?\b""", """\brelire\b""", """\brégler\b""", """\brendre\b""", """\bécrire à\b""", "^chercher\\b", "injoignable", "ne répond pas", """\bun instant\b""", "n'a pas marché", """\brien\b""", "toute la journée",
         """\bdemandez\b""", """\bchoisissez\b""", """\bcliquez\b""", """\bappuyez\b""", """\bglisse[rz]\b""", "pour (?:ouvrir|fermer|tourner|zoomer)", """\b(?:tu|ton|tes)\b""").map { Regex("(?U)$it", RegexOption.IGNORE_CASE) }
     private val sources = listOf("src/main/kotlin/work/igor/telephone/page205/homelab", "../commun/src/main/kotlin/work/igor/commun/homelab").flatMap { File(it).listFiles()!!.toList() }

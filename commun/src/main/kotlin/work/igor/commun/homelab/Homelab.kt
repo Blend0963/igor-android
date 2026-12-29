@@ -44,10 +44,10 @@ data class SchemaLab(
     val reseaux: List<ReseauLab>, val echanges: List<EchangeLab>,
 )
 
-enum class EtatConteneur(val mot: String, val dit: String) { MARCHE("on", "En marche"), ARRET("off", "Arrêté"), PAUSE("pause", "Suspendu"), ALERTE("alerte", "Redémarre sans cesse"), INCONNU("inconnu", "État inconnu") }
+enum class EtatConteneur(val mot: String, val dit: String) { MARCHE("on", "En marche"), ARRET("off", "Arrêté"), PAUSE("pause", "Suspendu"), ALERTE("alerte", "À surveiller"), INCONNU("inconnu", "État inconnu") }
 data class ConteneurLab(
     val id: String, val nom: String, val hote: String, val pile: String?, val etat: EtatConteneur, val cpu: Double?, val memoireMo: Double?, val redemarrages: Int?, val image: String?,
-    val majDispo: Boolean, val actions: List<ActionLab>,
+    val majDispo: Boolean, val actions: List<ActionLab>, val raison: String? = null,
 )
 data class DockerLab(val hote: String, val images: Double?, val volumes: Double?, val nettoyer: ActionLab?)
 data class StockageLab(val nom: String, val utilise: Double, val total: Double)
@@ -123,7 +123,7 @@ data class Homelab(
 
         private fun conteneur(c: JsonObject): ConteneurLab? = ConteneurLab(
             c.court("id") ?: return null, c.court("nom") ?: return null, c.court("hote").orEmpty(), c.court("pile"), EtatConteneur.entries.firstOrNull { it.mot == c.court("etat") } ?: EtatConteneur.INCONNU,
-            c.positif("cpu"), c.positif("memoireMo"), c.entier("redemarrages"), c.court("image", 200), c.oui("majDispo"), c.objets("actions").mapNotNull(::action),
+            c.positif("cpu"), c.positif("memoireMo"), c.entier("redemarrages"), c.court("image", 200), c.oui("majDispo"), c.objets("actions").mapNotNull(::action), c.court("raison", 20),
         )
 
         private fun etat(o: JsonObject) = EtatLab.entries.firstOrNull { it.mot == o.court("etat") } ?: EtatLab.INCONNU

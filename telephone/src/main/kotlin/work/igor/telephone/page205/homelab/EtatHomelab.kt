@@ -40,7 +40,7 @@ internal enum class OngletLab(val titre: String) { RESEAU("Réseau"), MACHINES("
  * Le homelab du téléphone du propriétaire. Il vit dans l'écran déverrouillé : le verrou l'emporte avec lui. Ses noms et ses
  * adresses ne vont ni dans un fichier, ni dans un cache, ni dans le journal d'Android : jamais de `rememberSaveable` ici.
  */
-internal class EtatHomelab(private val source: SourceHomelab, private val portee: CoroutineScope) {
+internal class EtatHomelab(private val source: SourceHomelab, private val portee: CoroutineScope, private val horloge: () -> Long = { System.nanoTime() / 1_000_000 }) {
     var h by mutableStateOf<Homelab?>(null)
     /** Le cœur ne connaît pas cette page : celle d'avant reste. */
     var ancien by mutableStateOf(false)
@@ -49,6 +49,8 @@ internal class EtatHomelab(private val source: SourceHomelab, private val portee
     var regles by mutableStateOf<ReglesLab?>(null)
     var reseau by mutableStateOf<ReseauDetail?>(null)
     var dns by mutableStateOf<DnsLab?>(null)
+    /** La dernière lecture sans filtre ni recherche : la seule dont les totaux valent pour toute la maison. */
+    var resumeDns by mutableStateOf<DnsLab?>(null)
 
     var onglet by mutableStateOf(OngletLab.RESEAU)
     var vue by mutableStateOf(VueLab.ECHANGES)
@@ -57,11 +59,14 @@ internal class EtatHomelab(private val source: SourceHomelab, private val portee
     var bloquees by mutableStateOf(false)
     /** null : pas de recherche ouverte. */
     var q by mutableStateOf<String?>(null)
+    /** Vrai quand la loupe vient d'être touchée : le champ prend le clavier une fois, puis l'oublie. */
+    var saisie by mutableStateOf(false)
     /** Le point de la frise choisi ; null : en direct. */
     var instant by mutableStateOf<Int?>(null)
 
     var cible by mutableStateOf<CibleLab?>(null)
     var question by mutableStateOf<Pair<DemandeLab, ReponseLab.Question>?>(null)
+    private var poseeA = Long.MIN_VALUE / 2
     var enCours by mutableStateOf<DemandeLab?>(null)
     /** Ce qu'une commande vient de donner ; vrai : un refus. */
     var message by mutableStateOf<Pair<String, Boolean>?>(null)
@@ -75,40 +80,49 @@ internal class EtatHomelab(private val source: SourceHomelab, private val portee
     suspend fun lisOnglet() {
         when (onglet) {
             OngletLab.RESEAU -> source.appel(30_000) { it.trafic() }.onSuccess { trafic = it; instant?.let { i -> if (i >= it.points.lastIndex) instant = null } }
-            OngletLab.DNS -> source.appel(30_000) { it.dns(q.orEmpty(), bloquees) }.onSuccess { dns = it }.onFailure { souci = mots(it) }
+            OngletLab.DNS -> { val entiere = q.isNullOrBlank() && !bloquees; source.appel(30_000) { it.dns(q.orEmpty(), bloquees) }.onSuccess { dns = it; if (entiere) resumeDns = it }.onFailure { souci = mots(it) } }
             OngletLab.REGLES -> { source.appel(30_000) { it.regles() }.onSuccess { regles = it }.onFailure { souci = mots(it) }; source.appel(30_000) { it.reseau() }.onSuccess { reseau = it } }
             else -> {}
         }
     }
 
-    fun change(o: OngletLab) { onglet = o; q = null; cible = null }
-    fun dis(texte: String, refus: Boolean = false) { val m = texte to refus; message = m; portee.launch { delay(6000); if (message === m) message = null } }
+    fun change(o: OngletLab) { onglet = o; q = null; saisie = false; cible = null }
+    fun cherche() { q = ""; saisie = true }
+    /** Le mot reste jusqu'à ce qu'on l'ait vu : c'est la page regardée qui l'efface ([FicheHomelab]). */
+    private fun dis(texte: String, refus: Boolean = false) { message = texte to refus }
 
     /** Envoie une commande ; ce qui coupe revient avec la question du cœur, et repart avec son jeton une fois confirmé. */
     fun envoie(d: DemandeLab, jeton: String? = null) {
         if (enCours != null) return
-        enCours = d
+        enCours = d; message = null; val debut = horloge()
         portee.launch {
             try {
                 // Une mise à jour crée d'abord un instantané : elle prend son temps.
-                val r = source.appel(if (d.chemin == "maj") 300_000 else 40_000) { it.envoie(d, jeton) }.getOrElse { ReponseLab.Refus(mots(it)) }
-                question = (r as? ReponseLab.Question)?.let { d to it }
+                val r = source.appel(if (d.chemin == "maj") 300_000 else 40_000) { it.envoie(d, jeton) }.getOrElse { ReponseLab.Refus(if (d.chemin == "maj" && ((it as? SiteException)?.status ?: 0) == 0 && horloge() - debut >= ATTENTE_MS) ClientHomelab.PEUT_ETRE else mots(it)) }
                 when (r) {
-                    is ReponseLab.Question -> {}
+                    is ReponseLab.Question -> { poseeA = horloge(); question = d to r }
                     is ReponseLab.Refus -> dis(r.dit, true)
                     is ReponseLab.Faite -> {
-                        dis(fait(d, r), r.refusees.isNotEmpty())
+                        dis(fait(d, r), r.refusees.isNotEmpty() || r.nonVerifies.isNotEmpty())
                         launch { delay(1200); lis(); lisOnglet() }
                     }
                 }
             } finally { enCours = null }
         }
     }
-    fun confirme() { val (d, q) = question ?: return; envoie(d, q.jeton) }
+    /** La question se ferme aussitôt : plus rien à annuler. Un double appui ne confirme pas une question qui vient d'arriver. */
+    fun confirme() { val (d, q) = question ?: return; if (enCours != null || horloge() - poseeA < CALME_MS) return; question = null; envoie(d, q.jeton) }
 
     companion object {
+        /** Le temps pendant lequel une question qui arrive n'accepte rien, et celui au-delà duquel un silence n'est plus « hors ligne ». */
+        private const val CALME_MS = 600L
+        private const val ATTENTE_MS = 5_000L
+        private fun String.noms(l: List<String>) = if (l.isEmpty()) null else this + l.joinToString(", ")
         fun fait(d: DemandeLab, r: ReponseLab.Faite): String = when {
-            d.chemin == "maj" -> listOfNotNull(when (r.lancees) { null -> "Mise à jour lancée"; 0 -> "Aucune mise à jour lancée"; 1 -> "1 mise à jour lancée"; else -> "${r.lancees} mises à jour lancées" }, r.instantanes.takeIf { it.isNotEmpty() }?.let { "instantané de ${it.joinToString(", ")}" }, r.refusees.takeIf { it.isNotEmpty() }?.let { "refusée pour ${it.joinToString(", ")}" }).joinToString(", ")
+            d.chemin == "maj" -> listOfNotNull(
+                when (r.lancees) { null -> "Mise à jour lancée"; 0 -> "Aucune mise à jour lancée"; 1 -> "1 mise à jour lancée"; else -> "${r.lancees} mises à jour lancées" },
+                "Instantané créé : ".noms(r.instantanes), "Instantané demandé, non vérifié : ".noms(r.nonVerifies), "Mise à jour refusée : ".noms(r.refusees),
+            ).joinToString(". ")
             d.chemin == "enregistrer" -> "Enregistré"
             else -> "${d.nom} : commande envoyée"
         }

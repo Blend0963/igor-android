@@ -60,6 +60,13 @@ import work.igor.commun.maquette.VueMaquette
  * quand quelque chose change : un doigt, une lampe, le jour, le volet, la taille. Hors de l'écran, elle ne fait rien.
  */
 
+/** Là où une maquette se dessine : la carte graphique ([MaquetteGl.Toile]) ; un essai y met la sienne, faute d'OpenGL. */
+interface ToileMaquette {
+    fun dessine(im: ImageMaquette, l: Int, h: Int, vif: FloatArray, vif2: FloatArray)
+    fun ferme()
+}
+internal val LocalOuvreToile = staticCompositionLocalOf<(SurfaceTexture, MaquettePrete) -> ToileMaquette> { { s, m -> MaquetteGl.Toile(s, m) } }
+
 /** Une maquette et sa lumière, calculées une fois et gardées tant que le plan ne change pas. (Long : hors du fil de l'écran.) */
 class MaquettePrete private constructor(geometrie: Geometrie, val lumiere: Lumiere, internal val jour: ByteArray, contact: ByteArray) {
     private constructor(l: Lumiere) : this(l.g, l, l.jour(), l.contact())
@@ -130,8 +137,9 @@ fun MaquetteVue(
         return@BoxWithConstraints
     }
 
+    val ouvre = LocalOuvreToile.current
     val demande = remember(prete) { Channel<Unit>(Channel.CONFLATED) }
-    var toile by remember(prete) { mutableStateOf<MaquetteGl.Toile?>(null) }
+    var toile by remember(prete) { mutableStateOf<ToileMaquette?>(null) }
     // La lumière des lampes : les allumées d'abord, une par une, sans jamais arrêter l'écran.
     LaunchedEffect(prete, tenue, lampes.filter { it.id != tenue }.map { Triple(it.id, it.x, it.y) }) {
         for (a in prete.manquantes(lampes)) if (a.id != tenue) { prete.range(a, withContext(Dispatchers.Default) { prete.lumiere.lampe(a.x, a.y) { !isActive } }); demande.trySend(Unit) }
@@ -214,7 +222,7 @@ fun MaquetteVue(
                 TextureView(c).apply {
                     isOpaque = false
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(s: SurfaceTexture, l: Int, h: Int) { toile = MaquetteGl.Toile(s, prete) }
+                        override fun onSurfaceTextureAvailable(s: SurfaceTexture, l: Int, h: Int) { toile = ouvre(s, prete) }
                         override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, l: Int, h: Int) { demande.trySend(Unit) }
                         // Rendue une fois le dernier dessin fini : c'est [MaquetteGl.Toile.ferme] qui lâche la texture.
                         override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean { val t = toile; toile = null; t?.ferme(); return t == null }

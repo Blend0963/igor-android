@@ -13,8 +13,8 @@ import work.igor.commun.coeur.textes
 
 /** Ce que le cœur répond à une commande. */
 sealed interface ReponseLab {
-    /** Faite. Une mise à jour dit combien sont [lancees] (leur fin n'est pas attendue), les [instantanes] pris et les [refusees]. */
-    data class Faite(val instantanes: List<String> = emptyList(), val refusees: List<String> = emptyList(), val lancees: Int? = null) : ReponseLab
+    /** Faite. Une mise à jour dit combien sont [lancees] (leur fin n'est pas attendue), les [instantanes] créés, ceux demandés sans preuve ([nonVerifies]) et les mises à jour [refusees]. */
+    data class Faite(val instantanes: List<String> = emptyList(), val refusees: List<String> = emptyList(), val lancees: Int? = null, val nonVerifies: List<String> = emptyList()) : ReponseLab
     /** Le cœur demande d'abord : la question vient de lui ; [jeton] accompagne la même commande, confirmée. */
     data class Question(val question: String, val jeton: String) : ReponseLab
     data class Refus(val dit: String) : ReponseLab
@@ -53,20 +53,26 @@ class ClientHomelab(private val porte: Porte) {
     suspend fun envoie(d: DemandeLab, jeton: String? = null): ReponseLab {
         val a = porte.appel("POST", "$RACINE/${d.chemin}", JsonObject(d.corps + listOfNotNull(jeton?.let { "confirme" to JsonPrimitive(it) })).toString().toByteArray())
         val o = runCatching { CoeurWire.objet(a.body) }.getOrNull()
-        if (a.status in 200..299) return ReponseLab.Faite(o?.textes("instantanes", 80).orEmpty(), o?.textes("refusees", 80).orEmpty(), o?.long("faites")?.toInt()?.takeIf { it >= 0 })
+        if (a.status in 200..299) return ReponseLab.Faite(o?.textes("instantanes", 80).orEmpty(), o?.textes("refusees", 80).orEmpty(), o?.long("faites")?.toInt()?.takeIf { it >= 0 }, o?.textes("nonVerifies", 80).orEmpty())
         if (a.status == 409) {
             val q = o?.texte("question", 400)?.trim(); val j = o?.texte("confirme", 200)
             if (!q.isNullOrEmpty() && !j.isNullOrEmpty()) return ReponseLab.Question(q, j)
             return ReponseLab.Refus("Commande refusée par Igor.")
         }
-        // Une seule mise à jour à la fois : le cœur le dit comme un quota.
-        return ReponseLab.Refus(if (a.status == 429 && d.chemin == "maj") "Une mise à jour est déjà en cours." else refus(a.status))
+        return ReponseLab.Refus(when {
+            // Le même numéro pour deux choses : une mise à jour qui tourne, ou trop de demandes.
+            a.status == 429 && o?.texte("error", 40) == "en_cours" -> "Une mise à jour est déjà en cours."
+            a.status == 504 && d.chemin == "maj" -> PEUT_ETRE
+            else -> refus(a.status)
+        })
     }
 
     private fun ok(a: Answer): String = if (a.status in 200..299) a.body else throw SiteException(a.status, refus(a.status), CoeurWire.mot(a.body))
 
     companion object {
         const val RACINE = "/site/app/homelab"
+        /** La réponse n'est pas arrivée à temps : le cœur, lui, a pu continuer. */
+        const val PEUT_ETRE = "La mise à jour se poursuit peut-être, à vérifier dans Conteneurs."
         /** Un refus, en mots. */
         fun refus(status: Int): String = when (status) {
             0 -> "Igor est hors ligne."
