@@ -221,7 +221,7 @@ internal fun <T> Choix(mots: List<T>, choisi: T, nom: (T) -> String, bord: Dp, h
 
 /** Mes stations, ou une source où en trouver d'autres. */
 @Composable
-internal fun Sources(e: EtatMusique, bord: Dp, haut: Dp = 30.c) = Choix(SourceRadio.entries, e.source, { it.nom }, bord, haut) { s -> if (s == SourceRadio.Mes) e.ecrit(""); e.source = s }
+internal fun Sources(e: EtatMusique, bord: Dp, haut: Dp = 30.c) = Choix(SourceRadio.entries, e.source, { it.nom }, bord, haut) { s -> if (s != SourceRadio.Mes && !e.recherche) e.ouvreRecherche(source = s, clavier = false) else e.choisitSource(s) }
 
 internal fun mot(l: ListeMusique, vide: String) = when (l) { is ListeMusique.Refus -> l.phrase; ListeMusique.EnCours -> "Chargement"; else -> vide }
 
@@ -230,10 +230,10 @@ internal fun mot(l: ListeMusique, vide: String) = when (l) { is ListeMusique.Ref
 
 /** Une pochette et son nom : le toucher l'ouvre ou le joue. */
 @Composable
-internal fun CarteElement(g: Gestes, x: ElementMusique, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) { contentDescription = nomDe(x) }.clickable(null, AppuiIgor, role = Role.Button) { g.touche(x) }) {
+internal fun CarteElement(g: Gestes, x: ElementMusique, modifier: Modifier, dessous: String? = x.artiste) = Column(modifier.semantics(mergeDescendants = true) { contentDescription = nomDe(x) }.clickable(null, AppuiIgor, role = Role.Button) { g.touche(x) }) {
     Pochette(imageDe(g, x), traitDe(x.type), Modifier.fillMaxWidth().aspectRatio(1f), 18.c, 40.c)
     Text(x.nom, style = lettres(17f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.c))
-    x.artiste?.let { Text(it, style = lettres(14.5f, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.c)) }
+    dessous?.let { Text(it, style = lettres(14.5f, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.c)) }
 }
 
 internal fun nomDe(x: ElementMusique) = (if (ReglesMusique.sOuvre(x)) "Ouvrir : " else "Écouter : ") + x.nom
@@ -246,23 +246,25 @@ internal fun imageDe(g: Gestes, x: ElementMusique): ImageBitmap? {
     return g.e.images[id]
 }
 
-/** Une ligne ; celle qui joue est en creux, son nom en violet. [genre] : « Album », dans une recherche ; [station] : une radio y porte son cœur. */
+/** Une ligne ; celle qui joue est en creux, son nom en violet. [genre] : « Album », dans une recherche ; [station] : une radio y porte son cœur ;
+ * [dessous] : une autre deuxième ligne, et rien à droite que la durée (croquis 240). */
 @Composable
-internal fun LigneTitre(g: Gestes, x: ElementMusique, joue: Boolean, numero: Int?, genre: String?, station: Boolean = false) {
+internal fun LigneTitre(g: Gestes, x: ElementMusique, joue: Boolean, numero: Int?, genre: String?, station: Boolean = false, dessous: String? = null) {
     val touchable = x.uri.isNotEmpty()
     Row(
         Modifier.fillMaxWidth().padding(horizontal = if (LocalForme.current.deplie) 0.dp else 12.c).height(if (x.type == TypeMusique.Episode) 86.c else 68.c).then(if (joue) Modifier.creux(20.c) else Modifier)
-            .then(if (touchable) Modifier.semantics { contentDescription = nomDe(x) }.clickable(null, AppuiIgor, role = Role.Button) { g.touche(x) } else Modifier).padding(start = 12.c, end = 4.c),
+            .then(if (touchable) Modifier.semantics { contentDescription = nomDe(x) }.clickable(null, AppuiIgor, role = Role.Button) { g.touche(x) } else Modifier).padding(start = 12.c, end = if (dessous != null) 0.dp else 4.c),
         Arrangement.spacedBy(15.c), Alignment.CenterVertically,
     ) {
         if (numero != null && x.image == null) Box(Modifier.width(30.c), contentAlignment = Alignment.Center) { Text("$numero", style = nombres(15f), maxLines = 1) }
         else Pochette(imageDe(g, x), traitDe(x.type), Modifier.size(50.c), 12.c, 22.c)
         Column(Modifier.weight(1f)) {
             Text(x.nom, style = lettres(18f, if (joue) VIOLET else CLAIR), maxLines = if (x.type == TypeMusique.Episode) 2 else 1, overflow = TextOverflow.Ellipsis)
-            listOfNotNull(genre, ReglesMusique.jour(x.date) ?: x.artiste).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = lettres(14.5f, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            (dessous ?: listOfNotNull(genre, ReglesMusique.jour(x.date) ?: x.artiste).joinToString(" · ")).takeIf { it.isNotEmpty() }?.let { Text(it, style = lettres(14.5f, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         x.dureeS?.takeIf { it > 0 }?.let { Text(ReglesMusique.duree(it), style = nombres(15f), maxLines = 1) }
-        if (touchable && x.type == TypeMusique.Titre) Nu(Traits205.ensuite, "Écouter ensuite : ${x.nom}", couleur = Tons.pale) { g.ensuite(x) }
+        if (dessous != null) Spacer(Modifier.width(0.dp))
+        else if (touchable && x.type == TypeMusique.Titre) Nu(Traits205.ensuite, "Écouter ensuite : ${x.nom}", couleur = Tons.pale) { g.ensuite(x) }
         else if (station && x.type == TypeMusique.Radio) { val gardee = g.e.estFavorite(x); Nu(Traits205.coeur, (if (gardee) "Retirer de mes stations : " else "Ajouter à mes stations : ") + x.nom, allume = gardee) { g.fais { g.e.station(it, x) } } }
         else Spacer(Modifier.width(8.c))
     }

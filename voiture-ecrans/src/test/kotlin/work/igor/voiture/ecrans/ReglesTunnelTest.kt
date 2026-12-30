@@ -166,19 +166,18 @@ class ReglesTunnelTest {
     private val trouvees = """{"titres":[],"radios":[{"uri":"radiobrowser://radio/a","type":"radio","nom":"Onde A"},{"uri":"deezer--x://radio/1","type":"radio","nom":"Onde B"}],"podcasts":[{"uri":"deezer--x://podcast/3","type":"podcast","nom":"Le jazz"}]}"""
 
     @Test fun `les radios se cherchent seules, par source`() = runBlocking {
-        val s = Site { Answer(200, trouvees) }; val e = EtatMusique(); e.montre(VueMusique.Radios); e.ouvreRecherche("onde"); e.source = SourceRadio.RadioBrowser
+        val s = Site { Answer(200, trouvees) }; val e = EtatMusique(); e.montre(VueMusique.Radios); e.ouvreRecherche("onde", source = SourceRadio.RadioBrowser)
         e.litRecherche(ClientMusique { s }); assertTrue(s.vu.single().endsWith("q=onde&type=radio"))
         assertEquals(listOf("Onde A"), (e.trouves as ListeMusique.Elements).elements.map { it.nom })
-        e.source = SourceRadio.Deezer; assertEquals(listOf("Onde B"), (e.trouves as ListeMusique.Elements).elements.map { it.nom })
+        e.choisitSource(SourceRadio.Deezer); e.litRecherche(ClientMusique { s }); assertEquals(listOf("Onde B"), (e.trouves as ListeMusique.Elements).elements.map { it.nom })
         e.fermeRecherche(); assertEquals(SourceRadio.Mes, e.source); assertEquals(VueMusique.Radios, e.vue)
     }
 
     @Test fun `un podcast se trouve et s'ouvre sur ses episodes`() = runBlocking {
-        val s = Site { Answer(200, trouvees) }; val e = EtatMusique(); e.montre(VueMusique.Bibliotheque); e.ouvreRecherche("jazz"); e.genre = TypeMusique.Podcast
-        e.litRecherche(ClientMusique { s }); assertTrue(s.vu.single().endsWith("&type=podcast"))
-        val p = (e.trouves as ListeMusique.Elements).elements.single()
+        val s = Site { Answer(200, trouvees) }; val e = EtatMusique(); e.montre(VueMusique.Bibliotheque); e.ouvreRecherche("jazz")
+        e.litRecherche(ClientMusique { s }); assertTrue(s.vu.single().endsWith("?q=jazz"))
+        val p = e.groupes!!.podcasts.single()
         assertEquals("Le jazz", p.nom); assertTrue(ReglesMusique.sOuvre(p)); assertFalse(ReglesMusique.sOuvre(p.copy(type = TypeMusique.Episode))); assertEquals(ModeJouer.Remplacer, ReglesMusique.mode(p))
-        e.choisitGenre(null); assertEquals(ListeMusique.EnCours, e.resultats); e.litRecherche(ClientMusique { s }); assertEquals(3, (e.trouves as ListeMusique.Elements).elements.size)
     }
 
     @Test fun `une station s'ajoute, se retire, et revient si Igor refuse`() = runBlocking {

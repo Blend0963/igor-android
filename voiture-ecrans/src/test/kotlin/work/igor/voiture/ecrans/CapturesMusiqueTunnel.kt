@@ -132,10 +132,24 @@ abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
     }
     @Test fun musiqueSansEpisodes() { assertTrue("Lire" in capture(musique(VueMusique.Bibliotheque, Rayon.Podcasts) { ouvert = ContenuOuvert(podcast, ListeMusique.Refus(work.igor.voiture.musique.ClientMusique.phrase(404, "sans_episodes"))) }).first) }
     @Test fun musiquePlaylistRefus() { capture(musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(listes[1], ListeMusique.Refus("Le détail demande un Igor plus récent.")) }) }
-    @Test fun musiqueRecherche() {
-        capture(musique(VueMusique.Lecture) { enCours(); ouvreRecherche("phares"); resultats = ListeMusique.Elements(titres.take(3) + ElementMusique("x://a", TypeMusique.Artiste, "Les Peupliers") + listes) })
+    // La recherche groupée et la page d'artiste (croquis 240).
+    private fun cherche(r: work.igor.voiture.musique.ResultatsMusique?, mots: String, clavier: Boolean = false, f: EtatMusique.() -> Unit = {}) = musique(VueMusique.Lecture) { images.putAll(ArtistesEssai.images); enCours(); ouvreRecherche(mots); clavierOuvert = clavier; groupes = r; f() }
+    @Test fun musiqueRecherche() { assertTrue(capture(cherche(ArtistesEssai.chezCamille, "camille", clavier = true)).first.contains("Ouvrir : Camille Untel")) }
+    @Test fun musiqueRechercheArtiste() {
+        val (c, t) = capture(cherche(ArtistesEssai.chezCamille, "camille"))
+        assertTrue(c.containsAll(listOf("Ouvrir : Camille Untel", "Lire", "Écouter : Nationale 12", "Effacer", "Retour"))); assertTrue("Meilleurs titres" in t); assertFalse("Écouter ensuite : Nationale 12" in c)
     }
-    @Test fun musiqueRechercheFinie() { capture(musique(VueMusique.Lecture) { enCours(); ouvreRecherche("phares"); clavierOuvert = false; resultats = ListeMusique.Elements(titres.take(3) + listes) }) }
+    @Test fun musiqueRechercheTitre() { val (c, t) = capture(cherche(ArtistesEssai.unTitre, "nationale 12")); assertTrue("Titres" in t && "Écouter : Nationale 12" in c) }
+    @Test fun musiqueRecherchePodcast() { assertTrue("Ouvrir : Le jazz en dix nuits" in capture(cherche(ArtistesEssai.unPodcast, "jazz")).first) }
+    @Test fun musiqueRechercheVide() { assertTrue("Aucun résultat" in capture(cherche(null, "zzzz")).second) }
+    private fun artiste(f: work.igor.voiture.ecrans.musique.EtatArtiste.() -> Unit) = cherche(ArtistesEssai.chezCamille, "camille") { ouvre(ArtistesEssai.camille); artiste!!.f() }
+    @Test fun musiqueArtiste() {
+        val (c, t) = capture(artiste { vue = ArtistesEssai.page; apropos = ArtistesEssai.TEXTE })
+        assertTrue(c.containsAll(listOf("Lire", "Écouter : Retour", "Rechercher"))); assertTrue("4 albums" in t && "Artiste" in t); assertFalse("Écouter : Les arcs" in c)
+    }
+    @Test fun musiqueArtisteAlbums() { capture(artiste { vue = ArtistesEssai.page; defile.requestScrollToItem(6) }) }
+    @Test fun musiqueArtistePropos() { val t = capture(artiste { vue = ArtistesEssai.page; apropos = ArtistesEssai.TEXTE; defile.requestScrollToItem(12) }).second; assertTrue("Wikipédia" in t && "Artistes proches" in t) }
+    @Test fun musiqueArtisteCharge() { assertTrue("Chargement" in capture(artiste { }).second) }
     private val stations = listOf("radiobrowser://radio/a" to "Onde inventée", "deezer--x://radio/1" to "Radio des Peupliers", "radiobrowser://radio/b" to "Jazz de nuit").mapIndexed { i, (u, n) -> ElementMusique(u, TypeMusique.Radio, n, image = "i${i + 1}") } + ElementMusique("library://radio/4", TypeMusique.Radio, "Le Phare FM")
     @Test fun musiqueRadios() {
         val c = capture(musique(VueMusique.Radios) { enCours(); favorites = stations.take(2); rayons[Rayon.Radios] = ListeMusique.Elements(stations.drop(2)) }).first
@@ -143,7 +157,7 @@ abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
     }
     @Test fun musiqueRadiosVide() { assertTrue(capture(musique(VueMusique.Radios) { rayons[Rayon.Radios] = ListeMusique.Elements(emptyList()) }).second.any { it.startsWith("Aucune station") }) }
     @Test fun musiqueRadiosRecherche() {
-        val c = capture(musique(VueMusique.Radios) { enCours(); favorites = stations.take(1); ouvreRecherche("jazz"); clavierOuvert = false; resultats = ListeMusique.Elements(stations) }).first
+        val c = capture(musique(VueMusique.Radios) { enCours(); favorites = stations.take(1); ouvreRecherche("jazz", source = work.igor.voiture.ecrans.musique.SourceRadio.RadioBrowser); clavierOuvert = false; resultats = ListeMusique.Elements(stations) }).first
         assertTrue("Ajouter à mes stations : Jazz de nuit" in c); assertFalse(c.any { "Radio des Peupliers" in it })
     }
     @Test fun musiqueSuite() { capture(musique(VueMusique.Suite) { enCours() }) }

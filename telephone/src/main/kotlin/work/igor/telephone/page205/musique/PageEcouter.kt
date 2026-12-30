@@ -86,7 +86,7 @@ internal fun radiosEtPodcasts(radios: List<ElementMusique>, podcasts: List<Eleme
     (0 until maxOf(radios.size, podcasts.size)).flatMap { listOfNotNull(radios.getOrNull(it), podcasts.getOrNull(it)) }.take(16)
 
 @Composable
-private fun Rangee(bord: androidx.compose.ui.unit.Dp, contenu: @Composable () -> Unit) =
+internal fun Rangee(bord: androidx.compose.ui.unit.Dp, contenu: @Composable () -> Unit) =
     Row(Modifier.fillMaxWidth().defileEnLigne(rememberScrollState(), fondu = 56.dp).padding(horizontal = if (bord > 0.dp) bord + 4.c else 0.dp), Arrangement.spacedBy(18.c)) { contenu() }
 
 /** La grande carte : la musique d'ailleurs vient sur ce téléphone, à la même seconde. */

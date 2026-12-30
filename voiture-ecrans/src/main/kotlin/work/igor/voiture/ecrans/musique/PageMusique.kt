@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -73,11 +74,9 @@ import work.igor.voiture.musique.TypeMusique
 
 private const val RELECTURE_MS = 3_000L
 private const val AVIS_MS = 4_000L
-/** Les genres d'une recherche ; null : tous. */
-private val GENRES = listOf<TypeMusique?>(null) + TypeMusique.CHERCHES
 
 /** Ce que les vues font faire à Igor. */
-private class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val favori: () -> Unit, val son: () -> Unit, val station: (ElementMusique) -> Unit, val joue: (ElementMusique) -> Unit, val lit: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit, val suite: () -> Unit)
+internal class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val favori: () -> Unit, val son: () -> Unit, val station: (ElementMusique) -> Unit, val joue: (ElementMusique) -> Unit, val lit: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit, val suite: () -> Unit)
 
 /**
  * La page Musique de l'autoradio (croquis 238) : la musique de la maison, jouée ici même. Quatre vues, une chose à la fois : ce
@@ -93,8 +92,9 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
         LaunchedEffect(client) { while (true) { delay(1_000); maintenant = horloge() } }
         LaunchedEffect(client) { e.litStations(client) }
         LaunchedEffect(client, e.rayon, e.relance, e.vue) { if (e.vue == VueMusique.Bibliotheque || e.vue == VueMusique.Radios) e.litRayon(client) }
-        LaunchedEffect(client, e.texte, e.relance, e.genre, e.recherche) { if (e.recherche) { if (e.clavierOuvert) delay(ReglesChercher.PAUSE_MS); e.litRecherche(client) } }
+        LaunchedEffect(client, e.texte, e.relance, e.source, e.recherche) { if (e.recherche) { if (e.clavierOuvert) delay(ReglesChercher.PAUSE_MS); e.litRecherche(client) } }
         LaunchedEffect(client, e.ouvert?.element) { e.litContenu(client) }
+        LaunchedEffect(client, e.artiste) { e.artiste?.lit(client) }
     }
     if (partout != null && !horsLigne && e.enceintes) LaunchedEffect(partout) { while (true) { e.partout.lit(partout); delay(RELECTURE_MS) } }
     LaunchedEffect(e.avis) { if (e.avis != null) { delay(AVIS_MS); e.avis = null } }
@@ -104,12 +104,12 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
     )
     val reduites = animationsReduites()
     val teinte by animateColorAsState(e.teinte ?: Color.Transparent, tween(if (reduites) 0 else 800), label = "lueur")
-    val lecture = e.vue == VueMusique.Lecture && e.ouvert == null && !e.recherche
-    val enceintes = e.enceintes && e.ouvert == null && !e.recherche
-    Box(Modifier.fillMaxSize().lueurPochette({ teinte }, if (lecture) .2f else .08f, if (lecture) .45f else .8f)) {
+    val lecture = e.vue == VueMusique.Lecture && e.dessus == null && !e.recherche; val cote = e.recherche || e.artiste != null
+    val enceintes = e.enceintes && e.dessus == null && !e.recherche
+    Box(Modifier.fillMaxSize().lueurPochette({ teinte }, if (lecture) .2f else if (cote) .14f else .08f, if (lecture) .45f else if (cote) .5f else .8f)) {
         if (horsLigne) Mot("Igor est hors ligne", 30f, Tons.or, FontWeight.Light, Modifier.align(Alignment.Center))
         else {
-            val ou: Any = if (e.recherche && e.ouvert == null) "recherche" else e.ouvert?.element ?: if (enceintes) "enceintes" else e.vue
+            val ou: Any = if (e.recherche && e.dessus == null) "recherche" else e.dessusDe ?: if (enceintes) "enceintes" else e.vue
             AnimatedContent(
                 ou, Modifier.fillMaxSize(), label = "musique", transitionSpec = {
                     if (reduites) (fadeIn(tween(0)) togetherWith fadeOut(tween(0))).using(SizeTransform(clip = false))
@@ -122,6 +122,7 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
                 Box(Modifier.fillMaxSize()) {
                     when (v) {
                         is ElementMusique -> Contenu(e, client, v, g)
+                        is EtatArtiste -> PageArtiste(e, client, v, g)
                         VueMusique.Lecture -> Lecture(e, maintenant, g)
                         VueMusique.Bibliotheque -> Bibliotheque(e, client, g)
                         VueMusique.Radios -> Radios(e, client, g)
@@ -131,32 +132,34 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
                     }
                 }
             }
-            val mini = !lecture && !enceintes && !e.clavierOuvert && e.vue != VueMusique.Suite || e.ouvert != null
+            val mini = !lecture && !enceintes && !e.clavierOuvert && (e.recherche || e.vue != VueMusique.Suite) || e.dessus != null
             if (mini && e.lecture?.titre != null) LecteurDuBas(e, maintenant, g, Modifier.align(Alignment.BottomCenter))
         }
         Haut(e, horsLigne, onFerme)
         e.avis?.let { a ->
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (e.clavierOuvert) 290.dp else if (lecture || e.vue == VueMusique.Suite && e.ouvert == null) 10.dp else 126.dp).relief(23.dp).padding(horizontal = 24.dp, vertical = 10.dp)) { Mot(a, 20f, Tons.texte, lignes = 2, centre = true) }
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (e.clavierOuvert) 290.dp else if (lecture || e.vue == VueMusique.Suite && e.dessus == null) 10.dp else 126.dp).relief(23.dp).padding(horizontal = 24.dp, vertical = 10.dp)) { Mot(a, 20f, Tons.texte, lignes = 2, centre = true) }
         }
     }
 }
 
-private fun rang(v: Any): Int = when (v) { "enceintes" -> 5; is VueMusique -> v.ordinal; is ElementMusique -> 5; else -> 4 }
+private fun rang(v: Any): Int = when (v) { "enceintes" -> 5; is VueMusique -> v.ordinal; is ElementMusique, is EtatArtiste -> 5; else -> 4 }
 
 /** En haut : le retour, les vues, la loupe ; pendant une recherche, le champ. */
 @Composable
 private fun BoxScope.Haut(e: EtatMusique, horsLigne: Boolean, onFerme: () -> Unit) {
-    val seule = e.ouvert == null && !e.recherche && !e.enceintes
+    val seule = e.dessus == null && !e.recherche && !e.enceintes
     Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 24.dp).height(66.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Rond(if (seule) "Fermer la musique" else "Retour", Trait.Retour, 66.dp, 30.dp) { if (seule) onFerme() else { if (e.ouvert != null) e.ouvert = null else if (e.recherche) e.fermeRecherche() else e.enceintes = false } }
+        Rond(if (seule) "Fermer la musique" else "Retour", Trait.Retour, 66.dp, 30.dp) { if (seule) onFerme() else { if (e.dessus != null) e.fermeDessus() else if (e.recherche) e.fermeRecherche() else e.enceintes = false } }
         if (horsLigne) return@Row
-        if (e.recherche && e.ouvert == null) {
-            Row(Modifier.padding(start = 20.dp).weight(1f).height(66.dp).creux(33.dp).touche("Rechercher une musique") { e.clavierOuvert = true }.padding(horizontal = 26.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        if (e.artiste != null) { Mot("Artiste", 26f, poids = FontWeight.Light); Rond("Rechercher", Trait.Loupe, 66.dp, 30.dp) { e.ouvreRecherche() }; return@Row }
+        if (e.recherche && e.dessus == null) {
+            Row(Modifier.padding(start = 20.dp).weight(1f).height(66.dp).creux(33.dp).touche("Rechercher une musique") { e.clavierOuvert = true }.padding(start = 26.dp, end = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 AuTrait(Trait.Loupe, Tons.gris, 26.dp)
                 if (e.texte.isEmpty()) Mot(if (e.enRadio) "Station de radio" else "Titre, artiste, album, podcast", 26f, Color(0xFF8F897F))
                 else {
-                    Mot(e.texte, 26f, modifier = Modifier.weight(1f, fill = false))
+                    Mot(e.texte, 26f, modifier = Modifier.widthIn(max = 880.dp))
                     if (e.clavierOuvert) Box(Modifier.offset(x = (-12).dp).width(2.dp).height(30.dp).drawBehind { drawRect(VIOLET_CLAIR) })
+                    Box(Modifier.weight(1f)); Rond("Effacer", Trait.Croix, 60.dp, 26.dp, nu = true) { e.ecrit(""); e.clavierOuvert = true }
                 }
             }
             return@Row
@@ -265,9 +268,7 @@ private fun <T> Choix(mots: List<T>, choisi: T, nom: (T) -> String, modifier: Mo
 
 /** Mes stations, ou une source où en trouver d'autres : la choisir ouvre la recherche. */
 @Composable
-private fun Sources(e: EtatMusique, modifier: Modifier) = Choix(SourceRadio.entries, e.source, { it.nom }, modifier) { s ->
-    if (s == SourceRadio.Mes) e.fermeRecherche() else { e.source = s; if (!e.recherche) e.ouvreRecherche() }
-}
+private fun Sources(e: EtatMusique, modifier: Modifier) = Choix(SourceRadio.entries, e.source, { it.nom }, modifier) { e.choisitSource(it) }
 
 @Composable
 private fun BoxScope.Radios(e: EtatMusique, client: ClientMusique?, g: GestesMusique) {
@@ -336,12 +337,11 @@ private fun BoxScope.Suite(e: EtatMusique, client: ClientMusique?) {
 
 @Composable
 private fun BoxScope.Recherche(e: EtatMusique, client: ClientMusique?, g: GestesMusique) {
-    val rien = ReglesChercher.aChercher(e.texte) == null
-    if (!rien) key(e.genre, e.source) { Rangee(e, client, e.trouves, if (e.clavierOuvert) 178 else 244, genre = true, Modifier.padding(top = if (e.clavierOuvert) 122.dp else 204.dp), "Aucun résultat", g) }
-    if (!e.clavierOuvert) {
-        val ou = Modifier.padding(start = 64.dp, top = 114.dp)
-        if (e.enRadio) Sources(e, ou) else Choix(GENRES, e.genre, { it?.let(ReglesMusique::genres) ?: "Tout" }, ou) { e.choisitGenre(it) }
-    }
+    val rien = ReglesChercher.aChercher(e.texte) == null; val r = e.groupes
+    // Le clavier ouvert : une seule rangée au-dessus de lui ; replié : tout, groupé.
+    if (!rien && (e.enRadio || e.clavierOuvert)) key(e.source) { Rangee(e, client, if (e.enRadio) e.trouves else if (r != null) ListeMusique.Elements(ReglesRecherche.apercu(r)) else e.resultats, if (e.clavierOuvert) 178 else 244, genre = true, Modifier.padding(top = if (e.clavierOuvert) 122.dp else 204.dp), "Aucun résultat", g) }
+    else if (!rien) Trouve(e, client, g)
+    if (!e.clavierOuvert && e.enRadio) Sources(e, Modifier.padding(start = 64.dp, top = 114.dp))
     if (e.clavierOuvert) CotesAnciennes {
         Box(Modifier.align(Alignment.BottomCenter).padding(start = 26.dp, end = 26.dp, bottom = 18.dp)) { ClavierIgor(e.clavier, "Rechercher", teinte = listOf(Color(0xFFCDB4F3), Color(0xFF9775D0))) { e.touche(it) } }
     }

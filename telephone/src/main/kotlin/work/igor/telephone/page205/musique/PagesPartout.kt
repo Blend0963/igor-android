@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -29,15 +28,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
@@ -57,6 +51,7 @@ import work.igor.theme.CourbeIgor
 import work.igor.theme.animationsReduites
 import work.igor.theme.clavier.auDessusDuClavier
 import work.igor.theme.verre
+import work.igor.voiture.ecrans.musique.EtatArtiste
 import work.igor.voiture.musique.ElementMusique
 import work.igor.voiture.musique.EtatLecture
 import work.igor.voiture.musique.GenreEnceinte
@@ -75,15 +70,12 @@ internal class Partout(val g: Gestes, val p: EtatPartout, val visible: Boolean, 
 @Composable
 internal fun PagesPartout(x: Partout, suite: @Composable () -> Unit) {
     val e = x.e; val p = x.p; val sous = !p.page.onglet
-    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = x.visible && (e.ouvert != null || e.recherche || sous)) { if (sous) x.va(PageMusiqueTel.Lecture) else e.retour() }
-    // La loupe d'« Écouter » mène au champ de la bibliothèque, prêt à écrire.
-    val champ = remember { FocusRequester() }; var cherche by remember { mutableStateOf(false) }
-    LaunchedEffect(cherche, p.page) { if (cherche && p.page == PageMusiqueTel.Bibliotheque) { cherche = false; runCatching { champ.requestFocus() } } }
-    val onCherche = { x.va(PageMusiqueTel.Bibliotheque); cherche = true }
+    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = x.visible && (e.dessus != null || e.recherche || sous)) { if (sous) x.va(PageMusiqueTel.Lecture) else e.retour() }
+    val onCherche = { e.ouvreRecherche(clavier = false) }
     Box(Modifier.fillMaxSize()) {
         FondVivant(e, anime = x.visible && e.lecture?.etat == EtatLecture.Lecture)
-        if (LocalForme.current.deplie) Deplie(x, champ, onCherche, suite) else {
-            Vues(x, p.page, champ, suite)
+        if (LocalForme.current.deplie) Deplie(x, onCherche, suite) else {
+            Vues(x, p.page, suite)
             val lecteur = p.page == PageMusiqueTel.Ecouter || p.page == PageMusiqueTel.Bibliotheque
             if (lecteur && e.lecture?.titre != null && !clavierLeve()) LecteurDuBas(x.g, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalMargesSocle.current.bas - 46.u + 12.c))
             Tete(x, p.page, PageMusiqueTel.entries.filter { it.onglet }, onCherche)
@@ -92,7 +84,7 @@ internal fun PagesPartout(x: Partout, suite: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Deplie(x: Partout, champ: FocusRequester, onCherche: () -> Unit, suite: @Composable () -> Unit) {
+private fun Deplie(x: Partout, onCherche: () -> Unit, suite: @Composable () -> Unit) {
     val e = x.e; val m = LocalMargesSocle.current
     val droite = if (x.p.page == PageMusiqueTel.Lecture) PageMusiqueTel.Ecouter else x.p.page
     Row(Modifier.fillMaxSize().auDessusDuClavier().padding(horizontal = 44.u)) {
@@ -106,24 +98,26 @@ private fun Deplie(x: Partout, champ: FocusRequester, onCherche: () -> Unit, sui
         }
         Spacer(Modifier.width(40.c))
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            Vues(x, droite, champ, suite)
-            if (e.ouvert == null) Tete(x, droite, listOf(PageMusiqueTel.Ecouter, PageMusiqueTel.Bibliotheque), onCherche)
+            Vues(x, droite, suite)
+            if (e.dessus == null && !e.recherche) Tete(x, droite, listOf(PageMusiqueTel.Ecouter, PageMusiqueTel.Bibliotheque), onCherche)
         }
     }
 }
 
 @Composable
-private fun Vues(x: Partout, page: PageMusiqueTel, champ: FocusRequester, suite: @Composable () -> Unit) {
+private fun Vues(x: Partout, page: PageMusiqueTel, suite: @Composable () -> Unit) {
     val reduites = LocalInspectionMode.current || animationsReduites(); val m = LocalMargesSocle.current
-    val ou: Any = x.e.ouvert?.element?.takeIf { page.onglet } ?: page
+    val ou: Any = if (!page.onglet) page else x.e.dessusDe ?: if (x.e.recherche) RECHERCHE else page
     AnimatedContent(ou, Modifier.fillMaxSize(), label = "musique", transitionSpec = {
         if (reduites) (fadeIn(tween(0)) togetherWith fadeOut(tween(0))).using(SizeTransform(clip = false))
         else { val sens = if (rang(targetState) >= rang(initialState)) 1 else -1; (fadeIn(tween(280)) + slideInHorizontally(tween(380, easing = CourbeIgor)) { sens * it / 14 } togetherWith fadeOut(tween(160))).using(SizeTransform(clip = false)) }
     }) { v ->
         when (v) {
             is ElementMusique -> Contenu(x.g, v)
+            is EtatArtiste -> PageArtiste(x.g, v)
+            RECHERCHE -> Recherche(x.g)
             PageMusiqueTel.Lecture -> Lecture(x)
-            PageMusiqueTel.Bibliotheque -> Bibliotheque(x.g, rememberLazyListState(), haut = m.haut + 14.c, recents = false, champ = Modifier.focusRequester(champ).focusGroup())
+            PageMusiqueTel.Bibliotheque -> Bibliotheque(x.g, rememberLazyListState(), haut = m.haut + 14.c, recents = false)
             PageMusiqueTel.Paroles -> Paroles(x)
             PageMusiqueTel.Suite -> ASuivre(x)
             PageMusiqueTel.Enceintes -> Enceintes(x)
@@ -132,19 +126,23 @@ private fun Vues(x: Partout, page: PageMusiqueTel, champ: FocusRequester, suite:
     }
 }
 
-private fun rang(v: Any) = (v as? PageMusiqueTel)?.ordinal ?: PageMusiqueTel.Bibliotheque.ordinal
+/** À la place d'une vue : la recherche. */
+internal const val RECHERCHE = "recherche"
+private fun rang(v: Any) = (v as? PageMusiqueTel)?.ordinal ?: if (v == RECHERCHE) PageMusiqueTel.Bibliotheque.ordinal else PageMusiqueTel.entries.size
 
 /** En haut : les onglets et leur outil ; une page ouverte depuis Lecture : son retour et son nom. */
 @Composable
 private fun BoxScope.Tete(x: Partout, page: PageMusiqueTel, onglets: List<PageMusiqueTel>, onCherche: () -> Unit) {
     val e = x.e; val m = LocalMargesSocle.current; val bord = if (LocalForme.current.deplie) 0.c else 24.c
+    // La recherche et la page d'artiste ont leur propre retour.
+    if (page.onglet && (e.artiste != null || e.recherche && e.dessus == null)) return
     Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = bord, end = (bord - 10.c).coerceAtLeast(0.dp), top = m.haut - 92.u).height(48.c), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         if (!page.onglet) {
             Nu(Traits205.chevronGauche, "Retour", Modifier.layoutAGauche()) { x.va(PageMusiqueTel.Lecture) }
             Text(page.nom, style = lettres(19f, CLAIR, FontWeight.Medium), textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(48.c)); return@Row
         }
-        if (e.ouvert != null) { Nu(Traits205.chevronGauche, "Retour", Modifier.layoutAGauche()) { e.ouvert = null }; return@Row }
+        if (e.ouvert != null) { Nu(Traits205.chevronGauche, "Retour", Modifier.layoutAGauche()) { e.retour() }; return@Row }
         Row(horizontalArrangement = Arrangement.spacedBy(22.c)) {
             onglets.forEach { v ->
                 val ici = v == page

@@ -71,6 +71,8 @@ internal object MusiqueEssai {
         if (l != null) { pose(l, SuiteEssai.env.now().toInstant().toEpochMilli()); val x = pochette(p); pose(x, EtatMusique.couleurDe(x)) }
         rayons[Rayon.Playlists] = ListeMusique.Elements(listes); rayons[Rayon.Favoris] = ListeMusique.Elements(titres); recents = titres.take(5); f()
     }, null, partout).also { it.volumes["media_player.b"] = 24 }
+    fun cherche(r: work.igor.voiture.musique.ResultatsMusique, mots: String, f: EtatMusique.() -> Unit = {}) = musique(VueMusique.Bibliotheque) { images.putAll(ArtistesEssai.images); ouvreRecherche(mots, clavier = false); groupes = r; f() }
+    fun artiste(f: work.igor.voiture.ecrans.musique.EtatArtiste.() -> Unit) = cherche(ArtistesEssai.chezCamille, "camille") { ouvre(ArtistesEssai.camille); artiste!!.f() }
     @Composable fun Vue(m: MusiqueTelephone) = MaquetteEssai.Avec { EcranEssai.Vue("musique", SuiteEssai.env.copy(musique = m), board = SuiteEssai.board) }
     @Composable fun Seule(m: MusiqueTelephone) = MaquetteEssai.Avec { work.igor.telephone.page205.musique.MusiqueSeule(m) { SuiteEssai.env.now().toInstant().toEpochMilli() } }
     @Composable fun Feuille(m: MusiqueTelephone) = MaquetteEssai.Avec { BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF272727))) { AuxMesures(maxWidth, maxHeight) { FeuilleEnceintes(m, {}) {} } } }
@@ -84,9 +86,19 @@ class MusiqueMaisonShots {
     @Test fun musiqueArret() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Lecture, l = null) { panne = "Music Assistant est hors ligne." }) }
     @Test fun musiqueBibliotheque() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque)) }
     @Test fun musiqueRadios() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque, Rayon.Radios) { recents = emptyList(); favorites = MusiqueEssai.stations.take(2); rayons[Rayon.Radios] = ListeMusique.Elements(MusiqueEssai.stations.drop(2)) }) }
-    @Test fun musiqueRadiosRecherche() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque, Rayon.Radios) { source = work.igor.voiture.ecrans.musique.SourceRadio.RadioBrowser; ecrit("jazz"); favorites = MusiqueEssai.stations.take(1); resultats = ListeMusique.Elements(MusiqueEssai.stations) }) }
+    @Test fun musiqueRadiosRecherche() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque, Rayon.Radios) { ouvreRecherche("jazz", work.igor.voiture.ecrans.musique.SourceRadio.RadioBrowser, false); favorites = MusiqueEssai.stations.take(1); resultats = ListeMusique.Elements(MusiqueEssai.stations) }) }
     @Test fun musiqueFavoris() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque, Rayon.Favoris) { recents = emptyList() }) }
-    @Test fun musiqueRecherche() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ecrit("phares"); resultats = ListeMusique.Elements(MusiqueEssai.titres.take(2) + MusiqueEssai.listes) }) }
+    // La recherche groupée et la page d'artiste (croquis 240).
+    @Test fun musiqueRechercheArtiste() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.cherche(ArtistesEssai.chezCamille, "camille")) }
+    @Test fun musiqueRechercheTitre() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.cherche(ArtistesEssai.unTitre, "nationale 12")) }
+    @Test fun musiqueRecherchePodcast() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.cherche(ArtistesEssai.unPodcast, "jazz")) }
+    @Test fun musiqueRechercheTout() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.cherche(ArtistesEssai.chezCamille, "camille") { afficheTout(work.igor.voiture.ecrans.musique.GroupeMusique.Albums); resultats = ListeMusique.Elements(ArtistesEssai.albums) }) }
+    @Test fun musiqueArtiste() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.artiste { vue = ArtistesEssai.page; apropos = ArtistesEssai.TEXTE }) }
+    @Test fun musiqueArtisteAlbums() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.artiste { vue = ArtistesEssai.page; apropos = ArtistesEssai.TEXTE; defile.requestScrollToItem(8) }) }
+    /** L'état se fabrique avant de dessiner : refait à chaque passage, la page repartirait en fondu. */
+    @Test fun musiqueArtistePropos() { val m = MusiqueEssai.artiste { vue = ArtistesEssai.page; apropos = ArtistesEssai.TEXTE; defile.requestScrollToItem(12) }; paparazzi.snapshot { MusiqueEssai.Vue(m) } }
+    @Test fun musiqueArtisteToutAfficher() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.artiste { vue = ArtistesEssai.page; bascule("Albums"); defile.requestScrollToItem(7) }) }
+    @Test fun musiqueArtisteCharge() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.artiste { }) }
     @Test fun musiquePlaylist() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(MusiqueEssai.listes[1], ListeMusique.Elements(MusiqueEssai.titres)) }) }
     @Test fun musiquePlaylistLongue() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(MusiqueEssai.listes[0], ListeMusique.Elements(MusiqueEssai.titres.take(2)), 200, 450) }) }
     @Test fun musiquePlaylistEnPreparation() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(MusiqueEssai.listes[0]) }) }
@@ -109,6 +121,8 @@ class MusiqueMaisonShots {
 
 class MusiqueMaisonDeplieShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = Pliant.ou(Pliant.DEPLIE))
+    @Test fun musiqueRechercheArtiste() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.cherche(ArtistesEssai.chezCamille, "camille")) }
+    @Test fun musiqueArtiste() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.artiste { vue = ArtistesEssai.page; apropos = ArtistesEssai.TEXTE }) }
     @Test fun musiqueDeplie() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Lecture)) }
     @Test fun musiquePlaylistDeplie() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(MusiqueEssai.listes[1], ListeMusique.Elements(MusiqueEssai.titres)) }) }
 }
@@ -186,6 +200,6 @@ class ReglesMusiqueTelephoneTest {
     }
 
     @Test fun `le champ de recherche - ecrire, puis le retour l'efface`() {
-        val e = EtatMusique(VueMusique.Bibliotheque); e.ecrit("ph"); assertTrue(e.recherche); assertTrue(e.retour()); assertEquals("", e.texte); assertFalse(e.recherche)
+        val e = EtatMusique(VueMusique.Bibliotheque); e.ouvreRecherche(clavier = false); e.ecrit("ph"); assertTrue(e.recherche); assertTrue(e.retour()); assertEquals("", e.texte); assertFalse(e.recherche)
     }
 }

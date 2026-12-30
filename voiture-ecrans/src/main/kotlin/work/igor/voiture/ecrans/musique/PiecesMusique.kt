@@ -185,6 +185,6 @@ internal fun Curseur(part: Float?, nom: String, modifier: Modifier = Modifier, o
 
 /** Un gros bouton à mot : « Écouter », « Aléatoire ». */
 @Composable
-internal fun GrosBouton(mot: String, t: Trait?, fort: Boolean, onClick: () -> Unit) = Row(
-    Modifier.height(64.dp).then(if (fort) Modifier.violet(32.dp) else Modifier.relief(32.dp)).touche(mot, onClick = onClick).padding(horizontal = 30.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+internal fun GrosBouton(mot: String, t: Trait?, fort: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(
+    modifier.height(64.dp).then(if (fort) Modifier.violet(32.dp) else Modifier.relief(32.dp)).touche(mot, onClick = onClick).padding(horizontal = 30.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) { val c = if (fort) ENCRE_VIOLETTE else Tons.texte; if (t != null) AuTrait(t, c, 24.dp); Mot(mot, 22f, c, FontWeight.Medium) }

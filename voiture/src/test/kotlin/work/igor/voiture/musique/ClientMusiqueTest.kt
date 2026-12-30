@@ -77,6 +77,18 @@ class ClientMusiqueTest {
         assertTrue(p.demandes.none { "lecteur\"" in it }); assertTrue(p.demandes[0].endsWith("""{"commande":"volume","valeur":30.0}"""))
     }
 
+    @Test fun `la recherche groupee, l'artiste et sa presentation`() = runBlocking {
+        fun x(t: String, plus: String = "") = """{"uri":"x://$t/1","type":"$t","nom":"$t"$plus}"""
+        val p = FaussePorte(Answer(200, """{"titres":[],"premier":${x("artist")},"meilleurs":[${List(7) { x("track") }.joinToString(",")}]}""")); val c = ClientMusique(lecteur = { "mp.a" }) { p }
+        val r = (c.cherche("a b") as ReponseMusique.Ok).valeur; assertEquals(TypeMusique.Artiste, r.premier!!.type); assertEquals(5, r.meilleurs.size); assertTrue(p.demandes.last().endsWith("/chercher?q=a%20b"))
+        assertNull((ClientMusique { FaussePorte(Answer(200, "{}")) }.cherche("ab") as ReponseMusique.Ok).valeur.premier)
+        val a = FaussePorte(Answer(200, """{"uri":"x","nom":"N","image":"../x","meilleurs":[],"albums":[${x("album", ",\"annee\":\"2023\"")},${x("album", ",\"annee\":\"20233\"")}]}""")); val d = ClientMusique(lecteur = { "mp.a" }) { a }
+        val v = (d.artiste(r.premier!!) as ReponseMusique.Ok).valeur
+        assertEquals(listOf("2023", null), v.albums.map { it.annee }); assertNull(v.image); assertTrue(v.proches.isEmpty()); assertTrue(a.demandes.last().endsWith("/artiste?uri=x%3A%2F%2Fartist%2F1&nom=artist&lecteur=mp.a"))
+        assertNull((ClientMusique { FaussePorte(Answer(200, "{}")) }.apropos(r.premier!!) as ReponseMusique.Ok).valeur.texte)
+        assertEquals("La page d'artiste demande un Igor plus récent.", (ClientMusique { FaussePorte(Answer(404, "{}")) }.artiste(r.premier!!) as ReponseMusique.Refus).phrase)
+    }
+
     @Test fun `les enceintes et leur groupe`() = runBlocking {
         val p = FaussePorte(Answer(200, """{"lecteur":"media_player.a","etat":{"etat":"lecture"},"lecteurs":[{"lecteur":"media_player.a","nom":"Nord","etat":"lecture","groupe":["media_player.a","media_player.b"]},{"lecteur":"media_player.b","nom":"Sud","etat":"arret"},{"nom":"Sans numéro"}]}"""))
         val c = ClientMusique(lecteur = { "media_player.a" }) { p }

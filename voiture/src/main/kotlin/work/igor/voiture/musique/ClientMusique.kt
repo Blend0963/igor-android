@@ -19,12 +19,7 @@ enum class Repetition(val mot: String) {
     Non("off"), Tout("all"), Un("one");
     val suivante: Repetition get() = entries[(ordinal + 1) % entries.size]
 }
-enum class TypeMusique(val mot: String) { Titre("track"), Album("album"), Artiste("artist"), Playlist("playlist"), Radio("radio"), Podcast("podcast"), Episode("podcast_episode");
-    companion object {
-        /** Ceux qu'une recherche distingue : un épisode se trouve dans son podcast. */
-        val CHERCHES = entries - Episode
-    }
-}
+enum class TypeMusique(val mot: String) { Titre("track"), Album("album"), Artiste("artist"), Playlist("playlist"), Radio("radio"), Podcast("podcast"), Episode("podcast_episode") }
 /** Tout de suite, juste après, à la fin de la file, ou à la place de la file. */
 enum class ModeJouer(val mot: String) { Maintenant("play"), Ensuite("next"), File("add"), Remplacer("replace") }
 
@@ -33,6 +28,8 @@ data class ElementMusique(
     val dureeS: Int? = null, val image: String? = null,
     /** Le jour d'un épisode, « 2026-12-28 ». */
     val date: String? = null,
+    /** L'année d'un album, « 2023 ». */
+    val annee: String? = null,
 )
 
 /** Ce que joue le lecteur « Autoradio » de Music Assistant ; [position] datée par l'écran qui l'a reçue. */
@@ -61,10 +58,23 @@ data class ContenuMusique(val titre: String?, val elements: List<ElementMusique>
 data class ResultatsMusique(
     val titres: List<ElementMusique> = emptyList(), val albums: List<ElementMusique> = emptyList(), val artistes: List<ElementMusique> = emptyList(),
     val playlists: List<ElementMusique> = emptyList(), val radios: List<ElementMusique> = emptyList(), val podcasts: List<ElementMusique> = emptyList(),
+    /** Le meilleur résultat, de n'importe quel genre ; [meilleurs] : les titres de l'artiste, quand c'en est un. */
+    val premier: ElementMusique? = null, val meilleurs: List<ElementMusique> = emptyList(),
 ) {
     val vide: Boolean get() = titres.isEmpty() && albums.isEmpty() && artistes.isEmpty() && playlists.isEmpty() && radios.isEmpty() && podcasts.isEmpty()
     fun de(t: TypeMusique): List<ElementMusique> = when (t) { TypeMusique.Titre -> titres; TypeMusique.Album -> albums; TypeMusique.Artiste -> artistes; TypeMusique.Playlist -> playlists; TypeMusique.Radio -> radios; TypeMusique.Podcast -> podcasts; TypeMusique.Episode -> emptyList() }
 }
+
+/** La page d'un artiste (croquis 240) ; une liste vide : sa partie n'apparaît pas. */
+data class ArtisteVue(
+    val nom: String, val image: String? = null, val meilleurs: List<ElementMusique> = emptyList(), val albums: List<ElementMusique> = emptyList(),
+    val singles: List<ElementMusique> = emptyList(), val apparitions: List<ElementMusique> = emptyList(), val proches: List<ElementMusique> = emptyList(),
+    /** Tout n'est pas encore là : à redemander. */
+    val encours: Boolean = false,
+) { val vide: Boolean get() = meilleurs.isEmpty() && albums.isEmpty() && singles.isEmpty() && apparitions.isEmpty() && proches.isEmpty() }
+
+/** Sa présentation, en texte brut ; null : aucune. */
+data class Apropos(val texte: String?)
 
 sealed interface ReponseMusique<out T> {
     data class Ok<T>(val valeur: T) : ReponseMusique<T>
@@ -81,8 +91,16 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
     suspend fun lecture(de: String? = lecteur()): ReponseMusique<LectureVue> = lis(BASE + (de?.let { "?lecteur=${enc(it)}" } ?: "")) { lecture(it) }
     /** [type] : un seul genre, avec plus de résultats ; null : un peu de tout. */
     suspend fun cherche(q: String, type: TypeMusique? = null): ReponseMusique<ResultatsMusique> = lis("$BASE/chercher?q=${enc(q)}${type?.let { "&type=${it.mot}" } ?: ""}") { o ->
-        ResultatsMusique(elements(o["titres"]), elements(o["albums"]), elements(o["artistes"]), elements(o["playlists"]), elements(o["radios"]), elements(o["podcasts"]))
+        ResultatsMusique(elements(o["titres"]), elements(o["albums"]), elements(o["artistes"]), elements(o["playlists"]), elements(o["radios"]), elements(o["podcasts"]),
+            (o["premier"] as? JsonObject)?.let(::element), elements(o["meilleurs"], 5))
     }
+    /** La page d'un artiste ; son nom sert à ceux de la bibliothèque. Elle peut prendre plusieurs secondes. */
+    suspend fun artiste(e: ElementMusique): ReponseMusique<ArtisteVue> =
+        lis("$BASE/artiste?uri=${enc(e.uri)}&nom=${enc(e.nom)}${lecteur()?.let { "&lecteur=${enc(it)}" } ?: ""}", SANS_ARTISTE) { o ->
+            ArtisteVue(o.mot("nom") ?: e.nom, o.mot("image", 80)?.takeIf(IMAGE::matches), elements(o["meilleurs"]), elements(o["albums"], 200), elements(o["singles"], 200), elements(o["apparitions"], 200), elements(o["proches"]), o.vrai("encours"))
+        }
+    suspend fun apropos(e: ElementMusique): ReponseMusique<Apropos> = lis("$BASE/apropos?uri=${enc(e.uri)}&nom=${enc(e.nom)}") { Apropos(it.mot("texte", 4_000)) }
+
     suspend fun bibliotheque(type: TypeMusique, favoris: Boolean = false): ReponseMusique<List<ElementMusique>> =
         lis("$BASE/bibliotheque?type=${type.mot}${if (favoris) "&favori=1" else ""}") { elements(it["elements"]) }
 
@@ -146,6 +164,7 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
     companion object {
         private const val BASE = "/site/app/musique/lecteur"
         private val JOUR = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+        private val ANNEE = Regex("^\\d{4}$")
         private val IMAGE = Regex("^[A-Za-z0-9_-]{1,80}$")
         private fun enc(t: String) = URLEncoder.encode(t, "UTF-8").replace("+", "%20")
 
@@ -153,6 +172,7 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
         private const val A_JOUR = "La musique demande un Igor plus récent."
         private const val SANS_CONTENU = "Le détail demande un Igor plus récent."
 
+        private const val SANS_ARTISTE = "La page d'artiste demande un Igor plus récent."
         private const val SANS_STATIONS = "Les stations demandent un Igor plus récent."
 
         fun phrase(code: Int, erreur: String?, absent: String = A_JOUR): String = when {
@@ -162,6 +182,7 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
             code == 409 -> "Favori impossible pour ce titre."
             code == 403 -> "Musique non autorisée pour cet appareil : rôle à compléter dans Igor."
             code == 404 && erreur == "sans_episodes" -> "Liste des épisodes indisponible pour ce podcast."
+            code == 404 && erreur == "introuvable" && absent == SANS_ARTISTE -> "Artiste introuvable."
             code == 404 -> absent
             code == 429 -> "Trop de demandes : attendre une minute."
             code == 503 -> "Music Assistant est à régler dans Igor."
@@ -175,7 +196,7 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
 
         fun element(o: JsonObject): ElementMusique? {
             val type = TypeMusique.entries.firstOrNull { it.mot == o.mot("type") } ?: return null
-            return ElementMusique(o.mot("uri", 300) ?: return null, type, o.mot("nom") ?: return null, o.mot("artiste"), o.mot("album"), o.entier("duree"), o.mot("image", 80)?.takeIf(IMAGE::matches), o.mot("date", 10)?.takeIf(JOUR::matches))
+            return ElementMusique(o.mot("uri", 300) ?: return null, type, o.mot("nom") ?: return null, o.mot("artiste"), o.mot("album"), o.entier("duree"), o.mot("image", 80)?.takeIf(IMAGE::matches), o.mot("date", 10)?.takeIf(JOUR::matches), o.mot("annee", 5)?.takeIf(ANNEE::matches))
         }
         private fun elements(a: JsonElement?, max: Int = 50): List<ElementMusique> = (a as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::element) }.take(max)
 
