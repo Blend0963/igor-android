@@ -1,5 +1,6 @@
 package work.igor.telephone.page205
 
+import work.igor.theme.couleurVivante
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -56,7 +57,7 @@ internal fun BarreDuSocle(b: BarreSocle, courante: String, visible: Boolean, onP
             if (cle != null) Box(
                 Modifier.size(78.u, 84.u).semantics { contentDescription = nom; selected = cle == courante }.clickable(role = Role.Tab) { onPage(cle) },
                 contentAlignment = Alignment.Center,
-            ) { Picto(trait, if (cle == courante) Tons.clair else Tons.pale, 36.u) }
+            ) { Picto(trait, couleurVivante(if (cle == courante) Tons.clair else Tons.pale), 36.u) }
         }
         Box(Modifier.weight(1f))
         Row(

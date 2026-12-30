@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.couleurVivante
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -217,10 +218,10 @@ private fun ChoixSurLaCarte(r: ResumeChoix, onFerme: () -> Unit, onFiche: () -> 
 /** Les sports à gauche de la carte en plein écran ; le choisi plein, « Tout » en clair. */
 @Composable
 private fun RailDesSports(choisi: FamilleSport?, onSport: (FamilleSport?) -> Unit) = Column(Modifier.width(50.dp).leveSurMontagne(25.dp).padding(5.dp), Arrangement.spacedBy(4.dp)) {
-    @Composable fun Rond(nom: String, oui: Boolean, f: FamilleSport?, contenu: @Composable () -> Unit) = Box(Modifier.size(40.dp).clip(CircleShape).background(if (oui) Color(0xFFECE7DE) else Color.Transparent)
+    @Composable fun Rond(nom: String, oui: Boolean, f: FamilleSport?, contenu: @Composable () -> Unit) = Box(Modifier.size(40.dp).clip(CircleShape).background(couleurVivante(if (oui) Color(0xFFECE7DE) else Color(0x00ECE7DE)))
         .clickable(role = Role.Tab) { onSport(f) }.semantics { contentDescription = nom; selected = oui }, contentAlignment = Alignment.Center) { contenu() }
-    Rond("Toutes les disciplines", choisi == null, null) { TitreSport("Tout", if (choisi == null) Color(0xFF1B0C04) else TenueSport.pale, 12.sp, lignes = 1) }
-    for (f in FamilleSport.entries) Rond(f.nom, f == choisi, f) { PictoSport(f.picto, if (f == choisi) Color(0xFF1B0C04) else teinteDe(f), 20.dp) }
+    Rond("Toutes les disciplines", choisi == null, null) { TitreSport("Tout", couleurVivante(if (choisi == null) Color(0xFF1B0C04) else TenueSport.pale), 12.sp, lignes = 1) }
+    for (f in FamilleSport.entries) Rond(f.nom, f == choisi, f) { PictoSport(f.picto, couleurVivante(if (f == choisi) Color(0xFF1B0C04) else teinteDe(f)), 20.dp) }
 }
 
 /* ----- La course terminée ----- */

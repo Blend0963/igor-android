@@ -1,5 +1,9 @@
 package work.igor.telephone.page205.musique
 
+import work.igor.theme.couleurVivante
+import work.igor.theme.placeDeChoix
+import work.igor.theme.PlacesChoix
+import work.igor.theme.MatiereGlissante
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -212,11 +216,15 @@ internal fun pied(e: EtatMusique): Dp? = if (LocalForme.current.deplie || e.lect
 /** Un mot parmi quelques-uns, en ligne ; celui choisi est en creux. */
 @Composable
 internal fun <T> Choix(mots: List<T>, choisi: T, nom: (T) -> String, bord: Dp, haut: Dp = 30.c, onChoisit: (T) -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(top = haut, bottom = 22.c).defileEnLigne(rememberScrollState(), fondu = 56.dp).padding(horizontal = (bord - 4.c).coerceAtLeast(0.dp)), Arrangement.spacedBy(10.c)) {
-        mots.forEach { x ->
-            val ici = x == choisi
-            Box(Modifier.height(48.c).then(if (ici) Modifier.creux(24.c) else Modifier).semantics { selected = ici }.clickable(null, AppuiIgor, role = Role.Tab) { onChoisit(x) }.padding(horizontal = 19.c), contentAlignment = Alignment.Center) {
-                Text(nom(x), style = lettres(16.5f, if (ici) CLAIR else Tons.pale), maxLines = 1)
+    Box(Modifier.fillMaxWidth().padding(top = haut, bottom = 22.c).defileEnLigne(rememberScrollState(), fondu = 56.dp).padding(horizontal = (bord - 4.c).coerceAtLeast(0.dp))) {
+        val places = remember { PlacesChoix() }
+        MatiereGlissante(places, mots.indexOf(choisi), mots.size, Modifier.creux(24.c))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.c)) {
+            mots.forEachIndexed { i, x ->
+                val ici = x == choisi
+                Box(Modifier.placeDeChoix(places, i).height(48.c).semantics { selected = ici }.clickable(null, AppuiIgor, role = Role.Tab) { onChoisit(x) }.padding(horizontal = 19.c), contentAlignment = Alignment.Center) {
+                    Text(nom(x), style = lettres(16.5f, couleurVivante(if (ici) CLAIR else Tons.pale)), maxLines = 1)
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package work.igor.telephone.page205
 
+import work.igor.theme.partGlissante
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -188,8 +189,10 @@ fun Pilule(texte: String, modifier: Modifier = Modifier, ton: TonPilule = TonPil
     val rayon = (hauteur.toFloat() / 2).u
     val vue = LocalView.current
     val encre = if (ton == TonPilule.FORT) Color(0xFF1A1408) else Tons.clair
+    // Le choix s'allume et s'éteint en fondu, sur le relief ordinaire.
+    val part = partGlissante(if (ton == TonPilule.CHOISI) 1f else 0f).value
     Row(
-        modifier.height(hauteur.u).then(when (ton) {
+        modifier.height(hauteur.u).then(if (ton != TonPilule.FORT && part > 0f && part < 1f) Modifier.verre(rayon).choisi(rayon, Tons.bleu, part) else when (ton) {
             TonPilule.ORDINAIRE -> Modifier.verre(rayon)
             TonPilule.FORT -> Modifier.plein(rayon, Brush.verticalGradient(listOf(Color(0xFFF0BD63), Color(0xFFCF9434))))
             TonPilule.CHOISI -> Modifier.choisi(rayon, Tons.bleu)
@@ -203,9 +206,9 @@ fun Pilule(texte: String, modifier: Modifier = Modifier, ton: TonPilule = TonPil
 }
 
 /** Un choix allumé : la couleur en dégradé, un filet, le reflet en moins. */
-internal fun Modifier.choisi(rayon: Dp, couleur: Color): Modifier {
+internal fun Modifier.choisi(rayon: Dp, couleur: Color, part: Float = 1f): Modifier {
     val appui = PartAppui(); val forme = RoundedCornerShape(rayon)
-    return piece(appui).clip(forme).background(Brush.verticalGradient(listOf(couleur.copy(alpha = .42f), couleur.copy(alpha = .2f)))).creuxSousLeDoigt(rayon, appui).border(1.dp, couleur.copy(alpha = .5f), forme)
+    return piece(appui).clip(forme).background(Brush.verticalGradient(listOf(couleur.copy(alpha = .42f * part), couleur.copy(alpha = .2f * part)))).creuxSousLeDoigt(rayon, appui).border(1.dp, couleur.copy(alpha = .5f * part), forme)
 }
 
 /** Un choix parmi peu, dans une gorge ; le choisi s'éclaire. */

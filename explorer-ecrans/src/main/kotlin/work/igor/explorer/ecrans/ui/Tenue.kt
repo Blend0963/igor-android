@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.couleurVivante
 import work.igor.theme.PartAppui
 import work.igor.theme.creuxSousLeDoigt
 import work.igor.theme.gorgeSousLeDoigt
@@ -309,14 +310,15 @@ fun PuceEtat(
     onClick: (() -> Unit)? = null,
 ) {
     val forme = RoundedCornerShape(50)
-    val encre = when (ton) {
+    // D'un état à l'autre, en fondu.
+    val encre = couleurVivante(when (ton) {
         TonPuce.NEUTRE -> Couleurs.pale; TonPuce.CHOISIE -> Color(0xFF141516); TonPuce.AMBRE -> Couleurs.ambre
         TonPuce.ROUGE -> Couleurs.rougePuce; TonPuce.VERT -> Couleurs.vert; TonPuce.BLEU -> Couleurs.bleu
-    }
-    val fond = when (ton) {
-        TonPuce.NEUTRE -> Color.Transparent; TonPuce.CHOISIE -> Couleurs.texte; TonPuce.AMBRE -> Couleurs.ambre.copy(alpha = 0.12f)
+    })
+    val fond = couleurVivante(when (ton) {
+        TonPuce.NEUTRE -> Couleurs.texte.copy(alpha = 0f); TonPuce.CHOISIE -> Couleurs.texte; TonPuce.AMBRE -> Couleurs.ambre.copy(alpha = 0.12f)
         TonPuce.ROUGE -> Couleurs.rouge.copy(alpha = 0.14f); TonPuce.VERT -> Couleurs.vert.copy(alpha = 0.13f); TonPuce.BLEU -> Couleurs.bleu.copy(alpha = 0.13f)
-    }
+    })
     var m = modifier.height(if (petite) 24.dp else 30.dp).clip(forme).background(fond)
     if (ton == TonPuce.NEUTRE) m = m.border(1.dp, Teintes.lisere, forme)
     if (onClick != null) m = m.clickable(role = Role.Button, onClick = onClick)

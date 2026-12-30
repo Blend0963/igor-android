@@ -1,5 +1,10 @@
 package work.igor.explorer.ecrans.ui
 
+import work.igor.theme.couleurVivante
+import androidx.compose.runtime.remember
+import work.igor.theme.placeDeChoix
+import work.igor.theme.PlacesChoix
+import work.igor.theme.MatiereGlissante
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.background
@@ -51,18 +56,22 @@ fun BarreDuBas(ouvert: Panneau?, onOnglet: (Panneau) -> Unit, modifier: Modifier
             }
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
+        val places = remember { PlacesChoix() }
+        // Le trait rouge glisse d'un onglet à l'autre.
+        Box(Modifier.matchParentSize().padding(horizontal = 6.dp)) { MatiereGlissante(places, Panneau.BARRE.indexOf(ouvert), Panneau.BARRE.size) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).size(18.dp, 2.5.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.rouge))
+        } }
         Row(Modifier.fillMaxWidth().height(78.dp).padding(horizontal = 6.dp)) {
             for (p in Panneau.BARRE) {
                 val on = p == ouvert
-                Box(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { onOnglet(p) }.semantics { selected = on }) {
+                Box(Modifier.weight(1f).placeDeChoix(places, Panneau.BARRE.indexOf(p)).fillMaxHeight().clickable(role = Role.Tab) { onOnglet(p) }.semantics { selected = on }) {
                     Column(
                         Modifier.align(Alignment.Center).padding(bottom = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Picto(p.picto, if (on) Couleurs.texte else Couleurs.pale, 23.dp)
-                        Texte(p.nom, if (on) Couleurs.texte else Couleurs.sourd, 12.sp, poids = FontWeight.Medium, lignes = 1, hauteurLigne = 14.sp)
+                        Picto(p.picto, couleurVivante(if (on) Couleurs.texte else Couleurs.pale), 23.dp)
+                        Texte(p.nom, couleurVivante(if (on) Couleurs.texte else Couleurs.sourd), 12.sp, poids = FontWeight.Medium, lignes = 1, hauteurLigne = 14.sp)
                     }
-                    if (on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).size(18.dp, 2.5.dp).clip(RoundedCornerShape(2.dp)).background(Couleurs.rouge))
                 }
             }
         }

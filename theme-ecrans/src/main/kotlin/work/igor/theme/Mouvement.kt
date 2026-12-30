@@ -1,5 +1,7 @@
 package work.igor.theme
 
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
@@ -115,6 +117,33 @@ fun Modifier.pastilleSuivie(places: PlacesChoix, choisi: Int, nombre: Int, dessi
         dessin(x, l)
     }
 }
+
+/**
+ * La matière du choix d'une rangée d'onglets (un relief, une plaque, un creux) qui glisse de l'onglet quitté à l'onglet
+ * pris et s'ajuste à sa largeur en chemin (220 ms). À poser dans une boîte, AVANT la rangée, dont chaque choix dit sa place
+ * ([placeDeChoix]) ; la rangée part du bord de la boîte. Un [choisi] hors de la rangée : rien. Seule la mise en place bouge.
+ */
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.MatiereGlissante(
+    places: PlacesChoix, choisi: Int, nombre: Int, matiere: Modifier = Modifier,
+    contenu: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
+) {
+    if (choisi !in 0 until nombre) return
+    val rang = partGlissante(choisi.toFloat())
+    androidx.compose.foundation.layout.Box(Modifier.matchParentSize()) {
+        androidx.compose.foundation.layout.Box(Modifier.layout { m, c ->
+            val liste = (0 until nombre).mapNotNull { places.places[it] }
+            val (x, l) = (if (liste.size == nombre) Mouvement.pastilleEntre(rang.value, liste) else null) ?: return@layout layout(0, 0) {}
+            val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(l.roundToInt(), c.maxHeight))
+            layout(p.width, p.height) { p.place(x.roundToInt(), 0) }
+        }.then(matiere), content = contenu)
+    }
+}
+
+/** La couleur d'un choix qui s'allume ou s'éteint, en fondu (220 ms). */
+@Composable
+fun couleurVivante(cible: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color =
+    androidx.compose.animation.animateColorAsState(cible, mouvementOuRien(Mouvement.ETAT_MS, animationsReduites()), label = "couleur").value
 
 /** Une valeur qui rejoint [cible] en [ms] (la jauge d'une tuile qui se remplit) ; elle part de [cible] : rien ne bouge à l'ouverture. */
 @Composable
