@@ -59,6 +59,11 @@ class PassageMusiqueTest {
         assertFalse(a.tic(true, 18 * MIN)); assertTrue(a.tic(true, 33 * MIN)); assertEquals(Propose(tel), a.lu(vue(), 33 * MIN))
     }
 
+    @Test fun `l'application qui renait en route ne propose pas deux fois`() {
+        val a = ArriveeAutoradio(); a.tic(true, 0); assertEquals(null, a.gardeA); a.lu(vue(), 0); a.repondu(); a.tic(true, 60_000); assertEquals(60_000L, a.gardeA)
+        assertFalse(ArriveeAutoradio(a.gardeA).tic(true, 90_000)); assertTrue(ArriveeAutoradio(a.gardeA).tic(true, 12 * MIN))
+    }
+
     @Test fun `la carte s'en va seule`() {
         val a = ArriveeAutoradio(); a.tic(true, 0); a.lu(vue(), 0)
         assertEquals(Retire, a.lu(vue(joue = null), 5_000)); assertFalse(a.tic(true, 6_000))

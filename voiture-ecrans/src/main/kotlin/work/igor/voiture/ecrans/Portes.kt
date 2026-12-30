@@ -308,6 +308,12 @@ interface PortesAutoradio {
     fun lisTrajets() {}
     /** La musique de la maison, jouée sur l'autoradio (page Musique) ; null : captures, non appairé. */
     val musique: work.igor.voiture.musique.ClientMusique? get() = null
+    /** Les enceintes d'Igor, et la musique qui passe de l'une à l'autre ; null : captures, non appairé. */
+    val partout: work.igor.voiture.musique.ClientPartout? get() = null
+    /** La musique retrouvée en montant ; null : aucune carte. */
+    val arrivee: StateFlow<work.igor.voiture.ecrans.musique.ArriveeMusique?> get() = AUCUNE_ARRIVEE
+    /** « Continuer ici », ou « Plus tard ». */
+    fun reponseArrivee(ici: Boolean) {}
     /** Le téléphone du propriétaire, commandé par le site (page Téléphone) ; null : captures, non appairé. */
     val appels: work.igor.voiture.ecrans.telephone.LigneTelephone? get() = null
 }
@@ -315,4 +321,5 @@ interface PortesAutoradio {
 /** La route d'un hôte qui ne la calcule pas : rien de guidé. */
 private val ROUTE_IMMOBILE: StateFlow<RouteVue> = MutableStateFlow(RouteVue())
 private val AUCUNS_TRAJETS: StateFlow<TrajetsCarnet?> = MutableStateFlow(null)
+private val AUCUNE_ARRIVEE: StateFlow<work.igor.voiture.ecrans.musique.ArriveeMusique?> = MutableStateFlow(null)
 private val AUCUN_MESSAGE: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> = MutableStateFlow(null)

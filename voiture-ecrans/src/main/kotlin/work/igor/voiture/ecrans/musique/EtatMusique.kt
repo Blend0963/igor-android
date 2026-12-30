@@ -1,7 +1,6 @@
 package work.igor.voiture.ecrans.musique
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -11,7 +10,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -127,6 +125,9 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
         private set
     var clavierOuvert by mutableStateOf(false)
     val clavier = EtatClavier()
+    /** La page Enceintes de l'autoradio, par-dessus Lecture (croquis 239). */
+    var enceintes by mutableStateOf(false)
+    val partout = EtatEnceintes()
     var relance by mutableIntStateOf(0)
         private set
     /** Les rayons déjà lus : y revenir les montre tout de suite. */
@@ -182,10 +183,10 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     /** Un geste a changé l'écran : une lecture partie avant lui ne le défait pas. */
     private var gestes = 0
 
-    fun montre(v: VueMusique) { vue = v; libre = false; ouvert = null; fermeRecherche() }
+    fun montre(v: VueMusique) { enceintes = false; vue = v; libre = false; ouvert = null; fermeRecherche() }
     fun choisit(r: Rayon) { rayon = r; source = SourceRadio.Mes; genre = null; libre = false; relance++ }
     fun ouvre(e: ElementMusique) { libre = false; clavierOuvert = false; ouvert = ContenuOuvert(e) }
-    fun ouvreRecherche(depart: String = "") { libre = false; ouvert = null; genre = null; horsDeMes(); recherche = true; texte = depart; clavierOuvert = true }
+    fun ouvreRecherche(depart: String = "") { enceintes = false; libre = false; ouvert = null; genre = null; horsDeMes(); recherche = true; texte = depart; clavierOuvert = true }
     /** Le texte d'un champ ordinaire (le téléphone, dont le clavier est posé par la fenêtre). */
     fun ecrit(t: String) { libre = false; texte = t.take(80); recherche = texte.isNotEmpty(); if (recherche) horsDeMes() else { genre = null; resultats = ListeMusique.Elements(emptyList()) } }
     /** Une station se cherche dans une source, pas parmi les favorites. */
@@ -205,6 +206,7 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
         clavierOuvert && texte.isNotEmpty() -> { clavierOuvert = false; true }
         ouvert != null -> { ouvert = null; true }
         recherche -> { fermeRecherche(); true }
+        enceintes -> { enceintes = false; true }
         else -> false
     }
 
@@ -236,7 +238,7 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
         if (l.pochette != pochetteDe) { pochetteDe = l.pochette; essais = 0 } else if (essais == 0 || essais >= ESSAIS) return
         if (l.pochette == null) { pose(null, null); return }
         essais++
-        val p = c.pochette(l)?.let { image(it, 640) }
+        val p = c.pochette(l)?.let { imageMusique(it, 640) }
         if (l.pochette != pochetteDe) return
         if (p != null) essais = 0
         val t = p?.let { withContext(Dispatchers.Default) { couleurDe(it) } }
@@ -364,26 +366,11 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     private suspend fun charge(c: ClientMusique, id: String) {
         for (attente in ATTENTES) {
             delay(attente)
-            val i = ensemble.withPermit { c.image(id)?.let { image(it, 300) } } ?: continue
+            val i = ensemble.withPermit { c.image(id)?.let { imageMusique(it, 300) } } ?: continue
             while (ordre.size >= IMAGES_MAX) images.remove(ordre.removeFirst())
             images[id] = i; ordre.addLast(id)
             return
         }
-    }
-
-    /** Décodée hors du fil de l'écran, à la taille voulue : jamais une grande image en mémoire. */
-    private suspend fun image(o: ByteArray, cote: Int): ImageBitmap? = withContext(Dispatchers.Default) {
-        runCatching {
-            val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(o, 0, o.size, b)
-            val plus = minOf(b.outWidth, b.outHeight)
-            if (plus <= 0) return@runCatching null
-            var n = 1
-            while (plus / (n * 2) >= cote) n *= 2
-            val lue = BitmapFactory.decodeByteArray(o, 0, o.size, BitmapFactory.Options().apply { inSampleSize = n }) ?: return@runCatching null
-            val k = cote.toFloat() / minOf(lue.width, lue.height)
-            (if (k < 1f) Bitmap.createScaledBitmap(lue, (lue.width * k).toInt().coerceAtLeast(1), (lue.height * k).toInt().coerceAtLeast(1), true) else lue).asImageBitmap()
-        }.getOrNull()
     }
 
     companion object {

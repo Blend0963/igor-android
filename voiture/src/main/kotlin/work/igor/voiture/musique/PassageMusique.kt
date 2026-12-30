@@ -63,11 +63,14 @@ sealed interface GesteArrivee {
 /**
  * L'autoradio en montant : une fois par trajet, la musique qui joue ailleurs est proposée, ou prise. Un trajet commence
  * à la première connexion, ou après dix minutes sans elle. Passé [FENETRE_MS], une musique lancée ailleurs est laissée en paix.
+ * [dejaA] : la dernière heure en ligne d'un trajet où tout a déjà été dit, quand l'application renaît en route.
  */
-class ArriveeAutoradio {
-    private var debut: Long? = null
-    private var enLigne = 0L
-    private var faite = false
+class ArriveeAutoradio(dejaA: Long? = null) {
+    private var debut: Long? = dejaA
+    private var enLigne = dejaA ?: 0L
+    private var faite = dejaA != null
+    /** À garder pour [dejaA] ; null : ce trajet a encore quelque chose à dire. */
+    val gardeA: Long? get() = enLigne.takeIf { faite }
     private var montreeA: Long? = null
 
     /** À chaque battement ; vrai : lire où joue la musique, puis donner la réponse à [lu]. */
