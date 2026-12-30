@@ -31,6 +31,9 @@ object CarReport {
     /** Le téléphone a quitté la voiture (Bluetooth de la voiture coupé). */
     val EMPTY = PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false), absent = true)
 
+    /** Le téléphone est dans la voiture, sans rien dire de plus : ni appel, ni musique, ni messages (« télécommande » éteinte). */
+    fun presence(socle: Boolean?) = PhoneState(CallInfo(CallStatus.None, null, null), MediaInfo(null, null, null, false), socle = socle)
+
     /**
      * Sans nouvelles du téléphone depuis ce temps (il redit son état toutes les [RAPPEL_MS] dans la voiture), l'autoradio
      * le dit absent : téléphone éteint, application arrêtée, plus de réseau au moment de partir.

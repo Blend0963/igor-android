@@ -34,6 +34,7 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import com.android.resources.ScreenOrientation
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -90,9 +91,14 @@ abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
     private fun EtatMusique.enCours(l: LectureVue = joue) { pose(l, Jeu.MAINTENANT); val p = pochette(0); pose(p, EtatMusique.couleurDe(p)) }
     private val joue = LectureVue("media_player.x", EtatLecture.Lecture, "Les phares dans la brume", "Groupe inventé", "Un album", 214, 71, 55, true, Repetition.Tout, null, titres.drop(1))
 
+    @Test fun musiqueSonCoupe() {
+        val (c, _) = capture(musique(VueMusique.Lecture) { enCours(); pose(joue.copy(volume = 0), 0) })
+        assertTrue("Rétablir le son" in c)
+    }
+
     @Test fun musiqueLecture() {
         val (c, t) = capture(musique(VueMusique.Lecture) { enCours() })
-        assertTrue(c.containsAll(listOf("Pause", "Lecture aléatoire", "Répéter ce titre", "Ajouter aux favoris", "Lecture", "Bibliothèque", "À suivre", "Rechercher")))
+        assertTrue(c.containsAll(listOf("Pause", "Lecture aléatoire", "Répéter ce titre", "Ajouter aux favoris", "Lecture", "Bibliothèque", "Radios", "À suivre", "Rechercher")))
         assertTrue("1:11" in t && "3:34" in t)
     }
     @Test fun musiqueLongTitre() { capture(musique(VueMusique.Lecture) { enCours(joue.copy(titre = titres[2].nom, artiste = titres[2].artiste, etat = EtatLecture.Pause, dureeS = null, aleatoire = false, repetition = Repetition.Un)); avis = "Ajouté aux favoris" }) }
@@ -113,6 +119,16 @@ abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
         capture(musique(VueMusique.Lecture) { enCours(); ouvreRecherche("phares"); resultats = ListeMusique.Elements(titres.take(3) + ElementMusique("x://a", TypeMusique.Artiste, "Les Peupliers") + listes) })
     }
     @Test fun musiqueRechercheFinie() { capture(musique(VueMusique.Lecture) { enCours(); ouvreRecherche("phares"); clavierOuvert = false; resultats = ListeMusique.Elements(titres.take(3) + listes) }) }
+    private val stations = listOf("radiobrowser://radio/a" to "Onde inventée", "deezer--x://radio/1" to "Radio des Peupliers", "radiobrowser://radio/b" to "Jazz de nuit").mapIndexed { i, (u, n) -> ElementMusique(u, TypeMusique.Radio, n, image = "i${i + 1}") } + ElementMusique("library://radio/4", TypeMusique.Radio, "Le Phare FM")
+    @Test fun musiqueRadios() {
+        val c = capture(musique(VueMusique.Radios) { enCours(); favorites = stations.take(2); rayons[Rayon.Radios] = ListeMusique.Elements(stations.drop(2)) }).first
+        assertTrue(c.containsAll(listOf("Mes stations", "Radio Browser", "Deezer", "Écouter : Le Phare FM", "Retirer de mes stations : Onde inventée"))); assertFalse("Ajouter à mes stations : Jazz de nuit" in c)
+    }
+    @Test fun musiqueRadiosVide() { assertTrue(capture(musique(VueMusique.Radios) { rayons[Rayon.Radios] = ListeMusique.Elements(emptyList()) }).second.any { it.startsWith("Aucune station") }) }
+    @Test fun musiqueRadiosRecherche() {
+        val c = capture(musique(VueMusique.Radios) { enCours(); favorites = stations.take(1); ouvreRecherche("jazz"); clavierOuvert = false; resultats = ListeMusique.Elements(stations) }).first
+        assertTrue("Ajouter à mes stations : Jazz de nuit" in c); assertFalse(c.any { "Radio des Peupliers" in it })
+    }
     @Test fun musiqueSuite() { capture(musique(VueMusique.Suite) { enCours() }) }
     @Test fun musiqueAbsente() { capture(musique(VueMusique.Lecture) { panne = "L'enceinte « Autoradio » n'est pas encore dans Music Assistant." }) }
 

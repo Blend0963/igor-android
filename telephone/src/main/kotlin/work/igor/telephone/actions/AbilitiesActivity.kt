@@ -135,7 +135,8 @@ class AbilitiesActivity : ComponentActivity() {
                 }
                 choosing?.let { list ->
                     BackHandler { choosing = null }
-                    CarChooser(list, onPick = { (name, address) -> ctx.carName = name; ctx.carAddress = address; choosing = null; changed() }, onCancel = { choosing = null })
+                    CarChooser(list, onPick = { (name, address) -> ctx.carName = name; ctx.carAddress = address; choosing = null; changed() },
+                        onNone = if (ctx.carAddress == null) null else ({ ctx.carName = null; ctx.carAddress = null; choosing = null; changed() }), onCancel = { choosing = null })
                 }
             }
         }
@@ -226,7 +227,7 @@ class AbilitiesActivity : ComponentActivity() {
 }
 
 @androidx.compose.runtime.Composable
-private fun CarChooser(list: List<Pair<String, String>>, onPick: (Pair<String, String>) -> Unit, onCancel: () -> Unit) {
+private fun CarChooser(list: List<Pair<String, String>>, onPick: (Pair<String, String>) -> Unit, onNone: (() -> Unit)?, onCancel: () -> Unit) {
     val style = TextStyle(fontFamily = Barlow, color = IgorColors.texte)
     Box(Modifier.fillMaxSize().background(Color(0xCC0C0B0A)).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(24.dp).verre(16.dp)
@@ -234,6 +235,8 @@ private fun CarChooser(list: List<Pair<String, String>>, onPick: (Pair<String, S
             Text("L'appareil Bluetooth de la voiture", style = style.copy(fontSize = 17.sp), modifier = Modifier.padding(bottom = 8.dp))
             for (d in list) Text(d.first, style = style.copy(fontSize = 15.sp),
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(d) }.padding(vertical = 12.dp, horizontal = 8.dp))
+            if (onNone != null) Text("Aucun appareil", style = style.copy(color = IgorColors.pale, fontSize = 15.sp),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onNone).padding(vertical = 12.dp, horizontal = 8.dp))
             Text("Annuler", style = style.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.clickable(onClick = onCancel).padding(top = 10.dp, start = 8.dp, bottom = 4.dp))
         }
     }

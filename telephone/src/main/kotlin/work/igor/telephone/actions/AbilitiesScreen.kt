@@ -166,23 +166,27 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                             "jamais enregistrés. Il faut aussi « Télécommande de l'autoradio ».")
                     if (info.carMessages && info.rows.none { it.capability == Capability.Remote && it.on })
                         Warn("Allumez aussi « Télécommande de l'autoradio » : sans elle, rien ne part vers l'autoradio.")
+                    if (info.carMessages && info.triggers[Trigger.Car] != true)
+                        Warn("Allumez aussi « Je monte en voiture » : sans ce déclencheur, Igor ne transmet pas les messages à l'autoradio.")
                 }
-                if (r.capability == Capability.Remote && r.on && (info.triggers[Trigger.Car] != true || info.carName == null))
-                    Warn("Il faut aussi le déclencheur « voiture » : la télécommande ne marche que quand le téléphone est dans la voiture.")
+                if (r.capability == Capability.Remote && r.on && info.carName == null && info.carAddress == null) {
+                    Warn("La télécommande ne marche que dans la voiture : son appareil Bluetooth est à choisir.")
+                    Link("Choisir l'appareil de la voiture", actions.onChooseCar)
+                }
             }
 
             Section("Prévenir Igor quand…")
             for (t in Trigger.entries) {
                 val on = info.triggers[t] == true
                 val detail = when (t) {
-                    Trigger.Car -> Socle.appareil(info.carName, info.carAddress)?.let { "Le Bluetooth se connecte à $it." } ?: "Choisissez l'appareil Bluetooth de la voiture."
+                    Trigger.Car -> Socle.appareil(info.carName, info.carAddress)?.let { "Le Bluetooth se connecte à $it. Même éteint, l'autoradio sait que le téléphone est là tant que cet appareil est choisi." } ?: "Choisissez l'appareil Bluetooth de la voiture."
                     Trigger.Charger -> "Branché ou débranché."
                     Trigger.HomeWifi -> info.homeSsid?.let { "Wi-Fi « $it »." } ?: "Choisissez le Wi-Fi de la maison (celui où vous êtes)."
                     Trigger.Home -> "Déduit du Wi-Fi de la maison : arrivée dès qu'il est là, départ après 5 minutes sans lui."
                 }
                 Toggle(t.title(), on, { actions.onTrigger(t, it) }, detail = detail)
                 when (t) {
-                    Trigger.Car -> if (on) Link(if (info.carName == null) "Choisir l'appareil de la voiture" else "Changer d'appareil", actions.onChooseCar)
+                    Trigger.Car -> if (on || info.carAddress != null) Link(if (info.carName == null) "Choisir l'appareil de la voiture" else "Changer d'appareil", actions.onChooseCar)
                     // Le choix du Wi-Fi sous le premier des deux qui est allumé.
                     Trigger.HomeWifi, Trigger.Home -> if (on && (t == Trigger.HomeWifi || info.triggers[Trigger.HomeWifi] != true))
                         Link(if (info.homeSsid == null) "Utiliser le Wi-Fi actuel" else "Remplacer par le Wi-Fi actuel", actions.onUseCurrentWifi)

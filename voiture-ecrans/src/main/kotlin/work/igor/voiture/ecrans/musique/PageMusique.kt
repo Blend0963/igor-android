@@ -68,16 +68,19 @@ import work.igor.voiture.musique.ElementMusique
 import work.igor.voiture.musique.EtatLecture
 import work.igor.voiture.musique.ModeJouer
 import work.igor.voiture.musique.Repetition
+import work.igor.voiture.musique.TypeMusique
 
 private const val RELECTURE_MS = 3_000L
 private const val AVIS_MS = 4_000L
+/** Les genres d'une recherche ; null : tous. */
+private val GENRES = listOf<TypeMusique?>(null) + TypeMusique.entries
 
 /** Ce que les vues font faire à Igor. */
-private class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val volume: (Int) -> Unit, val favori: () -> Unit, val joue: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit)
+private class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val favori: () -> Unit, val son: () -> Unit, val station: (ElementMusique) -> Unit, val joue: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit)
 
 /**
- * La page Musique de l'autoradio (croquis 238) : la musique de la maison, jouée ici même. Trois vues, une chose à la fois : ce
- * qui joue, la bibliothèque, la suite ; la recherche prend tout l'écran. [client] null dans les captures : rien n'est demandé.
+ * La page Musique de l'autoradio (croquis 238) : la musique de la maison, jouée ici même. Quatre vues, une chose à la fois : ce
+ * qui joue, la bibliothèque, les radios, la suite ; la recherche prend tout l'écran. [client] null dans les captures : rien n'est demandé.
  */
 @Composable
 fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFerme: () -> Unit, horloge: () -> Long = System::currentTimeMillis) {
@@ -87,13 +90,14 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
     if (client != null && !horsLigne) {
         LaunchedEffect(client) { while (true) { e.litLecture(client, horloge); delay(RELECTURE_MS) } }
         LaunchedEffect(client) { while (true) { delay(1_000); maintenant = horloge() } }
-        LaunchedEffect(client, e.rayon, e.relance, e.vue) { if (e.vue == VueMusique.Bibliotheque) e.litRayon(client) }
-        LaunchedEffect(client, e.texte, e.relance) { if (e.recherche) { if (e.clavierOuvert) delay(ReglesChercher.PAUSE_MS); e.litRecherche(client) } }
+        LaunchedEffect(client) { e.litStations(client) }
+        LaunchedEffect(client, e.rayon, e.relance, e.vue) { if (e.vue == VueMusique.Bibliotheque || e.vue == VueMusique.Radios) e.litRayon(client) }
+        LaunchedEffect(client, e.texte, e.relance, e.genre, e.recherche) { if (e.recherche) { if (e.clavierOuvert) delay(ReglesChercher.PAUSE_MS); e.litRecherche(client) } }
         LaunchedEffect(client, e.ouvert?.element) { e.litContenu(client) }
     }
     LaunchedEffect(e.avis) { if (e.avis != null) { delay(AVIS_MS); e.avis = null } }
     val g = GestesMusique(
-        { k -> fais { e.commande(it, k) } }, { s -> fais { e.va(it, s, horloge) } }, { v -> fais { e.volume(it, v) } }, { fais { e.favori(it) } },
+        { k -> fais { e.commande(it, k) } }, { s -> fais { e.va(it, s, horloge) } }, { fais { e.favori(it) } }, { fais { e.retablitSon(it) } }, { x -> fais { e.station(it, x) } },
         { x -> if (ReglesMusique.sOuvre(x)) e.ouvre(x) else fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x, ModeJouer.Ensuite) } }, { x, h -> fais { e.ecoute(it, x, h) } },
     )
     val reduites = animationsReduites()
@@ -117,6 +121,7 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
                         is ElementMusique -> Contenu(e, client, v, g)
                         VueMusique.Lecture -> Lecture(e, maintenant, g)
                         VueMusique.Bibliotheque -> Bibliotheque(e, client, g)
+                        VueMusique.Radios -> Radios(e, client, g)
                         VueMusique.Suite -> Suite(e, client)
                         else -> Recherche(e, client, g)
                     }
@@ -134,7 +139,7 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
 
 private fun rang(v: Any): Int = when (v) { is VueMusique -> v.ordinal; is ElementMusique -> 5; else -> 4 }
 
-/** En haut : le retour, les trois vues, la loupe ; pendant une recherche, le champ. */
+/** En haut : le retour, les vues, la loupe ; pendant une recherche, le champ. */
 @Composable
 private fun BoxScope.Haut(e: EtatMusique, horsLigne: Boolean, onFerme: () -> Unit) {
     val seule = e.ouvert == null && !e.recherche
@@ -144,7 +149,7 @@ private fun BoxScope.Haut(e: EtatMusique, horsLigne: Boolean, onFerme: () -> Uni
         if (e.recherche && e.ouvert == null) {
             Row(Modifier.padding(start = 20.dp).weight(1f).height(66.dp).creux(33.dp).touche("Rechercher une musique") { e.clavierOuvert = true }.padding(horizontal = 26.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 AuTrait(Trait.Loupe, Tons.gris, 26.dp)
-                if (e.texte.isEmpty()) Mot("Titre, artiste, album, radio", 26f, Color(0xFF8F897F))
+                if (e.texte.isEmpty()) Mot(if (e.enRadio) "Station de radio" else "Titre, artiste, album, podcast", 26f, Color(0xFF8F897F))
                 else {
                     Mot(e.texte, 26f, modifier = Modifier.weight(1f, fill = false))
                     if (e.clavierOuvert) Box(Modifier.offset(x = (-12).dp).width(2.dp).height(30.dp).drawBehind { drawRect(VIOLET_CLAIR) })
@@ -175,9 +180,13 @@ private fun Lecture(e: EtatMusique, maintenant: Long, g: GestesMusique) {
     Row(Modifier.fillMaxSize().padding(start = 86.dp, end = 86.dp, top = 122.dp, bottom = 58.dp), Arrangement.spacedBy(78.dp), Alignment.CenterVertically) {
         Pochette(e.pochette, Trait.Note, Modifier.fillMaxHeight().padding(vertical = 10.dp).aspectRatio(1f, matchHeightConstraintsFirst = true), 30.dp, grande = true)
         Column(Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp), Arrangement.SpaceBetween) {
-            Column {
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+              Column(Modifier.weight(1f)) {
                 Mot(l?.titre ?: if (l == null && e.panne == null) "" else "Aucune musique", 54f, Color(0xFFF4EFE6), FontWeight.Light, lignes = 2, interligne = 1.1f)
                 Mot(e.panne ?: l?.artiste ?: "", if (e.panne != null) 22f else 27f, if (e.panne != null) Tons.or else Tons.gris, modifier = Modifier.padding(top = 10.dp), lignes = if (e.panne != null) 2 else 1)
+                if (l != null && (l.muet || l.volume == 0)) Box(Modifier.padding(top = 14.dp).height(66.dp).relief(33.dp).touche("Rétablir le son", onClick = g.son).padding(horizontal = 30.dp), contentAlignment = Alignment.Center) { Mot("Rétablir le son", 22f) }
+              }
+              if (l?.titre != null) Rond(e.motCoeur, Trait.Coeur, 66.dp, 31.dp, nu = true, allume = e.gardee, onClick = g.favori)
             }
             Avancee(e, maintenant, g.va)
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -187,11 +196,6 @@ private fun Lecture(e: EtatMusique, maintenant: Long, g: GestesMusique) {
                 Rond("Morceau suivant", Trait.Suiv, 88.dp, 38.dp) { g.commande(CommandeLecteur.Suivant) }
                 val rep = l?.repetition ?: Repetition.Non
                 Rond(when (rep) { Repetition.Non -> "Répéter la file"; Repetition.Tout -> "Répéter ce titre"; Repetition.Un -> "Arrêter la répétition" }, if (rep == Repetition.Un) Trait.RepeteUn else Trait.Repete, 66.dp, 31.dp, nu = true, allume = rep != Repetition.Non) { g.commande(CommandeLecteur.Repetition) }
-            }
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-                AuTrait(Trait.Voix, Tons.gris, 28.dp)
-                Curseur(l?.volume?.let { it / 100f }, "Volume", Modifier.weight(1f)) { g.volume((it * 100).toInt()) }
-                Rond("Ajouter aux favoris", Trait.Coeur, 60.dp, 30.dp, nu = true, onClick = g.favori)
             }
         }
     }
@@ -237,13 +241,32 @@ private fun LecteurDuBas(e: EtatMusique, maintenant: Long, g: GestesMusique, mod
 
 @Composable
 private fun BoxScope.Bibliotheque(e: EtatMusique, client: ClientMusique?, g: GestesMusique) {
-    Row(Modifier.padding(start = 64.dp, top = 124.dp), Arrangement.spacedBy(14.dp)) {
-        for (r in Rayon.entries) {
-            val ici = r == e.rayon
-            Box(Modifier.height(60.dp).then(if (ici) Modifier.creux(30.dp) else Modifier).semantics { selected = ici }.touche(r.nom) { e.choisit(r) }.padding(horizontal = 26.dp), Alignment.Center) { Mot(r.nom, 22f, if (ici) Color(0xFFF4EFE6) else Tons.gris) }
-        }
-    }
+    // Les radios ont leur vue à elles.
+    Choix(Rayon.entries.filter { it != Rayon.Radios }, e.rayon, { it.nom }, Modifier.padding(start = 64.dp, top = 124.dp)) { e.choisit(it) }
     key(e.rayon) { Rangee(e, client, e.liste, 244, genre = false, Modifier.padding(top = 214.dp), "Aucun élément dans ce rayon", g) }
+}
+
+/** Un mot parmi quelques-uns ; celui choisi est en creux. */
+@Composable
+private fun <T> Choix(mots: List<T>, choisi: T, nom: (T) -> String, modifier: Modifier, onChoisit: (T) -> Unit) = Row(modifier, Arrangement.spacedBy(14.dp)) {
+    for (x in mots) {
+        val ici = x == choisi
+        Box(Modifier.height(60.dp).then(if (ici) Modifier.creux(30.dp) else Modifier).semantics { selected = ici }.touche(nom(x)) { onChoisit(x) }.padding(horizontal = 26.dp), Alignment.Center) { Mot(nom(x), 22f, if (ici) Color(0xFFF4EFE6) else Tons.gris) }
+    }
+}
+
+// ── Radios ──
+
+/** Mes stations, ou une source où en trouver d'autres : la choisir ouvre la recherche. */
+@Composable
+private fun Sources(e: EtatMusique, modifier: Modifier) = Choix(SourceRadio.entries, e.source, { it.nom }, modifier) { s ->
+    if (s == SourceRadio.Mes) e.fermeRecherche() else { e.source = s; if (!e.recherche) e.ouvreRecherche() }
+}
+
+@Composable
+private fun BoxScope.Radios(e: EtatMusique, client: ClientMusique?, g: GestesMusique) {
+    Sources(e, Modifier.padding(start = 64.dp, top = 124.dp))
+    Rangee(e, client, e.mesStations, 244, genre = false, Modifier.padding(top = 214.dp), "Aucune station : Radio Browser et Deezer pour en ajouter", g)
 }
 
 /** Une rangée de pochettes qui défile de côté et s'efface aux bords. */
@@ -253,7 +276,7 @@ private fun Rangee(e: EtatMusique, client: ClientMusique?, liste: ListeMusique, 
     if (l.isNullOrEmpty()) { Mot(when (liste) { is ListeMusique.Refus -> liste.phrase; ListeMusique.EnCours -> "Chargement"; else -> vide }, 24f, if (liste is ListeMusique.Refus) Tons.or else Tons.gris, modifier = modifier.padding(start = 90.dp, top = 40.dp)); return }
     val etat = rememberScrollState()
     Row(modifier.fillMaxWidth().defileEnLigne(etat, fondu = 110.dp).padding(horizontal = 64.dp), Arrangement.spacedBy(if (genre) 30.dp else 34.dp)) {
-        for (x in l) key(x.uri) { CarteMusique(e, client, x, cote.dp, genre, { g.joue(x) }) { g.ensuite(x) } }
+        for (x in l) key(x.uri) { CarteMusique(e, client, x, cote.dp, genre, { g.joue(x) }, { g.ensuite(x) }, if (x.type == TypeMusique.Radio && (e.recherche || e.estFavorite(x))) ({ g.station(x) }) else null) }
     }
 }
 
@@ -294,7 +317,7 @@ private fun BoxScope.Suite(e: EtatMusique, client: ClientMusique?) {
     val etat = rememberLazyListState()
     Column(Modifier.fillMaxSize().padding(start = 150.dp, end = 150.dp, top = 122.dp)) {
         ListeSansCouper(Modifier.fillMaxWidth().weight(1f).fonduBas(90.dp) { etat.canScrollForward }, etat) {
-            item { LigneMusique(ElementMusique("", work.igor.voiture.musique.TypeMusique.Titre, l.titre!!, l.artiste, dureeS = l.dureeS), true, null, e.pochette, null, null) }
+            item { LigneMusique(ElementMusique("", TypeMusique.Titre, l.titre!!, l.artiste, dureeS = l.dureeS), true, null, e.pochette, null, null) }
             items(l.suivants.size) { i -> val x = l.suivants[i]; LigneMusique(x, false, null, imageDe(e, client, x), null, null) }
             if (l.suivants.isEmpty()) item { Mot("Aucun titre à suivre", 22f, Tons.gris, modifier = Modifier.padding(20.dp)) }
             item { Box(Modifier.height(24.dp)) }
@@ -307,7 +330,11 @@ private fun BoxScope.Suite(e: EtatMusique, client: ClientMusique?) {
 @Composable
 private fun BoxScope.Recherche(e: EtatMusique, client: ClientMusique?, g: GestesMusique) {
     val rien = ReglesChercher.aChercher(e.texte) == null
-    if (!rien) Rangee(e, client, e.resultats, if (e.clavierOuvert) 178 else 244, genre = true, Modifier.padding(top = if (e.clavierOuvert) 122.dp else 190.dp), "Aucun résultat", g)
+    if (!rien) Rangee(e, client, e.trouves, if (e.clavierOuvert) 178 else 244, genre = true, Modifier.padding(top = if (e.clavierOuvert) 122.dp else 204.dp), "Aucun résultat", g)
+    if (!e.clavierOuvert) {
+        val ou = Modifier.padding(start = 64.dp, top = 114.dp)
+        if (e.enRadio) Sources(e, ou) else Choix(GENRES, e.genre, { it?.let(ReglesMusique::genres) ?: "Tout" }, ou) { e.genre = it }
+    }
     if (e.clavierOuvert) CotesAnciennes {
         Box(Modifier.align(Alignment.BottomCenter).padding(start = 26.dp, end = 26.dp, bottom = 18.dp)) { ClavierIgor(e.clavier, "Rechercher", teinte = listOf(Color(0xFFCDB4F3), Color(0xFF9775D0))) { e.touche(it) } }
     }

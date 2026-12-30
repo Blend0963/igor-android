@@ -7,6 +7,7 @@ import work.igor.commun.Porte
 import work.igor.commun.PorteOctets
 import work.igor.voiture.ecrans.musique.ListeMusique
 import work.igor.voiture.ecrans.musique.Rayon
+import work.igor.voiture.ecrans.musique.SourceRadio
 import work.igor.voiture.ecrans.musique.VueMusique
 import work.igor.voiture.musique.ClientMusique
 import work.igor.voiture.musique.ResultatsMusique
@@ -105,9 +106,59 @@ class ReglesTunnelTest {
         e.choisit(Rayon.Albums); e.litRayon(c); assertTrue(e.liste is ListeMusique.Refus)
     }
 
-    @Test fun `une image perdue est redemandee, trois fois au plus`() = runBlocking {
+    @Test fun `une image perdue est redemandee, quatre essais au plus`() = runBlocking {
         val s = Site(ratees = 1) { Answer(200, "{}") }; EtatMusique().litImage(ClientMusique { s }, "abc")
-        assertTrue(s.vu.size in 2..3)
+        assertTrue(s.vu.size in 2..4)
+    }
+
+    private fun radio(uri: String, nom: String) = ElementMusique(uri, TypeMusique.Radio, nom)
+    private val trouvees = """{"titres":[],"radios":[{"uri":"radiobrowser://radio/a","type":"radio","nom":"Onde A"},{"uri":"deezer--x://radio/1","type":"radio","nom":"Onde B"}],"podcasts":[{"uri":"deezer--x://podcast/3","type":"podcast","nom":"Le jazz"}]}"""
+
+    @Test fun `les radios se cherchent seules, par source`() = runBlocking {
+        val s = Site { Answer(200, trouvees) }; val e = EtatMusique(); e.montre(VueMusique.Radios); e.ouvreRecherche("onde"); e.source = SourceRadio.RadioBrowser
+        e.litRecherche(ClientMusique { s }); assertTrue(s.vu.single().endsWith("q=onde&type=radio"))
+        assertEquals(listOf("Onde A"), (e.trouves as ListeMusique.Elements).elements.map { it.nom })
+        e.source = SourceRadio.Deezer; assertEquals(listOf("Onde B"), (e.trouves as ListeMusique.Elements).elements.map { it.nom })
+        e.fermeRecherche(); assertEquals(SourceRadio.Mes, e.source); assertEquals(VueMusique.Radios, e.vue)
+    }
+
+    @Test fun `un podcast se trouve et s'ecoute sans s'ouvrir`() = runBlocking {
+        val s = Site { Answer(200, trouvees) }; val e = EtatMusique(); e.montre(VueMusique.Bibliotheque); e.ouvreRecherche("jazz"); e.genre = TypeMusique.Podcast
+        e.litRecherche(ClientMusique { s }); assertTrue(s.vu.single().endsWith("&type=podcast"))
+        val p = (e.trouves as ListeMusique.Elements).elements.single()
+        assertEquals("Le jazz", p.nom); assertFalse(ReglesMusique.sOuvre(p)); assertEquals(ModeJouer.Remplacer, ReglesMusique.mode(p))
+        e.genre = null; e.litRecherche(ClientMusique { s }); assertEquals(3, (e.trouves as ListeMusique.Elements).elements.size)
+    }
+
+    @Test fun `une station s'ajoute, se retire, et revient si Igor refuse`() = runBlocking {
+        var code = 200; val s = Site { Answer(code, "{}") }; val c = ClientMusique { s }; val e = EtatMusique(); val x = radio("radiobrowser://radio/a", "Onde A").copy(image = "i1")
+        e.station(c, x); assertTrue(e.estFavorite(x)); assertEquals("/stations{\"uri\":\"radiobrowser://radio/a\",\"nom\":\"Onde A\",\"image\":\"i1\"}", s.vu.last())
+        code = 502; e.station(c, x); assertTrue(e.estFavorite(x)); assertEquals("Music Assistant est hors ligne.", e.avis)
+        code = 200; e.station(c, x); assertFalse(e.estFavorite(x)); assertTrue("\"retirer\":true" in s.vu.last())
+        // Le cœur de la lecture : une radio qui joue va dans les stations.
+        e.pose(LectureVue("a", EtatLecture.Lecture, "t", courant = x), 0); e.favori(c); assertTrue(e.estFavorite(x))
+        // Celles de la bibliothèque suivent, sans doublon.
+        e.rayons[Rayon.Radios] = ListeMusique.Elements(listOf(radio("library://radio/4", "onde a"), radio("library://radio/5", "Onde C")))
+        assertEquals(listOf("Onde A", "Onde C"), (e.mesStations as ListeMusique.Elements).elements.map { it.nom })
+    }
+
+    @Test fun `une liste partie avant un ajout ne l'efface pas, un refus ne touche que sa station`() = runBlocking {
+        val x = radio("radiobrowser://radio/a", "Onde A"); val y = radio("radiobrowser://radio/b", "Onde B")
+        val e = EtatMusique(); lateinit var c: ClientMusique
+        val bon = ClientMusique { Site { Answer(200, """{"stations":[]}""") } }
+        // Pendant la lecture de la liste, une station s'ajoute.
+        c = ClientMusique { Site { runBlocking { e.station(bon, x) }; Answer(200, """{"stations":[]}""") } }
+        e.litStations(c); assertTrue(e.estFavorite(x))
+        // Pendant un ajout refusé, un autre réussit.
+        val d = ClientMusique { Site { e.favorites = listOf(x, y); Answer(502, "{}") } }
+        e.station(d, radio("radiobrowser://radio/c", "Onde C")); assertEquals(listOf(x, y), e.favorites)
+    }
+
+    @Test fun `le son coupe ailleurs revient, le coeur dit ce qu'il fait`() = runBlocking {
+        val s = Site { Answer(200, "{}") }; val e = EtatMusique(); val x = radio("radiobrowser://radio/a", "Onde A")
+        e.pose(LectureVue("a", EtatLecture.Lecture, "t", volume = 0, muet = true, courant = x), 0); e.retablitSon(ClientMusique { s })
+        assertEquals(2, s.vu.size); assertEquals(100, e.lecture!!.volume); assertFalse(e.lecture!!.muet)
+        assertEquals("Ajouter aux favoris", e.motCoeur); e.favorites = listOf(x); assertEquals("Retirer de mes stations", e.motCoeur)
     }
 
     @Test fun `une autre enceinte n'affiche plus ce que jouait la precedente`() {

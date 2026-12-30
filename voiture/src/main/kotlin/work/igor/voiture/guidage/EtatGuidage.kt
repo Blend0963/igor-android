@@ -368,7 +368,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         }
         etaitDegrade = degrade
         val bandeau = retourA?.takeIf { now - it < RETOUR_MS }?.let {
-            "✓ téléphone relié · sa carte reprend le guidage" + if (retourVers.isNotEmpty()) " vers $retourVers" else ""
+            "✓ téléphone connecté · sa carte reprend le guidage" + if (retourVers.isNotEmpty()) " vers $retourVers" else ""
         }
 
         arriveA?.let { quand ->
@@ -406,13 +406,13 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
             val raison = when {
                 a.lienCoupe && relaisVoulu == null -> LIEN_COUPE
                 a.relais == EtatRelais.Calcule && relaisVoulu != null -> "L'autoradio calcule l'itinéraire pour reprendre le guidage…"
-                absent -> "Le téléphone n'est plus relié en Bluetooth : sa carte ne guide plus."
+                absent -> "Le téléphone n'est plus connecté en Bluetooth : sa carte ne guide plus."
                 enAttente -> ROUVERTE_ATTENTE
                 rouvert != null -> ROUVERTE_RIEN
                 else -> "La carte du téléphone ne répond plus (appli fermée, écran éteint, batterie…)."
             }
             val vers = "Vers " + (e.nom?.takeIf { it.isNotBlank() && it != "destination" } ?: "votre destination")
-            return VueGuidage(EtatColonne.Interrompu, "guidage interrompu", interrompu = VueInterrompu(vers, raison, "⇣ reliez le téléphone en Bluetooth : le guidage reprend"),
+            return VueGuidage(EtatColonne.Interrompu, "guidage interrompu", interrompu = VueInterrompu(vers, raison, "⇣ téléphone à connecter en Bluetooth : le guidage reprend"),
                 limite = limite, waze = true, rouvrir = !absent && !a.lienCoupe && !enAttente, relaisVoulu = relaisVoulu, bandeauRetour = bandeau)
         }
         if (parti) {
@@ -504,7 +504,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         /** Le bandeau du retour du téléphone. */
         const val RETOUR_MS = 6_000L
         const val LIEN_COUPE = "La connexion à Igor est coupée : le guidage reprend dès son retour."
-        const val ATTENTE_SOCLE = "le téléphone n'est pas vu dans la voiture : reliez-le en Bluetooth à l'autoradio, sa carte calcule l'itinéraire."
+        const val ATTENTE_SOCLE = "le téléphone n'est pas vu dans la voiture : à connecter en Bluetooth à l'autoradio, sa carte calcule l'itinéraire."
         /** Après « Rouvrir la carte » : 30 s pour que le téléphone renvoie son guidage. */
         const val ROUVERTE_MS = 30_000L
         const val ROUVERTE_ATTENTE = "Carte du téléphone rouverte : en attente de son guidage…"

@@ -46,9 +46,10 @@ import java.lang.ref.WeakReference
 /**
  * Le téléphone branché sur la connexion permanente (enregistré par
  * [work.igor.telephone.ConnectionService.registerExtensions]) : les
- * déclencheurs allumés ([Triggers]) et, capacité « télécommande » allumée,
- * l'état de l'appel et de la musique pour l'autoradio ([PhoneStateReporter]),
- * dans la voiture seulement (déclencheur « voiture »).
+ * déclencheurs allumés ([Triggers]) et l'état du téléphone pour l'autoradio
+ * ([PhoneStateReporter]), dans la voiture seulement. L'appareil de la voiture
+ * choisi suffit à dire « le téléphone est là » ; l'appel, la musique et les
+ * messages demandent en plus la capacité « télécommande ».
  * Rien sur la tablette ni l'autoradio. Fil principal.
  */
 @SuppressLint("StaticFieldLeak")
@@ -66,11 +67,12 @@ object PhoneLink : ConnectionListener {
     fun refresh() {
         val c = service?.get() ?: return
         val phone = Abilities.phone(c)
-        val anyTrigger = phone && Trigger.entries.any { Abilities.triggerWanted(c, it) }
+        val voiture = phone && c.carAddress != null
+        val anyTrigger = voiture || phone && Trigger.entries.any { Abilities.triggerWanted(c, it) }
         if (anyTrigger) (triggers ?: Triggers(c).also { triggers = it }).restart() else { triggers?.stop(); triggers = null }
         val caps = Abilities.announced(c)
         if (Capability.Calls in caps || Capability.Remote in caps) CallWatcher.start(c) else CallWatcher.stop()
-        if (Capability.Remote in caps) (reporter ?: PhoneStateReporter(c).also { reporter = it }).start() else { reporter?.stop(); reporter = null }
+        if (voiture || Capability.Remote in caps) (reporter ?: PhoneStateReporter(c).also { reporter = it }).start() else { reporter?.stop(); reporter = null }
     }
 
     override fun onStopped(service: Context) {
@@ -118,7 +120,11 @@ class Triggers(context: Context) {
 
     fun restart() { stop(); start() }
 
-    private fun auto(dans: Boolean) { CarLink.set(dans); offer(Trigger.Car, dans) }
+    private fun auto(dans: Boolean) { CarLink.set(dans); if (annonce()) offer(Trigger.Car, dans) }
+
+    /** La voiture se suit dès que son appareil est choisi ; elle ne se dit au site que si le déclencheur est allumé. */
+    private fun suivie() = app.carAddress != null && bluetoothAllowed()
+    private fun annonce() = Abilities.triggerWanted(app, Trigger.Car)
 
     fun start() {
         if (scope != null) return
@@ -126,12 +132,12 @@ class Triggers(context: Context) {
         scope = s
         val filter = IntentFilter().apply {
             if (Abilities.triggerWanted(app, Trigger.Charger)) { addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED) }
-            if (Abilities.triggerWanted(app, Trigger.Car) && bluetoothAllowed()) { addAction(BluetoothDevice.ACTION_ACL_CONNECTED); addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED) }
+            if (suivie()) { addAction(BluetoothDevice.ACTION_ACL_CONNECTED); addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED) }
         }
         // Des annonces du système seulement.
         if (filter.countActions() > 0) ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         if (Abilities.triggerWanted(app, Trigger.Charger)) charging()?.let { offer(Trigger.Charger, it) }
-        if (Abilities.triggerWanted(app, Trigger.Car) && bluetoothAllowed()) {
+        if (suivie()) {
             // Déjà relié au démarrage (application relancée en route) : le site l'apprend tout de suite, puis toutes les
             // 4 min tant que le Bluetooth tient (il oublie la voiture après 10 min sans nouvelles). Le socle ne compte pas.
             auto(lien.commence(CarLink.lecture(app)))
@@ -141,7 +147,7 @@ class Triggers(context: Context) {
                     // Une annonce manquée ou en retard (téléphone ou autoradio redémarré) se rattrape ici.
                     val dans = lien.relit(CarLink.lecture(app))
                     if (dans != CarLink.connected.value) { auto(dans); continue }
-                    if (!dans) continue
+                    if (!dans || !annonce()) continue
                     // Un envoi raté laisse « éteint » dans la porte : offer le redit ; sinon le rappel.
                     if (gate.rappel(Trigger.Car, System.currentTimeMillis())) envoie(Trigger.Car, true) else offer(Trigger.Car, true)
                 }
@@ -232,7 +238,8 @@ class Triggers(context: Context) {
 
 /**
  * Le téléphone est-il dans la voiture ? Le Bluetooth connecté à l'appareil
- * de la voiture choisi (déclencheur « voiture » allumé) ; sans lui, jamais.
+ * de la voiture choisi, que le déclencheur « voiture » soit allumé ou non ;
+ * sans appareil choisi, jamais.
  */
 @SuppressLint("MissingPermission")
 object CarLink {
@@ -262,8 +269,9 @@ object CarLink {
 }
 
 /**
- * L'appel et la musique, pour l'autoradio (contrat § 4, `POST /telephone`) :
- * capacité « télécommande » allumée, et seulement pendant que le téléphone est
+ * Le téléphone, pour l'autoradio (contrat § 4, `POST /telephone`) : sa
+ * présence, et l'appel, la musique et les messages si la capacité
+ * « télécommande » est allumée. Seulement pendant que le téléphone est
  * dans la voiture ([CarLink]) ; à la sortie, une fois un état vide
  * ([CarReport]). À chaque changement d'appel ([CallWatcher]), de musique
  * (relue toutes les 2 s) et de messages ([MessagesVoiture]), 1 par seconde au plus.
@@ -300,12 +308,14 @@ class PhoneStateReporter(context: Context) {
         if (was != null && was != CarReport.EMPTY) CoroutineScope(Dispatchers.IO).launch { send(CarReport.EMPTY) }
     }
 
-    /** Hors de la voiture, seul l'appel est lu (ni la musique ni les messages). */
+    /** Hors de la voiture, seul l'appel est lu (ni la musique ni les messages). Sans la télécommande : la présence seule, et rien dehors. */
     private fun read(inCar: Boolean): PhoneState {
-        if (!inCar) return CarReport.horsVoiture(CallWatcher.call.value, last)
-        val media = if (Abilities.listenerGranted(app)) runCatching { MediaAbility.state(app) }.getOrNull() else null
-        // Sur le socle (charge sans fil) ou relié en Bluetooth seulement : l'autoradio le dit (croquis 144).
+        val tout = Capability.Remote in Abilities.announced(app)
+        if (!inCar) return if (tout) CarReport.horsVoiture(CallWatcher.call.value, last) else CarReport.EMPTY
+        // Sur le socle (charge sans fil) ou connecté en Bluetooth seulement : l'autoradio le dit (croquis 144).
         val socle = runCatching { work.igor.telephone.socle.MonteeLink.sansFil(app) }.getOrNull()
+        if (!tout) return CarReport.presence(socle)
+        val media = if (Abilities.listenerGranted(app)) runCatching { MediaAbility.state(app) }.getOrNull() else null
         return PhoneState(CallWatcher.call.value, media ?: work.igor.commun.MediaInfo(null, null, null, false), messages(), socle = socle)
     }
 

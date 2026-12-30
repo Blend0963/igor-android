@@ -31,14 +31,17 @@ import work.igor.voiture.musique.ReponseMusique
 import work.igor.voiture.musique.ResultatsMusique
 import work.igor.voiture.musique.TypeMusique
 
-/** Les trois vues de la page Musique (croquis 238). */
-enum class VueMusique(val nom: String) { Lecture("Lecture"), Bibliotheque("Bibliothèque"), Suite("À suivre") }
+/** Les vues de la page Musique (croquis 238) ; les radios ont la leur. */
+enum class VueMusique(val nom: String) { Lecture("Lecture"), Bibliotheque("Bibliothèque"), Radios("Radios"), Suite("À suivre") }
 
 /** Les rayons de la bibliothèque. */
 enum class Rayon(val nom: String, val type: TypeMusique, val favoris: Boolean = false) {
-    Playlists("Playlists", TypeMusique.Playlist), Favoris("Favoris", TypeMusique.Titre, true), Albums("Albums", TypeMusique.Album),
-    Artistes("Artistes", TypeMusique.Artiste), Titres("Titres", TypeMusique.Titre), Radios("Radios", TypeMusique.Radio),
+    Playlists("Playlists", TypeMusique.Playlist), Radios("Radios", TypeMusique.Radio), Favoris("Favoris", TypeMusique.Titre, true), Albums("Albums", TypeMusique.Album),
+    Artistes("Artistes", TypeMusique.Artiste), Titres("Titres", TypeMusique.Titre), Podcasts("Podcasts", TypeMusique.Podcast),
 }
+
+/** D'où vient une station : les favorites de la maison, ou une des deux sources de Music Assistant. */
+enum class SourceRadio(val nom: String) { Mes("Mes stations"), RadioBrowser("Radio Browser"), Deezer("Deezer") }
 
 /** Les boutons du lecteur ; [mot] est la commande d'Igor. */
 enum class CommandeLecteur(val mot: String) { Basculer("basculer"), Suivant("suivant"), Precedent("precedent"), Aleatoire("aleatoire"), Repetition("repetition"), Plus("plus"), Moins("moins"), Muet("muet") }
@@ -78,18 +81,27 @@ object ReglesMusique {
 
     /** Les résultats d'une recherche en une seule rangée : le meilleur de chaque genre d'abord, puis le suivant de chacun. */
     fun melange(r: ResultatsMusique): List<ElementMusique> {
-        val genres = listOf(r.titres, r.artistes, r.albums, r.playlists, r.radios)
+        val genres = listOf(r.titres, r.artistes, r.albums, r.playlists, r.podcasts, r.radios)
         return (0 until (genres.maxOfOrNull { it.size } ?: 0)).flatMap { i -> genres.mapNotNull { it.getOrNull(i) } }
     }
 
-    /** Un titre et une radio se jouent ; le reste s'ouvre. */
+    /** La source d'une station, lue dans son adresse ; null : rangée dans la bibliothèque, sans source dite. */
+    fun source(e: ElementMusique): SourceRadio? = when { e.uri.startsWith("radiobrowser") -> SourceRadio.RadioBrowser; e.uri.startsWith("deezer") -> SourceRadio.Deezer; else -> null }
+
+    /** Sous le nom, dans une recherche. */
+    fun sousNom(e: ElementMusique): String = if (e.type == TypeMusique.Radio) source(e)?.nom ?: "Radio" else genre(e.type)
+
+    /** Un titre, une radio et un podcast se jouent ; le reste s'ouvre. */
     fun sOuvre(e: ElementMusique): Boolean = e.type == TypeMusique.Playlist || e.type == TypeMusique.Album || e.type == TypeMusique.Artiste
 
     /** Ce titre est celui qui joue : Music Assistant ne donne pas son numéro, seulement ses mots. */
     fun joue(e: ElementMusique, l: LectureVue?): Boolean =
         l?.titre != null && e.type == TypeMusique.Titre && e.nom.equals(l.titre, true) && (e.artiste == null || l.artiste == null || e.artiste.equals(l.artiste, true))
 
-    fun genre(t: TypeMusique): String = when (t) { TypeMusique.Titre -> "Titre"; TypeMusique.Album -> "Album"; TypeMusique.Artiste -> "Artiste"; TypeMusique.Playlist -> "Playlist"; TypeMusique.Radio -> "Radio" }
+    fun genre(t: TypeMusique): String = when (t) { TypeMusique.Titre -> "Titre"; TypeMusique.Album -> "Album"; TypeMusique.Artiste -> "Artiste"; TypeMusique.Playlist -> "Playlist"; TypeMusique.Radio -> "Radio"; TypeMusique.Podcast -> "Podcast" }
+
+    /** Au pluriel, pour choisir. */
+    fun genres(t: TypeMusique): String = genre(t) + "s"
 
     const val PAS = 5
 }
@@ -120,7 +132,26 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     /** Les rayons déjà lus : y revenir les montre tout de suite. */
     val rayons = mutableStateMapOf<Rayon, ListeMusique>()
     val liste: ListeMusique get() = rayons[rayon] ?: ListeMusique.EnCours
+    /** Dans une recherche : un seul genre ; null : tous. */
+    var genre by mutableStateOf<TypeMusique?>(null)
+    var source by mutableStateOf(SourceRadio.Mes)
+    /** Les radios seules sont montrées et cherchées. */
+    val enRadio: Boolean get() = vue == VueMusique.Radios || rayon == Rayon.Radios
+    /** Les stations que la maison a gardées. */
+    var favorites by mutableStateOf<List<ElementMusique>>(emptyList())
+    /** Celles-ci, puis les radios de la bibliothèque de Music Assistant. */
+    val mesStations: ListeMusique get() {
+        val b = rayons[Rayon.Radios]; val l = (b as? ListeMusique.Elements)?.elements.orEmpty()
+        val tout = favorites + l.filter { x -> favorites.none { it.uri == x.uri || it.nom.equals(x.nom, true) } }
+        return if (tout.isNotEmpty()) ListeMusique.Elements(tout) else b ?: ListeMusique.EnCours
+    }
     var resultats by mutableStateOf<ListeMusique>(ListeMusique.Elements(emptyList()))
+    /** Les résultats à montrer : parmi les radios, ceux de la source choisie. */
+    val trouves: ListeMusique get() {
+        val r = resultats
+        if (!enRadio || source == SourceRadio.Mes || r !is ListeMusique.Elements) return r
+        return ListeMusique.Elements(r.elements.filter { x -> ReglesMusique.source(x).let { it == null || it == source } })
+    }
     var recents by mutableStateOf<List<ElementMusique>>(emptyList())
     var lecture by mutableStateOf<LectureVue?>(null)
         private set
@@ -150,12 +181,14 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     private var gestes = 0
 
     fun montre(v: VueMusique) { vue = v; libre = false; ouvert = null; fermeRecherche() }
-    fun choisit(r: Rayon) { rayon = r; libre = false; relance++ }
+    fun choisit(r: Rayon) { rayon = r; source = SourceRadio.Mes; genre = null; libre = false; relance++ }
     fun ouvre(e: ElementMusique) { libre = false; clavierOuvert = false; ouvert = ContenuOuvert(e) }
-    fun ouvreRecherche(depart: String = "") { libre = false; ouvert = null; recherche = true; texte = depart; clavierOuvert = true }
+    fun ouvreRecherche(depart: String = "") { libre = false; ouvert = null; genre = null; horsDeMes(); recherche = true; texte = depart; clavierOuvert = true }
     /** Le texte d'un champ ordinaire (le téléphone, dont le clavier est posé par la fenêtre). */
-    fun ecrit(t: String) { libre = false; texte = t.take(80); recherche = texte.isNotEmpty(); if (!recherche) resultats = ListeMusique.Elements(emptyList()) }
-    fun fermeRecherche() { recherche = false; clavierOuvert = false; texte = ""; resultats = ListeMusique.Elements(emptyList()) }
+    fun ecrit(t: String) { libre = false; texte = t.take(80); recherche = texte.isNotEmpty(); if (recherche) horsDeMes() else { genre = null; resultats = ListeMusique.Elements(emptyList()) } }
+    /** Une station se cherche dans une source, pas parmi les favorites. */
+    private fun horsDeMes() { if (enRadio && source == SourceRadio.Mes) source = SourceRadio.RadioBrowser }
+    fun fermeRecherche() { recherche = false; genre = null; source = SourceRadio.Mes; clavierOuvert = false; texte = ""; resultats = ListeMusique.Elements(emptyList()) }
     /** Une autre enceinte : ce que jouait la précédente ne reste pas affiché. */
     fun choisitEnceinte(id: String?) { if (id == enceinte) return; oublieEnceinte(); enceinte = id }
     private fun oublieEnceinte() { enceinte = null; gestes++; lecture = null; pose(null, null); pochetteDe = null; panne = null; refus = 0 }
@@ -218,6 +251,12 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
 
     suspend fun commande(c: ClientMusique, k: CommandeLecteur) = geste(lecture?.let { ReglesMusique.attendu(it, k) }) { c.commande(k.mot) }
     suspend fun volume(c: ClientMusique, v: Int) = geste(lecture?.copy(volume = v)) { c.commande("volume", v.toDouble()) }
+    /** Le son coupé depuis une autre pièce revient : sans curseur, la page de la voiture n'aurait aucun recours. */
+    suspend fun retablitSon(c: ClientMusique) {
+        val l = lecture ?: return
+        if (l.muet) geste(l.copy(muet = false)) { c.commande("muet") }
+        if (l.volume == 0) volume(c, 100)
+    }
     suspend fun va(c: ClientMusique, seconde: Int, maintenant: () -> Long) {
         lecture?.let { pose(it.copy(positionS = seconde), maintenant()) }
         geste(null) { c.commande("position", seconde.toDouble()) }
@@ -235,13 +274,43 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
         joue(c, e, ModeJouer.Remplacer)
     }
 
+    /** Une station dans les favorites, ou hors d'elles : à l'écran d'abord, défait si Igor refuse. */
+    suspend fun station(c: ClientMusique, x: ElementMusique) {
+        val la = estFavorite(x)
+        gestesStations++
+        favorites = sans(x).let { if (la) it else listOf(x) + it }
+        // Un geste à la fois : deux appuis rapides arrivent à Igor dans leur ordre.
+        avis = when (val r = stationsUneAUne.withLock { if (la) c.retireStation(x) else c.ajouteStation(x) }) {
+            // Seule cette station revient comme avant : une autre, ajoutée entre-temps, reste.
+            is ReponseMusique.Refus -> { favorites = sans(x).let { if (la) listOf(x) + it else it }; r.phrase }
+            is ReponseMusique.Ok -> if (la) "Retirée de mes stations" else "Ajoutée à mes stations"
+        }
+        gestesStations++
+    }
+    private fun sans(x: ElementMusique) = favorites.filter { it.uri != x.uri }
+    /** Une liste demandée avant un ajout ou un retrait ne le défait pas. */
+    private var gestesStations = 0
+    private val stationsUneAUne = Mutex()
+    /** Ce qui joue est une station gardée : le cœur la retire. */
+    val gardee: Boolean get() = lecture?.courant?.let { it.type == TypeMusique.Radio && estFavorite(it) } == true
+    val motCoeur: String get() = if (gardee) "Retirer de mes stations" else "Ajouter aux favoris"
+    fun estFavorite(x: ElementMusique): Boolean = favorites.any { it.uri == x.uri }
+
+    suspend fun litStations(c: ClientMusique) {
+        val avant = gestesStations
+        (c.stations() as? ReponseMusique.Ok)?.let { if (avant == gestesStations) favorites = it.valeur }
+    }
+
+    /** Ce qui joue : une radio va dans les stations, le reste dans les favoris de Music Assistant. */
     suspend fun favori(c: ClientMusique) {
+        lecture?.courant?.takeIf { it.type == TypeMusique.Radio }?.let { return station(c, it) }
         avis = when (val r = c.favori()) { is ReponseMusique.Refus -> r.phrase; is ReponseMusique.Ok -> "Ajouté aux favoris" }
     }
 
     /** Le rayon choisi ; celui déjà lu reste montré pendant qu'il se relit. */
     suspend fun litRayon(c: ClientMusique) {
-        val r = rayon
+        val r = if (enRadio) Rayon.Radios else rayon
+        if (r == Rayon.Radios) litStations(c)
         val vu = when (val x = c.bibliotheque(r.type, r.favoris)) {
             is ReponseMusique.Refus -> if (rayons[r] is ListeMusique.Elements) return else ListeMusique.Refus(x.phrase)
             is ReponseMusique.Ok -> ListeMusique.Elements(x.valeur)
@@ -254,8 +323,10 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
         val q = ReglesChercher.aChercher(texte)
         if (q == null) { resultats = ListeMusique.Elements(emptyList()); return }
         if ((resultats as? ListeMusique.Elements)?.elements.isNullOrEmpty()) resultats = ListeMusique.EnCours
-        val vu = when (val x = c.cherche(q)) { is ReponseMusique.Refus -> ListeMusique.Refus(x.phrase); is ReponseMusique.Ok -> ListeMusique.Elements(ReglesMusique.melange(x.valeur)) }
-        if (q == ReglesChercher.aChercher(texte)) resultats = vu
+        fun voulu() = if (enRadio) TypeMusique.Radio else genre
+        val t = voulu()
+        val vu = when (val x = c.cherche(q, t)) { is ReponseMusique.Refus -> ListeMusique.Refus(x.phrase); is ReponseMusique.Ok -> ListeMusique.Elements(t?.let { x.valeur.de(it) } ?: ReglesMusique.melange(x.valeur)) }
+        if (q == ReglesChercher.aChercher(texte) && t == voulu()) resultats = vu
     }
 
     /** Les derniers titres écoutés ; ceux déjà lus restent montrés si la relecture échoue. */
@@ -268,7 +339,7 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
         if (ouvert?.element == o.element) ouvert = o.copy(liste = vu)
     }
 
-    /** L'image d'un élément, une seule fois chacune, quatre à la fois ; trois essais, car un réseau de voiture en perd. */
+    /** L'image d'un élément, une seule fois chacune, quatre à la fois ; plusieurs essais espacés, car un réseau de voiture en perd. */
     suspend fun litImage(c: ClientMusique, id: String) {
         if (id in images) return
         val d = demandees.getOrPut(id) { Demande() }
@@ -277,8 +348,8 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     }
 
     private suspend fun charge(c: ClientMusique, id: String) {
-        for (n in 0 until ESSAIS) {
-            if (n > 0) delay(if (n == 1) 800L else 2_500L)
+        for (attente in ATTENTES) {
+            delay(attente)
             val i = ensemble.withPermit { c.image(id)?.let { image(it, 300) } } ?: continue
             while (ordre.size >= IMAGES_MAX) images.remove(ordre.removeFirst())
             images[id] = i; ordre.addLast(id)
@@ -304,6 +375,8 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     companion object {
         private const val IMAGES_MAX = 90
         private const val ESSAIS = 3
+        /** Avant chaque essai d'une image : Igor lui-même redemande celle qui a manqué au bout de deux secondes et demie. */
+        private val ATTENTES = listOf(0L, 800L, 3_000L, 6_000L)
         /** Non autorisée, inconnue, absente de Music Assistant, à régler : là, il n'y a plus rien à montrer. */
         private val SANS_MUSIQUE = setOf(403, 404, 409, 503)
 

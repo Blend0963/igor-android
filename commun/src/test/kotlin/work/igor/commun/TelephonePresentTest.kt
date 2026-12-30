@@ -27,6 +27,15 @@ class TelephonePresentTest {
         assertEquals(CarReport.EMPTY, CarReport.next(inCar = false, current = CarReport.EMPTY, last = rien))
     }
 
+    @Test fun `without the remote, the presence says nothing else, and leaving is still told`() {
+        val p = CarReport.presence(true)
+        assertTrue(CarReport.present(fil(p), 0, fluxOuvert = true))
+        assertEquals(rien.copy(socle = true), p)
+        assertEquals(CallStatus.None, fil(p)!!.call.status); assertEquals(null, fil(p)!!.messages)
+        assertEquals(p, CarReport.next(inCar = true, current = p, last = null))
+        assertEquals(CarReport.EMPTY, CarReport.next(inCar = false, current = CarReport.EMPTY, last = p))
+    }
+
     @Test fun `silent too long, it is absent, but with the head unit's own link down, the last state stays`() {
         assertTrue(CarReport.present(rien, CarReport.SILENCE_MS - 1, fluxOuvert = true))
         assertFalse(CarReport.present(rien, CarReport.SILENCE_MS, fluxOuvert = true))
