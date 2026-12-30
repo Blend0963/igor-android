@@ -58,11 +58,11 @@ internal object MusiqueEssai {
     val stations = listOf("radiobrowser://radio/a" to "Onde inventée", "deezer--x://radio/1" to "Radio des Peupliers", "radiobrowser://radio/b" to "Jazz de nuit").mapIndexed { i, (u, n) -> ElementMusique(u, TypeMusique.Radio, n, image = "i${i + 1}") }
     private val enceintes = listOf(EnceinteVue("media_player.a", "Séjour", EtatLecture.Lecture, listOf("media_player.a", "media_player.b")), EnceinteVue("media_player.b", "Cuisine", EtatLecture.Lecture, listOf("media_player.a", "media_player.b")), EnceinteVue("media_player.c", "Bureau", EtatLecture.Arret), EnceinteVue("media_player.d", "Voiture", EtatLecture.Indisponible))
     val joue = LectureVue("media_player.a", EtatLecture.Lecture, "Les phares dans la brume", "Groupe inventé", "Un album", 214, 71, 38, true, Repetition.Non, null, titres.drop(1), enceintes)
-    fun musique(vue: VueMusique, rayon: Rayon = Rayon.Playlists, l: LectureVue? = joue, p: Int = 0, f: EtatMusique.() -> Unit = {}) = MusiqueTelephone(EtatMusique(vue, rayon).apply {
+    fun musique(vue: VueMusique, rayon: Rayon = Rayon.Playlists, l: LectureVue? = joue, p: Int = 0, partout: work.igor.telephone.musique.EtatPartout? = null, f: EtatMusique.() -> Unit = {}) = MusiqueTelephone(EtatMusique(vue, rayon).apply {
         for (i in 1..8) images["i$i"] = pochette(i - 1)
         if (l != null) { pose(l, SuiteEssai.env.now().toInstant().toEpochMilli()); val x = pochette(p); pose(x, EtatMusique.couleurDe(x)) }
         rayons[Rayon.Playlists] = ListeMusique.Elements(listes); rayons[Rayon.Favoris] = ListeMusique.Elements(titres); recents = titres.take(5); f()
-    }, null).also { it.volumes["media_player.b"] = 24 }
+    }, null, partout).also { it.volumes["media_player.b"] = 24 }
     @Composable fun Vue(m: MusiqueTelephone) = MaquetteEssai.Avec { EcranEssai.Vue("musique", SuiteEssai.env.copy(musique = m), board = SuiteEssai.board) }
     @Composable fun Feuille(m: MusiqueTelephone) = MaquetteEssai.Avec { BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF272727))) { AuxMesures(maxWidth, maxHeight) { FeuilleEnceintes(m, {}) {} } } }
 }

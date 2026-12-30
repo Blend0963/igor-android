@@ -1,19 +1,26 @@
 package work.igor.telephone.musique
 
 import android.content.Context
+import android.media.AudioManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
 import java.io.File
+import kotlin.math.roundToInt
 import work.igor.telephone.House
 import work.igor.voiture.ecrans.musique.EtatMusique
 import work.igor.voiture.musique.ClientMusique
+import work.igor.voiture.musique.ClientPartout
 import work.igor.voiture.musique.EnceinteVue
 import work.igor.voiture.musique.EtatLecture
 import work.igor.voiture.musique.ImagesGardees
 import work.igor.voiture.musique.LectureVue
 import work.igor.voiture.musique.ReponseMusique
+import work.igor.voiture.musique.VuePartout
 
 /** La musique de la maison au téléphone : ce qui joue, la bibliothèque et les enceintes, par le site d'Igor. */
-class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: ClientMusique?) {
+class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: ClientMusique?, /** Null, ou [EtatPartout.ancien] : la page d'avant. */ val partout: EtatPartout? = null) {
     /** Igor ne donne pas la musique à cet appareil (droit, réglage) ou ne la connaît pas encore : la page d'avant sert. */
     val absente: Boolean get() = etat.lecture == null && etat.enceinte == null && etat.refus in setOf(403, 404, 503)
 
@@ -24,7 +31,12 @@ class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: Client
         for (x in etat.lecture?.lecteurs.orEmpty()) if (x.etat != EtatLecture.Indisponible) (c.lecture(x.lecteur) as? ReponseMusique.Ok)?.valeur?.volume?.let { volumes[x.lecteur] = it }
     }
 
+    /** Les volumes que donne la musique partout ; un volume qu'on vient de poser n'est pas défait par une lecture partie avant. */
+    fun noteVolumes(v: VuePartout) { if (System.currentTimeMillis() - poseA > 4_000) v.enceintes.forEach { x -> val id = x.lecteur; val n = x.volume; if (id != null && n != null) volumes[id] = n } }
+    private var poseA = 0L
+
     suspend fun volume(c: ClientMusique, id: String, v: Int) {
+        poseA = System.currentTimeMillis()
         if (id == etat.lecture?.lecteur) { volumes[id] = v; etat.volume(c, v); return }
         val avant = volumes[id]; volumes[id] = v
         (c.commande("volume", v.toDouble(), id) as? ReponseMusique.Refus)?.let { if (avant == null) volumes.remove(id) else volumes[id] = avant; etat.avis = it.phrase }
@@ -37,12 +49,29 @@ class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: Client
     }
 
     companion object {
+        /** JONCTION : à remplacer par l'objet qui fait de ce téléphone une enceinte (`EnceinteTelephone`). */
+        private val enceinteDuTelephone: EnceinteDuTelephone = object : EnceinteDuTelephone {}
+
         /** Un geste part toujours vers l'enceinte affichée, même si celle par défaut change entre-temps. */
         fun duSite(context: Context): MusiqueTelephone {
             val ctx = context.applicationContext; val etat = EtatMusique()
-            return MusiqueTelephone(etat, ClientMusique(ImagesGardees(File(ctx.cacheDir, "pochettes")), { etat.enceinte ?: etat.lecture?.lecteur }) { House.client(ctx)?.porte() })
+            val client = ClientMusique(ImagesGardees(File(ctx.cacheDir, "pochettes")), { etat.enceinte ?: etat.lecture?.lecteur }) { House.client(ctx)?.porte() }
+            return MusiqueTelephone(etat, client, EtatPartout(ClientPartout { House.client(ctx)?.porte() }, client, enceinteDuTelephone, VolumeAndroid(ctx)))
         }
     }
+}
+
+/** Le volume multimédia de ce téléphone. */
+private class VolumeAndroid(ctx: Context) : VolumeTelephone {
+    private val son = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val max = son.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    override var volume by mutableIntStateOf(0)
+        private set
+    init { lis() }
+    /** Entre deux crans d'Android, la place choisie reste montrée. */
+    override fun lis() { val cran = son.getStreamVolume(AudioManager.STREAM_MUSIC); if (cran != cran(volume)) volume = (cran * 100f / max).roundToInt() }
+    override fun pose(v: Int) { volume = v; runCatching { son.setStreamVolume(AudioManager.STREAM_MUSIC, cran(v), 0) }; lis() }
+    private fun cran(v: Int) = (v * max / 100f).roundToInt()
 }
 
 object ReglesEnceintes {

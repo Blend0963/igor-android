@@ -98,10 +98,15 @@ class ClientPartout(private val porte: () -> Porte?) {
         private fun JsonObject.vrai(k: String): Boolean = (this[k] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true
         private fun elements(a: JsonElement?): List<ElementMusique> = (a as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(ClientMusique::element) }.take(200)
 
+        /** Un geste plus récent a pris la place de celui-ci : à ne pas montrer comme un refus. */
+        const val REMPLACE = "Un geste plus récent l'emporte."
+
         fun phrase(code: Int, erreur: String?): String = when {
             code == 409 && erreur == "absente" -> "L'appareil est éteint ou hors ligne."
             code == 409 && erreur == "vide" -> "Aucune musique à déplacer."
             code == 409 && erreur == "change" -> "La file a changé entre-temps."
+            code == 409 && erreur == "remplace" -> REMPLACE
+            code == 409 && erreur == "encours" -> "Music Assistant prépare encore la liste."
             code == 404 && erreur == "sans_paroles" -> "Paroles introuvables pour ce titre."
             code == 404 && erreur == null -> "La musique partout demande un Igor plus récent."
             else -> ClientMusique.phrase(code, erreur)
