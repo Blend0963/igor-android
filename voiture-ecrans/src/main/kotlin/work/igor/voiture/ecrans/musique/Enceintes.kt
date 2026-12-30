@@ -95,7 +95,7 @@ class EtatEnceintes {
     fun sous(e: EnceintePartout): Pair<String, Boolean> {
         val joue = vue?.joue
         return when {
-            vers == e.genre -> "Un instant" to false
+            vers == e.genre -> "Passage en cours" to false
             refus?.first == e.genre -> refus!!.second to true
             joue?.genre == e.genre -> (if (e.etat == EtatLecture.Lecture) "En lecture" else "En pause") to false
             e.ici && joue != null -> "Continuer ici" to false

@@ -44,7 +44,7 @@ sealed interface PasArrivee {
 data class ArriveeMusique(val e: EnceintePartout, val lueA: Long, val image: ImageBitmap? = null, val pas: PasArrivee = PasArrivee.Propose) {
     fun ligne(maintenant: Long): String = when (pas) {
         PasArrivee.Propose -> listOfNotNull(ReglesPartout.ou(e), ReglesPartout.position(e, maintenant - lueA)?.let(ReglesMusique::duree)).joinToString(", ")
-        PasArrivee.EnCours -> "Un instant"
+        PasArrivee.EnCours -> "Passage en cours"
         PasArrivee.Prise -> "La musique continue ici"
         is PasArrivee.Refusee -> pas.phrase
     }

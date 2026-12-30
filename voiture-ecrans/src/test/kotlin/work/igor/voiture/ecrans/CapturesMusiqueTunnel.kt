@@ -148,7 +148,7 @@ abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
         assertTrue(c.containsAll(listOf("Déplacer la musique : Téléphone", "Déplacer la musique : Séjour", "Déplacer la musique : PC", "Voir la lecture"))); assertTrue(t.any { "En lecture" in it })
     }
     @Test fun enceintesAilleurs() { assertTrue(capture(enceintes(GenreEnceinte.Telephone)).second.any { "Continuer ici" in it }) }
-    @Test fun enceintesAttente() { assertTrue(capture(enceintes(GenreEnceinte.Voiture) { vers = GenreEnceinte.Maison }).second.any { "Un instant" in it }) }
+    @Test fun enceintesAttente() { assertTrue(capture(enceintes(GenreEnceinte.Voiture) { vers = GenreEnceinte.Maison }).second.any { "Passage en cours" in it }) }
     @Test fun enceintesRefus() { assertTrue(capture(enceintes(GenreEnceinte.Voiture) { refus = GenreEnceinte.Pc to "L'appareil est éteint ou hors ligne." }).second.any { "hors ligne" in it }) }
     @Test fun enceintesPanne() { capture(musique(VueMusique.Lecture) { enCours(); enceintes = true; partout.panne = "Igor est hors ligne." }) }
     private fun arrive(p: PasArrivee = PasArrivee.Propose, titre: String = "Nationale 12") = ArriveeMusique(quatre(GenreEnceinte.Telephone).joue!!.copy(titre = titre), Jeu.MAINTENANT, pochette(1), p)
