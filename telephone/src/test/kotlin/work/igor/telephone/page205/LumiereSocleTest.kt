@@ -42,7 +42,7 @@ class LumiereSocleTest {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = Pliant.EXTERIEUR, snapshotHandler = garde)
     private fun image(contenu: @Composable () -> Unit): BufferedImage {
         garde.images.clear()
-        paparazzi.gif(ComposeView(paparazzi.context).apply { setContent { CompositionLocalProvider(work.igor.theme.LocalAnimationsReduites provides true) { SocleIgor(contenu) } } }, "lumiere", start = 0, end = 300, fps = 10)
+        paparazzi.gif(ComposeView(paparazzi.context).apply { setContent { CompositionLocalProvider(work.igor.theme.LocalAnimationsReduites provides true) { SocleIgor(contenu = contenu) } } }, "lumiere", start = 0, end = 300, fps = 10)
         return garde.images.last()
     }
 

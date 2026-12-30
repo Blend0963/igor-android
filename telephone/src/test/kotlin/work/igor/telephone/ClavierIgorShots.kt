@@ -34,19 +34,48 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import work.igor.theme.SocleIgor
+import work.igor.theme.clavier.placeDuClavier
 import work.igor.theme.clavier.auDessusDuClavier
 
-/** Un champ ordinaire prend la main : le clavier d'Igor s'ouvre sous lui et y écrit, sans rien demander à Android. */
+/**
+ * Un champ ordinaire prend la main. À l'autoradio, le clavier d'Igor s'ouvre sous lui et y écrit, sans demander à Android ;
+ * au téléphone et à la tablette, la demande va à Android et rien d'Igor ne se dessine.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
 class ClavierIgorShots {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = DeviceConfig.PIXEL_5)
+
+    /** Les demandes de clavier qui sortent du socle vers Android, et la place prise en bas. */
+    private fun versAndroid(autoradio: Boolean): Pair<Int, Int> {
+        var demandes = 0; var bas = 0
+        paparazzi.gif(androidx.compose.ui.platform.ComposeView(paparazzi.context).apply {
+            setContent {
+                InterceptPlatformTextInput(remember { PlatformTextInputInterceptor { _, _ -> demandes++; kotlinx.coroutines.awaitCancellation() } }) {
+                    SocleIgor(clavierIgor = autoradio) {
+                        val foyer = remember { FocusRequester() }
+                        LaunchedEffect(Unit) { foyer.requestFocus() }
+                        bas = placeDuClavier().getBottom(LocalDensity.current)
+                        Box(Modifier.fillMaxSize().auDessusDuClavier(), Alignment.TopCenter) { BasicTextField("", {}, Modifier.fillMaxWidth().height(56.dp).focusRequester(foyer)) }
+                    }
+                }
+            }
+        }, end = 600, fps = 20)
+        return demandes to bas
+    }
+    @Test fun auTelephoneLeChampDemandeLeClavierDAndroid() = assertEquals(1 to 0, versAndroid(autoradio = false))
+    @Test fun aLAutoradioRienNeSortVersAndroid() { val (n, bas) = versAndroid(autoradio = true); assertEquals(0, n); assertTrue(bas > 0) }
 
     @Test fun unChampOuvreLeClavierDIgor() {
         var texte = ""
         val vues = mutableSetOf<String>()
         paparazzi.gif(androidx.compose.ui.platform.ComposeView(paparazzi.context).apply {
             setContent {
-                SocleIgor {
+                SocleIgor(clavierIgor = true) {
                     var t by remember { mutableStateOf("") }
                     val foyer = remember { FocusRequester() }
                     val racine = LocalView.current
@@ -78,7 +107,7 @@ class ClavierIgorShots {
         paparazzi.gif(androidx.compose.ui.platform.ComposeView(paparazzi.context).apply {
             val vue = this
             setContent {
-                SocleIgor {
+                SocleIgor(clavierIgor = true) {
                     var t by remember { mutableStateOf("") }
                     val foyer = remember { FocusRequester() }
                     LaunchedEffect(Unit) {

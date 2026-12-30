@@ -6,10 +6,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import java.io.File
 import kotlin.math.roundToInt
 import work.igor.telephone.House
 import work.igor.voiture.ecrans.musique.EtatMusique
+import work.igor.voiture.ecrans.musique.reprend
 import work.igor.voiture.musique.ClientMusique
 import work.igor.voiture.musique.ClientPartout
 import work.igor.voiture.musique.EnceinteVue
@@ -48,11 +51,18 @@ class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: Client
         (c.groupe(chef, id, joindre) as? ReponseMusique.Refus)?.let { etat.avis = it.phrase }
     }
 
+    /** Ce que montre l'accueil, partie par partie ; chacune dit si elle a pu être lue. */
+    fun accueil(): List<suspend () -> Boolean> {
+        val c = client ?: return emptyList(); val p = partout?.takeIf { !it.ancien }
+        return listOfNotNull({ etat.litRecents(c) }, { etat.litStations(c) }, p?.let { { it.litSelections() } }, p?.let { { it.litRadios(etat) } })
+    }
+
     companion object {
-        private val enceinteDuTelephone = object : EnceinteDuTelephone {
+        /** Une par page Musique ouverte (celle d'Igor, l'application « Musique ») : l'une se ferme sans éteindre l'autre. */
+        private fun enceinteDuTelephone() = object : EnceinteDuTelephone {
             override val possible get() = EnceinteTelephone.possible
-            override fun allume(prendre: Boolean) = EnceinteTelephone.allume(prendre)
-            override fun pageFermee() = EnceinteTelephone.pageFermee()
+            override fun allume(prendre: Boolean) = EnceinteTelephone.allume(this, prendre)
+            override fun pageFermee() = EnceinteTelephone.pageFermee(this)
             override fun lecture() = EnceinteTelephone.lecture()
             override fun pause() = EnceinteTelephone.pause()
             override fun position() = EnceinteTelephone.vue.value.takeIf { it.enMain }?.position()
@@ -62,10 +72,13 @@ class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: Client
         fun duSite(context: Context): MusiqueTelephone {
             val ctx = context.applicationContext; val etat = EtatMusique()
             val client = ClientMusique(ImagesGardees(File(ctx.cacheDir, "pochettes")), { etat.enceinte ?: etat.lecture?.lecteur }) { House.client(ctx)?.porte() }
-            return MusiqueTelephone(etat, client, EtatPartout(ClientPartout { House.client(ctx)?.porte() }, client, enceinteDuTelephone, VolumeAndroid(ctx)))
+            return MusiqueTelephone(etat, client, EtatPartout(ClientPartout { House.client(ctx)?.porte() }, client, enceinteDuTelephone(), VolumeAndroid(ctx)))
         }
     }
 }
+
+/** Lit ces parties à chaque retour à l'écran, et reprend celles qui ont échoué tant qu'il y est. */
+internal suspend fun Lifecycle.relit(parties: List<suspend () -> Boolean>) = repeatOnLifecycle(Lifecycle.State.STARTED) { reprend(parties) }
 
 /** Le volume multimédia de ce téléphone. */
 private class VolumeAndroid(ctx: Context) : VolumeTelephone {

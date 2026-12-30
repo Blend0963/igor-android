@@ -1,6 +1,7 @@
 package work.igor.voiture.ecrans
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import work.igor.commun.Answer
 import work.igor.commun.BinaryAnswer
 import work.igor.commun.Porte
@@ -130,28 +131,53 @@ class ReglesTunnelTest {
         e.choisit(Rayon.Albums); e.litRayon(c); assertTrue(e.liste is ListeMusique.Refus)
     }
 
-    @Test fun `une image perdue est redemandee, quatre essais au plus`() = runBlocking {
+    @Test fun `une image perdue est redemandee une fois, trois secondes apres`() = runBlocking {
         val s = Site(ratees = 1) { Answer(200, "{}") }; EtatMusique().litImage(ClientMusique { s }, "abc")
-        assertTrue(s.vu.size in 2..4)
+        assertEquals(2, s.vu.size)
+    }
+
+    @Test fun `une longue playlist se prepare - redemandee toutes les deux secondes, jamais une panne, puis la suite`() = kotlinx.coroutines.test.runTest {
+        var n = 0
+        fun page(de: Int, a: Int) = """{"titre":"Longue route","total":450,"elements":[${(de until a).joinToString(",") { """{"uri":"library://track/$it","type":"track","nom":"T$it"}""" }}]}"""
+        val s = Site { p -> Answer(200, if (n++ < 3) """{"titre":"","elements":[],"total":0,"encours":true}""" else if ("depuis=200" in p) page(200, 400) else if ("depuis=400" in p) page(400, 450) else page(0, 200)) }
+        val c = ClientMusique { s }; val e = EtatMusique(); e.ouvre(liste)
+        val lit = launch { e.litContenu(c) }; testScheduler.advanceTimeBy(5_000); assertEquals(ListeMusique.EnCours, e.ouvert!!.liste); lit.join(); assertEquals(4, n)
+        fun noms() = (e.ouvert!!.liste as ListeMusique.Elements).elements.map { it.nom }
+        assertEquals(200, noms().size); assertTrue(e.ouvert!!.suite); assertEquals("450 titres", ReglesMusique.combien(e.ouvert))
+        e.litSuite(c); assertEquals(400, noms().size); e.litSuite(c); assertEquals((0 until 450).map { "T$it" }, noms()); assertFalse(e.ouvert!!.suite)
+        val fait = s.vu.size; e.litSuite(c); assertEquals(fait, s.vu.size)
+    }
+
+    @Test fun `une liste jamais prete le dit au bout de quatre-vingt-dix secondes, une suite refusee laisse ce qui est la`() = kotlinx.coroutines.test.runTest {
+        var r = Answer(200, """{"titre":"","elements":[],"total":0,"encours":true}"""); val c = ClientMusique { Site { r } }; val e = EtatMusique(); e.ouvre(liste); e.litContenu(c)
+        assertTrue("préparation" in (e.ouvert!!.liste as ListeMusique.Refus).phrase); assertEquals(90_000L, testScheduler.currentTime)
+        val un = ElementMusique("library://track/1", TypeMusique.Titre, "Un"); r = Answer(502, "{}")
+        e.ouvert = work.igor.voiture.ecrans.musique.ContenuOuvert(liste, ListeMusique.Elements(listOf(un)), 1, 5); e.litSuite(c)
+        assertEquals(listOf(un), (e.ouvert!!.liste as ListeMusique.Elements).elements); assertTrue(e.ouvert!!.suite); assertFalse(e.ouvert!!.suiteEnCours); assertEquals("Music Assistant est hors ligne.", e.avis)
+    }
+
+    @Test fun `lancer une longue playlist - elle se prepare, ce n'est pas un refus`() = runBlocking {
+        val e = EtatMusique(); e.joue(ClientMusique { Site { Answer(200, """{"ok":true,"encours":true}""") } }, liste); assertEquals("Liste en préparation : la musique suivra", e.avis)
+        assertEquals("28 décembre 2026", ReglesMusique.jour("2026-12-28")); assertEquals("1er mai 2026", ReglesMusique.jour("2026-05-01")); assertNull(ReglesMusique.jour("2026-13-40"))
+        val p = ElementMusique("x://podcast/1", TypeMusique.Podcast, "Nuits"); assertEquals("1 épisode", ReglesMusique.combien(work.igor.voiture.ecrans.musique.ContenuOuvert(p, ListeMusique.Elements(listOf(p.copy(type = TypeMusique.Episode))), 1, 1)))
     }
 
     private fun radio(uri: String, nom: String) = ElementMusique(uri, TypeMusique.Radio, nom)
     private val trouvees = """{"titres":[],"radios":[{"uri":"radiobrowser://radio/a","type":"radio","nom":"Onde A"},{"uri":"deezer--x://radio/1","type":"radio","nom":"Onde B"}],"podcasts":[{"uri":"deezer--x://podcast/3","type":"podcast","nom":"Le jazz"}]}"""
 
     @Test fun `les radios se cherchent seules, par source`() = runBlocking {
-        val s = Site { Answer(200, trouvees) }; val e = EtatMusique(); e.montre(VueMusique.Radios); e.ouvreRecherche("onde"); e.source = SourceRadio.RadioBrowser
+        val s = Site { Answer(200, trouvees) }; val e = EtatMusique(); e.montre(VueMusique.Radios); e.ouvreRecherche("onde", source = SourceRadio.RadioBrowser)
         e.litRecherche(ClientMusique { s }); assertTrue(s.vu.single().endsWith("q=onde&type=radio"))
         assertEquals(listOf("Onde A"), (e.trouves as ListeMusique.Elements).elements.map { it.nom })
-        e.source = SourceRadio.Deezer; assertEquals(listOf("Onde B"), (e.trouves as ListeMusique.Elements).elements.map { it.nom })
+        e.choisitSource(SourceRadio.Deezer); e.litRecherche(ClientMusique { s }); assertEquals(listOf("Onde B"), (e.trouves as ListeMusique.Elements).elements.map { it.nom })
         e.fermeRecherche(); assertEquals(SourceRadio.Mes, e.source); assertEquals(VueMusique.Radios, e.vue)
     }
 
-    @Test fun `un podcast se trouve et s'ecoute sans s'ouvrir`() = runBlocking {
-        val s = Site { Answer(200, trouvees) }; val e = EtatMusique(); e.montre(VueMusique.Bibliotheque); e.ouvreRecherche("jazz"); e.genre = TypeMusique.Podcast
-        e.litRecherche(ClientMusique { s }); assertTrue(s.vu.single().endsWith("&type=podcast"))
-        val p = (e.trouves as ListeMusique.Elements).elements.single()
-        assertEquals("Le jazz", p.nom); assertFalse(ReglesMusique.sOuvre(p)); assertEquals(ModeJouer.Remplacer, ReglesMusique.mode(p))
-        e.choisitGenre(null); assertEquals(ListeMusique.EnCours, e.resultats); e.litRecherche(ClientMusique { s }); assertEquals(3, (e.trouves as ListeMusique.Elements).elements.size)
+    @Test fun `un podcast se trouve et s'ouvre sur ses episodes`() = runBlocking {
+        val s = Site { Answer(200, trouvees) }; val e = EtatMusique(); e.montre(VueMusique.Bibliotheque); e.ouvreRecherche("jazz")
+        e.litRecherche(ClientMusique { s }); assertTrue(s.vu.single().endsWith("?q=jazz"))
+        val p = e.groupes!!.podcasts.single()
+        assertEquals("Le jazz", p.nom); assertTrue(ReglesMusique.sOuvre(p)); assertFalse(ReglesMusique.sOuvre(p.copy(type = TypeMusique.Episode))); assertEquals(ModeJouer.Remplacer, ReglesMusique.mode(p))
     }
 
     @Test fun `une station s'ajoute, se retire, et revient si Igor refuse`() = runBlocking {

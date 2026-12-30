@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import work.igor.telephone.musique.relit
+import work.igor.telephone.page205.musique.Recents
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.igor.commun.MusicCard
@@ -76,6 +78,7 @@ import work.igor.theme.creux
 import work.igor.theme.defileEnLigne
 import work.igor.theme.degradeEnBiais
 import work.igor.theme.verre
+import work.igor.voiture.ecrans.musique.EtatArtiste
 import work.igor.voiture.ecrans.musique.EtatMusique
 import work.igor.voiture.ecrans.musique.ListeMusique
 import work.igor.voiture.ecrans.musique.Rayon
@@ -95,16 +98,13 @@ import work.igor.voiture.musique.TypeMusique
  */
 
 private const val RELECTURE_MS = 3_000L
-private const val PAUSE_MS = 350L
+private const val PAUSE_MS = 450L
 private const val AVIS_MS = 4_000L
-/** Les genres d'une recherche ; null : tous. */
-private val GENRES = listOf<TypeMusique?>(null) + TypeMusique.entries
 
 @Composable
-internal fun PageMusiqueMaison(m: MusiqueTelephone, vue: View, carte: MusicCard, env: CardEnv, visible: Boolean) {
+internal fun PageMusiqueMaison(m: MusiqueTelephone, horloge: () -> Long, visible: Boolean, suite: @Composable () -> Unit = {}) {
     val e = m.etat; val client = m.client; val p = m.partout; val partout = p != null && !p.ancien
     val portee = rememberCoroutineScope()
-    val horloge = { env.now().toInstant().toEpochMilli() }
     var maintenant by remember { mutableLongStateOf(horloge()) }
     var enceintes by remember { mutableStateOf(false) }
     if (client != null && visible) {
@@ -113,23 +113,22 @@ internal fun PageMusiqueMaison(m: MusiqueTelephone, vue: View, carte: MusicCard,
             launch { while (true) { delay(1_000); maintenant = horloge() } }
             while (true) { p?.litVue(e); p?.vue?.let(m::noteVolumes); e.litLecture(client, horloge); delay(RELECTURE_MS) }
         } }
-        LaunchedEffect(client) { e.litRecents(client) }
+        // Relu à chaque retour à l'écran ; ce qui est montré reste jusqu'à la réponse.
+        LaunchedEffect(m, partout) { cycle.lifecycle.relit(m.accueil()) }
+        LaunchedEffect(client, e.rayon, e.relance) { cycle.lifecycle.relit(listOf { e.litRayon(client) }) }
         // Page ouverte : ce téléphone écoute les ordres, la musique peut y venir.
         if (p != null && partout) {
             LaunchedEffect(p, cycle) { cycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { p.pageOuverte() } }
-            LaunchedEffect(p) { p.litSelections(); p.litRadios(e) }
         }
-        LaunchedEffect(client) { e.litStations(client) }
-        LaunchedEffect(client, e.rayon, e.relance) { e.litRayon(client) }
-        LaunchedEffect(client, e.texte, e.genre, e.rayon) { if (e.recherche) { delay(PAUSE_MS); e.litRecherche(client) } }
+        LaunchedEffect(client, e.texte, e.groupe, e.source, e.recherche, e.relance) { if (e.recherche) { if (e.groupe == null) delay(PAUSE_MS); e.litRecherche(client) } }
         LaunchedEffect(client, e.ouvert?.element) { e.litContenu(client) }
+        LaunchedEffect(client, e.artiste) { e.artiste?.lit(client) }
     }
     LaunchedEffect(e.avis) { if (e.avis != null) { delay(AVIS_MS); e.avis = null } }
     val g = Gestes(m, maintenant, { enceintes = true }, if (p != null && partout) ({ p.montre(e, PageMusiqueTel.Lecture) }) else ({ e.montre(VueMusique.Lecture) }), { p == null || p.ancien || p.avantDeJouer(e) }) { f ->
         if (client != null) portee.launch { f(client); delay(500); p?.litVue(e); e.litLecture(client, horloge) }
     }
-    if (!partout && LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = visible && (e.ouvert != null || e.recherche)) { e.retour() }
-    val suite: @Composable () -> Unit = { Reste(vue, carte, env, e) }
+    if (!partout && LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = visible && (e.dessus != null || e.recherche)) { e.retour() }
     Box(Modifier.fillMaxSize()) {
         if (p != null && partout) PagesPartout(Partout(g, p, visible, horloge), suite) else if (LocalForme.current.deplie) Deplie(g, suite) else Plie(g, suite)
         // Ce que le dernier geste a donné : sous les vues, sur sa propre pièce, lisible devant toute pochette.
@@ -140,7 +139,7 @@ internal fun PageMusiqueMaison(m: MusiqueTelephone, vue: View, carte: MusicCard,
 
 /** Ce que la page d'avant avait en plus : les favoris de la carte, les musiques reconnues, les autres cartes de la vue. */
 @Composable
-private fun Reste(vue: View, carte: MusicCard, env: CardEnv, e: EtatMusique) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.u)) {
+internal fun Reste(vue: View, carte: MusicCard, env: CardEnv, e: EtatMusique) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.u)) {
     val lecteur = e.lecture?.lecteur?.takeIf { it in carte.players } ?: carte.players.firstOrNull()
     if (lecteur != null && carte.favorites.isNotEmpty()) Carte("Favoris de la maison") {
         val absent = nowPlaying(lecteur, env.states[lecteur]).gone
@@ -157,13 +156,15 @@ private fun Plie(g: Gestes, suite: @Composable () -> Unit) {
     val e = g.e; val m = LocalMargesSocle.current
     val reduites = LocalInspectionMode.current || animationsReduites()
     Box(Modifier.fillMaxSize()) {
-        val ou: Any = e.ouvert?.element ?: if (e.vue == VueMusique.Lecture) VueMusique.Lecture else VueMusique.Bibliotheque
+        val ou: Any = e.dessusDe ?: if (e.recherche) RECHERCHE else if (e.vue == VueMusique.Lecture) VueMusique.Lecture else VueMusique.Bibliotheque
         AnimatedContent(ou, Modifier.fillMaxSize(), label = "musique", transitionSpec = {
             if (reduites) (fadeIn(tween(0)) togetherWith fadeOut(tween(0))).using(SizeTransform(clip = false))
             else { val sens = if (rang(targetState) >= rang(initialState)) 1 else -1; (fadeIn(tween(280)) + slideInHorizontally(tween(380, easing = CourbeIgor)) { sens * it / 14 } togetherWith fadeOut(tween(160))).using(SizeTransform(clip = false)) }
         }) { v ->
             when (v) {
                 is ElementMusique -> Contenu(g, v)
+                is EtatArtiste -> PageArtiste(g, v)
+                RECHERCHE -> Recherche(g)
                 VueMusique.Lecture -> Lecture(g, suite)
                 else -> Bibliotheque(g, rememberLazyListState())
             }
@@ -173,7 +174,7 @@ private fun Plie(g: Gestes, suite: @Composable () -> Unit) {
     }
 }
 
-private fun rang(v: Any) = when (v) { VueMusique.Lecture -> 0; VueMusique.Bibliotheque -> 1; else -> 2 }
+private fun rang(v: Any) = when (v) { VueMusique.Lecture -> 0; VueMusique.Bibliotheque, RECHERCHE -> 1; else -> 2 }
 
 @Composable
 private fun Deplie(g: Gestes, suite: @Composable () -> Unit) {
@@ -193,8 +194,7 @@ private fun Deplie(g: Gestes, suite: @Composable () -> Unit) {
         Spacer(Modifier.width(40.c))
         Box(Modifier.weight(1f).fillMaxHeight()) {
             val liste = rememberLazyListState()
-            val x = e.ouvert?.element
-            if (x != null) Contenu(g, x) else Bibliotheque(g, liste, suite)
+            when (val x = e.dessusDe) { is ElementMusique -> Contenu(g, x); is EtatArtiste -> PageArtiste(g, x); else -> if (e.recherche) Recherche(g) else Bibliotheque(g, liste, suite) }
         }
     }
 }
@@ -203,8 +203,9 @@ private fun Deplie(g: Gestes, suite: @Composable () -> Unit) {
 @Composable
 private fun BoxScope.Tete(g: Gestes) {
     val e = g.e; val m = LocalMargesSocle.current
+    if (e.artiste != null || e.recherche && e.dessus == null) return
     Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 24.c, end = 14.c, top = m.haut - 92.u).height(48.c), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        if (e.ouvert != null) { Nu(Traits205.chevronGauche, "Retour", Modifier.layoutAGauche()) { e.ouvert = null }; return@Row }
+        if (e.ouvert != null) { Nu(Traits205.chevronGauche, "Retour", Modifier.layoutAGauche()) { e.retour() }; return@Row }
         Row(horizontalArrangement = Arrangement.spacedBy(26.c)) {
             listOf(VueMusique.Lecture, VueMusique.Bibliotheque).forEach { v ->
                 val ici = (e.vue == VueMusique.Lecture) == (v == VueMusique.Lecture)
@@ -261,25 +262,19 @@ private fun Commandes(g: Gestes, taille: Float, coeur: Boolean = false) {
 // ── Bibliothèque ──
 
 @Composable
-internal fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable () -> Unit)? = null, haut: Dp? = null, recents: Boolean = true, champ: Modifier = Modifier) {
+internal fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable () -> Unit)? = null, haut: Dp? = null, recents: Boolean = true) {
     val e = g.e; val m = LocalMargesSocle.current; val deplie = LocalForme.current.deplie; val bord = if (deplie) 0.c else 28.c
     Liste(etat, pied(e), haut ?: if (deplie) 46.c else m.haut + 14.c) {
         item(key = "champ") {
-            ChampCreux(e.texte, if (e.enRadio) "Station de radio" else "Titre, artiste, album, podcast", champ.padding(horizontal = if (deplie) 0.dp else 24.c), hauteur = 54 * 1.65f, droite = {
-                if (e.texte.isEmpty()) Box(Modifier.size(48.c), contentAlignment = Alignment.Center) { Picto(Traits205.loupe, Tons.eteint, 22.c) } else Nu(Traits205.croix, "Effacer") { e.ecrit("") }
-            }) { e.ecrit(it) }
-        }
-        if (e.recherche) {
-            val l = (e.trouves as? ListeMusique.Elements)?.elements
-            item(key = "choix") { if (e.enRadio) Sources(e, bord) else Choix(GENRES, e.genre, { it?.let(ReglesMusique::genres) ?: "Tout" }, bord) { e.choisitGenre(it) } }
-            if (l.isNullOrEmpty()) item { Dit(if (e.texte.trim().length < 2) "" else mot(e.trouves, "Aucun résultat")) }
-            else itemsIndexed(l) { _, x -> LigneTitre(g, x, ReglesMusique.joue(x, e.lecture), null, ReglesMusique.sousNom(x), station = true) }
-            return@Liste
+            // Le champ ouvre la recherche, la même depuis tous les onglets.
+            Row(Modifier.padding(horizontal = if (deplie) 0.dp else 24.c).fillMaxWidth().height(54.c).creux(27.c).semantics { contentDescription = "Rechercher" }.clickable(null, AppuiIgor, role = Role.Button) { e.ouvreRecherche(clavier = false) }.padding(start = 22.c, end = 18.c), verticalAlignment = Alignment.CenterVertically) {
+                Text("Titre, artiste, album, podcast", style = lettres(16.5f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)); Picto(Traits205.loupe, Tons.eteint, 22.c)
+            }
         }
         if (recents && e.recents.isNotEmpty()) {
             item(key = "recents") {
                 Intitule("Écoutés récemment", bord)
-                Row(Modifier.fillMaxWidth().defileEnLigne(rememberScrollState(), fondu = 56.dp).padding(horizontal = bord), Arrangement.spacedBy(18.c)) { e.recents.forEach { x -> CarteElement(g, x, Modifier.width(158.c)) } }
+                Recents(g, (bord - 4.c).coerceAtLeast(0.dp))
             }
         }
         item(key = "rayons") {
@@ -288,8 +283,7 @@ internal fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable ()
         if (e.rayon == Rayon.Radios) {
             item(key = "sources") { Sources(e, bord, 0.dp) }
             val s = (e.mesStations as? ListeMusique.Elements)?.elements
-            if (e.source != SourceRadio.Mes) item { Dit("Nom d'une station à saisir en haut") }
-            else if (s.isNullOrEmpty()) item { Dit(mot(e.mesStations, "Aucune station : Radio Browser et Deezer pour en ajouter")) }
+            if (s.isNullOrEmpty()) item { Dit(mot(e.mesStations, "Aucune station : Radio Browser et Deezer pour en ajouter")) }
             else itemsIndexed(s) { _, x -> LigneTitre(g, x, false, null, ReglesMusique.sousNom(x), station = e.estFavorite(x)) }
             if (suite != null) item(key = "suite") { Box(Modifier.padding(top = 16.c)) { suite() } }
             return@Liste
@@ -304,30 +298,32 @@ internal fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable ()
     }
 }
 
-/** Une playlist, un album ou un artiste ouvert. */
+/** Une playlist, un album, un artiste ou un podcast ouvert. */
 @Composable
 internal fun Contenu(g: Gestes, x: ElementMusique) {
     val e = g.e; val m = LocalMargesSocle.current; val deplie = LocalForme.current.deplie; val etat = rememberLazyListState(); val image = imageDe(g, x)
-    val liste = e.ouvert?.takeIf { it.element == x }?.liste ?: ListeMusique.EnCours
+    val o = e.ouvert?.takeIf { it.element == x }; val liste = o?.liste ?: ListeMusique.EnCours; val podcast = x.type == TypeMusique.Podcast
     val l = (liste as? ListeMusique.Elements)?.elements
     Box(Modifier.fillMaxSize()) {
         if (!deplie) PochetteFondue(image, 400.c, etat)
         Liste(etat, pied(e), if (deplie) 46.c else m.haut) {
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = if (deplie) 0.dp else 28.c)) {
-                    if (deplie) Row(Modifier.padding(bottom = 18.c), Arrangement.spacedBy(12.c), Alignment.CenterVertically) { Nu(Traits205.chevronGauche, "Retour") { e.ouvert = null }; Pochette(image, traitDe(x.type), Modifier.size(110.c), 18.c, 40.c) }
+                    if (deplie) Row(Modifier.padding(bottom = 18.c), Arrangement.spacedBy(12.c), Alignment.CenterVertically) { Nu(Traits205.chevronGauche, "Retour") { e.retour() }; Pochette(image, traitDe(x.type), Modifier.size(110.c), 18.c, 40.c) }
                     else Spacer(Modifier.height(170.c))
                     Text(x.nom, style = lettres(39f, CLAIR, FontWeight.Light, 1.08f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val n = l?.size ?: 0
-                    Text(listOfNotNull(x.artiste, if (n == 0) null else if (l!!.all(ReglesMusique::sOuvre)) (if (n > 1) "$n albums" else "1 album") else if (n > 1) "$n titres" else "1 titre").joinToString(" · "), style = lettres(18f, Color(0xFFBDB6AA)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.c))
+                    Text(listOfNotNull(x.artiste, ReglesMusique.combien(o)).joinToString(" · "), style = lettres(18f, Color(0xFFBDB6AA)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.c))
                     Row(Modifier.padding(top = 18.c, bottom = 20.c), Arrangement.spacedBy(12.c)) {
-                        Gros("Écouter", Traits205.lecture, true) { g.ecoute(x, false) }
-                        Gros("Aléatoire", Traits205.aleatoire, false) { g.ecoute(x, true) }
+                        if (podcast) Gros("Lire", Traits205.lecture, true) { g.lit(x) }
+                        else { Gros("Écouter", Traits205.lecture, true) { g.ecoute(x, false) }; Gros("Aléatoire", Traits205.aleatoire, false) { g.ecoute(x, true) } }
                     }
                 }
             }
-            if (l.isNullOrEmpty()) item { Dit(mot(liste, "Aucun titre")) }
+            if (l.isNullOrEmpty()) item { Dit(mot(liste, if (podcast) "Aucun épisode" else "Aucun titre")) }
             else itemsIndexed(l) { i, t -> LigneTitre(g, t, ReglesMusique.joue(t, e.lecture), i + 1, null) }
+            if (o?.suite == true) item(key = "suite") {
+                Box(Modifier.fillMaxWidth().padding(vertical = 18.c).height(54.c), contentAlignment = Alignment.Center) { if (o.suiteEnCours) Text("Chargement", style = lettres(17f, Tons.pale)) else Gros("Afficher la suite", null, false) { g.fais { e.litSuite(it) } } }
+            }
         }
     }
 }

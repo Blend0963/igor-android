@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,7 +42,7 @@ import work.igor.telephone.musique.PageMusiqueTel
 import work.igor.telephone.musique.ReglesPartoutTel
 import work.igor.telephone.page205.*
 import work.igor.theme.AppuiIgor
-import work.igor.theme.defileEnLigne
+import work.igor.theme.RangeeSansCouper
 import work.igor.theme.degradeEnBiais
 import work.igor.voiture.ecrans.musique.ListeMusique
 import work.igor.voiture.ecrans.musique.Rayon
@@ -66,15 +68,15 @@ internal fun Ecouter(x: Partout, suite: @Composable () -> Unit) {
         e.panne?.let { t -> item(key = "panne") { Text(t, style = lettres(17f, Tons.ambre), modifier = Modifier.padding(start = bord + 4.c, end = bord + 4.c, top = 24.c)) } }
         if (p.selections.isNotEmpty()) item(key = "selections") {
             Intitule("Préparés par Igor", bord + 4.c)
-            Rangee(bord) { p.selections.forEachIndexed { i, s -> Selection(s, i) { x.g.fais { p.joueSelection(e, s) } } } }
+            Rangee(bord, p.selections.withIndex().toList()) { (i, s) -> Selection(s, i) { x.g.fais { p.joueSelection(e, s) } } }
         }
         if (e.recents.isNotEmpty()) item(key = "recents") {
             Intitule("Écoutés récemment", bord + 4.c)
-            Rangee(bord) { e.recents.forEach { CarteElement(x.g, it, Modifier.width(158.c)) } }
+            Recents(x.g, bord)
         }
         if (radios.isNotEmpty()) item(key = "radios") {
             Intitule("Radios et podcasts", bord + 4.c)
-            Rangee(bord) { radios.forEach { Antenne(x.g, it) } }
+            Rangee(bord, radios) { Antenne(x.g, it) }
         }
         if (carte == null && p.selections.isEmpty() && e.recents.isEmpty() && radios.isEmpty() && e.panne == null) item { Dit(if (p.vue == null) "Chargement" else "Aucune écoute récente") }
         item(key = "suite") { Box(Modifier.padding(start = bord, end = bord, top = 32.c)) { suite() } }
@@ -85,9 +87,17 @@ internal fun Ecouter(x: Partout, suite: @Composable () -> Unit) {
 internal fun radiosEtPodcasts(radios: List<ElementMusique>, podcasts: List<ElementMusique>): List<ElementMusique> =
     (0 until maxOf(radios.size, podcasts.size)).flatMap { listOfNotNull(radios.getOrNull(it), podcasts.getOrNull(it)) }.take(16)
 
+/** Des cartes en ligne ; seules celles à l'écran existent. */
 @Composable
-private fun Rangee(bord: androidx.compose.ui.unit.Dp, contenu: @Composable () -> Unit) =
-    Row(Modifier.fillMaxWidth().defileEnLigne(rememberScrollState(), fondu = 56.dp).padding(horizontal = if (bord > 0.dp) bord + 4.c else 0.dp), Arrangement.spacedBy(18.c)) { contenu() }
+internal fun <T> Rangee(bord: androidx.compose.ui.unit.Dp, l: List<T>, carte: @Composable (T) -> Unit) =
+    RangeeSansCouper(Modifier.fillMaxWidth(), bord = PaddingValues(horizontal = if (bord > 0.dp) bord + 4.c else 0.dp), espace = 18.c, fondu = 56.dp) { items(l) { carte(it) } }
+
+/** Les derniers écoutés ; un titre sans artiste garde la hauteur des autres. */
+@Composable
+internal fun Recents(g: Gestes, bord: androidx.compose.ui.unit.Dp) {
+    val l = g.e.recents; val deux = l.any { it.artiste != null }
+    Rangee(bord, l) { CarteElement(g, it, Modifier.width(158.c), it.artiste ?: if (deux) "" else null) }
+}
 
 /** La grande carte : la musique d'ailleurs vient sur ce téléphone, à la même seconde. */
 @Composable

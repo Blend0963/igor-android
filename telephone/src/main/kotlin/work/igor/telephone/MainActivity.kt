@@ -223,9 +223,9 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
-        AppLock.away()
         if (Autoradio.ecran === ecranAutoradio) Autoradio.ecran = null
-        Orders.visible.decrementAndGet()
+        // L'application Musique devant : Igor n'a pas quitté l'écran.
+        if (Orders.visible.decrementAndGet() == 0) AppLock.away()
         House.hidden()
         if (recorder.recording) { recorder.stopQuietly(); recording = false }
         super.onStop()
@@ -477,43 +477,6 @@ class MainActivity : FragmentActivity() {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { work.igor.telephone.voiture.DemarrageAutoradioEcran(portes) }
         }
-    }
-
-    @Composable
-    private fun Unlock(onOpen: () -> Unit) {
-        var typed by remember { mutableStateOf("") }
-        var message by remember { mutableStateOf<String?>(null) }
-        var checking by remember { mutableStateOf(false) }
-        val mode = AppLock.mode(this)
-        val ask = { AppLock.askBiometric(this, onOpen) { message = it } }
-        if (mode == LockMode.Biometric) LaunchedEffect(Unit) { ask() }
-        CodePad(
-            title = "Igor est verrouillé",
-            typed = typed,
-            length = if (mode == LockMode.Code) AppLock.codeLength(this) else 0,
-            message = message ?: if (mode == LockMode.Biometric) "Touchez « empreinte »." else null,
-            onDigit = { d ->
-                if (mode != LockMode.Code || checking) return@CodePad
-                typed += d
-                if (typed.length >= AppLock.codeLength(this)) {
-                    val code = typed
-                    checking = true
-                    // The check is slow on purpose: off the main thread.
-                    lifecycleScope.launch {
-                        val r = withContext(Dispatchers.Default) { AppLock.tryCode(this@MainActivity, code) }
-                        when (r) {
-                            AppLock.Tried.Open -> onOpen()
-                            is AppLock.Tried.Wrong -> { Haptics.refused(window.decorView); message = if (r.waitMs > 0) "Code faux. Attendez ${r.waitMs / 1000} s." else "Code faux." }
-                            is AppLock.Tried.Wait -> message = "Attendez encore ${r.ms / 1000 + 1} s."
-                        }
-                        typed = ""
-                        checking = false
-                    }
-                }
-            },
-            onErase = { typed = typed.dropLast(1) },
-            onBiometric = if (mode == LockMode.Biometric) ask else null,
-        )
     }
 
     @Composable

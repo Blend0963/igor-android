@@ -99,7 +99,7 @@ object SuiteVoiture {
         })
         val b = NotificationCompat.Builder(app, CANAL)
             .setSmallIcon(R.drawable.ic_igor).setContentTitle("Voiture à proximité").setContentText(texte)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(if (bouton) PassageVoiture.MONTREE_MS else 20_000L)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setLocalOnly(true).setContentIntent(MusiqueActivity.ouvre(app)).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(if (bouton) PassageVoiture.MONTREE_MS else 20_000L)
         if (bouton) {
             val i = PendingIntent.getBroadcast(app, 26, Intent(app, GestesMusique::class.java).setAction(GestesMusique.CONTINUER), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             b.setContentIntent(i).addAction(0, "Continuer", i)

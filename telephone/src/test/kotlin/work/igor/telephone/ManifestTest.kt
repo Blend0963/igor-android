@@ -50,9 +50,16 @@ class ManifestTest {
      * Toute activité qui a un champ de saisie demande adjustResize (la page se raccourcit, imePadding la place au-dessus du clavier).
      */
     @Test fun `every activity with a text field resizes above the keyboard, none pans`() {
-        for (a in listOf(".MainActivity", ".AskActivity", ".DisarmActivity", ".actions.CarPhoneActivity"))
+        for (a in listOf(".MainActivity", ".AskActivity", ".DisarmActivity", ".actions.CarPhoneActivity", ".musique.MusiqueActivity"))
             assertEquals(a, "adjustResize", named("activity", a).attr("windowSoftInputMode"))
         assertFalse(elements("activity").any { it.attr("windowSoftInputMode").contains("adjustPan") })
+    }
+
+    @Test fun `« Musique » est une application a part, avec sa propre place dans les recentes`() {
+        val a = named("activity", ".musique.MusiqueActivity")
+        assertEquals("Musique", a.attr("label")); assertEquals("@mipmap/ic_musique", a.attr("icon")); assertTrue(File("src/main/res/mipmap-anydpi-v26/ic_musique.xml").exists())
+        assertTrue(a.names("category").contains("android.intent.category.LAUNCHER"))
+        assertEquals("singleTask", a.attr("launchMode")); assertTrue(a.attr("taskAffinity").isNotEmpty()); assertEquals("", named("activity", ".MainActivity").attr("taskAffinity"))
     }
 
     /** La connexion permanente, et la musique du téléphone quand cette connexion est éteinte ; aucun autre. */

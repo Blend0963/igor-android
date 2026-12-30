@@ -88,7 +88,7 @@ internal data class Avancee(val position: Double, val duree: Double) {
 internal fun PageMusique(vue: View, env: CardEnv, visible: Boolean) {
     val carte = remember(vue) { vue.cartes().filterIsInstance<MusicCard>().first() }
     // Par le site d'Igor (croquis 238). Il ne la donne pas à cet appareil, ou pas encore : les entités, comme avant.
-    env.musique?.let { m -> if (!m.absente) return PageMusiqueMaison(m, vue, carte, env, visible) }
+    env.musique?.let { m -> if (!m.absente) return PageMusiqueMaison(m, { env.now().toInstant().toEpochMilli() }, visible) { Reste(vue, carte, env, m.etat) } }
     var lecteur by rememberSaveable(carte.players) { mutableStateOf(carte.players.first()) }
     val etat = env.states[lecteur]
     val joue = nowPlaying(lecteur, etat)

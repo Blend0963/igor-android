@@ -71,6 +71,22 @@ class FiltreMontreTest {
         assertEquals(emptyList<String>(), reponses(NotifPhone("a", SorteNotif.Message, repondable = true), r.copy(reponsesRapides = false)))
     }
 
+    @Test fun `la musique en cours ne va jamais a la montre, quel que soit le lecteur, en lecture comme en pause`() {
+        val media = "android.app.Notification\$MediaStyle"
+        for (enCours in listOf(true, false)) {
+            assertFalse(partirait(SignesNotif(enCours = enCours, categorie = "transport")))
+            assertFalse(partirait(SignesNotif(enCours = enCours, style = media)))
+            assertFalse(partirait(SignesNotif(enCours = enCours, style = "android.app.Notification\$DecoratedMediaCustomViewStyle")))
+            assertFalse(partirait(SignesNotif(enCours = enCours, session = true)))
+        }
+    }
+
+    @Test fun `ni les permanentes ni les resumes de groupe, mais un appel qui sonne et un message, si`() {
+        assertFalse(partirait(SignesNotif(enCours = true))); assertFalse(partirait(SignesNotif(resume = true, categorie = "msg")))
+        assertTrue(partirait(SignesNotif(enCours = true, categorie = "call")))
+        assertTrue(partirait(SignesNotif(categorie = "msg", style = "android.app.Notification\$MessagingStyle"))); assertTrue(partirait(SignesNotif()))
+    }
+
     @Test fun `la sorte d'une notification`() {
         assertEquals(SorteNotif.Appel, sorteDe("x", "call", propre = false))
         assertEquals(SorteNotif.Message, sorteDe("x", "msg", propre = false))

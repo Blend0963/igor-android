@@ -28,7 +28,6 @@ import work.igor.telephone.Connection
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.ConnectionService
 import work.igor.telephone.House
-import work.igor.telephone.MainActivity
 import work.igor.telephone.Notices
 import work.igor.telephone.Orders
 import work.igor.telephone.R
@@ -73,7 +72,8 @@ object EnceinteTelephone : ConnectionListener {
 
     private lateinit var app: Context
     private val veille = VeilleEnceinte()
-    private var pageOuverte = false
+    /** Les pages Musique à l'écran : celle d'Igor, l'application « Musique ». */
+    private val pages = mutableSetOf<Any>()
     private var minuterie: Job? = null
     private var service: WeakReference<Context>? = null
     private var montree: List<Any?>? = null
@@ -90,7 +90,7 @@ object EnceinteTelephone : ConnectionListener {
         }
         override suspend fun pochette(t: TitreEnceinte) = ici?.takeIf { it.pochette == t.cle }?.let { partout.pochette(it) }
     }
-    private val enceinteParesseuse = lazy { EnceinteAppareil(app, { House.client(app) }, portee, ecouteurs = true, titres = titres) { change() } }
+    private val enceinteParesseuse = lazy { EnceinteAppareil(app, { House.client(app) }, portee, ecouteurs = true, titres = titres, ouvre = { MusiqueActivity.ouvre(app) }) { change() } }
     private val enceinte by enceinteParesseuse
 
     /** Un morceau est là, en lecture ou en pause. */
@@ -116,10 +116,10 @@ object EnceinteTelephone : ConnectionListener {
      * La page Musique s'ouvre : l'enceinte écoute les ordres du site. À refaire sans crainte ; [pageFermee] quand elle se ferme.
      * [prendre] : un geste de l'utilisateur veut la musique ICI ; l'enceinte est prise à un autre téléphone qui la tiendrait.
      */
-    fun allume(prendre: Boolean = false) { portee.launch { pageOuverte = true; demarre(prendre) } }
+    fun allume(page: Any, prendre: Boolean = false) { portee.launch { pages += page; demarre(prendre) } }
 
     /** La page Musique est fermée : l'enceinte s'éteindra seule, plus tard. */
-    fun pageFermee() { portee.launch { pageOuverte = false } }
+    fun pageFermee(page: Any) { portee.launch { pages -= page } }
 
     /** L'ordre `enceinte` du site, envoyé à tous les téléphones : celui qui tient déjà la place la garde. */
     internal fun ordre() { portee.launch { demarre(false) } }
@@ -145,7 +145,7 @@ object EnceinteTelephone : ConnectionListener {
                 delay(TOUR_MS)
                 val v = _vue.value
                 // Une page restée ouverte derrière un écran éteint ne compte pas.
-                if (!possible || veille.eteint(pageOuverte && Orders.visible.get() > 0, v.enMain, v.joue, SystemClock.elapsedRealtime())) { minuterie = null; eteint(); return@launch }
+                if (!possible || veille.eteint(pages.isNotEmpty() && Orders.visible.get() > 0, v.enMain, v.joue, SystemClock.elapsedRealtime())) { minuterie = null; eteint(); return@launch }
             }
         }
     }
@@ -192,10 +192,11 @@ object EnceinteTelephone : ConnectionListener {
             .setContentTitle(v.titre ?: "Musique")
             .setContentText(v.artiste)
             .setLargeIcon(enceinte.pochette)
-            .setContentIntent(PendingIntent.getActivity(app, 21, Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(MusiqueActivity.ouvre(app))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_TRANSPORT)
-            .setOngoing(v.joue).setShowWhen(false).setOnlyAlertOnce(true)
+            // Toujours « en cours », en pause aussi, et pour ce téléphone seul : une montre la relaierait à chaque pause.
+            .setOngoing(true).setLocalOnly(true).setShowWhen(false).setOnlyAlertOnce(true)
             .addAction(geste(R.drawable.ic_musique_precedent, "Précédent", GestesMusique.PRECEDENT, 22))
             .addAction(if (v.joue) geste(R.drawable.ic_musique_pause, "Pause", GestesMusique.PAUSE, 23) else geste(R.drawable.ic_musique_lecture, "Lecture", GestesMusique.LECTURE, 24))
             .addAction(geste(R.drawable.ic_musique_suivant, "Suivant", GestesMusique.SUIVANT, 25))
@@ -206,7 +207,7 @@ object EnceinteTelephone : ConnectionListener {
     internal fun canal(c: Context) {
         c.getSystemService(NotificationManager::class.java)?.createNotificationChannel(NotificationChannel(CANAL, "Musique sur ce téléphone", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Ce qui joue, et ses boutons, sur l'écran verrouillé."
-            setShowBadge(false)
+            setShowBadge(false); enableVibration(false); setSound(null, null)
         })
     }
 

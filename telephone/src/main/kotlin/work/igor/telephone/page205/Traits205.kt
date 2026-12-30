@@ -96,6 +96,8 @@ object Traits205 {
     val repetitionUn = Trait205("M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3M10.500 10.800 12 9.800v4.800")
     val loupe = Trait205("M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0zM15.5 15.5 21 21")
     val ensuite = Trait205("M4 6h13M4 11h13M4 16h6M17.500 13v7M14 16.500h7")
+    /** Un mix inspiré d'un titre. */
+    val mix = Trait205("M7 8.5c-2 0-3.5 1.6-3.5 3.5s1.5 3.5 3.5 3.5c3.5 0 6.5-7 10-7 2 0 3.5 1.6 3.5 3.5s-1.5 3.5-3.5 3.5c-3.5 0-6.5-7-10-7Z")
     val fleche = Trait205("M4.5 12h15M13.5 6l6 6-6 6")
     val poubelle = Trait205("M4.5 7h15M9.5 7v-2.5h5v2.5M6.5 7l1 13h9l1-13M10.2 11v5M13.8 11v5")
     val vent = Trait205("M3.5 9h10.5a2.5 2.5 0 1 0-2.5-2.5M3.5 13h14.5a2.7 2.7 0 1 1-2.7 2.7M3.5 17h7")

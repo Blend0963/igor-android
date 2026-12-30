@@ -1,5 +1,9 @@
 package work.igor.theme
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -157,15 +161,20 @@ object MasqueCotes {
  */
 @Composable
 fun Modifier.defileEnLigne(etat: ScrollState = rememberScrollState(), opacite: Float = 1f, air: Dp = AIR_DEFILEMENT, fondu: Dp = 24.dp): Modifier = this
+    .masqueCotes(fondu, opacite, air, { etat.value.toFloat() }) { (etat.maxValue - etat.value).toFloat() }
+    // La hauteur ajoutée ne sert qu'au dessin : le doigt, lui, garde les lignes du dessus et du dessous.
+    .padding(vertical = air).horizontalScroll(etat).padding(horizontal = air)
+
+/** La zone élargie de [air] et ses deux fondus ; [avant] et [apres] : ce qui est caché de chaque côté, en pixels. */
+private fun Modifier.masqueCotes(fondu: Dp, opacite: Float, air: Dp, avant: () -> Float, apres: () -> Float): Modifier = this
     .zoneElargie(air)
     .graphicsLayer {
         alpha = opacite
-        compositingStrategy = if (etat.canScrollBackward || etat.canScrollForward) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+        compositingStrategy = if (avant() > 0f || apres() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
     }
     .drawWithContent {
         drawContent()
         val f = fondu.toPx(); val a = kotlin.math.round(air.toPx())
-        val avant = etat.value.toFloat(); val apres = (etat.maxValue - etat.value).toFloat()
         // Au bord exact de la zone, puis en fondu vers l'intérieur : de chaque côté, seulement s'il y a une suite.
         fun cote(debut: Float, sens: Float, cache: Float) {
             if (cache <= 0f) return
@@ -175,10 +184,27 @@ fun Modifier.defileEnLigne(etat: ScrollState = rememberScrollState(), opacite: F
             drawRect(Color.Black.copy(alpha = 1f - t), Offset(minOf(debut, x0), 0f), Size(a, size.height), blendMode = BlendMode.DstIn)
             drawRect(Brush.horizontalGradient(arrets, startX = x0, endX = x1), Offset(minOf(x0, x1), 0f), Size(f, size.height), blendMode = BlendMode.DstIn)
         }
-        cote(0f, 1f, avant); cote(size.width, -1f, apres)
+        cote(0f, 1f, avant()); cote(size.width, -1f, apres())
     }
-    // La hauteur ajoutée ne sert qu'au dessin : le doigt, lui, garde les lignes du dessus et du dessous.
-    .padding(vertical = air).horizontalScroll(etat).padding(horizontal = air)
+
+/** Comme [defileEnLigne], pour de longues rangées : seules les pièces à l'écran existent. [bord] : la place aux deux bouts. */
+@Composable
+fun RangeeSansCouper(
+    modifier: Modifier = Modifier, etat: LazyListState = rememberLazyListState(), bord: PaddingValues = PaddingValues(0.dp), espace: Dp = 0.dp, fondu: Dp = 24.dp,
+    air: Dp = AIR_DEFILEMENT, contenu: LazyListScope.() -> Unit,
+) = LazyRow(
+    modifier.masqueCotes(fondu, 1f, air, { cacheAvant(etat) }) { cacheApres(etat) }.padding(vertical = air), etat,
+    contentPadding = LocalLayoutDirection.current.let { d -> PaddingValues(bord.calculateStartPadding(d) + air, bord.calculateTopPadding(), bord.calculateEndPadding(d) + air, bord.calculateBottomPadding()) },
+    horizontalArrangement = Arrangement.spacedBy(espace), content = contenu,
+)
+
+/** Ce qu'une rangée cache avant son bord, en pixels ; au-delà d'une pièce, seulement « beaucoup ». */
+private fun cacheAvant(l: LazyListState): Float = if (l.firstVisibleItemIndex > 0) BEAUCOUP else l.firstVisibleItemScrollOffset.toFloat()
+private fun cacheApres(l: LazyListState): Float {
+    val i = l.layoutInfo; val d = i.visibleItemsInfo.lastOrNull() ?: return 0f
+    return if (d.index < i.totalItemsCount - 1) BEAUCOUP else (d.offset + d.size + i.afterContentPadding - i.viewportEndOffset).coerceAtLeast(0).toFloat()
+}
+private const val BEAUCOUP = 1e5f
 
 /** Pâlit une pièce entière sans couper son ombre (un `alpha` ordinaire rogne au bord de la pièce). */
 fun Modifier.palit(opacite: Float, air: Dp = AIR_DEFILEMENT): Modifier =

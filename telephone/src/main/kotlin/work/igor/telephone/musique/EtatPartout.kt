@@ -38,7 +38,7 @@ interface VolumeTelephone { val volume: Int; fun lis(); fun pose(v: Int) }
 
 /**
  * Ce téléphone comme enceinte, vu des pages Musique. JONCTION : l'objet `EnceinteTelephone` y répond, branché dans
- * [MusiqueTelephone.enceinteDuTelephone] ; en attendant, aucun geste n'a d'effet.
+ * `MusiqueTelephone.duSite` ; en attendant, aucun geste n'a d'effet.
  */
 interface EnceinteDuTelephone {
     /** Cet appareil a le droit d'être une enceinte. */
@@ -213,15 +213,16 @@ class EtatPartout(
 
     // ── Écouter ──
 
-    suspend fun litSelections() { (client?.selections() as? ReponseMusique.Ok)?.let { selections = it.valeur } }
+    suspend fun litSelections(): Boolean = (client?.selections() as? ReponseMusique.Ok)?.let { selections = it.valeur } != null
     suspend fun joueSelection(e: EtatMusique, s: SelectionVue) {
         if (!avantDeJouer(e)) return
         (client?.joueSelection(s.cle, e.enceinte) as? ReponseMusique.Refus)?.let { dit(e, it) }
     }
-    /** Les radios et les podcasts de la bibliothèque, une fois par ouverture. */
-    suspend fun litRadios(e: EtatMusique) {
-        val c = musique ?: return
-        for (r in listOf(Rayon.Radios, Rayon.Podcasts)) if (e.rayons[r] !is ListeMusique.Elements) (c.bibliotheque(r.type) as? ReponseMusique.Ok)?.let { e.rayons[r] = ListeMusique.Elements(it.valeur) }
+    /** Les radios et les podcasts de la bibliothèque ; ceux déjà lus restent si la relecture échoue. */
+    suspend fun litRadios(e: EtatMusique): Boolean {
+        val c = musique ?: return false; var tout = true
+        for (r in listOf(Rayon.Radios, Rayon.Podcasts)) (c.bibliotheque(r.type) as? ReponseMusique.Ok)?.let { e.rayons[r] = ListeMusique.Elements(it.valeur) } ?: run { tout = false }
+        return tout
     }
 
     suspend fun litPochette(x: EnceintePartout) {
