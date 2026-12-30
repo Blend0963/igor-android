@@ -1,5 +1,6 @@
 package work.igor.telephone.coeur
 
+import work.igor.theme.couleurVivante
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -107,9 +108,9 @@ internal fun Interrupteur(oui: Boolean, modifier: Modifier = Modifier, actif: Bo
 @Composable
 internal fun Puce(t: String, oui: Boolean, modifier: Modifier = Modifier) {
     val forme = RoundedCornerShape(17.dp)
-    Box(modifier.height(34.dp).clip(forme).then(if (oui) Modifier.background(IgorColors.texte) else Modifier.border(1.dp, Teintes.lisere, forme))
+    Box(modifier.height(34.dp).clip(forme).background(couleurVivante(if (oui) IgorColors.texte else IgorColors.texte.copy(alpha = 0f))).then(if (oui) Modifier else Modifier.border(1.dp, Teintes.lisere, forme))
         .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text(t, style = txt.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = if (oui) encreSurClair else IgorColors.pale), maxLines = 1)
+        Text(t, style = txt.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = couleurVivante(if (oui) encreSurClair else IgorColors.pale)), maxLines = 1)
     }
 }
 

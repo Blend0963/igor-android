@@ -1,5 +1,10 @@
 package work.igor.explorer.ecrans.bloc
 
+import work.igor.theme.partGlissante
+import work.igor.theme.couleurVivante
+import work.igor.theme.placeDeChoix
+import work.igor.theme.PlacesChoix
+import work.igor.theme.MatiereGlissante
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -202,15 +207,17 @@ internal fun BasculeBloc(allume: Boolean, petite: Boolean = false) {
 /** Le choix exclusif dans une gorge (« Quartier · Ville · Pays · La Terre »). */
 @Composable
 internal fun Segments(noms: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) =
-    Row(modifier.fillMaxWidth().height(39.dp).creuxBloc(19.dp).padding(3.dp)) {
-        noms.forEachIndexed { i, n ->
+    Box(modifier.fillMaxWidth().height(39.dp).creuxBloc(19.dp).padding(3.dp)) {
+        val places = remember { PlacesChoix() }
+        MatiereGlissante(places, choisi, noms.size, Modifier.poseBloc(16.dp, Color(0xFF424242), Color(0xFF303030)))
+        Row(Modifier.fillMaxWidth()) { noms.forEachIndexed { i, n ->
             val la = i == choisi
             Box(
-                Modifier.weight(1f).height(33.dp).then(if (la) Modifier.poseBloc(16.dp, Color(0xFF424242), Color(0xFF303030)) else Modifier.clip(RoundedCornerShape(16.dp)))
+                Modifier.weight(1f).placeDeChoix(places, i).height(33.dp).clip(RoundedCornerShape(16.dp))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab) { onChoix(i) },
                 contentAlignment = Alignment.Center,
-            ) { Texte(n, if (la) Color.White else DOUX, 14.sp, poids = FontWeight.Medium, lignes = 1) }
-        }
+            ) { Texte(n, couleurVivante(if (la) Color.White else DOUX), 14.sp, poids = FontWeight.Medium, lignes = 1) }
+        } }
     }
 
 private val COURBE_PASTILLE = androidx.compose.animation.core.CubicBezierEasing(.25f, 1.15f, .35f, 1f)
@@ -237,7 +244,13 @@ internal fun BarreHauteurs(noms: List<String>, choisi: Int, modifier: Modifier =
 /** Une pilule (« Transports », « Éviter les péages ») ; [couleur] : celle de ce qu'elle a choisi, null si elle ne l'est pas. */
 @Composable
 internal fun Pilule(texte: String, picto: String?, couleur: Color? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val matiere = if (couleur == null) Modifier.poseBloc(19.dp, Color(0xFF383838), Color(0xFF2B2B2B)) else Modifier
+    // Le choix s'allume et s'éteint en fondu : sa couleur monte sur le relief ordinaire.
+    val part = partGlissante(if (couleur != null) 1f else 0f).value
+    val derniere = remember { arrayOf(couleur) }; if (couleur != null) derniere[0] = couleur
+    val teinte = derniere[0]
+    val matiere = if (teinte != null && part > 0f && part < 1f) Modifier.poseBloc(19.dp, Color(0xFF383838), Color(0xFF2B2B2B))
+        .drawBehind { drawRect(degradeEnBiais(145f, listOf(teinte.copy(alpha = .5f * part), teinte.copy(alpha = .26f * part)))) }
+    else if (couleur == null) Modifier.poseBloc(19.dp, Color(0xFF383838), Color(0xFF2B2B2B)) else Modifier
         .drawBehind { ombres(19.dp, 1f, Ombre(3f, 3f, 8f, Color(0x66000000))) }.clip(RoundedCornerShape(19.dp))
         .drawBehind { drawRect(degradeEnBiais(145f, listOf(couleur.copy(alpha = .5f), couleur.copy(alpha = .26f)))) }
     Row(

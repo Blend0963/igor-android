@@ -1,5 +1,6 @@
 package work.igor.telephone.page205.musique
 
+import work.igor.theme.couleurVivante
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
@@ -147,7 +148,7 @@ private fun BoxScope.Tete(x: Partout, page: PageMusiqueTel, onglets: List<PageMu
             onglets.forEach { v ->
                 val ici = v == page
                 Box(Modifier.height(48.c).semantics { selected = ici }.clickable(null, AppuiIgor, role = Role.Tab) { x.va(v) }, contentAlignment = Alignment.Center) {
-                    Text(v.nom, style = lettres(19f, if (ici) Color.White else Color(0xB3FFFFFF), if (ici) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
+                    Text(v.nom, style = lettres(19f, couleurVivante(if (ici) Color.White else Color(0xB3FFFFFF)), if (ici) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
                 }
             }
         }

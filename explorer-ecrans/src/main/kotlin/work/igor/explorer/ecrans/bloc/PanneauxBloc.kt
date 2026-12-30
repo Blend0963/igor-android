@@ -1,5 +1,6 @@
 package work.igor.explorer.ecrans.bloc
 
+import work.igor.theme.couleurVivante
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -116,7 +117,7 @@ private fun Sortie(etat: ExplorerEtat, mot: String, modifier: Modifier = Modifie
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TuileBloc(nom: String, picto: String, modifier: Modifier = Modifier, choisie: Boolean = false, long: (() -> Unit)? = null, onClick: () -> Unit) =
-    Column(modifier.height(58.dp).then(if (choisie) Modifier.poseBloc(17.dp, Color(0xFF5A5A5A), Color(0xFF424242)) else Modifier.poseBloc(17.dp))
+    Column(modifier.height(58.dp).poseBloc(17.dp, couleurVivante(if (choisie) Color(0xFF5A5A5A) else Color(0xFF343434)), couleurVivante(if (choisie) Color(0xFF424242) else Color(0xFF292929)))
         .combinedClickable(role = Role.Button, onLongClick = long, onClick = onClick).semantics { selected = choisie },
         Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Trait(picto, CLAIR, 20.dp)

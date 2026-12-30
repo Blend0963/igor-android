@@ -1,5 +1,6 @@
 package work.igor.telephone.page205
 
+import work.igor.theme.couleurVivante
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
@@ -210,7 +211,7 @@ private fun BoxScope.Tete(g: Gestes) {
             listOf(VueMusique.Lecture, VueMusique.Bibliotheque).forEach { v ->
                 val ici = (e.vue == VueMusique.Lecture) == (v == VueMusique.Lecture)
                 Box(Modifier.height(48.c).semantics { selected = ici }.clickable(null, AppuiIgor, role = Role.Tab) { e.montre(v) }, contentAlignment = Alignment.Center) {
-                    Text(v.nom, style = lettres(20f, if (ici) Color.White else Color(0xB3FFFFFF), if (ici) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
+                    Text(v.nom, style = lettres(20f, couleurVivante(if (ici) Color.White else Color(0xB3FFFFFF)), if (ici) FontWeight.Medium else FontWeight.Normal), maxLines = 1)
                 }
             }
         }

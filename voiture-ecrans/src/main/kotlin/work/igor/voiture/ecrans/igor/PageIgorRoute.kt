@@ -1,5 +1,10 @@
 package work.igor.voiture.ecrans.igor
 
+import work.igor.theme.couleurVivante
+import androidx.compose.runtime.remember
+import work.igor.theme.placeDeChoix
+import work.igor.theme.PlacesChoix
+import work.igor.theme.MatiereGlissante
 import work.igor.voiture.ecrans.relief
 import work.igor.theme.creux
 import work.igor.theme.verre
@@ -103,16 +108,20 @@ internal fun Segments(noms: List<String>, choisi: Int, onChoix: (Int) -> Unit) {
     // Croquis 175 : la gorge du sélecteur est un creux (46 de haut, au milieu de la cible), le choix une pastille en relief.
     Box(Modifier.height(CIBLE), contentAlignment = Alignment.Center) {
       Box(Modifier.matchParentSize().padding(vertical = 7.dp).creux(11.dp))
-      Row(Modifier.fillMaxHeight().padding(horizontal = 3.dp)) {
+      val places = remember { PlacesChoix() }
+      Box(Modifier.fillMaxHeight().padding(horizontal = 3.dp)) {
+       Box(Modifier.matchParentSize().padding(vertical = 10.dp)) { MatiereGlissante(places, choisi, noms.size, Modifier.relief(9.dp)) }
+       Row(Modifier.fillMaxHeight()) {
         for ((i, n) in noms.withIndex()) {
             val on = i == choisi
-            Box(Modifier.fillMaxHeight().cible(n) { onChoix(i) }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.placeDeChoix(places, i).fillMaxHeight().cible(n) { onChoix(i) }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.fillMaxHeight().then(if (on) Modifier.relief(9.dp) else Modifier).padding(horizontal = 12.dp),
+                    Modifier.fillMaxHeight().padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,
-                ) { Texte(n, 14, if (on) Couleurs.texte else Couleurs.pale, if (on) FontWeight.Medium else FontWeight.Normal, lignes = 1) }
+                ) { Texte(n, 14, couleurVivante(if (on) Couleurs.texte else Couleurs.pale), if (on) FontWeight.Medium else FontWeight.Normal, lignes = 1) }
             }
         }
+       }
       }
     }
 }

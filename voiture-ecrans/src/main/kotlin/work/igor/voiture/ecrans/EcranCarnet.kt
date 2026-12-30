@@ -1,5 +1,10 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.couleurVivante
+import androidx.compose.runtime.remember
+import work.igor.theme.placeDeChoix
+import work.igor.theme.PlacesChoix
+import work.igor.theme.MatiereGlissante
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,11 +69,13 @@ private fun Haut(v: Vue, c: CarnetVu?, plein: Boolean) {
                 ligneKm(c)?.let { Mot(it, 14f, if (c.recalageEnAttente != null) Tons.or else Tons.gris) }
             }
         } else Spacer(Modifier.weight(1f))
-        Row(Modifier.gorge(28.dp).padding(4.dp)) {
-            for ((nom, vus) in listOf("Entretien" to false, "Trajets" to true)) {
+        val places = remember { PlacesChoix() }
+        Box(Modifier.gorge(28.dp).padding(4.dp)) {
+            MatiereGlissante(places, if (v.etat.carnetTrajets) 1 else 0, 2, Modifier.plaquette(23.dp))
+            Row { for ((nom, vus) in listOf("Entretien" to false, "Trajets" to true)) {
                 val la = v.etat.carnetTrajets == vus
-                Pilule(nom, Modifier.height(46.dp).then(if (la) Modifier.plaquette(23.dp) else Modifier).touche(nom) { v.etat.carnetTrajets = vus }, couleur = if (la) Color.White else Color(0xFFAAA49A))
-            }
+                Pilule(nom, Modifier.placeDeChoix(places, if (vus) 1 else 0).height(46.dp).touche(nom) { v.etat.carnetTrajets = vus }, couleur = couleurVivante(if (la) Color.White else Color(0xFFAAA49A)))
+            } }
         }
         if (plein) Pilule("Plein fait", Modifier.height(58.dp).teinte(Tons.vert, 29.dp).touche("Plein fait") {
             if (c?.plein == true) v.etat.ouvrePlein(v.voiture, c.km, v.reglages.dernierPrixLitre) else v.geste(GesteAutoradio.Carnet(GesteCarnet.Plein))

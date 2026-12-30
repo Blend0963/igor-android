@@ -1,5 +1,9 @@
 package work.igor.voiture.ecrans.musique
 
+import work.igor.theme.couleurVivante
+import work.igor.theme.placeDeChoix
+import work.igor.theme.PlacesChoix
+import work.igor.theme.MatiereGlissante
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -166,15 +170,18 @@ private fun BoxScope.Haut(e: EtatMusique, horsLigne: Boolean, onFerme: () -> Uni
             }
             return@Row
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            for (v in VueMusique.entries) {
+        val places = remember { PlacesChoix() }
+        Box {
+            // Le trait violet glisse d'un mot à l'autre.
+            MatiereGlissante(places, if (e.enceintes) -1 else VueMusique.entries.indexOf(e.vue), VueMusique.entries.size, Modifier.drawBehind {
+                val l = 26.dp.toPx(); val h = 4.dp.toPx(); drawRoundRect(VIOLET_CLAIR, Offset((size.width - l) / 2, size.height - 12.dp.toPx()), Size(l, h), CornerRadius(h / 2))
+            })
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) { for (v in VueMusique.entries) {
                 val ici = v == e.vue && !e.enceintes
                 Box(
-                    Modifier.height(66.dp).semantics { selected = ici }.touche(v.nom) { e.montre(v) }.drawBehind {
-                        if (ici) { val l = 26.dp.toPx(); val h = 4.dp.toPx(); drawRoundRect(VIOLET_CLAIR, Offset((size.width - l) / 2, size.height - 12.dp.toPx()), Size(l, h), CornerRadius(h / 2)) }
-                    }.padding(horizontal = 12.dp), Alignment.Center,
-                ) { Mot(v.nom, 25f, if (ici) Color(0xFFF4EFE6) else Color(0xFF8F897F)) }
-            }
+                    Modifier.placeDeChoix(places, v.ordinal).height(66.dp).semantics { selected = ici }.touche(v.nom) { e.montre(v) }.padding(horizontal = 12.dp), Alignment.Center,
+                ) { Mot(v.nom, 25f, couleurVivante(if (ici) Color(0xFFF4EFE6) else Color(0xFF8F897F))) }
+            } }
         }
         Rond("Rechercher", Trait.Loupe, 66.dp, 30.dp) { e.ouvreRecherche() }
     }
@@ -266,11 +273,13 @@ private fun BoxScope.Bibliotheque(e: EtatMusique, client: ClientMusique?, g: Ges
 
 /** Un mot parmi quelques-uns ; celui choisi est en creux. */
 @Composable
-private fun <T> Choix(mots: List<T>, choisi: T, nom: (T) -> String, modifier: Modifier, onChoisit: (T) -> Unit) = Row(modifier, Arrangement.spacedBy(14.dp)) {
-    for (x in mots) {
+private fun <T> Choix(mots: List<T>, choisi: T, nom: (T) -> String, modifier: Modifier, onChoisit: (T) -> Unit) = Box(modifier) {
+    val places = remember { PlacesChoix() }
+    MatiereGlissante(places, mots.indexOf(choisi), mots.size, Modifier.creux(30.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { for ((i, x) in mots.withIndex()) {
         val ici = x == choisi
-        Box(Modifier.height(60.dp).then(if (ici) Modifier.creux(30.dp) else Modifier).semantics { selected = ici }.touche(nom(x)) { onChoisit(x) }.padding(horizontal = 26.dp), Alignment.Center) { Mot(nom(x), 22f, if (ici) Color(0xFFF4EFE6) else Tons.gris) }
-    }
+        Box(Modifier.placeDeChoix(places, i).height(60.dp).semantics { selected = ici }.touche(nom(x)) { onChoisit(x) }.padding(horizontal = 26.dp), Alignment.Center) { Mot(nom(x), 22f, couleurVivante(if (ici) Color(0xFFF4EFE6) else Tons.gris)) }
+    } }
 }
 
 // ── Radios ──

@@ -1,5 +1,10 @@
 package work.igor.telephone.page205.homelab
 
+import work.igor.theme.partGlissante
+import work.igor.theme.couleurVivante
+import work.igor.theme.placeDeChoix
+import work.igor.theme.PlacesChoix
+import work.igor.theme.MatiereGlissante
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -88,12 +93,16 @@ internal fun BoutonLab(texte: String, modifier: Modifier = Modifier, clair: Bool
 
 /** Le choix d'un onglet : chacun à la largeur de son mot, le choisi en ivoire. */
 @Composable
-internal fun OngletsLab(choix: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) = Row(modifier.creux(((CIBLE + 10) / 2).u).padding(5.u)) {
-    choix.forEachIndexed { i, t ->
-        Box(
-            Modifier.weight(t.length + 3.2f).height(CIBLE.u).then(if (i == choisi) Modifier.plein((CIBLE / 2).u, ivoire, Color(0x59000000)) else Modifier).clip(RoundedCornerShape((CIBLE / 2).u))
-                .semantics { selected = i == choisi }.clickable(role = Role.Tab) { onChoix(i) }, contentAlignment = Alignment.Center,
-        ) { Text(t, style = mots(22, if (i == choisi) encre else Tons.gris, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Clip, softWrap = false) }
+internal fun OngletsLab(choix: List<String>, choisi: Int, modifier: Modifier = Modifier, onChoix: (Int) -> Unit) = Box(modifier.creux(((CIBLE + 10) / 2).u).padding(5.u)) {
+    val places = remember { PlacesChoix() }
+    MatiereGlissante(places, choisi, choix.size, Modifier.plein((CIBLE / 2).u, ivoire, Color(0x59000000)))
+    Row(Modifier.fillMaxWidth()) {
+        choix.forEachIndexed { i, t ->
+            Box(
+                Modifier.weight(t.length + 3.2f).placeDeChoix(places, i).height(CIBLE.u).clip(RoundedCornerShape((CIBLE / 2).u))
+                    .semantics { selected = i == choisi }.clickable(role = Role.Tab) { onChoix(i) }, contentAlignment = Alignment.Center,
+            ) { Text(t, style = mots(22, couleurVivante(if (i == choisi) encre else Tons.gris), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Clip, softWrap = false) }
+        }
     }
 }
 
@@ -109,8 +118,13 @@ internal fun Modifier.defileDeCote(e: ScrollState, fondu: Dp = 28.dp): Modifier 
 @Composable
 internal fun ChoixLab(choix: List<String>, choisi: Int, onChoix: (Int) -> Unit) = Row(Modifier.fillMaxWidth().defileDeCote(rememberScrollState()).padding(vertical = 6.u), horizontalArrangement = Arrangement.spacedBy(12.u)) {
     choix.forEachIndexed { i, t ->
-        Box(Modifier.height(CIBLE.u).then(if (i == choisi) Modifier.plein((CIBLE / 2).u, ivoire, Color(0x59000000)) else Modifier.creux((CIBLE / 2).u)).clip(RoundedCornerShape((CIBLE / 2).u)).semantics { selected = i == choisi }.clickable(role = Role.Tab) { onChoix(i) }.padding(horizontal = 28.u), contentAlignment = Alignment.Center) {
-            Text(t, style = mots(23, if (i == choisi) encre else Tons.gris, FontWeight.Medium), maxLines = 1)
+        // Chaque choix a son creux : l'ivoire s'y allume en fondu, il ne passe pas d'un creux à l'autre.
+        val part = partGlissante(if (i == choisi) 1f else 0f).value
+        Box(Modifier.height(CIBLE.u).then(if (part < 1f) Modifier.creux((CIBLE / 2).u) else Modifier)) {
+            if (part > 0f) Box(Modifier.matchParentSize().alpha(part).plein((CIBLE / 2).u, ivoire, Color(0x59000000)))
+            Box(Modifier.height(CIBLE.u).clip(RoundedCornerShape((CIBLE / 2).u)).semantics { selected = i == choisi }.clickable(role = Role.Tab) { onChoix(i) }.padding(horizontal = 28.u), contentAlignment = Alignment.Center) {
+                Text(t, style = mots(23, couleurVivante(if (i == choisi) encre else Tons.gris), FontWeight.Medium), maxLines = 1)
+            }
         }
     }
 }

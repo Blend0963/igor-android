@@ -1,5 +1,8 @@
 package work.igor.explorer.ecrans.sport.appli
 
+import work.igor.theme.placeDeChoix
+import work.igor.theme.PlacesChoix
+import work.igor.theme.MatiereGlissante
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -181,18 +184,24 @@ fun AppliIgorSport(
 /** Les cinq onglets du bas (croquis 207) : une plaque de nuit ; l'onglet choisi en orange, sous son trait qui luit. */
 @Composable
 fun BarreOnglets(choisi: OngletSport, onOnglet: (OngletSport) -> Unit) {
-    Row(Modifier.fillMaxWidth().drawBehind { ombreBoite(Color(0x99080C16), 0f, -8.dp.toPx(), 22.dp.toPx(), 0f, 0f) }
+    val places = remember { PlacesChoix() }
+    Box(Modifier.fillMaxWidth().drawBehind { ombreBoite(Color(0x99080C16), 0f, -8.dp.toPx(), 22.dp.toPx(), 0f, 0f) }
         .background(Brush.verticalGradient(listOf(Color(0xFF1C273D), Color(0xFF131A2A)))).windowInsetsPadding(WindowInsets.navigationBars).height(70.dp)) {
+        // Le trait qui luit glisse d'un onglet à l'autre.
+        MatiereGlissante(places, choisi.ordinal, OngletSport.entries.size) {
+            Box(Modifier.align(Alignment.TopCenter).size(28.dp, 3.dp).drawBehind { ombreBoite(TenueSport.orange, 0f, 0f, 12.dp.toPx(), 0f, 2.dp.toPx()) }.clip(RoundedCornerShape(2.dp)).background(TenueSport.orange))
+        }
+        Row(Modifier.fillMaxWidth()) {
         for (o in OngletSport.entries) {
             val oui = o == choisi
             val c by animateColorAsState(if (oui) TenueSport.orange else TenueSport.sourd, tween(250), label = "onglet")
-            Box(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { onOnglet(o) }.semantics { selected = oui }, contentAlignment = Alignment.Center) {
-                if (oui) Box(Modifier.align(Alignment.TopCenter).size(28.dp, 3.dp).drawBehind { ombreBoite(TenueSport.orange, 0f, 0f, 12.dp.toPx(), 0f, 2.dp.toPx()) }.clip(RoundedCornerShape(2.dp)).background(TenueSport.orange))
+            Box(Modifier.weight(1f).placeDeChoix(places, o.ordinal).fillMaxHeight().clickable(role = Role.Tab) { onOnglet(o) }.semantics { selected = oui }, contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     PictoSport(when (o) { OngletSport.ACCUEIL -> "maison"; OngletSport.SEANCES -> "recents"; else -> o.picto }, c, 20.dp)
                     TitreSport(o.titre, c, 12.5.sp, lignes = 1, espace = 0.01.em)
                 }
             }
+        }
         }
     }
 }

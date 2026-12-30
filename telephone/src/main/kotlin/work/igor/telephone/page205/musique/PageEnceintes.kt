@@ -1,5 +1,9 @@
 package work.igor.telephone.page205.musique
 
+import work.igor.theme.couleurVivante
+import work.igor.theme.placeDeChoix
+import work.igor.theme.PlacesChoix
+import work.igor.theme.MatiereGlissante
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
@@ -184,13 +188,15 @@ private fun Lieu(x: Partout, a: EnceintePartout, ici: Boolean, vise: Boolean, mo
 private fun Modes(x: Partout) = Column(Modifier.fillMaxWidth().padding(bottom = 14.c), horizontalAlignment = Alignment.CenterHorizontally) {
     val p = x.p
     if (p.ensemble) Text("Décalage possible hors de la maison", style = lettres(14.5f, Tons.pale), modifier = Modifier.padding(bottom = 10.c))
-    Row(Modifier.creux(28.c).padding(4.c)) {
-        listOf(false to "Déplacer", true to "Écouter ensemble").forEach { (v, mot) ->
+    val places = remember { PlacesChoix() }
+    Box(Modifier.creux(28.c).padding(4.c)) {
+        MatiereGlissante(places, if (p.ensemble) 1 else 0, 2, Modifier.plein(24.c, PLEIN, LUEUR))
+        Row { listOf(false to "Déplacer", true to "Écouter ensemble").forEachIndexed { i, (v, mot) ->
             val ici = p.ensemble == v
-            Box(Modifier.height(48.c).then(if (ici) Modifier.plein(24.c, PLEIN, LUEUR) else Modifier).semantics { selected = ici }.clickable(null, AppuiIgor, role = Role.Tab) { p.ensemble = v }.padding(horizontal = 22.c), contentAlignment = Alignment.Center) {
-                Text(mot, style = lettres(16f, if (ici) ENCRE else Tons.pale), maxLines = 1)
+            Box(Modifier.placeDeChoix(places, i).height(48.c).semantics { selected = ici }.clickable(null, AppuiIgor, role = Role.Tab) { p.ensemble = v }.padding(horizontal = 22.c), contentAlignment = Alignment.Center) {
+                Text(mot, style = lettres(16f, couleurVivante(if (ici) ENCRE else Tons.pale)), maxLines = 1)
             }
-        }
+        } }
     }
 }
 

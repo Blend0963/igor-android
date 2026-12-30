@@ -1,5 +1,9 @@
 package work.igor.voiture.ecrans
 
+import work.igor.theme.couleurVivante
+import work.igor.theme.placeDeChoix
+import work.igor.theme.PlacesChoix
+import work.igor.theme.MatiereGlissante
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -135,14 +139,16 @@ private fun BoutonTunnel(v: Vue) = Row(
 
 @Composable
 private fun BarreOnglets(v: Vue) {
-    Row(Modifier.gorge(24.dp).padding(4.dp)) {
-        for (o in Onglet.entries) {
+    val places = remember { PlacesChoix() }
+    Box(Modifier.gorge(24.dp).padding(4.dp)) {
+        MatiereGlissante(places, if (v.etat.plus) -1 else v.etat.onglet.ordinal, Onglet.entries.size, Modifier.plaquette(20.dp))
+        Row { for (o in Onglet.entries) {
             val choisi = v.etat.onglet == o && !v.etat.plus
             Box(
-                Modifier.then(if (choisi) Modifier.plaquette(20.dp) else Modifier).touche(o.nom) { v.etat.va(o) }.height(40.dp).padding(horizontal = 19.dp),
+                Modifier.placeDeChoix(places, o.ordinal).touche(o.nom) { v.etat.va(o) }.height(40.dp).padding(horizontal = 19.dp),
                 contentAlignment = Alignment.Center,
-            ) { Mot(o.nom, 17f, if (choisi) Color.White else GRIS_ONGLET, FontWeight.Medium) }
-        }
+            ) { Mot(o.nom, 17f, couleurVivante(if (choisi) Color.White else GRIS_ONGLET), FontWeight.Medium) }
+        } }
     }
 }
 
