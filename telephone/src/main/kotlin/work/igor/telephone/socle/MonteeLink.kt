@@ -22,6 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import work.igor.commun.LinkStatus
@@ -66,6 +69,10 @@ object MonteeLink : ConnectionListener {
 
     /** L'autoradio du même propriétaire est en ligne (dit par le site), pour le guidage (croquis 144). */
     val autoradioVu: Boolean get() = autoradio
+
+    private val _enVoiture = MutableStateFlow(false)
+    /** Le téléphone est sur le socle d'une voiture en marche, ou dont l'autoradio est en ligne. */
+    val enVoiture: StateFlow<Boolean> = _enVoiture.asStateFlow()
 
     /** Le site dit si l'autoradio du même propriétaire est en ligne (un site ancien ne le dit jamais). */
     fun autoradioEnLigne(v: Boolean) = principal { if (autoradio != v) { autoradio = v; change() } }
@@ -125,6 +132,7 @@ object MonteeLink : ConnectionListener {
         scope?.cancel(); scope = null
         c?.let { runCatching { it.unregisterReceiver(recepteur) }; efface(it) }
         marche = false; autoradio = false
+        _enVoiture.value = false
     }
 
     private val recepteur = object : BroadcastReceiver() {
@@ -148,6 +156,7 @@ object MonteeLink : ConnectionListener {
     private fun change() {
         val c = app ?: return
         if (scope == null) return
+        _enVoiture.value = surSocle && (marche || autoradio)
         val e = EntreesMontee(
             voulu = voulu(c), surSocle = surSocle, voitureEnMarche = marche, autoradioEnLigne = autoradio,
             bluetooth = bluetoothAllume(c), connecte = connecte, liaison = Liaison.etat(c) == Liaison.Etat.Prete,

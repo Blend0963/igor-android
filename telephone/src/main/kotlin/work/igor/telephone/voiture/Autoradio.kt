@@ -40,6 +40,7 @@ import work.igor.telephone.Site
 import work.igor.telephone.Store
 import work.igor.telephone.actions.LigneIgor
 import work.igor.telephone.actions.RemotePhone
+import work.igor.telephone.musique.EnceinteAppareil
 import work.igor.telephone.position.LocationAccess
 import work.igor.voiture.EtatVoiture
 import work.igor.voiture.Memoire
@@ -169,7 +170,7 @@ object Autoradio {
     /** La musique qui joue sur l'autoradio même (accès aux notifications d'Igor sur l'autoradio). */
     private val musique by lazy { MusiqueLocale(app, enceinte) { v -> _reglages.update { it.copy(musiqueLocale = v) } } }
     /** L'enceinte « Autoradio » de Music Assistant : le son vient du site, sans application de musique. */
-    private val enceinte: EnceinteAutoradio by lazy { EnceinteAutoradio(app, { client() }, portee) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
+    private val enceinte: EnceinteAppareil by lazy { EnceinteAppareil(app, { client() }, portee) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
     /** Le tunnel vers la maison ; quitté, l'enceinte se tait (le site est hors ligne). */
     private val tunnel by lazy { TunnelAutoradio(app, portee, Voiture.journal::note) { portee.launch { ecouteMusique() } } }
 

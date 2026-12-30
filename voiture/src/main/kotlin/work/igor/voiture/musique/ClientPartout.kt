@@ -49,9 +49,9 @@ data class SelectionVue(val cle: String, val titre: String, val sous: String?, v
 /** La musique partout (`/site/app/musique/partout…`), par la porte signée. Jamais d'exception : un échec est un [ReponseMusique.Refus]. */
 class ClientPartout(private val porte: () -> Porte?) {
     suspend fun vue(): ReponseMusique<VuePartout> = demande("GET", BASE, null, ::vue)
-    /** [vers] et [de] : un [EnceintePartout.cle] ; [de] omis : là où joue la musique. Rend le lecteur d'arrivée. */
-    suspend fun deplace(vers: String, de: String? = null): ReponseMusique<String?> =
-        envoie("deplacer", buildMap { put("vers", JsonPrimitive(vers)); de?.let { put("de", JsonPrimitive(it)) } }) { it.mot("lecteur") }
+    /** [vers] et [de] : un [EnceintePartout.cle] ; [de] omis : là où joue la musique ; [lecture] vrai : elle repart, même en pause. Rend le lecteur d'arrivée. */
+    suspend fun deplace(vers: String, de: String? = null, lecture: Boolean? = null): ReponseMusique<String?> =
+        envoie("deplacer", buildMap { put("vers", JsonPrimitive(vers)); de?.let { put("de", JsonPrimitive(it)) }; lecture?.let { put("lecture", JsonPrimitive(it)) } }) { it.mot("lecteur") }
     suspend fun file(lecteur: String): ReponseMusique<FileVue> = demande("GET", "$BASE/file?lecteur=${enc(lecteur)}", null) { o ->
         FileVue((o["courant"] as? JsonObject)?.let(ClientMusique::element), elements(o["elements"]), o.nombre("total")?.toInt() ?: 0, o.vrai("modifiable"))
     }
