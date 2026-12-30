@@ -59,6 +59,8 @@ enum class Trait(trace: String) {
     RepeteUn("M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3M10.500 10.800 12 9.800v4.800"),
     Coeur("M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7.300A4.300 4.300 0 0 1 20 9.500C20 15 12 20 12 20z"),
     Ensuite("M4 6h13M4 11h13M4 16h6M17.500 13v7M14 16.500h7"),
+    /** Un mix inspiré d'un titre. */
+    Mix("M7 8.5c-2 0-3.5 1.6-3.5 3.5s1.5 3.5 3.5 3.5c3.5 0 6.5-7 10-7 2 0 3.5 1.6 3.5 3.5s-1.5 3.5-3.5 3.5c-3.5 0-6.5-7-10-7Z"),
     Moins("M5 12h14"), Ajoute("M5 12h14M12 5v14"),
     /** Les enceintes d'Igor. */
     Mobile("M7 3h10v18H7zM11 18h2"), Voiture("M4 16v-4l2-5h12l2 5v4zM4 12h16M6 16v2.500M18 16v2.500"),

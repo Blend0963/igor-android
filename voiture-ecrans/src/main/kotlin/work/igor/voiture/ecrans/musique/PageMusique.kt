@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,7 +55,7 @@ import work.igor.theme.ListeSansCouper
 import work.igor.theme.animationsReduites
 import work.igor.theme.clavier.ClavierIgor
 import work.igor.theme.creux
-import work.igor.theme.defileEnLigne
+import work.igor.theme.RangeeSansCouper
 import work.igor.theme.fonduBas
 import work.igor.voiture.ecrans.AuTrait
 import work.igor.voiture.ecrans.CotesAnciennes
@@ -76,7 +78,7 @@ private const val RELECTURE_MS = 3_000L
 private const val AVIS_MS = 4_000L
 
 /** Ce que les vues font faire à Igor. */
-internal class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val favori: () -> Unit, val son: () -> Unit, val station: (ElementMusique) -> Unit, val joue: (ElementMusique) -> Unit, val lit: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit, val suite: () -> Unit)
+internal class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val favori: () -> Unit, val son: () -> Unit, val station: (ElementMusique) -> Unit, val joue: (ElementMusique) -> Unit, val lit: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val mix: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit, val suite: () -> Unit)
 
 /**
  * La page Musique de l'autoradio (croquis 238) : la musique de la maison, jouée ici même. Quatre vues, une chose à la fois : ce
@@ -100,7 +102,7 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
     LaunchedEffect(e.avis) { if (e.avis != null) { delay(AVIS_MS); e.avis = null } }
     val g = GestesMusique(
         { k -> fais { e.commande(it, k) } }, { s -> fais { e.va(it, s, horloge) } }, { fais { e.favori(it) } }, { fais { e.retablitSon(it) } }, { x -> fais { e.station(it, x) } },
-        { x -> if (ReglesMusique.sOuvre(x)) e.ouvre(x) else fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x, ModeJouer.Ensuite) } }, { x, h -> fais { e.ecoute(it, x, h) } }, { fais { e.litSuite(it) } },
+        { x -> if (ReglesMusique.sOuvre(x)) e.ouvre(x) else fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x, ModeJouer.Ensuite) } }, { x -> fais { e.mix(it, x) } }, { x, h -> fais { e.ecoute(it, x, h) } }, { fais { e.litSuite(it) } },
     )
     val reduites = animationsReduites()
     val teinte by animateColorAsState(e.teinte ?: Color.Transparent, tween(if (reduites) 0 else 800), label = "lueur")
@@ -205,10 +207,17 @@ private fun Lecture(e: EtatMusique, maintenant: Long, g: GestesMusique) {
                 Rond(when (rep) { Repetition.Non -> "Répéter la file"; Repetition.Tout -> "Répéter ce titre"; Repetition.Un -> "Arrêter la répétition" }, if (rep == Repetition.Un) Trait.RepeteUn else Trait.Repete, 66.dp, 31.dp, nu = true, allume = rep != Repetition.Non) { g.commande(CommandeLecteur.Repetition) }
             }
             // Où joue la musique (croquis 239) : ici, sur l'autoradio ; le toucher montre les autres enceintes.
-            Row(Modifier.height(66.dp).relief(33.dp).touche("Enceintes") { e.enceintes = true }.padding(horizontal = 28.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { AuTrait(Trait.Voiture, Tons.texte, 27.dp); Mot("Autoradio", 22f) }
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Pilule("Autoradio", Trait.Voiture, "Enceintes") { e.enceintes = true }
+                e.aMixer?.let { x -> Pilule("Mix", Trait.Mix, "Mix : ${x.nom}") { g.mix(x) } }
+            }
         }
     }
 }
+
+@Composable
+private fun Pilule(mot: String, t: Trait, nom: String, onClick: () -> Unit) =
+    Row(Modifier.height(66.dp).relief(33.dp).touche(nom, onClick = onClick).padding(horizontal = 28.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { AuTrait(t, Tons.texte, 27.dp); Mot(mot, 22f) }
 
 /** Où en est le morceau. Une radio n'a pas de durée : « en direct ». */
 @Composable
@@ -281,9 +290,8 @@ private fun BoxScope.Radios(e: EtatMusique, client: ClientMusique?, g: GestesMus
 private fun Rangee(e: EtatMusique, client: ClientMusique?, liste: ListeMusique, cote: Int, genre: Boolean, modifier: Modifier, vide: String, g: GestesMusique) {
     val l = (liste as? ListeMusique.Elements)?.elements
     if (l.isNullOrEmpty()) { Mot(when (liste) { is ListeMusique.Refus -> liste.phrase; ListeMusique.EnCours -> "Chargement"; else -> vide }, 24f, if (liste is ListeMusique.Refus) Tons.or else Tons.gris, modifier = modifier.padding(start = 90.dp, top = 40.dp)); return }
-    val etat = rememberScrollState()
-    Row(modifier.fillMaxWidth().defileEnLigne(etat, fondu = 110.dp).padding(horizontal = 64.dp), Arrangement.spacedBy(if (genre) 30.dp else 34.dp)) {
-        for (x in l) key(x.uri) { CarteMusique(e, client, x, cote.dp, genre, { g.joue(x) }, { g.ensuite(x) }, if (x.type == TypeMusique.Radio && (e.recherche || e.estFavorite(x))) ({ g.station(x) }) else null) }
+    RangeeSansCouper(modifier.fillMaxWidth(), bord = PaddingValues(horizontal = 64.dp), espace = if (genre) 30.dp else 34.dp, fondu = 110.dp) {
+        items(l) { x -> CarteMusique(e, client, x, cote.dp, genre, { g.joue(x) }, { g.ensuite(x) }, if (x.type == TypeMusique.Radio && (e.recherche || e.estFavorite(x))) ({ g.station(x) }) else null) }
     }
 }
 
@@ -308,7 +316,7 @@ private fun Contenu(e: EtatMusique, client: ClientMusique?, x: ElementMusique, g
             else {
                 val etat = rememberLazyListState()
                 ListeSansCouper(Modifier.fillMaxWidth().weight(1f).fonduBas(64.dp) { etat.canScrollForward }, etat) {
-                    items(l.size) { i -> val t = l[i]; val episode = t.type == TypeMusique.Episode; LigneMusique(t, ReglesMusique.joue(t, e.lecture), if (episode) null else i + 1, if (episode) imageDe(e, client, t) else null, { g.joue(t) }) { g.ensuite(t) } }
+                    items(l.size) { i -> val t = l[i]; val episode = t.type == TypeMusique.Episode; LigneMusique(t, ReglesMusique.joue(t, e.lecture), if (episode) null else i + 1, if (episode) imageDe(e, client, t) else null, { g.joue(t) }, g) }
                     if (o?.suite == true) item(key = "suite") { Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), Alignment.Center) { if (o.suiteEnCours) Box(Modifier.height(64.dp), Alignment.Center) { Mot("Chargement", 22f, Tons.gris) } else GrosBouton("Afficher la suite", null, fort = false, onClick = g.suite) } }
                 }
             }

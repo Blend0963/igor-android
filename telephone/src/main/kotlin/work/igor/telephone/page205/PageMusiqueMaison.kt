@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import work.igor.telephone.musique.relit
+import work.igor.telephone.page205.musique.Recents
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.igor.commun.MusicCard
@@ -111,15 +113,14 @@ internal fun PageMusiqueMaison(m: MusiqueTelephone, horloge: () -> Long, visible
             launch { while (true) { delay(1_000); maintenant = horloge() } }
             while (true) { p?.litVue(e); p?.vue?.let(m::noteVolumes); e.litLecture(client, horloge); delay(RELECTURE_MS) }
         } }
-        LaunchedEffect(client) { e.litRecents(client) }
+        // Relu à chaque retour à l'écran ; ce qui est montré reste jusqu'à la réponse.
+        LaunchedEffect(m, partout) { cycle.lifecycle.relit(m.accueil()) }
+        LaunchedEffect(client, e.rayon, e.relance) { cycle.lifecycle.relit(listOf { e.litRayon(client) }) }
         // Page ouverte : ce téléphone écoute les ordres, la musique peut y venir.
         if (p != null && partout) {
             LaunchedEffect(p, cycle) { cycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { p.pageOuverte() } }
-            LaunchedEffect(p) { p.litSelections(); p.litRadios(e) }
         }
-        LaunchedEffect(client) { e.litStations(client) }
-        LaunchedEffect(client, e.rayon, e.relance) { e.litRayon(client) }
-        LaunchedEffect(client, e.texte, e.groupe, e.source, e.recherche) { if (e.recherche) { if (e.groupe == null) delay(PAUSE_MS); e.litRecherche(client) } }
+        LaunchedEffect(client, e.texte, e.groupe, e.source, e.recherche, e.relance) { if (e.recherche) { if (e.groupe == null) delay(PAUSE_MS); e.litRecherche(client) } }
         LaunchedEffect(client, e.ouvert?.element) { e.litContenu(client) }
         LaunchedEffect(client, e.artiste) { e.artiste?.lit(client) }
     }
@@ -273,7 +274,7 @@ internal fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable ()
         if (recents && e.recents.isNotEmpty()) {
             item(key = "recents") {
                 Intitule("Écoutés récemment", bord)
-                Row(Modifier.fillMaxWidth().defileEnLigne(rememberScrollState(), fondu = 56.dp).padding(horizontal = bord), Arrangement.spacedBy(18.c)) { e.recents.forEach { x -> CarteElement(g, x, Modifier.width(158.c)) } }
+                Recents(g, (bord - 4.c).coerceAtLeast(0.dp))
             }
         }
         item(key = "rayons") {

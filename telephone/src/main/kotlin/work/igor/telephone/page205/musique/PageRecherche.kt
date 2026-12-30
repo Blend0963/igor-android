@@ -94,7 +94,7 @@ internal fun Recherche(g: Gestes) {
         }
         Row(Modifier.fillMaxWidth().padding(start = if (deplie) 0.dp else 16.c, end = if (deplie) 0.dp else 20.c, top = m.haut - 92.u).height(52.c), Arrangement.spacedBy(4.c), Alignment.CenterVertically) {
             Nu(Traits205.chevronGauche, "Retour") { e.retour() }
-            Champ(e, Modifier.weight(1f)) { clavier.clearFocus() }
+            Champ(e, Modifier.weight(1f)) { clavier.clearFocus(); e.valide() }
         }
     }
 }
@@ -116,17 +116,27 @@ private fun Champ(e: EtatMusique, modifier: Modifier, onLance: () -> Unit) {
 
 /** Le meilleur résultat, en grand ; le toucher l'ouvre ou le joue, son bouton le lit. */
 @Composable
-private fun Premier(g: Gestes, x: ElementMusique, modifier: Modifier) = Row(
-    modifier.fillMaxWidth().flottant(30.c).semantics(mergeDescendants = false) { contentDescription = nomDe(x) }.clickable(null, AppuiIgor, role = Role.Button) { g.touche(x) }.padding(16.c),
-    Arrangement.spacedBy(16.c), Alignment.CenterVertically,
+private fun Premier(g: Gestes, x: ElementMusique, modifier: Modifier) = Column(
+    modifier.fillMaxWidth().flottant(30.c).semantics(mergeDescendants = false) { contentDescription = nomDe(x) }.clickable(null, AppuiIgor, role = Role.Button) { g.touche(x) }.padding(16.c), Arrangement.spacedBy(14.c),
 ) {
+  Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.c), Alignment.CenterVertically) {
     Pochette(imageDe(g, x), traitDe(x.type), Modifier.size(92.c), if (x.type == TypeMusique.Artiste) 46.c else 20.c, 36.c)
     Column(Modifier.weight(1f)) {
         Text(ReglesMusique.genre(x.type), style = lettres(15f, Tons.pale), maxLines = 1)
         Text(x.nom, style = lettres(27f, CLAIR, FontWeight.Light, 1.1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     Lire(g, x, 56.c, 26.c)
+  }
+  if (ReglesMusique.apres(x)) Row(horizontalArrangement = Arrangement.spacedBy(12.c)) {
+      Pilule("Écouter après", Traits205.ensuite, x) { g.ensuite(x) }
+      if (ReglesMusique.mixable(x)) Pilule("Mix", Traits205.mix, x) { g.mix(x) }
+  }
 }
+
+@Composable
+private fun Pilule(mot: String, t: Trait205, x: ElementMusique, onClick: () -> Unit) = Row(
+    Modifier.height(48.c).creux(24.c).semantics { contentDescription = "$mot : ${x.nom}" }.clickable(null, AppuiIgor, role = Role.Button, onClick = onClick).padding(start = 16.c, end = 20.c), Arrangement.spacedBy(10.c), Alignment.CenterVertically,
+) { Picto(t, CLAIR, 22.c); Text(mot, style = lettres(16f), maxLines = 1) }
 
 /** Le rond violet : un artiste ou une liste prend la place de ce qui joue. */
 @Composable
@@ -143,17 +153,15 @@ private fun Partie(nom: String, bord: Dp, mot: String? = null, onTout: () -> Uni
 private fun LazyListScope.titres(g: Gestes, l: List<ElementMusique>, chezLui: Boolean) = itemsIndexed(l) { _, x -> LigneTitre(g, x, ReglesMusique.joue(x, g.e.lecture), null, null, dessous = ReglesRecherche.sous(x, chezLui)) }
 
 @Composable
-private fun Cartes(g: Gestes, l: List<ElementMusique>, bord: Dp) = Box(Modifier.padding(top = 6.c)) { Rangee(bord) { l.forEach { CarteElement(g, it, Modifier.width(158.c), ReglesRecherche.sous(it)) } } }
+private fun Cartes(g: Gestes, l: List<ElementMusique>, bord: Dp) = Box(Modifier.padding(top = 6.c)) { Rangee(bord, l) { CarteElement(g, it, Modifier.width(158.c), ReglesRecherche.sous(it)) } }
 
 @Composable
 private fun Artistes(g: Gestes, l: List<ElementMusique>, bord: Dp) = Box(Modifier.padding(top = 6.c)) {
-    Rangee(bord) {
-        l.forEach { x ->
+    Rangee(bord, l) { x ->
             Column(Modifier.width(104.c).semantics(mergeDescendants = true) { contentDescription = nomDe(x) }.clickable(null, AppuiIgor, role = Role.Button) { g.touche(x) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Pochette(imageDe(g, x), Traits205.note, Modifier.size(104.c), 52.c, 34.c)
                 Text(x.nom, style = lettres(15.5f).copy(textAlign = TextAlign.Center), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.c))
             }
-        }
     }
 }
 
@@ -165,7 +173,7 @@ internal fun PageArtiste(g: Gestes, a: EtatArtiste) {
         Liste(a.defile, pied(e), if (deplie) 46.c else 0.dp) {
             item(key = "portrait") { Portrait(g, a) }
             if (v == null) { item { Dit(a.refus ?: "Chargement") }; return@Liste }
-            if (v.vide) { item { Dit(if (a.prepare) "Chargement" else "Aucune musique de cet artiste") }; return@Liste }
+            if (v.vide) { item { Dit(if (a.prepare) "Chargement" else a.refus ?: "Aucune musique de cet artiste") }; return@Liste }
             /** [montre] : combien s'en voient avant « Tout afficher ». */
             fun partie(nom: String, l: List<ElementMusique>, montre: Int, contenu: LazyListScope.(Boolean) -> Unit) {
                 if (l.isEmpty()) return

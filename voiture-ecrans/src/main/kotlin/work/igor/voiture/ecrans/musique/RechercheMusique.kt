@@ -82,14 +82,20 @@ class EtatArtiste(val element: ElementMusique) {
                     when (val r = c.artiste(element)) {
                         is ReponseMusique.Ok -> { vue = r.valeur; complet = !r.valeur.encours; presente(); if (complet) break }
                         // Un échec de passage n'efface pas ce qui est déjà là.
-                        is ReponseMusique.Refus -> if (vue == null) { refus = r.phrase; break }
+                        is ReponseMusique.Refus -> if (vue == null || r.code in DEFINITIFS) { if (sansMusique) refus = r.phrase; break }
                     }
                     delay(redemande)
                 }
             }
         } finally { prepare = false }
-        if (vue == null && refus == null) refus = "Igor est hors ligne."
+        if (!complet && sansMusique && refus == null) refus = EtatMusique.EN_PREPARATION
     }
 
-    private companion object { const val REDEMANDE_MS = 2_000L; const val PREPARATION_MS = 90_000L }
+    private val sansMusique: Boolean get() = vue?.vide != false
+
+    private companion object {
+        /** Mal demandé, non autorisé, introuvable : redemander n'y change rien. */
+        val DEFINITIFS = setOf(400, 403, 404)
+        const val REDEMANDE_MS = 2_000L; const val PREPARATION_MS = 90_000L
+    }
 }

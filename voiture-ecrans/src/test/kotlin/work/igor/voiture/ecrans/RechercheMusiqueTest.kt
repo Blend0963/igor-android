@@ -18,6 +18,7 @@ import work.igor.voiture.ecrans.musique.EtatMusique
 import work.igor.voiture.ecrans.musique.GroupeMusique
 import work.igor.voiture.ecrans.musique.ListeMusique
 import work.igor.voiture.ecrans.musique.Rayon
+import work.igor.voiture.ecrans.musique.ReglesMusique
 import work.igor.voiture.ecrans.musique.ReglesRecherche
 import work.igor.voiture.ecrans.musique.VueMusique
 import work.igor.voiture.ecrans.musique.nom
@@ -116,6 +117,63 @@ class RechercheMusiqueTest {
         suspend fun attend(n: Int) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.withTimeout(10_000) { while (s.vu.size < n) kotlinx.coroutines.delay(5) } }
         val j = launch { e.suisImage(c, "abc") }; attend(3); assertTrue(e.images.isEmpty()); assertTrue(testScheduler.currentTime >= 20_000); j.cancel(); j.join()
         val avant = s.vu.size; val k = launch { e.suisImage(c, "abc") }; attend(avant + 1); k.cancel()
+    }
+
+    @Test fun `un mix part du titre, sans mode - ce qui se passe est dit`() = runBlocking {
+        var a = Answer(200, """{"ok":true}"""); val s = Site { a }; val c = ClientMusique { s }; val e = EtatMusique(); val t = ElementMusique("x://track/1", TypeMusique.Titre, "Kiosque")
+        e.mix(c, t); assertEquals("""/jouer{"uri":"x://track/1","type":"track","mix":true}""", s.vu.last()); assertEquals("Mix : Kiosque", e.avis)
+        e.joue(c, t, work.igor.voiture.musique.ModeJouer.Ensuite); assertTrue("\"mode\":\"next\"" in s.vu.last()); assertEquals("Écouté après : Kiosque", e.avis)
+        a = Answer(200, """{"ok":true,"encours":true}"""); e.mix(c, t); assertEquals("Liste en préparation : la musique suivra", e.avis)
+        a = Answer(409, """{"error":"encours"}"""); e.mix(c, t); assertEquals("Music Assistant prépare déjà une liste.", e.avis)
+        a = Answer(400, "{}"); e.mix(c, t); assertEquals("Le mix demande un Igor plus récent.", e.avis)
+    }
+
+    @Test fun `le mix de ce qui joue - un titre connu de la file seulement`() {
+        val t = ElementMusique("x://track/1", TypeMusique.Titre, "Kiosque"); val e = EtatMusique(); assertNull(e.aMixer)
+        fun l(x: ElementMusique?) = work.igor.voiture.musique.LectureVue("a", work.igor.voiture.musique.EtatLecture.Lecture, "Kiosque", courant = x)
+        e.pose(l(null), 0); assertNull(e.aMixer); e.pose(l(t.copy(uri = "")), 0); assertNull(e.aMixer)
+        e.pose(l(t.copy(type = TypeMusique.Radio)), 0); assertNull(e.aMixer); e.pose(l(t), 0); assertEquals(t, e.aMixer)
+    }
+
+    @Test fun `ecouter apres sur un titre et un episode, mix sur un titre seulement`() {
+        fun x(t: TypeMusique, uri: String = "u") = ElementMusique(uri, t, "n")
+        assertEquals(listOf(TypeMusique.Titre, TypeMusique.Episode), TypeMusique.entries.filter { ReglesMusique.apres(x(it)) }); assertEquals(listOf(TypeMusique.Titre), TypeMusique.entries.filter { ReglesMusique.mixable(x(it)) })
+        assertFalse(ReglesMusique.apres(x(TypeMusique.Titre, ""))); assertFalse(ReglesMusique.mixable(x(TypeMusique.Titre, "")))
+    }
+
+    @Test fun `un artiste en preparation puis refuse pour de bon - la phrase, sans attendre`() = runBlocking {
+        for (code in listOf(400, 403, 404)) {
+            var n = 0; val s = Site { if ("/apropos" in it) Answer(200, "{}") else if (n++ == 0) Answer(200, """{"nom":"Camille","encours":true}""") else Answer(code, """{"error":"introuvable"}""") }
+            val a = EtatArtiste(camille); a.lit(ClientMusique { s }, 10, 5_000); assertEquals(2, n); assertTrue(a.refus != null); assertFalse(a.prepare)
+        }
+    }
+
+    @Test fun `un artiste toujours vide a l'echeance est dit en preparation`() = runBlocking {
+        val s = Site { if ("/apropos" in it) Answer(200, "{}") else Answer(200, """{"nom":"Camille","encours":true}""") }
+        val a = EtatArtiste(camille); a.lit(ClientMusique { s }, 10, 60); assertEquals("Liste encore en préparation dans Music Assistant : à rouvrir plus tard.", a.refus)
+    }
+
+    @Test fun `une recherche en echec se relance par la touche du clavier, une reussie non`() = runBlocking {
+        var a = Answer(502, "{}"); val s = Site { a }; val c = ClientMusique { s }; val e = EtatMusique(VueMusique.Bibliotheque)
+        e.ouvreRecherche("camille", clavier = false); e.litRecherche(c); assertTrue(e.resultats is ListeMusique.Refus)
+        val avant = e.relance; e.valide(); assertEquals(avant + 1, e.relance); assertEquals(ListeMusique.EnCours, e.resultats)
+        a = Answer(200, trouvees); e.litRecherche(c); assertTrue(e.groupes != null); e.valide(); assertEquals(avant + 1, e.relance)
+    }
+
+    @Test fun `pendant l'attente, la recherche est en cours, jamais sans resultat`() = runBlocking {
+        val e = EtatMusique(VueMusique.Bibliotheque); e.ouvreRecherche(clavier = false); e.ecrit("c"); assertEquals(ListeMusique.Elements(emptyList()), e.resultats)
+        e.ecrit("ca"); assertEquals(ListeMusique.EnCours, e.resultats)
+        // Aucun résultat pour ces lettres : la suivante cherche encore, et revenir en arrière aussi.
+        val c = ClientMusique { Site { Answer(200, "{}") } }; e.litRecherche(c); assertEquals(ListeMusique.Elements(emptyList()), e.resultats)
+        e.ecrit("cam"); assertEquals(ListeMusique.EnCours, e.resultats); e.ecrit("ca"); e.litRecherche(c); assertEquals(ListeMusique.Elements(emptyList()), e.resultats)
+        val d = EtatMusique(VueMusique.Lecture); d.ouvreRecherche("ca"); assertEquals(ListeMusique.EnCours, d.resultats)
+        // Des groupes déjà là restent montrés jusqu'aux suivants.
+        e.ecrit("camille"); e.litRecherche(ClientMusique { Site { Answer(200, trouvees) } }); e.ecrit("camill"); assertTrue(e.groupes != null)
+    }
+
+    @Test fun `ce qui a echoue est repris, le reste n'est pas relu`() = runBlocking {
+        var bon = 0; var tardif = 0; var jamais = 0
+        work.igor.voiture.ecrans.musique.reprend(listOf({ bon++; true }, { ++tardif == 3 }, { jamais++; false }), listOf(5, 5, 5)); assertEquals(listOf(1, 3, 4), listOf(bon, tardif, jamais))
     }
 
     @Test fun `un artiste introuvable le dit, sans presentation`() = runBlocking {

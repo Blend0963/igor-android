@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -65,7 +68,7 @@ internal object MusiqueEssai {
     val episodes = listOf("Traverser l'hiver sans quitter la nationale : récit d'un aller simple, première partie", "Le dernier péage", "Stations oubliées", "Un pont, deux rives").mapIndexed { i, n -> ElementMusique("x://podcast_episode/$i", TypeMusique.Episode, n, dureeS = 2520 + 700 * i, image = "i${i + 2}", date = "2026-12-${28 - 7 * i}") }
     val stations = listOf("radiobrowser://radio/a" to "Onde inventée", "deezer--x://radio/1" to "Radio des Peupliers", "radiobrowser://radio/b" to "Jazz de nuit").mapIndexed { i, (u, n) -> ElementMusique(u, TypeMusique.Radio, n, image = "i${i + 1}") }
     private val enceintes = listOf(EnceinteVue("media_player.a", "Séjour", EtatLecture.Lecture, listOf("media_player.a", "media_player.b")), EnceinteVue("media_player.b", "Cuisine", EtatLecture.Lecture, listOf("media_player.a", "media_player.b")), EnceinteVue("media_player.c", "Bureau", EtatLecture.Arret), EnceinteVue("media_player.d", "Voiture", EtatLecture.Indisponible))
-    val joue = LectureVue("media_player.a", EtatLecture.Lecture, "Les phares dans la brume", "Groupe inventé", "Un album", 214, 71, 38, true, Repetition.Non, null, titres.drop(1), enceintes)
+    val joue = LectureVue("media_player.a", EtatLecture.Lecture, "Les phares dans la brume", "Groupe inventé", "Un album", 214, 71, 38, true, Repetition.Non, null, titres.drop(1), enceintes, courant = titres[0])
     fun musique(vue: VueMusique, rayon: Rayon = Rayon.Playlists, l: LectureVue? = joue, p: Int = 0, partout: work.igor.telephone.musique.EtatPartout? = null, f: EtatMusique.() -> Unit = {}) = MusiqueTelephone(EtatMusique(vue, rayon).apply {
         for (i in 1..8) images["i$i"] = pochette(i - 1)
         if (l != null) { pose(l, SuiteEssai.env.now().toInstant().toEpochMilli()); val x = pochette(p); pose(x, EtatMusique.couleurDe(x)) }
@@ -96,8 +99,22 @@ class MusiqueMaisonShots {
     @Test fun musiqueArtiste() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.artiste { vue = ArtistesEssai.page; apropos = ArtistesEssai.TEXTE }) }
     @Test fun musiqueArtisteAlbums() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.artiste { vue = ArtistesEssai.page; apropos = ArtistesEssai.TEXTE; defile.requestScrollToItem(8) }) }
     /** L'état se fabrique avant de dessiner : refait à chaque passage, la page repartirait en fondu. */
-    @Test fun musiqueArtistePropos() { val m = MusiqueEssai.artiste { vue = ArtistesEssai.page; apropos = ArtistesEssai.TEXTE; defile.requestScrollToItem(12) }; paparazzi.snapshot { MusiqueEssai.Vue(m) } }
+    @Test fun musiqueArtistePropos() {
+        val m = MusiqueEssai.artiste { vue = ArtistesEssai.page; apropos = ArtistesEssai.TEXTE; defile.requestScrollToItem(12) }
+        // « Lire la suite » se montre une fois le texte mesuré.
+        paparazzi.snapshot(androidx.compose.ui.platform.ComposeView(paparazzi.context).apply { setContent { MusiqueEssai.Vue(m) } }, offsetMillis = 500)
+    }
     @Test fun musiqueArtisteToutAfficher() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.artiste { vue = ArtistesEssai.page; bascule("Albums"); defile.requestScrollToItem(7) }) }
+    /** Cinquante albums : seuls ceux à l'écran existent, donc demandent leur image. */
+    @Test fun musiqueRangeesLongues() {
+        val m = MusiqueEssai.artiste { vue = work.igor.voiture.musique.ArtisteVue("Camille Untel", albums = (1..50).map { ElementMusique("x://album/$it", TypeMusique.Album, "Album $it", annee = "2020") }) }
+        var noms = emptyList<String>()
+        paparazzi.snapshot {
+            val racine = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().onGloballyPositioned { noms = (racine as androidx.compose.ui.node.RootForTest).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty() } }) { MusiqueEssai.Vue(m) }
+        }
+        assertTrue("$noms", "Ouvrir : Album 1" in noms); assertFalse("Ouvrir : Album 50" in noms)
+    }
     @Test fun musiqueArtisteCharge() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.artiste { }) }
     @Test fun musiquePlaylist() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(MusiqueEssai.listes[1], ListeMusique.Elements(MusiqueEssai.titres)) }) }
     @Test fun musiquePlaylistLongue() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(MusiqueEssai.listes[0], ListeMusique.Elements(MusiqueEssai.titres.take(2)), 200, 450) }) }

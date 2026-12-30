@@ -107,14 +107,14 @@ internal fun imageDe(e: EtatMusique, client: ClientMusique?, x: ElementMusique):
     return e.images[id]
 }
 
-/** Un élément en pochette : le toucher l'ouvre ou le joue ; un titre porte en plus « Écouter ensuite », une station son cœur ([onStation]). */
+/** Un élément en pochette : le toucher l'ouvre ou le joue ; un titre porte en plus « Écouter après », une station son cœur ([onStation]). */
 @Composable
 internal fun CarteMusique(e: EtatMusique, client: ClientMusique?, x: ElementMusique, cote: Dp, genre: Boolean, onJoue: () -> Unit, onEnsuite: () -> Unit, onStation: (() -> Unit)? = null) {
     val petite = cote < 200.dp
     Column(Modifier.width(cote)) {
         Box {
             Pochette(imageDe(e, client, x), traitDe(x.type), Modifier.size(cote).touche((if (ReglesMusique.sOuvre(x)) "Ouvrir : " else "Écouter : ") + x.nom, onClick = onJoue), if (petite) 20.dp else 24.dp)
-            if (x.type == TypeMusique.Titre) Box(Modifier.align(Alignment.BottomEnd).padding(9.dp).size(56.dp).relief(28.dp).touche("Écouter ensuite : ${x.nom}", onClick = onEnsuite), Alignment.Center) { AuTrait(Trait.Ensuite, Tons.texte, 26.dp) }
+            if (ReglesMusique.apres(x)) Box(Modifier.align(Alignment.BottomEnd).padding(9.dp).size(56.dp).relief(28.dp).touche("Écouter après : ${x.nom}", onClick = onEnsuite), Alignment.Center) { AuTrait(Trait.Ensuite, Tons.texte, 26.dp) }
             if (onStation != null) {
                 val gardee = e.estFavorite(x)
                 Box(Modifier.align(Alignment.BottomEnd).padding(9.dp).size(56.dp).relief(28.dp).touche((if (gardee) "Retirer de mes stations : " else "Ajouter à mes stations : ") + x.nom, onClick = onStation), Alignment.Center) { AuTrait(Trait.Coeur, if (gardee) VIOLET_CLAIR else Tons.texte, 26.dp) }
@@ -125,9 +125,18 @@ internal fun CarteMusique(e: EtatMusique, client: ClientMusique?, x: ElementMusi
     }
 }
 
-/** Une ligne de titre ; [numero] ou sa pochette devant. Celle qui joue est en creux, son nom en violet. */
+/** Les gestes d'un titre, au bout de sa ligne : l'écouter après, en faire un mix. */
 @Composable
-internal fun LigneMusique(x: ElementMusique, joue: Boolean, numero: Int?, image: ImageBitmap?, onClick: (() -> Unit)?, onEnsuite: (() -> Unit)?) {
+internal fun Suites(x: ElementMusique, g: GestesMusique) {
+    if (ReglesMusique.apres(x)) Row {
+        Rond("Écouter après : ${x.nom}", Trait.Ensuite, 60.dp, 28.dp, nu = true) { g.ensuite(x) }
+        if (ReglesMusique.mixable(x)) Rond("Mix : ${x.nom}", Trait.Mix, 60.dp, 28.dp, nu = true) { g.mix(x) }
+    }
+}
+
+/** Une ligne de titre ; [g] : ses gestes au bout ; [numero] ou sa pochette devant. Celle qui joue est en creux, son nom en violet. */
+@Composable
+internal fun LigneMusique(x: ElementMusique, joue: Boolean, numero: Int?, image: ImageBitmap?, onClick: (() -> Unit)?, g: GestesMusique?) {
     Row(
         Modifier.fillMaxWidth().height(if (x.type == TypeMusique.Episode) 104.dp else 88.dp).then(if (joue) Modifier.creux(22.dp) else Modifier)
             .then(if (onClick != null) Modifier.touche((if (ReglesMusique.sOuvre(x)) "Ouvrir : " else "Écouter : ") + x.nom, onClick = onClick) else Modifier).padding(horizontal = 20.dp),
@@ -140,7 +149,7 @@ internal fun LigneMusique(x: ElementMusique, joue: Boolean, numero: Int?, image:
             (ReglesMusique.jour(x.date) ?: x.artiste)?.let { Mot(it, 18.5f, Tons.gris) }
         }
         x.dureeS?.takeIf { it > 0 }?.let { Chiffre(ReglesMusique.duree(it), 19, Tons.gris) }
-        if (onEnsuite != null && x.type == TypeMusique.Titre) Rond("Écouter ensuite : ${x.nom}", Trait.Ensuite, 60.dp, 28.dp, nu = true, onClick = onEnsuite)
+        if (g != null) Suites(x, g)
     }
 }
 

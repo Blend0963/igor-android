@@ -6,10 +6,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import java.io.File
 import kotlin.math.roundToInt
 import work.igor.telephone.House
 import work.igor.voiture.ecrans.musique.EtatMusique
+import work.igor.voiture.ecrans.musique.reprend
 import work.igor.voiture.musique.ClientMusique
 import work.igor.voiture.musique.ClientPartout
 import work.igor.voiture.musique.EnceinteVue
@@ -48,6 +51,12 @@ class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: Client
         (c.groupe(chef, id, joindre) as? ReponseMusique.Refus)?.let { etat.avis = it.phrase }
     }
 
+    /** Ce que montre l'accueil, partie par partie ; chacune dit si elle a pu être lue. */
+    fun accueil(): List<suspend () -> Boolean> {
+        val c = client ?: return emptyList(); val p = partout?.takeIf { !it.ancien }
+        return listOfNotNull({ etat.litRecents(c) }, { etat.litStations(c) }, p?.let { { it.litSelections() } }, p?.let { { it.litRadios(etat) } })
+    }
+
     companion object {
         /** Une par page Musique ouverte (celle d'Igor, l'application « Musique ») : l'une se ferme sans éteindre l'autre. */
         private fun enceinteDuTelephone() = object : EnceinteDuTelephone {
@@ -67,6 +76,9 @@ class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: Client
         }
     }
 }
+
+/** Lit ces parties à chaque retour à l'écran, et reprend celles qui ont échoué tant qu'il y est. */
+internal suspend fun Lifecycle.relit(parties: List<suspend () -> Boolean>) = repeatOnLifecycle(Lifecycle.State.STARTED) { reprend(parties) }
 
 /** Le volume multimédia de ce téléphone. */
 private class VolumeAndroid(ctx: Context) : VolumeTelephone {

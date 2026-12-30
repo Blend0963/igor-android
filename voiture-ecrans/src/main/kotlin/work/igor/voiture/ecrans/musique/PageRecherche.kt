@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,11 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import work.igor.theme.ListeSansCouper
 import work.igor.theme.creux
-import work.igor.theme.defileEnLigne
+import work.igor.theme.RangeeSansCouper
 import work.igor.theme.fonduBas
 import work.igor.voiture.ecrans.Chiffre
 import work.igor.voiture.ecrans.Mot
@@ -50,7 +50,7 @@ import work.igor.voiture.musique.TypeMusique
 internal fun BoxScope.Trouve(e: EtatMusique, client: ClientMusique?, g: GestesMusique) {
     val r = e.groupes; val groupes = r?.let(ReglesRecherche::groupes).orEmpty(); val x = r?.premier
     if (x == null && groupes.isEmpty()) { Etat(e.resultats, "Aucun résultat", Modifier.padding(start = 90.dp, top = 154.dp)); return }
-    if (x != null) CarteCote(x.nom, ReglesMusique.genre(x.type), imageDe(e, client, x), x.type, { g.joue(x) }) { if (x.type == TypeMusique.Artiste) g.ecoute(x, false) else g.lit(x) }
+    if (x != null) CarteCote(x.nom, ReglesMusique.genre(x.type), imageDe(e, client, x), x.type, { g.joue(x) }, { Suite(x, g) }) { if (x.type == TypeMusique.Artiste) g.ecoute(x, false) else g.lit(x) }
     Droite(e.defileGroupes, if (x != null) 446 else 64) {
         groupes.forEachIndexed { i, (genre, l) ->
             item(key = genre) { Titre(r!!.nom(genre), i == 0) }
@@ -67,7 +67,7 @@ internal fun BoxScope.Trouve(e: EtatMusique, client: ClientMusique?, g: GestesMu
 @Composable
 internal fun BoxScope.PageArtiste(e: EtatMusique, client: ClientMusique?, a: EtatArtiste, g: GestesMusique) {
     val x = a.element; val v = a.vue
-    CarteCote(x.nom, a.sous, imageDe(e, client, x.copy(image = a.image)), TypeMusique.Artiste, null) { g.ecoute(x, false) }
+    CarteCote(x.nom, a.sous, imageDe(e, client, x.copy(image = a.image)), TypeMusique.Artiste, null, {}) { g.ecoute(x, false) }
     if (v == null || v.vide) { Etat(a.refus?.let { ListeMusique.Refus(it) } ?: if (v == null || a.prepare) ListeMusique.EnCours else ListeMusique.Elements(emptyList()), "Aucune musique de cet artiste", Modifier.padding(start = 466.dp, top = 154.dp)); return }
     Droite(a.defile, 446) {
         var premiere = true
@@ -89,7 +89,7 @@ private fun Etat(l: ListeMusique, vide: String, modifier: Modifier) =
 
 /** À gauche : le portrait ou la pochette, le nom, « Lire » ; [onOuvre] : la carte entière ouvre ou joue. */
 @Composable
-private fun CarteCote(nom: String, sous: String, image: ImageBitmap?, type: TypeMusique, onOuvre: (() -> Unit)?, onLit: () -> Unit) = Column(
+private fun CarteCote(nom: String, sous: String, image: ImageBitmap?, type: TypeMusique, onOuvre: (() -> Unit)?, suites: @Composable () -> Unit, onLit: () -> Unit) = Column(
     Modifier.padding(start = 64.dp, top = 128.dp, bottom = 140.dp).width(350.dp).fillMaxHeight().relief(36.dp)
         .then(if (onOuvre != null) Modifier.touche((if (type == TypeMusique.Titre || type == TypeMusique.Radio) "Écouter : " else "Ouvrir : ") + nom, onClick = onOuvre) else Modifier).padding(30.dp),
     Arrangement.SpaceBetween, Alignment.CenterHorizontally,
@@ -100,7 +100,14 @@ private fun CarteCote(nom: String, sous: String, image: ImageBitmap?, type: Type
         if (nom.length <= 17) Mot(nom, 36f, poids = FontWeight.Light, interligne = 1.1f, centre = true) else Mot(nom, 27f, poids = FontWeight.Light, lignes = 2, interligne = 1.1f, centre = true)
         Mot(sous, 22f, Tons.gris, modifier = Modifier.padding(top = 4.dp))
     }
-    GrosBouton("Lire", Trait.Lecture, fort = true, Modifier.fillMaxWidth(), onLit)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { GrosBouton("Lire", Trait.Lecture, fort = true, Modifier.weight(1f), onLit); suites() }
+}
+
+/** Le meilleur résultat est un titre : l'écouter après, en faire un mix. */
+@Composable
+private fun Suite(x: ElementMusique, g: GestesMusique) {
+    if (ReglesMusique.apres(x)) Rond("Écouter après : ${x.nom}", Trait.Ensuite, 60.dp, 27.dp) { g.ensuite(x) }
+    if (ReglesMusique.mixable(x)) Rond("Mix : ${x.nom}", Trait.Mix, 60.dp, 27.dp) { g.mix(x) }
 }
 
 /** À droite : ce qui défile, effacé en haut et en bas seulement s'il y a une suite. */
@@ -123,29 +130,26 @@ private fun LigneTrouvee(e: EtatMusique, client: ClientMusique?, x: ElementMusiq
         Pochette(imageDe(e, client, x), Trait.Note, Modifier.size(64.dp), 14.dp)
         Column(Modifier.weight(1f)) { Mot(x.nom, 24f, if (joue) VIOLET_CLAIR else Tons.texte); ReglesRecherche.sous(x, chezLui).takeIf { it.isNotEmpty() }?.let { Mot(it, 18.5f, Tons.gris) } }
         x.dureeS?.takeIf { it > 0 }?.let { Chiffre(ReglesMusique.duree(it), 19, Tons.gris) }
+        Suites(x, g)
     }
 }
 
 @Composable
-private fun EnLigne(contenu: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().defileEnLigne(rememberScrollState(), fondu = 110.dp).padding(start = 20.dp, end = 100.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(24.dp)) { contenu() }
+private fun EnLigne(l: List<ElementMusique>, carte: @Composable (ElementMusique) -> Unit) = RangeeSansCouper(Modifier.fillMaxWidth(), bord = PaddingValues(start = 20.dp, end = 100.dp, top = 10.dp, bottom = 10.dp), espace = 24.dp, fondu = 110.dp) { items(l) { carte(it) } }
 
 @Composable
-private fun Pochettes(e: EtatMusique, client: ClientMusique?, l: List<ElementMusique>, g: GestesMusique) = EnLigne {
-    for (x in l) key(x.uri) {
-        Column(Modifier.width(178.dp).touche((if (ReglesMusique.sOuvre(x)) "Ouvrir : " else "Écouter : ") + x.nom) { g.joue(x) }) {
-            Pochette(imageDe(e, client, x), traitDe(x.type), Modifier.size(178.dp), 18.dp)
-            Mot(x.nom, 21f, modifier = Modifier.padding(top = 12.dp)); Mot(ReglesRecherche.sous(x), 18f, Tons.gris, modifier = Modifier.padding(top = 2.dp))
-        }
+private fun Pochettes(e: EtatMusique, client: ClientMusique?, l: List<ElementMusique>, g: GestesMusique) = EnLigne(l) { x ->
+    Column(Modifier.width(178.dp).touche((if (ReglesMusique.sOuvre(x)) "Ouvrir : " else "Écouter : ") + x.nom) { g.joue(x) }) {
+        Pochette(imageDe(e, client, x), traitDe(x.type), Modifier.size(178.dp), 18.dp)
+        Mot(x.nom, 21f, modifier = Modifier.padding(top = 12.dp)); Mot(ReglesRecherche.sous(x), 18f, Tons.gris, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
 @Composable
-private fun Artistes(e: EtatMusique, client: ClientMusique?, l: List<ElementMusique>, g: GestesMusique) = EnLigne {
-    for (x in l) key(x.uri) {
-        Column(Modifier.width(178.dp).touche("Ouvrir : ${x.nom}") { g.joue(x) }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Pochette(imageDe(e, client, x), Trait.Note, Modifier.size(104.dp), 52.dp)
-            Mot(x.nom, 21f, centre = true, modifier = Modifier.padding(top = 10.dp))
-        }
+private fun Artistes(e: EtatMusique, client: ClientMusique?, l: List<ElementMusique>, g: GestesMusique) = EnLigne(l) { x ->
+    Column(Modifier.width(178.dp).touche("Ouvrir : ${x.nom}") { g.joue(x) }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Pochette(imageDe(e, client, x), Trait.Note, Modifier.size(104.dp), 52.dp)
+        Mot(x.nom, 21f, centre = true, modifier = Modifier.padding(top = 10.dp))
     }
 }
 

@@ -119,6 +119,10 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
     /** Vrai : la liste se prépare, la musique partira seule. */
     suspend fun joue(e: ElementMusique, mode: ModeJouer): ReponseMusique<Boolean> =
         envoie("jouer", ici() + mapOf("uri" to JsonPrimitive(e.uri), "type" to JsonPrimitive(e.type.mot), "mode" to JsonPrimitive(mode.mot))) { it.vrai("encours") }
+    /** Un titre, puis des titres proches, sans fin ; même réponse que [joue]. Un Igor d'avant exige un mode. */
+    suspend fun mix(e: ElementMusique): ReponseMusique<Boolean> =
+        envoie("jouer", ici() + mapOf("uri" to JsonPrimitive(e.uri), "type" to JsonPrimitive(e.type.mot), "mix" to JsonPrimitive(true))) { it.vrai("encours") }
+            .let { if (it is ReponseMusique.Refus && it.code == 400) it.copy(phrase = "Le mix demande un Igor plus récent.") else it }
     suspend fun favori(): ReponseMusique<Unit> = envoie("favori", ici())
     /** [avec] joue la même chose que [chef], ou la quitte. */
     suspend fun groupe(chef: String, avec: String, joindre: Boolean): ReponseMusique<Unit> =
