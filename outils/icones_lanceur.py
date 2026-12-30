@@ -23,7 +23,7 @@ def trait(d, couleur, w):
     if couleur == VIOLET: return trait(d, "", w).replace(' android:strokeColor=""', '').replace(' />\n', f'>\n{DEGRADE}    </path>\n')
     return f'    <path android:strokeColor="{couleur}" android:strokeWidth="{w:g}" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"\n        android:pathData="{d}" />\n'
 def plein(d, couleur): return f'    <path android:fillColor="{couleur}" android:pathData="{d}" />\n'
-def oeil(x, y, r, c): return trait(cercle(x, y, r), c, round(r * .34, 2)) + plein(cercle(x, y, round(r * .44, 2)), c)
+def oeil(x, y, r, c, w=None): return trait(cercle(x, y, r), c, w or round(r * .34, 2)) + plein(cercle(x, y, round(r * .44, 2)), c)
 def perce(d, x, y, r, c):
     """La forme [d] et l'œil en creux dedans (anneau et pupille), en une seule couleur : icônes à thème."""
     e = round(r * .17, 2)
@@ -48,8 +48,8 @@ def signe(app, t, o):
         return plein(d, t) + trait(d, t, 2.5) + trait("M75.8,51v6", t, 3) + sur(cercle(54, 54, 20.5), 54, 54)
     if app == "liaison":  # un volant : elle ne sert qu'à la voiture
         return trait(cercle(54, 54, 20.5) + "M33.5,54H42M66,54H74.5M54,66V74.5", t, 6) + oeil(54, 54, 8.2, o or t)
-    if app == "musique":  # une note : l'œil en est la tête
-        return trait("M59.5,63V31.5C61,40 72.5,41 72.5,52.5", t, 6) + oeil(47, 64, 10.5, o or t)
+    if app == "musique":  # une note : l'œil en est la tête ; la hampe prolonge l'anneau, même épaisseur, à x = centre + rayon
+        return trait("M59.25,63V31C60.75,40.5 73.75,41.5 73.75,53", t, 5) + oeil(46.75, 64, 12.5, o or t, 5)
     raise ValueError(app)
 
 # 145° comme les reliefs du thème, sur les 72 dp visibles des 108.
