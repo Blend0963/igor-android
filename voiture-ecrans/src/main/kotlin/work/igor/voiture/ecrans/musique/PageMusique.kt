@@ -330,10 +330,10 @@ private fun BoxScope.Suite(e: EtatMusique, client: ClientMusique?) {
 @Composable
 private fun BoxScope.Recherche(e: EtatMusique, client: ClientMusique?, g: GestesMusique) {
     val rien = ReglesChercher.aChercher(e.texte) == null
-    if (!rien) Rangee(e, client, e.trouves, if (e.clavierOuvert) 178 else 244, genre = true, Modifier.padding(top = if (e.clavierOuvert) 122.dp else 204.dp), "Aucun résultat", g)
+    if (!rien) key(e.genre, e.source) { Rangee(e, client, e.trouves, if (e.clavierOuvert) 178 else 244, genre = true, Modifier.padding(top = if (e.clavierOuvert) 122.dp else 204.dp), "Aucun résultat", g) }
     if (!e.clavierOuvert) {
         val ou = Modifier.padding(start = 64.dp, top = 114.dp)
-        if (e.enRadio) Sources(e, ou) else Choix(GENRES, e.genre, { it?.let(ReglesMusique::genres) ?: "Tout" }, ou) { e.genre = it }
+        if (e.enRadio) Sources(e, ou) else Choix(GENRES, e.genre, { it?.let(ReglesMusique::genres) ?: "Tout" }, ou) { e.choisitGenre(it) }
     }
     if (e.clavierOuvert) CotesAnciennes {
         Box(Modifier.align(Alignment.BottomCenter).padding(start = 26.dp, end = 26.dp, bottom = 18.dp)) { ClavierIgor(e.clavier, "Rechercher", teinte = listOf(Color(0xFFCDB4F3), Color(0xFF9775D0))) { e.touche(it) } }

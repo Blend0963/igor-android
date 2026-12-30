@@ -412,7 +412,7 @@ private fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable () 
         }
         if (e.recherche) {
             val l = (e.trouves as? ListeMusique.Elements)?.elements
-            item(key = "choix") { if (e.enRadio) Sources(e, bord) else Choix(GENRES, e.genre, { it?.let(ReglesMusique::genres) ?: "Tout" }, bord) { e.genre = it } }
+            item(key = "choix") { if (e.enRadio) Sources(e, bord) else Choix(GENRES, e.genre, { it?.let(ReglesMusique::genres) ?: "Tout" }, bord) { e.choisitGenre(it) } }
             if (l.isNullOrEmpty()) item { Dit(if (e.texte.trim().length < 2) "" else mot(e.trouves, "Aucun résultat")) }
             else itemsIndexed(l) { _, x -> LigneTitre(g, x, ReglesMusique.joue(x, e.lecture), null, ReglesMusique.sousNom(x), station = true) }
             return@Liste

@@ -200,7 +200,7 @@ class AbilitiesActivity : ComponentActivity() {
         Abilities.bluetoothPermission()?.let { p -> if (!Abilities.has(this, p)) { bluetooth.launch(p); return } }
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter
         val list = runCatching { adapter?.bondedDevices?.map { (it.name ?: it.address) to it.address } }.getOrNull().orEmpty().sortedBy { it.first }
-        if (list.isEmpty()) say("Aucun appareil Bluetooth appairé : appairez d'abord la voiture dans Android.") else choosing = list
+        if (list.isEmpty() && carAddress == null) say("Aucun appareil Bluetooth appairé : appairez d'abord la voiture dans Android.") else choosing = list
     }
 
     /** Les ignorées d'abord, puis les applications vues dans les notifications, puis celles du lanceur. */

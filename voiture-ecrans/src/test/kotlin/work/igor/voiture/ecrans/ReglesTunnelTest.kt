@@ -127,7 +127,7 @@ class ReglesTunnelTest {
         e.litRecherche(ClientMusique { s }); assertTrue(s.vu.single().endsWith("&type=podcast"))
         val p = (e.trouves as ListeMusique.Elements).elements.single()
         assertEquals("Le jazz", p.nom); assertFalse(ReglesMusique.sOuvre(p)); assertEquals(ModeJouer.Remplacer, ReglesMusique.mode(p))
-        e.genre = null; e.litRecherche(ClientMusique { s }); assertEquals(3, (e.trouves as ListeMusique.Elements).elements.size)
+        e.choisitGenre(null); assertEquals(ListeMusique.EnCours, e.resultats); e.litRecherche(ClientMusique { s }); assertEquals(3, (e.trouves as ListeMusique.Elements).elements.size)
     }
 
     @Test fun `une station s'ajoute, se retire, et revient si Igor refuse`() = runBlocking {
@@ -146,19 +146,27 @@ class ReglesTunnelTest {
         val x = radio("radiobrowser://radio/a", "Onde A"); val y = radio("radiobrowser://radio/b", "Onde B")
         val e = EtatMusique(); lateinit var c: ClientMusique
         val bon = ClientMusique { Site { Answer(200, """{"stations":[]}""") } }
-        // Pendant la lecture de la liste, une station s'ajoute.
-        c = ClientMusique { Site { runBlocking { e.station(bon, x) }; Answer(200, """{"stations":[]}""") } }
-        e.litStations(c); assertTrue(e.estFavorite(x))
+        // Pendant la lecture de la liste, une station s'ajoute : la liste dépassée est redemandée, les autres stations reviennent.
+        var n = 0; fun st(u: String, nom: String) = """{"uri":"$u","type":"radio","nom":"$nom"}"""
+        c = ClientMusique { Site { if (n++ == 0) { runBlocking { e.station(bon, x) }; Answer(200, """{"stations":[${st(y.uri, y.nom)}]}""") } else Answer(200, """{"stations":[${st(x.uri, x.nom)},${st(y.uri, y.nom)}]}""") } }
+        e.litStations(c); assertEquals(2, n); assertEquals(listOf(x.uri, y.uri), e.favorites.map { it.uri })
+        // La même station, redonnée sous l'adresse de la bibliothèque : reconnue, et retirée sous la sienne.
+        val s = Site { Answer(200, "{}") }; val z = radio("library://radio/9", "onde a"); assertTrue(e.estFavorite(z)); e.station(ClientMusique { s }, z)
+        assertTrue(x.uri in s.vu.single()); assertEquals(listOf(y.uri), e.favorites.map { it.uri })
         // Pendant un ajout refusé, un autre réussit.
         val d = ClientMusique { Site { e.favorites = listOf(x, y); Answer(502, "{}") } }
         e.station(d, radio("radiobrowser://radio/c", "Onde C")); assertEquals(listOf(x, y), e.favorites)
     }
 
     @Test fun `le son coupe ailleurs revient, le coeur dit ce qu'il fait`() = runBlocking {
-        val s = Site { Answer(200, "{}") }; val e = EtatMusique(); val x = radio("radiobrowser://radio/a", "Onde A")
-        e.pose(LectureVue("a", EtatLecture.Lecture, "t", volume = 0, muet = true, courant = x), 0); e.retablitSon(ClientMusique { s })
-        assertEquals(2, s.vu.size); assertEquals(100, e.lecture!!.volume); assertFalse(e.lecture!!.muet)
-        assertEquals("Ajouter aux favoris", e.motCoeur); e.favorites = listOf(x); assertEquals("Retirer de mes stations", e.motCoeur)
+        var etat = """{"lecteur":"a","etat":{"etat":"lecture","muet":true,"volume":0},"lecteurs":[]}"""
+        val s = Site { Answer(200, etat) }; val e = EtatMusique(); val x = radio("radiobrowser://radio/a", "Onde A")
+        val coupe = LectureVue("a", EtatLecture.Lecture, "t", volume = 0, muet = true, courant = x)
+        // Déjà rétabli depuis une autre pièce : la bascule n'est pas envoyée, elle le recouperait.
+        etat = etat.replace("true", "false").replace("\"volume\":0", "\"volume\":60"); e.pose(coupe, 0); e.retablitSon(ClientMusique { s }); assertEquals(1, s.vu.size)
+        etat = """{"lecteur":"a","etat":{"etat":"lecture","muet":true,"volume":0},"lecteurs":[]}"""; s.vu.clear(); e.pose(coupe, 0); e.retablitSon(ClientMusique { s })
+        assertEquals(3, s.vu.size); assertEquals(100, e.lecture!!.volume); assertFalse(e.lecture!!.muet)
+        e.pose(coupe, 0); assertEquals("Ajouter aux favoris", e.motCoeur); e.favorites = listOf(x); assertEquals("Retirer de mes stations", e.motCoeur)
     }
 
     @Test fun `une autre enceinte n'affiche plus ce que jouait la precedente`() {

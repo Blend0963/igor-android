@@ -425,7 +425,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         if (e != null) {
             val recue = t != null && (t.destination != null || t.itineraires != null)
             if (!recue && (refuseA != null || now - e.depuis > ATTENTE_MS)) {
-                attente = "Destination : " + (e.nom ?: "") + " — " + if (refuseA != null) ATTENTE_SOCLE else ATTENTE_NE_REPOND_PAS
+                attente = "Destination : " + (e.nom ?: "") + " — " + if (refuseA != null) ATTENTE_REFUS else ATTENTE_NE_REPOND_PAS
             }
         }
         return VueGuidage(EtatColonne.SansItineraire, "où allons-nous ?", attente = attente, limite = limite, meteoArrivee = meteo, bandeauRetour = bandeau)
@@ -504,7 +504,7 @@ class EtatGuidage(private val fuseau: ZoneId = ZoneId.systemDefault()) {
         /** Le bandeau du retour du téléphone. */
         const val RETOUR_MS = 6_000L
         const val LIEN_COUPE = "La connexion à Igor est coupée : le guidage reprend dès son retour."
-        const val ATTENTE_SOCLE = "le téléphone n'est pas vu dans la voiture : à connecter en Bluetooth à l'autoradio, sa carte calcule l'itinéraire."
+        const val ATTENTE_REFUS = "itinéraire refusé par le téléphone : « Télécommande de l'autoradio » et « Je monte en voiture » à allumer dans Igor, sur le téléphone."
         /** Après « Rouvrir la carte » : 30 s pour que le téléphone renvoie son guidage. */
         const val ROUVERTE_MS = 30_000L
         const val ROUVERTE_ATTENTE = "Carte du téléphone rouverte : en attente de son guidage…"

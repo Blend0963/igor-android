@@ -123,7 +123,7 @@ class EtatGuidageTest {
         val e = etat()
         e.destinationPosee("Gare", 48.8, 2.2, t0)
         e.gesteRefuse(t0 + 100)
-        assertEquals("Destination : Gare — le téléphone n'est pas vu dans la voiture : à connecter en Bluetooth à l'autoradio, sa carte calcule l'itinéraire.", e.vue(Ambiance(t0 + 200)).attente)
+        assertEquals("Destination : Gare — itinéraire refusé par le téléphone : « Télécommande de l'autoradio » et « Je monte en voiture » à allumer dans Igor, sur le téléphone.", e.vue(Ambiance(t0 + 200)).attente)
     }
 
     @Test fun `phone away and no trip, on the road with the street and the town`() {

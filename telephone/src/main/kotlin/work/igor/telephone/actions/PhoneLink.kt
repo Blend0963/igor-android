@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import work.igor.commun.CarReport
 import work.igor.commun.Capability
 import work.igor.commun.Delivery
@@ -69,7 +71,7 @@ object PhoneLink : ConnectionListener {
         val phone = Abilities.phone(c)
         val voiture = phone && c.carAddress != null
         val anyTrigger = voiture || phone && Trigger.entries.any { Abilities.triggerWanted(c, it) }
-        if (anyTrigger) (triggers ?: Triggers(c).also { triggers = it }).restart() else { triggers?.stop(); triggers = null }
+        if (anyTrigger) (triggers ?: Triggers(c).also { triggers = it }).restart() else { triggers?.let { it.retireVoiture(); it.stop() }; triggers = null }
         val caps = Abilities.announced(c)
         if (Capability.Calls in caps || Capability.Remote in caps) CallWatcher.start(c) else CallWatcher.stop()
         if (voiture || Capability.Remote in caps) (reporter ?: PhoneStateReporter(c).also { reporter = it }).start() else { reporter?.stop(); reporter = null }
@@ -120,7 +122,26 @@ class Triggers(context: Context) {
 
     fun restart() { stop(); start() }
 
-    private fun auto(dans: Boolean) { CarLink.set(dans); if (annonce()) offer(Trigger.Car, dans) }
+    private fun auto(dans: Boolean) { CarLink.set(dans); if (annonce()) { if (dans) ditVoiture = true; offer(Trigger.Car, dans) } }
+
+    /** Le site a pu apprendre « dans la voiture » : à défaire si l'appareil ou le déclencheur est retiré en route. */
+    @Volatile private var ditVoiture = false
+    fun retireVoiture() {
+        if (!ditVoiture) return
+        ditVoiture = false
+        gate.sent(Trigger.Car, false, System.currentTimeMillis())
+        CoroutineScope(Dispatchers.IO).launch {
+            for (n in 1..3) {
+                delay(DEUX_SECONDES)
+                // Rallumé entre-temps : c'est lui qui a raison.
+                if (ditVoiture) return@launch
+                val c = Site.client(app) ?: return@launch
+                val d = runCatching { c.sendTrigger(Trigger.Car, false, System.currentTimeMillis() + Store(app).clockOffset) }.getOrNull()
+                Site.keep(app, c)
+                if (d == Delivery.Done || d == Delivery.NotAllowed) return@launch
+            }
+        }
+    }
 
     /** La voiture se suit dès que son appareil est choisi ; elle ne se dit au site que si le déclencheur est allumé. */
     private fun suivie() = app.carAddress != null && bluetoothAllowed()
@@ -137,6 +158,7 @@ class Triggers(context: Context) {
         // Des annonces du système seulement.
         if (filter.countActions() > 0) ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         if (Abilities.triggerWanted(app, Trigger.Charger)) charging()?.let { offer(Trigger.Charger, it) }
+        if (!suivie() || !annonce()) retireVoiture()
         if (suivie()) {
             // Déjà relié au démarrage (application relancée en route) : le site l'apprend tout de suite, puis toutes les
             // 4 min tant que le Bluetooth tient (il oublie la voiture après 10 min sans nouvelles). Le socle ne compte pas.
@@ -228,6 +250,9 @@ class Triggers(context: Context) {
     }
 
     companion object {
+        /** Un envoi par 2 s et par nom, au site. */
+        private const val DEUX_SECONDES = 2_100L
+
         /** Le Wi-Fi actuel, pour le choisir comme celui de la maison ; null si Android ne le donne pas (position). */
         @Suppress("DEPRECATION")
         fun currentSsid(ctx: Context): String? = runCatching {
@@ -281,6 +306,10 @@ class PhoneStateReporter(context: Context) {
     private var scope: CoroutineScope? = null
     private val throttle = Throttle(1_000)
     private var last: PhoneState? = null
+    /** Un état autre que vide est parti, ou est en train de partir : il restera à le défaire. */
+    private var parti = false
+    /** Un envoi à la fois : l'état vide ne passe jamais devant celui qu'il défait. */
+    private val envois = Mutex()
     /** Quand le dernier état est vraiment parti (horloge monotone) ; null : jamais. */
     private var lastAt: Long? = null
     private var pending: Job? = null
@@ -289,6 +318,7 @@ class PhoneStateReporter(context: Context) {
         if (scope != null) return
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         scope = s
+        actif = this
         s.launch { CallWatcher.call.collect { offer() } }
         s.launch { CarLink.connected.collect { offer() } }
         // Une notification gardée, lue ou retirée : les messages pour l'autoradio ont peut-être changé.
@@ -302,30 +332,40 @@ class PhoneStateReporter(context: Context) {
         // Les identifiants donnés à l'autoradio s'oublient avec le rapport.
         MessagesVoiture.table.oublie()
         // L'autoradio ne garde rien du téléphone : une fois l'état vide, si quelque chose était parti.
-        val was = last
+        val aDefaire = parti
+        parti = false
         last = null
         lastAt = null
-        if (was != null && was != CarReport.EMPTY) CoroutineScope(Dispatchers.IO).launch { send(CarReport.EMPTY) }
+        if (actif === this) actif = null
+        if (aDefaire) CoroutineScope(Dispatchers.IO).launch {
+            delay(throttle.wait(System.currentTimeMillis()))
+            for (n in 1..3) {
+                // Un autre rapport a repris dans la voiture : son état est le bon.
+                if (actif != null && CarLink.connected.value) return@launch
+                if (send(CarReport.EMPTY)) return@launch
+                delay(1_100)
+            }
+        }
     }
 
     /** Hors de la voiture, seul l'appel est lu (ni la musique ni les messages). Sans la télécommande : la présence seule, et rien dehors. */
     private fun read(inCar: Boolean): PhoneState {
         val tout = Capability.Remote in Abilities.announced(app)
-        if (!inCar) return if (tout) CarReport.horsVoiture(CallWatcher.call.value, last) else CarReport.EMPTY
         // Sur le socle (charge sans fil) ou connecté en Bluetooth seulement : l'autoradio le dit (croquis 144).
-        val socle = runCatching { work.igor.telephone.socle.MonteeLink.sansFil(app) }.getOrNull()
-        if (!tout) return CarReport.presence(socle)
-        val media = if (Abilities.listenerGranted(app)) runCatching { MediaAbility.state(app) }.getOrNull() else null
-        return PhoneState(CallWatcher.call.value, media ?: work.igor.commun.MediaInfo(null, null, null, false), messages(), socle = socle)
+        val socle = if (inCar) runCatching { work.igor.telephone.socle.MonteeLink.sansFil(app) }.getOrNull() else null
+        return CarReport.etat(tout, inCar, socle, { CallWatcher.call.value }, last) {
+            val media = if (Abilities.listenerGranted(app)) runCatching { MediaAbility.state(app) }.getOrNull() else null
+            PhoneState(CallWatcher.call.value, media ?: work.igor.commun.MediaInfo(null, null, null, false), messages(), socle = socle)
+        }
     }
 
     /**
-     * Les derniers messages, seulement « Lire mes messages dans la voiture » et « Notifications » allumés : ils partent
+     * Les derniers messages, seulement « Lire mes messages dans la voiture », « Notifications » et « Je monte en voiture » allumés : ils partent
      * avec l'état (1 par seconde au plus, et seulement quand ils changent). Le site ne les donne qu'à l'autoradio du
      * même propriétaire, téléphone dans la voiture.
      */
     private fun messages(): work.igor.commun.MessagesTelephone? {
-        if (!Abilities.carMessages(app) || !Abilities.wanted(app, Capability.Notifications) || !Abilities.listenerGranted(app)) return null
+        if (!Abilities.triggerWanted(app, Trigger.Car) || !Abilities.carMessages(app) || !Abilities.wanted(app, Capability.Notifications) || !Abilities.listenerGranted(app)) return null
         return runCatching { MessagesVoiture.table.etat(IgorNotificationListener.visible(app, null).map { it.entry }) }.getOrNull()
     }
 
@@ -343,14 +383,17 @@ class PhoneStateReporter(context: Context) {
             if (wait > 0) delay(wait)
             val now = next() ?: return@launch
             throttle.sent(System.currentTimeMillis())
-            if (kotlinx.coroutines.withContext(Dispatchers.IO) { send(now) }) { last = now; lastAt = android.os.SystemClock.elapsedRealtime() }
+            if (now != CarReport.EMPTY) parti = true
+            if (kotlinx.coroutines.withContext(Dispatchers.IO) { send(now) }) { last = now; if (now == CarReport.EMPTY) parti = false; lastAt = android.os.SystemClock.elapsedRealtime() }
         }
     }
 
-    private suspend fun send(state: PhoneState): Boolean {
-        val c = Site.client(app) ?: return false
+    private suspend fun send(state: PhoneState): Boolean = envois.withLock {
+        val c = Site.client(app) ?: return@withLock false
         val d = runCatching { c.sendPhoneState(state) }.getOrNull()
         Site.keep(app, c)
-        return d == Delivery.Done
+        d == Delivery.Done
     }
+
+    private companion object { @Volatile var actif: PhoneStateReporter? = null }
 }

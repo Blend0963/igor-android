@@ -135,6 +135,8 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     /** Dans une recherche : un seul genre ; null : tous. */
     var genre by mutableStateOf<TypeMusique?>(null)
     var source by mutableStateOf(SourceRadio.Mes)
+    /** Un autre genre : ce qui était trouvé pour le précédent ne reste pas dessous. */
+    fun choisitGenre(g: TypeMusique?) { if (g == genre) return; genre = g; resultats = ListeMusique.EnCours }
     /** Les radios seules sont montrées et cherchées. */
     val enRadio: Boolean get() = vue == VueMusique.Radios || rayon == Rayon.Radios
     /** Les stations que la maison a gardées. */
@@ -253,7 +255,8 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     suspend fun volume(c: ClientMusique, v: Int) = geste(lecture?.copy(volume = v)) { c.commande("volume", v.toDouble()) }
     /** Le son coupé depuis une autre pièce revient : sans curseur, la page de la voiture n'aurait aucun recours. */
     suspend fun retablitSon(c: ClientMusique) {
-        val l = lecture ?: return
+        // « Muet » est une bascule : l'état est relu, une autre pièce a pu rétablir le son entre-temps.
+        val l = (c.lecture() as? ReponseMusique.Ok)?.valeur ?: lecture ?: return
         if (l.muet) geste(l.copy(muet = false)) { c.commande("muet") }
         if (l.volume == 0) volume(c, 100)
     }
@@ -276,29 +279,40 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
 
     /** Une station dans les favorites, ou hors d'elles : à l'écran d'abord, défait si Igor refuse. */
     suspend fun station(c: ClientMusique, x: ElementMusique) {
-        val la = estFavorite(x)
-        gestesStations++
-        favorites = sans(x).let { if (la) it else listOf(x) + it }
+        val la = garde(x)
+        gestesStations++; stationsEnCours++
+        favorites = sans(la ?: x).let { if (la != null) it else listOf(x) + it }
         // Un geste à la fois : deux appuis rapides arrivent à Igor dans leur ordre.
-        avis = when (val r = stationsUneAUne.withLock { if (la) c.retireStation(x) else c.ajouteStation(x) }) {
+        avis = when (val r = stationsUneAUne.withLock { if (la != null) c.retireStation(la) else c.ajouteStation(x) }) {
             // Seule cette station revient comme avant : une autre, ajoutée entre-temps, reste.
-            is ReponseMusique.Refus -> { favorites = sans(x).let { if (la) listOf(x) + it else it }; r.phrase }
-            is ReponseMusique.Ok -> if (la) "Retirée de mes stations" else "Ajoutée à mes stations"
+            is ReponseMusique.Refus -> { favorites = sans(la ?: x).let { if (la != null) listOf(la) + it else it }; r.phrase }
+            is ReponseMusique.Ok -> if (la != null) "Retirée de mes stations" else "Ajoutée à mes stations"
         }
-        gestesStations++
+        gestesStations++; stationsEnCours--
+        if (listePerdue && stationsEnCours == 0) litStations(c)
     }
     private fun sans(x: ElementMusique) = favorites.filter { it.uri != x.uri }
     /** Une liste demandée avant un ajout ou un retrait ne le défait pas. */
     private var gestesStations = 0
+    private var stationsEnCours = 0
+    private var listePerdue = false
     private val stationsUneAUne = Mutex()
     /** Ce qui joue est une station gardée : le cœur la retire. */
     val gardee: Boolean get() = lecture?.courant?.let { it.type == TypeMusique.Radio && estFavorite(it) } == true
     val motCoeur: String get() = if (gardee) "Retirer de mes stations" else "Ajouter aux favoris"
-    fun estFavorite(x: ElementMusique): Boolean = favorites.any { it.uri == x.uri }
+    fun estFavorite(x: ElementMusique): Boolean = garde(x) != null
+    /** La station gardée ; Music Assistant peut redonner la même sous l'adresse de sa bibliothèque. */
+    private fun garde(x: ElementMusique): ElementMusique? =
+        favorites.firstOrNull { it.uri == x.uri } ?: if (x.uri.startsWith("library://")) favorites.firstOrNull { it.nom.equals(x.nom, true) } else null
 
     suspend fun litStations(c: ClientMusique) {
-        val avant = gestesStations
-        (c.stations() as? ReponseMusique.Ok)?.let { if (avant == gestesStations) favorites = it.valeur }
+        while (true) {
+            val avant = gestesStations; listePerdue = false
+            val r = c.stations() as? ReponseMusique.Ok ?: return
+            if (avant == gestesStations) { favorites = r.valeur; return }
+            // Dépassée par un geste : redemandée, tout de suite ou à la fin du geste en cours.
+            if (stationsEnCours > 0) { listePerdue = true; return }
+        }
     }
 
     /** Ce qui joue : une radio va dans les stations, le reste dans les favoris de Music Assistant. */

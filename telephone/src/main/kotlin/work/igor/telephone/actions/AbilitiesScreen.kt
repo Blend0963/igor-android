@@ -172,14 +172,15 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                 if (r.capability == Capability.Remote && r.on && info.carName == null && info.carAddress == null) {
                     Warn("La télécommande ne marche que dans la voiture : son appareil Bluetooth est à choisir.")
                     Link("Choisir l'appareil de la voiture", actions.onChooseCar)
-                }
+                } else if (r.capability == Capability.Remote && r.on && info.triggers[Trigger.Car] != true)
+                    Warn("Allumez aussi « Je monte en voiture » : sans ce déclencheur, l'autoradio montre l'appel et la musique, mais ne commande pas le téléphone.")
             }
 
             Section("Prévenir Igor quand…")
             for (t in Trigger.entries) {
                 val on = info.triggers[t] == true
                 val detail = when (t) {
-                    Trigger.Car -> Socle.appareil(info.carName, info.carAddress)?.let { "Le Bluetooth se connecte à $it. Même éteint, l'autoradio sait que le téléphone est là tant que cet appareil est choisi." } ?: "Choisissez l'appareil Bluetooth de la voiture."
+                    Trigger.Car -> Socle.appareil(info.carName, info.carAddress)?.let { "Le Bluetooth se connecte à $it. Éteint, l'autoradio voit le téléphone, sans pouvoir le commander." } ?: "Choisissez l'appareil Bluetooth de la voiture."
                     Trigger.Charger -> "Branché ou débranché."
                     Trigger.HomeWifi -> info.homeSsid?.let { "Wi-Fi « $it »." } ?: "Choisissez le Wi-Fi de la maison (celui où vous êtes)."
                     Trigger.Home -> "Déduit du Wi-Fi de la maison : arrivée dès qu'il est là, départ après 5 minutes sans lui."
