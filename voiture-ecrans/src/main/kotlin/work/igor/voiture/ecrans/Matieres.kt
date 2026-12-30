@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +73,9 @@ fun CotesAnciennes(contenu: @Composable () -> Unit) {
     val a = LocalDensiteAncienne.current
     if (a == null) contenu() else CompositionLocalProvider(LocalDensity provides a, content = contenu)
 }
+
+/** Pour une fenêtre posée par-dessus : ce qu'on touche dans son vide ne passe pas à ce qu'elle cache. */
+internal fun Modifier.arreteToucher(): Modifier = pointerInput(Unit) {}
 
 /** Une cible tactile à la taille de son dessin ; le toucher déborde tout seul jusqu'à 48 points de l'écran (voir [Planche]). */
 fun Modifier.touche(nom: String, actif: Boolean = true, onClick: () -> Unit): Modifier =

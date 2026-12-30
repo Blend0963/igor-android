@@ -71,6 +71,8 @@ data class CardEnv(
      * l'ancien chemin par les entités (les captures, un appareil non appairé).
      */
     val son: work.igor.commun.son.SourceSon? = null,
+    /** La musique de la maison par le site (croquis 238) ; null : la page Musique garde le chemin des entités. */
+    val musique: work.igor.telephone.musique.MusiqueTelephone? = null,
 )
 
 val text = TextStyle(fontFamily = Barlow, color = IgorColors.texte)

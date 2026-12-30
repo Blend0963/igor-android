@@ -5,6 +5,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import org.junit.Test
 import work.igor.commun.Board
+import work.igor.commun.ButtonAction
+import work.igor.commun.ButtonSpec
+import work.igor.commun.Card
+import work.igor.commun.JournalCard
 import work.igor.commun.RawBoard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +33,28 @@ class OngletsTelephoneTest {
         assertEquals(listOf("pieces", "commandes", "securite", "notifs", "homelab"), rang.take(5))
         // La musique est hors de la rangée (« Tout », la tuile de la page Son) ; toutes les autres y sont.
         assertEquals(tableau.tabs.map { it.path }.toSet() - "musique", rang.toSet())
+    }
+
+    @Test fun `les vues qui ne font que doubler le reste sont retirées`() {
+        assertEquals(setOf("igor", "systeme"), OngletsTelephone.superflues(tableau, actualites = true))
+        // Sans page Actualités (un invité), les nouvelles de la vue Igor ne sont nulle part ailleurs : elle reste.
+        assertEquals(setOf("systeme"), OngletsTelephone.superflues(tableau, actualites = false))
+        // Sans page Notifications, le journal n'a pas d'autre place.
+        assertEquals(setOf("systeme"), OngletsTelephone.superflues(tableau.copy(views = tableau.views.filter { it.path != "notifs" }), true))
+    }
+
+    @Test fun `un bouton qui commande la maison, et la vue reste`() {
+        val b = Card.Buttons(listOf(ButtonSpec("Cinéma", null, ButtonAction.Service("scene.turn_on", listOf("scene.cinema"), null))))
+        val avec = tableau.copy(views = tableau.views.map { if (it.path == "systeme") it.copy(columns = it.columns + listOf(listOf(b))) else it })
+        assertEquals(setOf("igor"), OngletsTelephone.superflues(avec, true))
+    }
+
+    @Test fun `le journal d'Igor passe dans Notifications, une seule fois`() {
+        val n = tableau.views.first { it.path == "notifs" }; val retirees = OngletsTelephone.superflues(tableau, true)
+        val v = OngletsTelephone.avecJournal(n, tableau, retirees)
+        assertEquals(1, OngletsTelephone.cartes(v).count { it is JournalCard })
+        assertEquals(v, OngletsTelephone.avecJournal(v, tableau, retirees))
+        assertEquals(n, OngletsTelephone.avecJournal(n, tableau, emptySet()))
     }
 
     @Test fun `un rôle n'est donné qu'une fois`() {

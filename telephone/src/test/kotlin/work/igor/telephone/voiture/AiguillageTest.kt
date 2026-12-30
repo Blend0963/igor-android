@@ -150,7 +150,7 @@ class AiguillageTest {
     }
 
     @Test fun `le portail de l'interphone passe par le site, donc demande l'appairage`() {
-        val g = GesteAutoradio.OuvrirPortail(work.igor.voiture.portail.PortailVu.INTERPHONE, "La cour")
+        val g = GesteAutoradio.OuvrirPortail(work.igor.voiture.portail.PortailVu.INTERPHONE)
         assertEquals(Suite.PortailInterphone, Aiguillage.suit(g, c))
         assertTrue(Aiguillage.suit(g, c.copy(appaire = false)) is Suite.SansEffet)
     }

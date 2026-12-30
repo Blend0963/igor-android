@@ -58,7 +58,7 @@ internal class EnceinteAutoradio(
     /** Ce qui joue a changé. */
     private val change: () -> Unit,
 ) : MusiqueLocale.Interne {
-    val musique = ClientMusique { client()?.porte() }
+    val musique = ClientMusique(work.igor.voiture.musique.ImagesGardees(java.io.File(ctx.cacheDir, "pochettes"))) { client()?.porte() }
     private val main = Handler(Looper.getMainLooper())
     private val dits = Channel<Triple<String, QuoiEnceinte, Long?>>(64)
     private val reveil = Channel<Unit>(Channel.CONFLATED)

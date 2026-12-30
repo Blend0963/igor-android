@@ -218,10 +218,12 @@ sealed interface GesteAutoradio {
     data class Plein(val litres: Double, val prixLitre: Double?, val km: Int) : GesteAutoradio
     data class Musique(val commande: CommandeMusique) : GesteAutoradio
     /**
-     * Le bouton d'un portail tenu jusqu'au bout : un ordre au boîtier branché sur l'autoradio, sans réseau. Celui de
-     * l'interphone (`PortailVu.INTERPHONE`) passe par le site, après une confirmation qui dit son [nom].
+     * Un portail tenu jusqu'au bout : une impulsion, par le boîtier branché sur l'autoradio (sans réseau), ou par le site
+     * pour celui de l'interphone (`PortailVu.INTERPHONE`). La même ouvre ou ferme.
      */
-    data class OuvrirPortail(val numero: Int, val nom: String? = null) : GesteAutoradio
+    data class OuvrirPortail(val numero: Int) : GesteAutoradio
+    /** Le nom d'un portail, choisi et gardé sur l'autoradio ; vide : celui que donne le boîtier ou Igor. */
+    data class NommerPortail(val numero: Int, val nom: String) : GesteAutoradio
     data class OuvrirApplication(val id: String) : GesteAutoradio
     data class Systeme(val ecran: EcranSysteme) : GesteAutoradio
     data object OublierAppareil : GesteAutoradio

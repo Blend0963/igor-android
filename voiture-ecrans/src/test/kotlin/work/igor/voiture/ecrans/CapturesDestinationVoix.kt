@@ -64,8 +64,6 @@ import work.igor.voiture.guidage.Favori
 import work.igor.voiture.guidage.SorteRecherche
 import work.igor.voiture.guidage.VueItineraires
 import work.igor.voiture.guidage.VueOption
-import work.igor.voiture.portail.EtatPortail
-import work.igor.voiture.portail.PortailVu
 
 /*
  * Les captures du lot E3 (croquis 68 : écrans 5, 6a, 6b, 7, 8) aux deux gabarits. Les fenêtres plein écran
@@ -143,7 +141,7 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
 
     // ── Montage d'essai de l'écran Route (les colonnes des autres lots sont vides) ──
     @Composable
-    private fun MontageRoute(guide: Boolean, voix: ModeVoix, itineraires: List<VueOption>, lanceurs: BarreLanceurs = barre, parlerActif: Boolean = true, portails: List<PortailVu> = emptyList()) {
+    private fun MontageRoute(guide: Boolean, voix: ModeVoix, itineraires: List<VueOption>, lanceurs: BarreLanceurs = barre, parlerActif: Boolean = true, portails: Int = 0) {
         val vb = Boutons.vue(EntreeBoutons(
             if (guide) EtatColonne.Guide else EtatColonne.SansItineraire, telephonePresent = true, guide = guide,
             destination = if (guide) bureau else null, voix = voix, maison = Favori("Maison", 48.0, 2.0), travail = Favori("Travail", 48.2, 2.2), wazeInstalle = true,
@@ -166,15 +164,8 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
         assertTrue(r.cibles.containsAll(listOf("Chercher", "Maison", "Travail", "Stations", "Étape", "Voix", "Waze", "Parler à Igor", "Plus")))
     }
 
-    /** Le boîtier branché : ses portails après « Parler à Igor » (le second en attente), les six lanceurs et « Plus » toujours là. */
-    private fun portails(e: EtatPortail) = capture { MontageRoute(false, ModeVoix.TOUT, trois, portails = listOf(PortailVu(1, "Val-Songe", e), PortailVu(2, "Valfleury", EtatPortail.EnAttente))) }
-    @Test fun portailPret() { portails(EtatPortail.Pret) }
-    @Test fun portailEmis() { portails(EtatPortail.Emis) }
-    @Test fun portailSansReponse() { portails(EtatPortail.SansReponse) }
-    /** L'interphone a pris la place du portail en attente. */
-    @Test fun portailInterphone() { capture { MontageRoute(false, ModeVoix.TOUT, trois, portails = listOf(PortailVu(1, "Val-Songe", EtatPortail.Pret), PortailVu(PortailVu.INTERPHONE, "Valfleury", EtatPortail.Pret))) } }
-    @Test fun portailInterphoneEnvoi() { capture { MontageRoute(false, ModeVoix.TOUT, trois, portails = listOf(PortailVu(1, "Val-Songe", EtatPortail.Pret), PortailVu(PortailVu.INTERPHONE, "Valfleury", EtatPortail.Envoi))) } }
-    @Test fun portailSeul() { capture { MontageRoute(false, ModeVoix.TOUT, trois, portails = listOf(PortailVu(1, null, EtatPortail.Pret))) } }
+    /** Un seul bouton « Portails » après « Parler à Igor », les six lanceurs et « Plus » toujours là. */
+    @Test fun portailDansLaBarre() { capture { MontageRoute(false, ModeVoix.TOUT, trois, portails = 2) } }
 
     @Test fun routeCinqItinerairesGuide() { capture { MontageRoute(guide = true, voix = ModeVoix.ALERTES, itineraires = cinq) } }
 

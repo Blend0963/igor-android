@@ -119,13 +119,8 @@ fun HoteAutoradio(
         }
     }
     val recouvert = etat.parler || message != null || route.encartReprise != null
-    LaunchedEffect(etat.confirmation, recouvert) {
-        val c = etat.confirmation
-        if (c?.passagere == true) {
-            if (!recouvert) delay(Confirmation.PASSAGERE_MS)
-            if (etat.confirmation === c) etat.annule()
-        }
-    }
+    // Un portail ne se commande pas à travers ce qui le couvre, ni sur une fenêtre oubliée dessous.
+    LaunchedEffect(recouvert, etat.portails, reglages.portails.isEmpty()) { if (etat.portails != null && (recouvert || reglages.portails.isEmpty())) etat.fermeFenetres() }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
         BackHandler(enabled = message != null) { portes.geste(GesteAutoradio.ArreterMessage) }
         BackHandler(enabled = message == null && etat.aRefermer) { etat.retour() }
@@ -171,15 +166,30 @@ fun HoteAutoradio(
             else PagesOnglets(vue, route, chercheur = portes.geo, trajets = trajets, lisTrajets = portes::lisTrajets)
         }
         Tete(vue, meteo, route.igor)
+        // Rien ne doit pouvoir commander un portail à travers une question ou un message posé par-dessus.
+        val portailsActif = !recouvert && etat.confirmation == null && etat.refus == null
+        if (barre) etat.portails?.takeIf { reglages.portails.isNotEmpty() }?.let { p ->
+            Voile("Fermer les portails") { etat.fermeFenetres() }
+            androidx.compose.runtime.key(p) {
+                work.igor.voiture.ecrans.portails.FenetrePortails(
+                    reglages.portails, portailsActif, Modifier.align(Alignment.BottomCenter).padding(bottom = 116.dp).then(leve(p)),
+                    onFerme = { etat.fermeFenetres() }, onTenu = { vue.geste(GesteAutoradio.OuvrirPortail(it.numero)) },
+                )
+            }
+        }
         if (barre) BarreBas(
-            lanceurs, onLanceur = { lance(vue, route, it) }, onParler = { etat.parler = true }, onPlus = { etat.plus = true },
+            lanceurs, onLanceur = { lance(vue, route, it) }, onParler = { etat.parler = true }, onPlus = { etat.fermeFenetres(); etat.plus = true },
             parlerActif = !horsLigne, partie = etat.parler && !rentre, reduits = reduits,
-            portails = reglages.portails, onPilule = { largeurParler = it },
-            // Rien ne doit pouvoir ouvrir le portail à travers une fenêtre ou une question posée par-dessus la barre.
-            portailActif = etat.fenetresOuvertes().isEmpty() && !etat.parler && etat.confirmation == null && etat.refus == null && route.encartReprise == null && message == null,
-            onPortail = { vue.geste(GesteAutoradio.OuvrirPortail(it.numero, it.nom)) },
+            onPilule = { largeurParler = it }, portails = reglages.portails.size, portailsActif = portailsActif, portailsOuverts = etat.portails != null,
+            onPortails = { etat.basculePortails() },
             modifier = Modifier.align(Alignment.BottomCenter).padding(start = MARGE_BARRE, end = MARGE_BARRE, bottom = 12.dp),
         )
+        // Aux cotes du croquis 238.
+        etat.musique?.let { m ->
+            Box(Modifier.fillMaxSize().then(leve(m)).arreteToucher().fondIgor(autoradio = true)) {
+                work.igor.voiture.ecrans.musique.PageMusique(m, portes.musique, horsLigne = reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct || lien != EtatLien.EnDirect, onFerme = { etat.fermeFenetres() }, horloge = horloge)
+            }
+        }
         CotesAnciennes {
         // Chercher et Stations : des fenêtres plein écran ; le retour d'Android les ferme.
         etat.chercher?.let { c ->
@@ -206,11 +216,6 @@ fun HoteAutoradio(
                 work.igor.voiture.ecrans.route.FenetreSurLeTrajet(
                     s, onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
                 )
-            }
-        }
-        etat.musique?.let { m ->
-            Box(Modifier.fillMaxSize().then(leve(m)).arreteToucher().fondIgor(autoradio = true)) {
-                work.igor.voiture.ecrans.musique.PageMusique(m, portes.musique, horsLigne = reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct || lien != EtatLien.EnDirect, onFerme = { etat.fermeFenetres() }, horloge = horloge)
             }
         }
         etat.appels?.let { t ->

@@ -96,6 +96,7 @@ private fun Pages(v: Vue, page: PageReglages) {
                 PageReglages.EssaiMicro -> PageEssaiMicro(v.reglages.essaiMicro) { v.geste(GesteAutoradio.EssayerMicro) }
                 PageReglages.Micro -> PageMicro(v.reglages.micro, { v.geste(GesteAutoradio.ReglerMicro(it)) })
                 PageReglages.Lanceurs -> PageLanceurs(v)
+                PageReglages.Portails -> work.igor.voiture.ecrans.portails.ReglagePortails(v.reglages.portails) { n, nom -> v.geste(GesteAutoradio.NommerPortail(n, nom)) }
                 PageReglages.Accueil -> Unit
             }
         }
@@ -572,6 +573,8 @@ private fun CetEcran(v: Vue) {
         Ligne("Gabarits prévus", "1024 × 600 · 1280 × 720", hauteur = 46.dp)
         Filet()
         Ligne("Lanceurs du bas de Route", "›", onClick = { v.etat.ouvre(PageReglages.Lanceurs) })
+        Filet()
+        Ligne("Noms des portails", "›", onClick = { v.etat.ouvre(PageReglages.Portails) })
     }
     Section("Le guidage", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
     Groupe {

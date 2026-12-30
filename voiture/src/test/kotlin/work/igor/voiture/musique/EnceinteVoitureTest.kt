@@ -86,6 +86,6 @@ class EnceinteVoitureTest {
         c.cherche("l'été & moi"); assertEquals("GET /site/app/musique/lecteur/chercher?q=l%27%C3%A9t%C3%A9%20%26%20moi", vus[3])
         r = Answer(409, """{"ok":false,"error":"absente"}""")
         assertTrue("Music Assistant" in (c.lecture() as ReponseMusique.Refus).phrase)
-        assertEquals("Cet autoradio n'est pas appairé à Igor.", (ClientMusique { null }.lecture() as ReponseMusique.Refus).phrase)
+        assertEquals("Cet appareil n'est pas appairé à Igor.", (ClientMusique { null }.lecture() as ReponseMusique.Refus).phrase)
     }
 }

@@ -116,6 +116,15 @@ private object Suite {
     val notifs = listOf(SentRow("19:27", "Un colis est devant la porte", "Igor a répondu au livreur.", "téléphone", le(23, 19, 27)), SentRow("19:20", "Rappel", "Sortir les poubelles", "téléphone", le(23, 19, 20)),
         SentRow("17:30", "Un nouvel appareil", "à placer sur le mur", "ha", le(23, 17, 30)), SentRow("22 déc. 22:10", "Igor est à jour", "ce qui change pour vous", "téléphone", le(22, 22, 10)))
 
+    val journal = listOf(
+        work.igor.commun.JournalRow("19:12", "Baisse la lumière du salon", "C'est fait, le salon est à 30 %.", "local · 0,6 s", work.igor.commun.Level.Ok, listOf("Salon · allumé"), emptyList()),
+        work.igor.commun.JournalRow("18:40", "Lance la radio dans la cuisine", null, "échec · 2,1 s", work.igor.commun.Level.Bad, emptyList(), listOf("Cuisine · échec")),
+        work.igor.commun.JournalRow("17:05", "Quel temps fera-t-il demain matin à la montagne", "Neige dès huit heures, moins trois degrés.", "en ligne · 1,8 s", work.igor.commun.Level.Warn, emptyList(), emptyList()),
+        work.igor.commun.JournalRow("12:30", "Minuteur de dix minutes", "Dix minutes, c'est parti.", "local · 0,4 s", work.igor.commun.Level.Ok, emptyList(), emptyList()),
+        work.igor.commun.JournalRow("09:02", "Ferme les volets du bureau", "Volets fermés.", "local · 0,5 s", work.igor.commun.Level.Ok, emptyList(), emptyList()),
+        work.igor.commun.JournalRow("08:15", "Bonjour", "Bonjour.", "local · 0,3 s", work.igor.commun.Level.Ok, emptyList(), emptyList()),
+    )
+
     private val temps = listOf(4, 4, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 9, 9, 9, 9, 8, 8, 7, 7, 6, 6, 5, 5)
     private val pluie = mapOf(19 to 30, 20 to 40, 21 to 60, 22 to 40, 23 to 20)
     val meteo = MeteoComplete(LieuMeteo("maison", "Maison"), maintenant, "92", Maintenant(7.0, 5.0, 61, false, 82.0, 24.0, 40.0, 250.0, 1008.0, 1.0, 9000.0),
@@ -162,6 +171,8 @@ abstract class PagesAutres(appareil: DeviceConfig) {
     @Test fun actualites() = prise { PageEssai.Onglet(ONGLET_ACTUALITES) { PageActualites(EtatPageActualites(Suite.actus, "une", null), GestesActualites(), maintenant, zone) } }
     @Test fun notifications() = prise { PageEssai.APart("Notifications", Traits205.cloche) { PageNotifications(Suite.notifs, 0, {}, Suite.envBanque, maintenant, zone) } }
     @Test fun notificationsVues() = prise { PageEssai.APart("Notifications", Traits205.cloche) { PageNotifications(Suite.notifs, maintenant, {}, Suite.envBanque, maintenant, zone) } }
+
+    @Test fun notificationsJournal() = prise { PageEssai.APart("Notifications", Traits205.cloche) { PageNotifications(Suite.notifs.take(2), maintenant, {}, Suite.envBanque, maintenant, zone) { JournalIgor(Suite.journal) } } }
 
     private val ciel = Color(58, 96, 132)
     @Test fun meteo() = prise { PageEssai.APart("Météo", Traits205.nuage, ciel) { MeteoVue(Suite.ecranMeteo(Suite.meteo), ActionsMeteo(), maintenant, zone) } }

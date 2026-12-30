@@ -29,7 +29,7 @@ import work.igor.voiture.ecrans.lanceurs.BarreLanceurs
 import work.igor.voiture.ecrans.lanceurs.EcranLanceur
 import work.igor.voiture.ecrans.lanceurs.LanceurVu
 import work.igor.voiture.ecrans.parler.SpecEcouteAutoradio
-import work.igor.voiture.portail.PortailVu
+import work.igor.theme.creux
 
 /*
  * La barre du bas (croquis 201) : la pilule rouge « Parler à Igor », les lanceurs réglés, « Plus ». Elle est posée par
@@ -51,12 +51,13 @@ internal fun largeurPilule(mot: String): Dp {
 internal fun BarreBas(
     lanceurs: List<LanceurVu>, onLanceur: (EcranLanceur) -> Unit, onParler: () -> Unit, onPlus: () -> Unit,
     parlerActif: Boolean, partie: Boolean, reduits: Boolean, modifier: Modifier = Modifier,
-    portails: List<PortailVu> = emptyList(), portailActif: Boolean = true, onPortail: (PortailVu) -> Unit = {},
+    /** Le nombre de portails ; un seul bouton pour tous, enfoncé tant que leur fenêtre est ouverte ([portailsOuverts]). */
+    portails: Int = 0, portailsActif: Boolean = true, portailsOuverts: Boolean = false, onPortails: () -> Unit = {},
     /** La largeur de « Parler à Igor » : la barre de la voix en part et y revient. */
     onPilule: (Dp) -> Unit = {},
 ) {
     val vus = lanceurs.take(BarreLanceurs.PLACES)
-    val large = portails.size + vus.size + 1 <= TUILES_LARGES
+    val large = minOf(portails, 1) + vus.size + 1 <= TUILES_LARGES
     val part = animateFloatAsState(
         if (partie) 1f else 0f, tween(if (reduits) SpecEcouteAutoradio.REDUIT_MS else SpecEcouteAutoradio.LANCEURS_MS, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)), label = "barre",
     )
@@ -79,7 +80,7 @@ internal fun BarreBas(
             Oeil(30.dp, couleur = c, anneau = 3.dp, pupille = 12.dp)
             Mot(LocalMotParler.current ?: PARLER, 19f, c, FontWeight.SemiBold)
         }
-        for (p in portails) androidx.compose.runtime.key(p.numero) { TuilePortail(p, Modifier.weight(if (large) 1f else 1.3f), !partie && portailActif, large) { onPortail(p) } }
+        if (portails > 0) TuileBarre(if (portails > 1) "Portails" else "Portail", Trait.Portail, Modifier.weight(1f), !partie && portailsActif, large, enfoncee = portailsOuverts, onClick = onPortails)
         for (l in vus) TuileBarre(l.nom, traitLanceur(l.ecran), Modifier.weight(1f), !partie, large, l.picto?.trace) { onLanceur(l.ecran) }
         TuileBarre("Plus", Trait.Plus, Modifier.weight(1f), !partie, large, onClick = onPlus)
     }
@@ -94,10 +95,10 @@ internal val GRIS_BARRE = Color(0xFFC9C4BA)
 internal const val TUILES_LARGES = 5
 
 @Composable
-private fun TuileBarre(nom: String, trait: Trait, modifier: Modifier, actif: Boolean, large: Boolean, choisi: String? = null, onClick: () -> Unit) {
-    CorpsTuile(large, modifier.height(66.dp).matiereTuile(large).touche(nom, actif, onClick)) {
+private fun TuileBarre(nom: String, trait: Trait, modifier: Modifier, actif: Boolean, large: Boolean, choisi: String? = null, enfoncee: Boolean = false, onClick: () -> Unit) {
+    CorpsTuile(large, modifier.height(66.dp).then(if (enfoncee) Modifier.creux(33.dp) else Modifier.matiereTuile(large)).touche(nom, actif, onClick)) {
         // Un pictogramme choisi dans les Réglages (« Lanceurs du bas ») passe avant celui du genre.
-        val c = if (large) Couleurs.texte else GRIS_BARRE; val taille = if (large) 28.dp else 24.dp
+        val c = if (enfoncee) Couleurs.ambre else if (large) Couleurs.texte else GRIS_BARRE; val taille = if (large) 28.dp else 24.dp
         if (choisi != null) PictoDeTrace(choisi, c, taille, trait = 1.8f) else AuTrait(trait, c, taille)
         MotTuile(nom, c, large)
     }

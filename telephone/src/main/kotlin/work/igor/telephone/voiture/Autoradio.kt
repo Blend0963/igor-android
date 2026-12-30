@@ -125,6 +125,7 @@ object Autoradio {
     private const val CLE_ECRAN = "ecran.allume"
     private const val CLE_IGNORES = "defauts.ignores"
     /** Le dernier prix au litre tapé dans « Plein fait » (prérempli la fois suivante). */
+    private const val CLE_NOMS_PORTAILS = "portails.noms"
     private const val CLE_DERNIER_PRIX = "plein.dernier_prix"
     /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
@@ -200,6 +201,7 @@ object Autoradio {
     /** Le dernier carnet (reçu ou gardé) et l'heure de l'appareil à son arrivée : la météo et le véhicule en viennent. */
     @Volatile private var dernierCarnet: Pair<Carnet, Long>? = null
     private val _reglages = MutableStateFlow(ReglagesAutoradio())
+    private val nomsPortails by lazy { MutableStateFlow(PortailVu.litNoms(memoire.lit(CLE_NOMS_PORTAILS))) }
     private var essai: String? = null
     /** Un « Tester le micro » en cours : un second appui ne lance rien. */
     private val essaiMicro = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -458,7 +460,7 @@ object Autoradio {
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         if (reglages.autoradio) runCatching { portail.demarre() }
-        portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, PortailVu::ensemble).collect { l -> _reglages.update { it.copy(portails = l) } } }
+        portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, nomsPortails) { b, i, noms -> PortailVu.nommes(PortailVu.ensemble(b, i), noms) }.collect { l -> _reglages.update { it.copy(portails = l) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
         portee.launch { tunnel.vu.collect { t -> _reglages.update { it.copy(tunnel = t) } } }
         // Le téléphone, relu à chaque état reçu, à chaque changement du flux et toutes les 10 s (pour le dire absent
@@ -772,6 +774,10 @@ object Autoradio {
             is Suite.VoixGuidage -> RouteAutoradio.voixGuidage(s.choix)
             is Suite.Waze -> RouteAutoradio.waze(s.lien)
             is Suite.Reprise -> RouteAutoradio.reprise(s.oui)
+            is Suite.NomPortail -> {
+                nomsPortails.update { if (s.nom == null) it - s.numero else it + (s.numero to s.nom) }
+                memoire.ecrit(CLE_NOMS_PORTAILS, PortailVu.ecritNoms(nomsPortails.value))
+            }
             is Suite.Lanceurs -> RouteAutoradio.lanceurs(s.barre)
             is Suite.Sensibilite -> RouteAutoradio.sensibilite(s.sensibilite)
             // Lu à chaque écoute (« Parler à Igor », le volet de la voix, les réponses aux messages).

@@ -19,9 +19,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import work.igor.commun.JournalCard
+import work.igor.commun.JournalRow
 import work.igor.commun.NotificationsCard
 import work.igor.commun.SentRow
 import work.igor.commun.View
+import work.igor.commun.journalLook
 import work.igor.commun.notificationsLook
 import work.igor.telephone.cards.CardEnv
 import work.igor.telephone.cards.MarkdownText
@@ -76,13 +79,18 @@ internal fun VueNotifications(vue: View, env: CardEnv) {
     val carte = vue.columns.flatten().filterIsInstance<NotificationsCard>().firstOrNull()
     // Une vue de ce nom sans la carte des messages : telle quelle.
     if (carte == null) { PageExistante { VueDuTableau(vue, env, false) }; return }
-    val autres = vue.columns.flatten().filter { it !== carte }
+    val journal = vue.columns.flatten().filterIsInstance<JournalCard>().firstOrNull()
+    val autres = vue.columns.flatten().filter { it !== carte && it !== journal }
     val r = rememberRead("notif:${carte.limit}", 60_000, env) { it.read("nives.notifications", dataOf("limit" to carte.limit)) }
     val now = env.now(); val maintenant = now.toInstant().toEpochMilli()
     val l = remember(r.value, maintenant / 60_000) { notificationsLook(r.value, maintenant, now.zone) }
     var vu by remember { mutableStateOf(NotifVues.lis(ctx)) }
     PageNotifications(if (r.value == null) null else l, vu, { vu = it; NotifVues.garde(ctx, it) }, env, maintenant, now.zone) {
-        // Ce que la vue montre d'autre (le journal d'Igor…) garde sa place, en dessous, dans son dessin.
+        journal?.let { j ->
+            val lu = rememberRead("journal:${j.limit}", 60_000, env) { it.read("nives.journal", dataOf("limit" to j.limit)) }
+            JournalIgor(lu.value?.let { x -> journalLook(x, env.states, maintenant, now.zone).rows.take(j.limit) })
+        }
+        // Ce que la vue montre d'autre garde sa place, en dessous, dans son dessin.
         if (autres.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
             val large = maxWidth
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { autres.forEach { c -> AnyCard(c, env, large) } }
@@ -91,6 +99,30 @@ internal fun VueNotifications(vue: View, env: CardEnv) {
 }
 
 private const val AVANT_MONTRES = 12
+private const val JOURNAL_MONTRES = 5
+
+/** Ce qu'Igor a entendu et fait : la phrase, sa réponse, l'heure ; toucher une ligne montre le détail. null : pas encore lu. */
+@Composable
+fun JournalIgor(l: List<JournalRow>?) {
+    var ouvert by remember { mutableStateOf<JournalRow?>(null) }
+    var tout by rememberSaveable { mutableStateOf(false) }
+    if (l.isNullOrEmpty()) return
+    Carte("Demandes à Igor") {
+        (if (tout) l else l.take(JOURNAL_MONTRES)).forEachIndexed { i, j ->
+            val echec = j.failures.isNotEmpty()
+            LigneTouche(Traits205.bulle, j.words, (j.answer ?: j.chips.joinToString(", ")).replace("\n", " ").ifBlank { if (echec) "Échec" else null }, j.time, if (echec) Tons.rouge else Tons.gris, i == 0) { ouvert = j }
+        }
+    }
+    if (!tout && l.size > JOURNAL_MONTRES) Discrets { Discret("Toutes (${l.size})") { tout = true } }
+    ouvert?.let { j ->
+        Feuille({ ouvert = null }) {
+            TitreFeuille(j.words, listOf(j.time, j.badge).filter { it.isNotBlank() }.joinToString(" · "))
+            j.answer?.let { Text(it, style = mots(26, Tons.clair)) }
+            j.chips.forEach { Text(it, style = mots(23, Tons.pale), modifier = Modifier.padding(top = 10.u)) }
+            j.failures.forEach { Text(it, style = mots(23, Tons.rouge), modifier = Modifier.padding(top = 10.u)) }
+        }
+    }
+}
 
 @Composable
 fun PageNotifications(l: List<SentRow>?, vu: Long, onVu: (Long) -> Unit, env: CardEnv, maintenant: Long, zone: ZoneId, suite: @Composable () -> Unit = {}) {

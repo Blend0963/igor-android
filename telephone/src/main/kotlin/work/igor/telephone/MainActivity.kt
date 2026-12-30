@@ -687,6 +687,7 @@ class MainActivity : FragmentActivity() {
             watched = shownBoard?.controlled() ?: emptySet(),
             tablet = wall,
             son = if (Store(applicationContext).saved != null) remember { work.igor.telephone.son.SonDuSite(applicationContext) } else null,
+            musique = if (telephone && Store(applicationContext).saved != null) remember { work.igor.telephone.musique.MusiqueTelephone.duSite(applicationContext) } else null,
             onTap = { t ->
                 // Un coup, selon ce que fait le toucher, et deux pour une commande : l'appui, puis la tuile qui remonte ; une action importante attend la réponse.
                 val doigt = work.igor.theme.Retour(view)
