@@ -924,7 +924,9 @@ class MainActivity : FragmentActivity() {
                 else -> null
             }
         }
-        val ecranTelephone: @Composable (work.igor.commun.Board?) -> Unit = { b ->
+        // Le homelab : le téléphone du propriétaire seulement. Gardé ici, dans l'écran déverrouillé, et nulle part ailleurs.
+        val homelab = remember(me?.admin == true && telephone) { if (me?.admin == true && telephone) work.igor.telephone.page205.homelab.EtatHomelab(work.igor.telephone.page205.homelab.SourceSite(applicationContext), scope) else null }
+        val ecranTelephone: @Composable (work.igor.commun.Board?) -> Unit = { b -> androidx.compose.runtime.CompositionLocalProvider(work.igor.telephone.page205.homelab.LocalHomelab provides homelab) {
             // Tant que le tableau n'est pas lu, sa page attend parmi celles de l'application.
             val attente = if (b != null) emptyList() else listOf(ExtraPage(ONGLET_MAISON, "Maison") { Waiting(problem) { House.reload(this@MainActivity) } })
             val reveils = remember {
@@ -948,7 +950,7 @@ class MainActivity : FragmentActivity() {
                     FicheLampe(lampe, states[lampe?.entity], env.onCall, onTout = { toutRegler = true }, onFermer = { sheet = null })
                 },
             )
-        }
+        } }
         Column(Modifier.fillMaxSize().then(if (telephone) Modifier.fondSocle(lueurSocle) else Modifier.fondIgor()).then(exitCorner)) {
         if (texteBandeau != null) work.igor.telephone.horsligne.BandeauMaison(texteBandeau) { House.masqueBandeau() }
         Box(Modifier.weight(1f).fillMaxWidth().then(if (texteBandeau != null) Modifier.consumeWindowInsets(margesHaut()) else Modifier)) {

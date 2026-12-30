@@ -88,9 +88,10 @@ private val ROLES_APPLI = mapOf(
 internal fun pagesDuTelephone(board: Board?, courante: String, env: CardEnv, appli: List<ExtraPage>, lueurs: LueurMaison, aPart: List<PageSocle> = emptyList()): List<Pair<RolePage, PageSocle>> {
     val roles = remember(board) { board?.let(OngletsTelephone::roles).orEmpty() }
     val home = remember(board) { board?.home()?.path }
+    val homelab = work.igor.telephone.page205.homelab.LocalHomelab.current?.h != null
     val vues = board?.tabs.orEmpty().map { v ->
         val r = roles[v.path] ?: RolePage.AUTRE
-        r to PageSocle(v.path, r.titre ?: v.title, traitDe(r), if (r == RolePage.SECURITE && alarmeArmee(v, env)) lueurs.urgence ?: androidx.compose.ui.graphics.Color(150, 40, 46) else lueurs.de(r), horsOnglets = r in OngletsTelephone.HORS_ONGLETS) { visible ->
+        r to PageSocle(v.path, if (r == RolePage.MACHINES && homelab) "Homelab" else r.titre ?: v.title, traitDe(r), if (r == RolePage.SECURITE && alarmeArmee(v, env)) lueurs.urgence ?: androidx.compose.ui.graphics.Color(150, 40, 46) else lueurs.de(r), horsOnglets = r in OngletsTelephone.HORS_ONGLETS) { visible ->
             val neuve = vuesDeLaMaison(r) ?: vuesSuite(r)
             if (neuve != null) neuve(v, env, visible) else PageExistante { VueDuTableau(v, env, v.path == home) }
         }
