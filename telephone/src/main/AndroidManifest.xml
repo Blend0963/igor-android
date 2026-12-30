@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- La position suivie par la connexion permanente (Android 14 et plus), si elle est activée et autorisée. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- La musique jouée sur le téléphone, écran éteint (la musique partout). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Croquis 145 : la synchronisation de la montre tenue ; l'exemption est proposée dans le Diagnostic de la montre. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -233,11 +235,14 @@
             <meta-data android:name="android.speech" android:resource="@xml/recognition_service" />
         </service>
         <!-- specialUse toujours ; location en plus (Android 14 et plus) seulement quand la position sert et que son autorisation est accordée
-             (ConnectionService.foregroundType). -->
-        <service android:name=".ConnectionService" android:exported="false" android:foregroundServiceType="specialUse|location">
+             (ConnectionService.foregroundType) ; mediaPlayback en plus tant qu'une musique est en main sur le téléphone. -->
+        <service android:name=".ConnectionService" android:exported="false" android:foregroundServiceType="specialUse|location|mediaPlayback">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Connexion permanente au serveur domestique de l'utilisateur, sans services Google : notifications et ordres (allumer ou éteindre l'écran) envoyés par son assistant." />
         </service>
+        <!-- La musique du téléphone sans la connexion permanente, et les boutons de ses notifications ; privés. -->
+        <service android:name=".musique.ServiceEnceinte" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".musique.GestesMusique" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

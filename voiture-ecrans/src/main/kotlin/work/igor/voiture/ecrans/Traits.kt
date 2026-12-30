@@ -60,6 +60,9 @@ enum class Trait(trace: String) {
     Coeur("M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7.300A4.300 4.300 0 0 1 20 9.500C20 15 12 20 12 20z"),
     Ensuite("M4 6h13M4 11h13M4 16h6M17.500 13v7M14 16.500h7"),
     Moins("M5 12h14"), Ajoute("M5 12h14M12 5v14"),
+    /** Les enceintes d'Igor. */
+    Mobile("M7 3h10v18H7zM11 18h2"), Voiture("M4 16v-4l2-5h12l2 5v4zM4 12h16M6 16v2.500M18 16v2.500"),
+    Enceinte("M6 3h12v18H6zM9 14.500a3 3 0 1 0 6 0a3 3 0 1 0-6 0zM11.500 7h1"), Pc("M4 5h16v11H4zM2 19.500h20"),
     /** Le tunnel vers la maison. */
     Tunnel("M3 20v-8a9 9 0 0 1 18 0v8M8 20v-7.500a4 4 0 0 1 8 0V20M3 20h18"),
     Info("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 11v5M12 8v.1"),

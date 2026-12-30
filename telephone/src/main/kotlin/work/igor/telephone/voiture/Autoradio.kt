@@ -40,6 +40,7 @@ import work.igor.telephone.Site
 import work.igor.telephone.Store
 import work.igor.telephone.actions.LigneIgor
 import work.igor.telephone.actions.RemotePhone
+import work.igor.telephone.musique.EnceinteAppareil
 import work.igor.telephone.position.LocationAccess
 import work.igor.voiture.EtatVoiture
 import work.igor.voiture.Memoire
@@ -169,12 +170,18 @@ object Autoradio {
     /** La musique qui joue sur l'autoradio même (accès aux notifications d'Igor sur l'autoradio). */
     private val musique by lazy { MusiqueLocale(app, enceinte) { v -> _reglages.update { it.copy(musiqueLocale = v) } } }
     /** L'enceinte « Autoradio » de Music Assistant : le son vient du site, sans application de musique. */
-    private val enceinte: EnceinteAutoradio by lazy { EnceinteAutoradio(app, { client() }, portee) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
+    private val enceinte: EnceinteAppareil by lazy { EnceinteAppareil(app, { client() }, portee) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
+    /** La musique retrouvée en montant dans la voiture (croquis 239). */
+    private val continuer by lazy {
+        ContinuerAutoradio(app, work.igor.voiture.musique.ClientPartout { client()?.porte() }, portee, { enceinte },
+            connecte = { reglages.autoradio && appaire() && enceinte.allumee && Connection.status.value == LinkStatus.Connected },
+            visible = { ecran != null && MessagesAutoradio.etape.value == null && RouteAutoradio.route.value.encartReprise == null })
+    }
     /** Le tunnel vers la maison ; quitté, l'enceinte se tait (le site est hors ligne). */
     private val tunnel by lazy { TunnelAutoradio(app, portee, Voiture.journal::note) { portee.launch { ecouteMusique() } } }
 
     private fun ecouteMusique() {
-        if (reglages.autoradio && appaire() && tunnel.vu.value.etat != work.igor.voiture.tunnel.EtatTunnel.Direct) enceinte.demarre() else enceinte.arrete()
+        if (reglages.autoradio && appaire() && tunnel.vu.value.etat != work.igor.voiture.tunnel.EtatTunnel.Direct) { enceinte.demarre(); continuer.demarre() } else enceinte.arrete()
     }
 
     /** Ce qui joue, tel que l'écran le montre, et où irait sa relance : relevé par « Parler » avant la pause. */
@@ -310,7 +317,7 @@ object Autoradio {
         runCatching { RouteAutoradio.oublie() }
         synchronized(this) { client = null; appairage = null }
         // Le tunnel menait à cette maison : sa clé s'en va avec l'appairage.
-        runCatching { enceinte.arrete(); tunnel.oublie() }
+        runCatching { continuer.arrete(); enceinte.arrete(); tunnel.oublie() }
         runCatching { envoyeur.oublie() }
         runCatching { Voiture.oublieTrajets(app) }
         runCatching { Voiture.file(file.etat()) }
@@ -403,6 +410,9 @@ object Autoradio {
         override val route: StateFlow<RouteVue> get() = RouteAutoradio.route
         override val geo: ChercheurLieux get() = RouteAutoradio.chercheur
         override val musique get() = enceinte.musique
+        override val partout get() = continuer.partout
+        override val arrivee get() = continuer.carte
+        override fun reponseArrivee(ici: Boolean) = continuer.reponse(ici)
         override val appels: LigneIgor by lazy { LigneIgor(app, portee) }
     }
 

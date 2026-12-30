@@ -38,23 +38,28 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import work.igor.voiture.ecrans.musique.ArriveeMusique
 import work.igor.voiture.ecrans.musique.EtatMusique
 import work.igor.voiture.ecrans.musique.ListeMusique
+import work.igor.voiture.ecrans.musique.PasArrivee
 import work.igor.voiture.ecrans.musique.Rayon
 import work.igor.voiture.musique.ElementMusique
+import work.igor.voiture.musique.EnceintePartout
 import work.igor.voiture.musique.EtatLecture
+import work.igor.voiture.musique.GenreEnceinte
 import work.igor.voiture.musique.LectureVue
 import work.igor.voiture.musique.Repetition
 import work.igor.voiture.musique.TypeMusique
+import work.igor.voiture.musique.VuePartout
 import work.igor.voiture.tunnel.EtatTunnel
 
 /** La page Musique, le tunnel et son avertissement, aux deux gabarits ; aucune cible sous 48 dp. Données inventées. */
 abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
 
-    private fun capture(etat: EtatEcrans, reglages: ReglagesAutoradio = Jeu.REGLAGES, ligne: LigneVue? = null): Pair<List<String>, List<String>> {
-        val base = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = reglages)
-        val portes: PortesAutoradio = if (ligne == null) base else object : PortesAutoradio by base { override val appels = FausseLigne(ligne) }
+    private fun capture(etat: EtatEcrans, reglages: ReglagesAutoradio = Jeu.REGLAGES, ligne: LigneVue? = null, route: RouteVue = RouteVue(), arrivee: ArriveeMusique? = null, voiture: work.igor.voiture.EtatVoiture = Jeu.LECTURE): Pair<List<String>, List<String>> {
+        val base = FaussesPortes(voiture, telephone = Jeu.TELEPHONE, reglages = reglages, route = route)
+        val portes: PortesAutoradio = if (arrivee != null) object : PortesAutoradio by base { override val arrivee = MutableStateFlow(arrivee) } else if (ligne == null) base else object : PortesAutoradio by base { override val appels = FausseLigne(ligne) }
         val cibles = mutableSetOf<String>(); val textes = mutableSetOf<String>(); val petites = mutableSetOf<String>()
         paparazzi.snapshot {
             val racine = LocalView.current
@@ -131,6 +136,31 @@ abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
     }
     @Test fun musiqueSuite() { capture(musique(VueMusique.Suite) { enCours() }) }
     @Test fun musiqueAbsente() { capture(musique(VueMusique.Lecture) { panne = "L'enceinte « Autoradio » n'est pas encore dans Music Assistant." }) }
+
+    // ── La musique partout (croquis 239, planche 4) ──
+    private fun enc(g: GenreEnceinte, nom: String, joue: Boolean = false, present: Boolean = true) =
+        EnceintePartout(g, nom, "media_player.${g.mot}", if (joue) EtatLecture.Lecture else EtatLecture.Arret, g == GenreEnceinte.Voiture, present, if (joue) "Nationale 12" else null, if (joue) "Camille Untel" else null, dureeS = 187, positionS = 92)
+    private fun quatre(la: GenreEnceinte) = listOf(enc(GenreEnceinte.Telephone, "Téléphone", la == GenreEnceinte.Telephone), enc(GenreEnceinte.Voiture, "Autoradio", la == GenreEnceinte.Voiture), enc(GenreEnceinte.Pc, "PC", present = false), enc(GenreEnceinte.Maison, "Séjour"))
+        .let { l -> VuePartout(l, l.first { it.genre == la }, null) }
+    private fun enceintes(la: GenreEnceinte, f: work.igor.voiture.ecrans.musique.EtatEnceintes.() -> Unit = {}) = musique(VueMusique.Lecture) { enCours(); enceintes = true; partout.vue = quatre(la); partout.image = pochette(1); partout.f() }
+    @Test fun enceintesIci() {
+        val (c, t) = capture(enceintes(GenreEnceinte.Voiture))
+        assertTrue(c.containsAll(listOf("Déplacer la musique : Téléphone", "Déplacer la musique : Séjour", "Déplacer la musique : PC", "Voir la lecture"))); assertTrue(t.any { "En lecture" in it })
+    }
+    @Test fun enceintesAilleurs() { assertTrue(capture(enceintes(GenreEnceinte.Telephone)).second.any { "Continuer ici" in it }) }
+    @Test fun enceintesAttente() { assertTrue(capture(enceintes(GenreEnceinte.Voiture) { vers = GenreEnceinte.Maison }).second.any { "Passage en cours" in it }) }
+    @Test fun enceintesRefus() { assertTrue(capture(enceintes(GenreEnceinte.Voiture) { refus = GenreEnceinte.Pc to "L'appareil est éteint ou hors ligne." }).second.any { "hors ligne" in it }) }
+    @Test fun enceintesPanne() { capture(musique(VueMusique.Lecture) { enCours(); enceintes = true; partout.panne = "Igor est hors ligne." }) }
+    private fun arrive(p: PasArrivee = PasArrivee.Propose, titre: String = "Nationale 12") = ArriveeMusique(quatre(GenreEnceinte.Telephone).joue!!.copy(titre = titre), Jeu.MAINTENANT, pochette(1), p)
+    private val arret = Jeu.LECTURE.copy(mesures = Jeu.LECTURE.mesures + (Pids.VITESSE to Jeu.LECTURE.mesures.getValue(Pids.VITESSE).copy(valeur = 0.0)))
+    @Test fun arriveeArret() {
+        val (c, t) = capture(EtatEcrans(), arrivee = arrive(), voiture = arret)
+        assertTrue(c.containsAll(listOf("Continuer ici", "Plus tard"))); assertTrue(t.toString(), "Sur le téléphone, 1:32" in t)
+    }
+    @Test fun arriveeSurMusique() { capture(musique(VueMusique.Lecture) { enCours() }, arrivee = arrive(titre = titres[2].nom), voiture = arret) }
+    @Test fun arriveeGuidage() { assertTrue("Continuer ici" in capture(EtatEcrans(), route = JeuRoute.route(JeuRoute.GUIDEE), arrivee = arrive()).first) }
+    @Test fun arriveePrise() { assertFalse("Continuer ici" in capture(EtatEcrans(), route = JeuRoute.route(JeuRoute.GUIDEE), arrivee = arrive(PasArrivee.Prise)).first) }
+    @Test fun arriveeRefusee() { capture(EtatEcrans(), arrivee = arrive(PasArrivee.Refusee("L'appareil est éteint ou hors ligne.")), voiture = arret) }
 
     private val applis = listOf(ApplicationVue("org.exemple.musique", "Deezer", GenreApplication.Musique, true, internet = true))
     private fun regl(e: EtatTunnel, raison: String? = null) = Jeu.REGLAGES.copy(applications = applis, tunnel = TunnelVu(e, raison))

@@ -28,11 +28,11 @@ class ManifestTest {
     @Test fun `the connection service is the application's own, of a type Android 14 accepts for a permanent link`() {
         val s = named("service", ".ConnectionService")
         assertEquals("false", s.attr("exported"))
-        // specialUse for the link; location, asked at run time only when the position is on and allowed.
-        assertEquals(setOf("specialUse", "location"), s.attr("foregroundServiceType").split('|').toSet())
+        // specialUse for the link; location, asked at run time only when the position is on and allowed; mediaPlayback, only while the phone holds a music track.
+        assertEquals(setOf("specialUse", "location", "mediaPlayback"), s.attr("foregroundServiceType").split('|').toSet())
         assertTrue(s.names("property").contains("android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"))
         val perms = elements("uses-permission").map { it.attr("name") }
-        for (p in listOf("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_LOCATION", "RECEIVE_BOOT_COMPLETED", "POST_NOTIFICATIONS", "WAKE_LOCK"))
+        for (p in listOf("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_LOCATION", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "RECEIVE_BOOT_COMPLETED", "POST_NOTIFICATIONS", "WAKE_LOCK"))
             assertTrue(p, perms.contains("android.permission.$p"))
     }
 
@@ -55,9 +55,17 @@ class ManifestTest {
         assertFalse(elements("activity").any { it.attr("windowSoftInputMode").contains("adjustPan") })
     }
 
+    /** La connexion permanente, et la musique du téléphone quand cette connexion est éteinte ; aucun autre. */
+    private val typedServices = mapOf(".ConnectionService" to "specialUse|location|mediaPlayback", ".musique.ServiceEnceinte" to "mediaPlayback")
+
+    @Test fun `the phone's music service is private`() {
+        assertEquals("false", named("service", ".musique.ServiceEnceinte").attr("exported"))
+        assertEquals("false", named("receiver", ".musique.GestesMusique").attr("exported"))
+    }
+
     @Test fun `one start with the phone, one connection service`() {
         assertEquals(1, elements("receiver").count { r -> r.names("action").contains("android.intent.action.BOOT_COMPLETED") })
-        assertEquals(1, elements("service").count { it.attr("foregroundServiceType").isNotEmpty() })
+        assertEquals(typedServices, elements("service").filter { it.attr("foregroundServiceType").isNotEmpty() }.associate { it.attr("name") to it.attr("foregroundServiceType") })
         val perms = elements("uses-permission").map { it.attr("name") }
         assertEquals(perms.size, perms.toSet().size)
     }
@@ -84,7 +92,7 @@ class ManifestTest {
         val perms = elements("uses-permission").map { it.attr("name") }
         assertEquals(1, perms.count { it == "android.permission.SYSTEM_ALERT_WINDOW" })
         // Le trajet s'enregistre dans la connexion permanente (type location déjà déclaré) : aucun autre service.
-        assertEquals(1, elements("service").count { it.attr("foregroundServiceType").isNotEmpty() })
+        assertEquals(typedServices, elements("service").filter { it.attr("foregroundServiceType").isNotEmpty() }.associate { it.attr("name") to it.attr("foregroundServiceType") })
     }
 
     @Test fun `the notification listener answers Android only`() {

@@ -64,6 +64,7 @@ import work.igor.voiture.ecrans.relief
 import work.igor.voiture.ecrans.route.ReglesChercher
 import work.igor.voiture.ecrans.touche
 import work.igor.voiture.musique.ClientMusique
+import work.igor.voiture.musique.ClientPartout
 import work.igor.voiture.musique.ElementMusique
 import work.igor.voiture.musique.EtatLecture
 import work.igor.voiture.musique.ModeJouer
@@ -83,7 +84,7 @@ private class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (In
  * qui joue, la bibliothèque, les radios, la suite ; la recherche prend tout l'écran. [client] null dans les captures : rien n'est demandé.
  */
 @Composable
-fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFerme: () -> Unit, horloge: () -> Long = System::currentTimeMillis) {
+fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFerme: () -> Unit, horloge: () -> Long = System::currentTimeMillis, partout: ClientPartout? = null) {
     val portee = rememberCoroutineScope()
     fun fais(f: suspend (ClientMusique) -> Unit) { if (client != null) portee.launch { f(client); delay(500); e.litLecture(client, horloge) } }
     var maintenant by remember { mutableLongStateOf(horloge()) }
@@ -95,6 +96,7 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
         LaunchedEffect(client, e.texte, e.relance, e.genre, e.recherche) { if (e.recherche) { if (e.clavierOuvert) delay(ReglesChercher.PAUSE_MS); e.litRecherche(client) } }
         LaunchedEffect(client, e.ouvert?.element) { e.litContenu(client) }
     }
+    if (partout != null && !horsLigne && e.enceintes) LaunchedEffect(partout) { while (true) { e.partout.lit(partout); delay(RELECTURE_MS) } }
     LaunchedEffect(e.avis) { if (e.avis != null) { delay(AVIS_MS); e.avis = null } }
     val g = GestesMusique(
         { k -> fais { e.commande(it, k) } }, { s -> fais { e.va(it, s, horloge) } }, { fais { e.favori(it) } }, { fais { e.retablitSon(it) } }, { x -> fais { e.station(it, x) } },
@@ -103,10 +105,11 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
     val reduites = animationsReduites()
     val teinte by animateColorAsState(e.teinte ?: Color.Transparent, tween(if (reduites) 0 else 800), label = "lueur")
     val lecture = e.vue == VueMusique.Lecture && e.ouvert == null && !e.recherche
+    val enceintes = e.enceintes && e.ouvert == null && !e.recherche
     Box(Modifier.fillMaxSize().lueurPochette({ teinte }, if (lecture) .2f else .08f, if (lecture) .45f else .8f)) {
         if (horsLigne) Mot("Igor est hors ligne", 30f, Tons.or, FontWeight.Light, Modifier.align(Alignment.Center))
         else {
-            val ou: Any = if (e.recherche && e.ouvert == null) "recherche" else e.ouvert?.element ?: e.vue
+            val ou: Any = if (e.recherche && e.ouvert == null) "recherche" else e.ouvert?.element ?: if (enceintes) "enceintes" else e.vue
             AnimatedContent(
                 ou, Modifier.fillMaxSize(), label = "musique", transitionSpec = {
                     if (reduites) (fadeIn(tween(0)) togetherWith fadeOut(tween(0))).using(SizeTransform(clip = false))
@@ -123,11 +126,12 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
                         VueMusique.Bibliotheque -> Bibliotheque(e, client, g)
                         VueMusique.Radios -> Radios(e, client, g)
                         VueMusique.Suite -> Suite(e, client)
+                        "enceintes" -> Enceintes(e.partout, { e.enceintes = false }) { x -> if (partout != null) portee.launch { e.partout.deplace(partout, x) } }
                         else -> Recherche(e, client, g)
                     }
                 }
             }
-            val mini = !lecture && !e.clavierOuvert && e.vue != VueMusique.Suite || e.ouvert != null
+            val mini = !lecture && !enceintes && !e.clavierOuvert && e.vue != VueMusique.Suite || e.ouvert != null
             if (mini && e.lecture?.titre != null) LecteurDuBas(e, maintenant, g, Modifier.align(Alignment.BottomCenter))
         }
         Haut(e, horsLigne, onFerme)
@@ -137,14 +141,14 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
     }
 }
 
-private fun rang(v: Any): Int = when (v) { is VueMusique -> v.ordinal; is ElementMusique -> 5; else -> 4 }
+private fun rang(v: Any): Int = when (v) { "enceintes" -> 5; is VueMusique -> v.ordinal; is ElementMusique -> 5; else -> 4 }
 
 /** En haut : le retour, les vues, la loupe ; pendant une recherche, le champ. */
 @Composable
 private fun BoxScope.Haut(e: EtatMusique, horsLigne: Boolean, onFerme: () -> Unit) {
-    val seule = e.ouvert == null && !e.recherche
+    val seule = e.ouvert == null && !e.recherche && !e.enceintes
     Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 24.dp).height(66.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Rond(if (seule) "Fermer la musique" else "Retour", Trait.Retour, 66.dp, 30.dp) { if (seule) onFerme() else { if (e.ouvert != null) e.ouvert = null else e.fermeRecherche() } }
+        Rond(if (seule) "Fermer la musique" else "Retour", Trait.Retour, 66.dp, 30.dp) { if (seule) onFerme() else { if (e.ouvert != null) e.ouvert = null else if (e.recherche) e.fermeRecherche() else e.enceintes = false } }
         if (horsLigne) return@Row
         if (e.recherche && e.ouvert == null) {
             Row(Modifier.padding(start = 20.dp).weight(1f).height(66.dp).creux(33.dp).touche("Rechercher une musique") { e.clavierOuvert = true }.padding(horizontal = 26.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -159,7 +163,7 @@ private fun BoxScope.Haut(e: EtatMusique, horsLigne: Boolean, onFerme: () -> Uni
         }
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             for (v in VueMusique.entries) {
-                val ici = v == e.vue
+                val ici = v == e.vue && !e.enceintes
                 Box(
                     Modifier.height(66.dp).semantics { selected = ici }.touche(v.nom) { e.montre(v) }.drawBehind {
                         if (ici) { val l = 26.dp.toPx(); val h = 4.dp.toPx(); drawRoundRect(VIOLET_CLAIR, Offset((size.width - l) / 2, size.height - 12.dp.toPx()), Size(l, h), CornerRadius(h / 2)) }
@@ -197,6 +201,8 @@ private fun Lecture(e: EtatMusique, maintenant: Long, g: GestesMusique) {
                 val rep = l?.repetition ?: Repetition.Non
                 Rond(when (rep) { Repetition.Non -> "Répéter la file"; Repetition.Tout -> "Répéter ce titre"; Repetition.Un -> "Arrêter la répétition" }, if (rep == Repetition.Un) Trait.RepeteUn else Trait.Repete, 66.dp, 31.dp, nu = true, allume = rep != Repetition.Non) { g.commande(CommandeLecteur.Repetition) }
             }
+            // Où joue la musique (croquis 239) : ici, sur l'autoradio ; le toucher montre les autres enceintes.
+            Row(Modifier.height(66.dp).relief(33.dp).touche("Enceintes") { e.enceintes = true }.padding(horizontal = 28.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { AuTrait(Trait.Voiture, Tons.texte, 27.dp); Mot("Autoradio", 22f) }
         }
     }
 }

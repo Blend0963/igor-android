@@ -18,8 +18,8 @@ package work.igor.telephone
  * `commun`) va au relais.
  *
  * Type du service : specialUse, plus `location` quand la position sert et que
- * son autorisation est accordée ([ConnectionService.foregroundType], Android 14
- * et plus).
+ * son autorisation est accordée, plus `mediaPlayback` tant qu'une musique est en
+ * main sur le téléphone ([ConnectionService.foregroundType], Android 14 et plus).
  */
 
 import android.app.Service
@@ -267,15 +267,15 @@ class ConnectionService : Service() {
         if (Build.VERSION.SDK_INT >= 34) {
             val type = foregroundType(this)
             val special = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            try {
-                startForeground(Notices.CONNECTION_ID, n, type)
-                shownType = type
-            } catch (e: SecurityException) {
-                // Android 14 et plus refuse `location` sans l'autorisation, ou lancé de l'arrière-plan sans « Toujours autoriser » :
-                // la connexion tient quand même ; la position ne part alors que l'application ouverte.
-                if (type == special) throw e
-                startForeground(Notices.CONNECTION_ID, n, special)
-                shownType = special
+            // Android 14 et plus refuse `location` sans l'autorisation, ou lancé de l'arrière-plan sans « Toujours autoriser »,
+            // et peut refuser `mediaPlayback` de l'arrière-plan : la connexion tient quand même, avec ce qui reste permis.
+            val essais = listOf(type, type and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK.inv(), type and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION.inv(), special).distinct()
+            for (t in essais) try {
+                startForeground(Notices.CONNECTION_ID, n, t)
+                shownType = t
+                return
+            } catch (e: RuntimeException) {
+                if (t == special) throw e
             }
         } else {
             startForeground(Notices.CONNECTION_ID, n)
@@ -306,7 +306,8 @@ class ConnectionService : Service() {
          * Le type du service au premier plan (Android 14 et plus) : specialUse, plus
          * `location` seulement si la position sert (position du téléphone, ou relais
          * GPS de l'autoradio) ET que son autorisation est accordée ; sans elle,
-         * Android 14 lève une SecurityException. 0 avant Android 14 (le manifeste décide).
+         * Android 14 lève une SecurityException. Plus `mediaPlayback` tant qu'une
+         * musique est en main sur le téléphone. 0 avant Android 14 (le manifeste décide).
          */
         fun foregroundType(ctx: Context): Int {
             if (Build.VERSION.SDK_INT < 34) return 0
@@ -316,7 +317,8 @@ class ConnectionService : Service() {
                 work.igor.telephone.socle.SocleLink.enregistre || work.igor.telephone.voiture.FinTrajetLink.enregistre ||
                 // Un guidage d'Explorer en cours : sa position doit arriver l'écran fermé (GuidageNotification).
                 work.igor.commun.guidage.GuidageEnCours.actif
-            return if (wanted && LocationAccess.any(ctx)) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            return ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or (if (wanted && LocationAccess.any(ctx)) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) or
+                (if (work.igor.telephone.musique.EnceinteTelephone.tenue) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
         }
     }
 }

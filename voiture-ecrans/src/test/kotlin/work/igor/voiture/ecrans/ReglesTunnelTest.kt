@@ -86,6 +86,30 @@ class ReglesTunnelTest {
         val f = EtatMusique(); f.montre(VueMusique.Lecture); f.litLecture(c) { 0 }; assertEquals(VueMusique.Lecture, f.vue)
     }
 
+    @Test fun `les enceintes - un appui deplace, un refus est ecrit, le retour ferme la page`() = runBlocking {
+        var la = "telephone"; var ok = true
+        fun x(g: String) = """{"genre":"$g","nom":"$g","lecteur":"mp.$g","etat":"${if (g == la) "lecture" else "arret"}","ici":${g == "voiture"},"present":true,"titre":${if (g == la) "\"T\"" else "null"}}"""
+        val s = Site { p -> if ("/deplacer" in p) { if (ok) { la = "voiture"; Answer(200, """{"ok":true,"lecteur":"mp.voiture"}""") } else Answer(409, """{"error":"absente"}""") } else Answer(200, """{"enceintes":[${x("telephone")},${x("voiture")}],"joue":${if (la == "telephone") 0 else 1},"proposer":null,"suite":"proposer","arret":null,"paroles":false}""") }
+        val c = work.igor.voiture.musique.ClientPartout { s }; val m = EtatMusique(); m.enceintes = true; val e = m.partout
+        e.lit(c); val auto = e.vue!!.ici!!; assertEquals("Continuer ici", e.sous(auto).first)
+        ok = false; e.deplace(c, auto); assertEquals("L'appareil est éteint ou hors ligne." to true, e.sous(auto)); assertNull(e.vers)
+        ok = true; e.deplace(c, auto); assertNull(e.refus); assertEquals("En lecture", e.sous(e.vue!!.ici!!).first)
+        assertTrue(s.vu.any { "\"vers\":\"voiture\"" in it && "\"de\":\"telephone\"" in it && "\"lecture\":true" in it })
+        assertTrue(m.retour()); assertFalse(m.enceintes); assertFalse(m.retour())
+    }
+
+    @Test fun `deplacer une musique en pause ne la relance pas, sauf la continuer ici`() = runBlocking {
+        val s = Site { Answer(409, """{"error":"remplace"}""") }; val c = work.igor.voiture.musique.ClientPartout { s }; val e = work.igor.voiture.ecrans.musique.EtatEnceintes()
+        fun x(g: work.igor.voiture.musique.GenreEnceinte, etat: EtatLecture = EtatLecture.Arret, ici: Boolean = false) = work.igor.voiture.musique.EnceintePartout(g, g.mot, "mp.${g.mot}", etat, ici, true)
+        val tel = x(work.igor.voiture.musique.GenreEnceinte.Telephone, EtatLecture.Pause); val auto = x(work.igor.voiture.musique.GenreEnceinte.Voiture, ici = true); val maison = x(work.igor.voiture.musique.GenreEnceinte.Maison)
+        fun lecture() = Regex("\"lecture\":(true|false)").find(s.vu.last())?.groupValues?.get(1)
+        e.vue = work.igor.voiture.musique.VuePartout(listOf(tel, auto, maison), tel, null)
+        e.deplace(c, maison); assertEquals("false", lecture()); e.deplace(c, auto); assertEquals("true", lecture())
+        e.vue = e.vue!!.copy(joue = tel.copy(etat = EtatLecture.Lecture)); e.deplace(c, maison); assertEquals("true", lecture())
+        // Un geste plus récent l'emporte : ce n'est pas un refus à montrer.
+        assertNull(e.refus)
+    }
+
     @Test fun `aleatoire se pose avant de lancer la playlist, et seulement s'il change`() = runBlocking {
         val s = Site { Answer(200, "{}") }; val e = EtatMusique(); e.pose(LectureVue("a", EtatLecture.Lecture, "t"), 0)
         e.ecoute(ClientMusique { s }, liste, true)

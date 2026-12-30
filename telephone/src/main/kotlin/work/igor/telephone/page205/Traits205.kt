@@ -104,6 +104,11 @@ object Traits205 {
     val eclair = Trait205("M13 3 6 13.5h5L10 21l7-10.5h-5z")
     val montagne = Trait205("M3 19 9.5 7.5l4 7 2-3L21 19z")
     val poumons = Trait205("M12 3.5c3.6 4.4 5.6 7.4 5.6 10.2a5.6 5.6 0 0 1-11.2 0C6.4 10.9 8.4 7.9 12 3.5z")
+    // La musique partout (croquis 239).
+    val voiture = Trait205("M4 16v-4l2-5h12l2 5v4zM4 12h16M6 16v2.500M18 16v2.500")
+    val pc = Trait205("M4 5h16v11H4zM2 19.500h20")
+    val paroles = Trait205("M4 6h16M4 11h10M4 16h13M4 21h7")
+    val poignee = Trait205("M5 9h14M5 15h14")
 }
 
 /** Le pictogramme [t], de [taille] de côté, dans la [couleur]. */
