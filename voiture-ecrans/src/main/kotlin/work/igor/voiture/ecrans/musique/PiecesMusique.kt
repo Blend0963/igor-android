@@ -97,7 +97,7 @@ internal fun Pochette(image: ImageBitmap?, sinon: Trait, modifier: Modifier, ray
     }
 }
 
-internal fun traitDe(t: TypeMusique): Trait = when (t) { TypeMusique.Radio -> Trait.Radio; else -> Trait.Note }
+internal fun traitDe(t: TypeMusique): Trait = when (t) { TypeMusique.Radio -> Trait.Radio; TypeMusique.Podcast -> Trait.Voix; else -> Trait.Note }
 
 /** L'image d'un élément ; elle se demande quand elle se montre. */
 @Composable
@@ -107,17 +107,21 @@ internal fun imageDe(e: EtatMusique, client: ClientMusique?, x: ElementMusique):
     return e.images[id]
 }
 
-/** Un élément en pochette : le toucher l'ouvre ou le joue ; un titre porte en plus « Écouter ensuite ». */
+/** Un élément en pochette : le toucher l'ouvre ou le joue ; un titre porte en plus « Écouter ensuite », une station son cœur ([onStation]). */
 @Composable
-internal fun CarteMusique(e: EtatMusique, client: ClientMusique?, x: ElementMusique, cote: Dp, genre: Boolean, onJoue: () -> Unit, onEnsuite: () -> Unit) {
+internal fun CarteMusique(e: EtatMusique, client: ClientMusique?, x: ElementMusique, cote: Dp, genre: Boolean, onJoue: () -> Unit, onEnsuite: () -> Unit, onStation: (() -> Unit)? = null) {
     val petite = cote < 200.dp
     Column(Modifier.width(cote)) {
         Box {
             Pochette(imageDe(e, client, x), traitDe(x.type), Modifier.size(cote).touche((if (ReglesMusique.sOuvre(x)) "Ouvrir : " else "Écouter : ") + x.nom, onClick = onJoue), if (petite) 20.dp else 24.dp)
             if (x.type == TypeMusique.Titre) Box(Modifier.align(Alignment.BottomEnd).padding(9.dp).size(56.dp).relief(28.dp).touche("Écouter ensuite : ${x.nom}", onClick = onEnsuite), Alignment.Center) { AuTrait(Trait.Ensuite, Tons.texte, 26.dp) }
+            if (onStation != null) {
+                val gardee = e.estFavorite(x)
+                Box(Modifier.align(Alignment.BottomEnd).padding(9.dp).size(56.dp).relief(28.dp).touche((if (gardee) "Retirer de mes stations : " else "Ajouter à mes stations : ") + x.nom, onClick = onStation), Alignment.Center) { AuTrait(Trait.Coeur, if (gardee) VIOLET_CLAIR else Tons.texte, 26.dp) }
+            }
         }
         Mot(x.nom, if (petite) 21f else 24f, modifier = Modifier.fillMaxWidth().padding(top = if (petite) 12.dp else 18.dp))
-        Mot(if (genre) ReglesMusique.genre(x.type) else x.artiste ?: "", if (petite) 17f else 19f, Tons.gris, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+        Mot(if (genre || x.type == TypeMusique.Radio) ReglesMusique.sousNom(x) else x.artiste ?: "", if (petite) 17f else 19f, Tons.gris, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
     }
 }
 

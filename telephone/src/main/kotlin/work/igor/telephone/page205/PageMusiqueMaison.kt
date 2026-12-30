@@ -99,6 +99,7 @@ import work.igor.voiture.ecrans.musique.EtatMusique
 import work.igor.voiture.ecrans.musique.ListeMusique
 import work.igor.voiture.ecrans.musique.Rayon
 import work.igor.voiture.ecrans.musique.ReglesMusique
+import work.igor.voiture.ecrans.musique.SourceRadio
 import work.igor.voiture.ecrans.musique.VueMusique
 import work.igor.voiture.musique.ClientMusique
 import work.igor.voiture.musique.ElementMusique
@@ -122,6 +123,8 @@ private val VIOLET = Color(0xFFC4A8EE)
 private const val RELECTURE_MS = 3_000L
 private const val PAUSE_MS = 350L
 private const val AVIS_MS = 4_000L
+/** Les genres d'une recherche ; null : tous. */
+private val GENRES = listOf<TypeMusique?>(null) + TypeMusique.entries
 
 /** Ce que les vues font faire à Igor. */
 private class Gestes(val m: MusiqueTelephone, val maintenant: Long, val fais: (suspend (ClientMusique) -> Unit) -> Unit, val enceintes: () -> Unit) {
@@ -145,8 +148,9 @@ internal fun PageMusiqueMaison(m: MusiqueTelephone, vue: View, carte: MusicCard,
             while (true) { e.litLecture(client, horloge); delay(RELECTURE_MS) }
         } }
         LaunchedEffect(client) { e.litRecents(client) }
+        LaunchedEffect(client) { e.litStations(client) }
         LaunchedEffect(client, e.rayon, e.relance) { e.litRayon(client) }
-        LaunchedEffect(client, e.texte) { if (e.recherche) { delay(PAUSE_MS); e.litRecherche(client) } }
+        LaunchedEffect(client, e.texte, e.genre, e.rayon) { if (e.recherche) { delay(PAUSE_MS); e.litRecherche(client) } }
         LaunchedEffect(client, e.ouvert?.element) { e.litContenu(client) }
     }
     LaunchedEffect(e.avis) { if (e.avis != null) { delay(AVIS_MS); e.avis = null } }
@@ -238,7 +242,7 @@ private fun BoxScope.Tete(g: Gestes) {
                 }
             }
         }
-        if (e.vue == VueMusique.Lecture && e.lecture?.titre != null) Nu(Traits205.coeur, "Ajouter aux favoris") { g.fais { e.favori(it) } }
+        if (e.vue == VueMusique.Lecture && e.lecture?.titre != null) Nu(Traits205.coeur, e.motCoeur, couleur = if (e.gardee) VIOLET else CLAIR) { g.fais { e.favori(it) } }
     }
 }
 
@@ -316,7 +320,7 @@ private fun Commandes(g: Gestes, taille: Float, coeur: Boolean = false) {
             Text(l?.titre ?: if (l == null && e.panne == null) "" else "Aucune musique", style = lettres(taille, CLAIR, FontWeight.Light, 1.08f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             (e.panne ?: l?.artiste)?.let { Text(it, style = lettres(19f, if (e.panne != null) Tons.ambre else Color(0xFFBDB6AA)), maxLines = if (e.panne != null) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.c)) }
         }
-        if (coeur && l?.titre != null) Nu(Traits205.coeur, "Ajouter aux favoris") { g.fais { e.favori(it) } }
+        if (coeur && l?.titre != null) Nu(Traits205.coeur, e.motCoeur, couleur = if (e.gardee) VIOLET else CLAIR) { g.fais { e.favori(it) } }
     }
     Avancee(g)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -402,14 +406,15 @@ private fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable () 
     val e = g.e; val m = LocalMargesSocle.current; val deplie = LocalForme.current.deplie; val bord = if (deplie) 0.c else 28.c
     Liste(etat, pied(e), if (deplie) 46.c else m.haut + 14.c) {
         item(key = "champ") {
-            ChampCreux(e.texte, "Titre, artiste, album, radio", Modifier.padding(horizontal = if (deplie) 0.dp else 24.c), hauteur = 54 * 1.65f, droite = {
+            ChampCreux(e.texte, if (e.enRadio) "Station de radio" else "Titre, artiste, album, podcast", Modifier.padding(horizontal = if (deplie) 0.dp else 24.c), hauteur = 54 * 1.65f, droite = {
                 if (e.texte.isEmpty()) Box(Modifier.size(48.c), contentAlignment = Alignment.Center) { Picto(Traits205.loupe, Tons.eteint, 22.c) } else Nu(Traits205.croix, "Effacer") { e.ecrit("") }
             }) { e.ecrit(it) }
         }
         if (e.recherche) {
-            val l = (e.resultats as? ListeMusique.Elements)?.elements
-            if (l.isNullOrEmpty()) item { Dit(if (e.texte.trim().length < 2) "" else mot(e.resultats, "Aucun résultat")) }
-            else { item { Spacer(Modifier.height(18.c)) }; itemsIndexed(l) { _, x -> LigneTitre(g, x, ReglesMusique.joue(x, e.lecture), null, ReglesMusique.genre(x.type)) } }
+            val l = (e.trouves as? ListeMusique.Elements)?.elements
+            item(key = "choix") { if (e.enRadio) Sources(e, bord) else Choix(GENRES, e.genre, { it?.let(ReglesMusique::genres) ?: "Tout" }, bord) { e.choisitGenre(it) } }
+            if (l.isNullOrEmpty()) item { Dit(if (e.texte.trim().length < 2) "" else mot(e.trouves, "Aucun résultat")) }
+            else itemsIndexed(l) { _, x -> LigneTitre(g, x, ReglesMusique.joue(x, e.lecture), null, ReglesMusique.sousNom(x), station = true) }
             return@Liste
         }
         if (e.recents.isNotEmpty()) {
@@ -419,14 +424,16 @@ private fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable () 
             }
         }
         item(key = "rayons") {
-            Row(Modifier.fillMaxWidth().padding(top = 30.c, bottom = 22.c).defileEnLigne(rememberScrollState(), fondu = 56.dp).padding(horizontal = if (deplie) 0.dp else 24.c), Arrangement.spacedBy(10.c)) {
-                Rayon.entries.forEach { r ->
-                    val ici = r == e.rayon
-                    Box(Modifier.height(48.c).then(if (ici) Modifier.creux(24.c) else Modifier).semantics { selected = ici }.clickable(null, AppuiIgor, role = Role.Tab) { e.choisit(r) }.padding(horizontal = 19.c), contentAlignment = Alignment.Center) {
-                        Text(r.nom, style = lettres(16.5f, if (ici) CLAIR else Tons.pale), maxLines = 1)
-                    }
-                }
-            }
+            Choix(Rayon.entries, e.rayon, { it.nom }, bord) { e.choisit(it) }
+        }
+        if (e.rayon == Rayon.Radios) {
+            item(key = "sources") { Sources(e, bord, 0.dp) }
+            val s = (e.mesStations as? ListeMusique.Elements)?.elements
+            if (e.source != SourceRadio.Mes) item { Dit("Nom d'une station à saisir en haut") }
+            else if (s.isNullOrEmpty()) item { Dit(mot(e.mesStations, "Aucune station : Radio Browser et Deezer pour en ajouter")) }
+            else itemsIndexed(s) { _, x -> LigneTitre(g, x, false, null, ReglesMusique.sousNom(x), station = e.estFavorite(x)) }
+            if (suite != null) item(key = "suite") { Box(Modifier.padding(top = 16.c)) { suite() } }
+            return@Liste
         }
         val l = (e.liste as? ListeMusique.Elements)?.elements
         if (l.isNullOrEmpty()) item { Dit(mot(e.liste, "Aucun élément dans ce rayon")) }
@@ -437,6 +444,22 @@ private fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable () 
         if (suite != null) item(key = "suite") { Box(Modifier.padding(top = 16.c)) { suite() } }
     }
 }
+
+/** Un mot parmi quelques-uns, en ligne ; celui choisi est en creux. */
+@Composable
+private fun <T> Choix(mots: List<T>, choisi: T, nom: (T) -> String, bord: Dp, haut: Dp = 30.c, onChoisit: (T) -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(top = haut, bottom = 22.c).defileEnLigne(rememberScrollState(), fondu = 56.dp).padding(horizontal = (bord - 4.c).coerceAtLeast(0.dp)), Arrangement.spacedBy(10.c)) {
+        mots.forEach { x ->
+            val ici = x == choisi
+            Box(Modifier.height(48.c).then(if (ici) Modifier.creux(24.c) else Modifier).semantics { selected = ici }.clickable(null, AppuiIgor, role = Role.Tab) { onChoisit(x) }.padding(horizontal = 19.c), contentAlignment = Alignment.Center) {
+                Text(nom(x), style = lettres(16.5f, if (ici) CLAIR else Tons.pale), maxLines = 1)
+            }
+        }
+    }
+
+/** Mes stations, ou une source où en trouver d'autres. */
+@Composable
+private fun Sources(e: EtatMusique, bord: Dp, haut: Dp = 30.c) = Choix(SourceRadio.entries, e.source, { it.nom }, bord, haut) { s -> if (s == SourceRadio.Mes) e.ecrit(""); e.source = s }
 
 private fun mot(l: ListeMusique, vide: String) = when (l) { is ListeMusique.Refus -> l.phrase; ListeMusique.EnCours -> "Chargement"; else -> vide }
 
@@ -452,7 +475,7 @@ private fun CarteElement(g: Gestes, x: ElementMusique, modifier: Modifier) = Col
 }
 
 private fun nomDe(x: ElementMusique) = (if (ReglesMusique.sOuvre(x)) "Ouvrir : " else "Écouter : ") + x.nom
-private fun traitDe(t: TypeMusique) = if (t == TypeMusique.Radio) Traits205.son else Traits205.note
+private fun traitDe(t: TypeMusique) = if (t == TypeMusique.Radio || t == TypeMusique.Podcast) Traits205.son else Traits205.note
 
 @Composable
 private fun imageDe(g: Gestes, x: ElementMusique): ImageBitmap? {
@@ -461,9 +484,9 @@ private fun imageDe(g: Gestes, x: ElementMusique): ImageBitmap? {
     return g.e.images[id]
 }
 
-/** Une ligne ; celle qui joue est en creux, son nom en violet. [genre] : « Album », dans une recherche. */
+/** Une ligne ; celle qui joue est en creux, son nom en violet. [genre] : « Album », dans une recherche ; [station] : une radio y porte son cœur. */
 @Composable
-private fun LigneTitre(g: Gestes, x: ElementMusique, joue: Boolean, numero: Int?, genre: String?) {
+private fun LigneTitre(g: Gestes, x: ElementMusique, joue: Boolean, numero: Int?, genre: String?, station: Boolean = false) {
     val touchable = x.uri.isNotEmpty()
     Row(
         Modifier.fillMaxWidth().padding(horizontal = if (LocalForme.current.deplie) 0.dp else 12.c).height(68.c).then(if (joue) Modifier.creux(20.c) else Modifier)
@@ -477,7 +500,9 @@ private fun LigneTitre(g: Gestes, x: ElementMusique, joue: Boolean, numero: Int?
             listOfNotNull(genre, x.artiste).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = lettres(14.5f, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         x.dureeS?.takeIf { it > 0 }?.let { Text(ReglesMusique.duree(it), style = nombres(15f), maxLines = 1) }
-        if (touchable && x.type == TypeMusique.Titre) Nu(Traits205.ensuite, "Écouter ensuite : ${x.nom}", couleur = Tons.pale) { g.ensuite(x) } else Spacer(Modifier.width(8.c))
+        if (touchable && x.type == TypeMusique.Titre) Nu(Traits205.ensuite, "Écouter ensuite : ${x.nom}", couleur = Tons.pale) { g.ensuite(x) }
+        else if (station && x.type == TypeMusique.Radio) { val gardee = g.e.estFavorite(x); Nu(Traits205.coeur, (if (gardee) "Retirer de mes stations : " else "Ajouter à mes stations : ") + x.nom, allume = gardee) { g.fais { g.e.station(it, x) } } }
+        else Spacer(Modifier.width(8.c))
     }
 }
 

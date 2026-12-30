@@ -117,7 +117,7 @@ private fun Accueil(v: Vue) {
             GrandeTuile("Igor", "Igor", m, Trait.Voix, detailIgor(v), Tons.rouge, lien) { v.etat.ouvre(PageReglages.Igor) }
             // Le téléphone n'a pas de page de réglages sur l'autoradio : la tuile dit seulement son état.
             val present = v.telephone?.present == true
-            GrandeTuile("Téléphone", "", m, Trait.Tel, when { !present -> "absent"; v.telephone?.socle == true -> "relié, sur le socle"; else -> "relié" }, Tons.sarcelle, if (present) Tons.vert else null, null)
+            GrandeTuile("Téléphone", "", m, Trait.Tel, when { !present -> "non connecté"; v.telephone?.socle == true -> "connecté, sur le socle"; else -> "connecté" }, Tons.sarcelle, if (present) Tons.vert else null, null)
         }
         Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(16.dp)) {
             val m = Modifier.weight(1f).fillMaxHeight()

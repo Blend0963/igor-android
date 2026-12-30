@@ -55,6 +55,7 @@ internal object MusiqueEssai {
         titre(4, "Pluie d'été", "Camille Untel", 199), titre(5, "Station-service", "Groupe inventé", 251), titre(6, "Retour", "Les Peupliers", 230), titre(7, "Minuit au péage", "Les Peupliers", 305), titre(8, "Val-Songe", "Orchestre", 280),
     )
     val listes = listOf("Longue route", "Dimanche", "Nuit calme", "Pluie", "Tout va vite", "Au bord de l'eau").mapIndexed { i, n -> ElementMusique("x://playlist/$i", TypeMusique.Playlist, n, image = "i${i + 1}") }
+    val stations = listOf("radiobrowser://radio/a" to "Onde inventée", "deezer--x://radio/1" to "Radio des Peupliers", "radiobrowser://radio/b" to "Jazz de nuit").mapIndexed { i, (u, n) -> ElementMusique(u, TypeMusique.Radio, n, image = "i${i + 1}") }
     private val enceintes = listOf(EnceinteVue("media_player.a", "Séjour", EtatLecture.Lecture, listOf("media_player.a", "media_player.b")), EnceinteVue("media_player.b", "Cuisine", EtatLecture.Lecture, listOf("media_player.a", "media_player.b")), EnceinteVue("media_player.c", "Bureau", EtatLecture.Arret), EnceinteVue("media_player.d", "Voiture", EtatLecture.Indisponible))
     val joue = LectureVue("media_player.a", EtatLecture.Lecture, "Les phares dans la brume", "Groupe inventé", "Un album", 214, 71, 38, true, Repetition.Non, null, titres.drop(1), enceintes)
     fun musique(vue: VueMusique, rayon: Rayon = Rayon.Playlists, l: LectureVue? = joue, p: Int = 0, f: EtatMusique.() -> Unit = {}) = MusiqueTelephone(EtatMusique(vue, rayon).apply {
@@ -73,6 +74,8 @@ class MusiqueMaisonShots {
     @Test fun musiqueClaire() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Lecture, l = MusiqueEssai.joue.copy(titre = MusiqueEssai.titres[2].nom, etat = EtatLecture.Pause, repetition = Repetition.Un, dureeS = null), p = 5) { avis = "Ajouté aux favoris" }) }
     @Test fun musiqueArret() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Lecture, l = null) { panne = "Music Assistant est hors ligne." }) }
     @Test fun musiqueBibliotheque() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque)) }
+    @Test fun musiqueRadios() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque, Rayon.Radios) { recents = emptyList(); favorites = MusiqueEssai.stations.take(2); rayons[Rayon.Radios] = ListeMusique.Elements(MusiqueEssai.stations.drop(2)) }) }
+    @Test fun musiqueRadiosRecherche() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque, Rayon.Radios) { source = work.igor.voiture.ecrans.musique.SourceRadio.RadioBrowser; ecrit("jazz"); favorites = MusiqueEssai.stations.take(1); resultats = ListeMusique.Elements(MusiqueEssai.stations) }) }
     @Test fun musiqueFavoris() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque, Rayon.Favoris) { recents = emptyList() }) }
     @Test fun musiqueRecherche() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ecrit("phares"); resultats = ListeMusique.Elements(MusiqueEssai.titres.take(2) + MusiqueEssai.listes) }) }
     @Test fun musiquePlaylist() = paparazzi.snapshot { MusiqueEssai.Vue(MusiqueEssai.musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(MusiqueEssai.listes[1], ListeMusique.Elements(MusiqueEssai.titres)) }) }

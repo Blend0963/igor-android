@@ -19,7 +19,7 @@ enum class Repetition(val mot: String) {
     Non("off"), Tout("all"), Un("one");
     val suivante: Repetition get() = entries[(ordinal + 1) % entries.size]
 }
-enum class TypeMusique(val mot: String) { Titre("track"), Album("album"), Artiste("artist"), Playlist("playlist"), Radio("radio") }
+enum class TypeMusique(val mot: String) { Titre("track"), Album("album"), Artiste("artist"), Playlist("playlist"), Radio("radio"), Podcast("podcast") }
 /** Tout de suite, juste après, à la fin de la file, ou à la place de la file. */
 enum class ModeJouer(val mot: String) { Maintenant("play"), Ensuite("next"), File("add"), Remplacer("replace") }
 
@@ -35,6 +35,9 @@ data class LectureVue(
     val repetition: Repetition = Repetition.Non, val pochette: String? = null, val suivants: List<ElementMusique> = emptyList(),
     /** Toutes les enceintes que l'appareil peut commander (l'autoradio : la sienne seule). */
     val lecteurs: List<EnceinteVue> = emptyList(),
+    /** Ce qui joue tel que Music Assistant le connaît : une radio se garde ainsi dans les stations. */
+    val courant: ElementMusique? = null,
+    val muet: Boolean = false,
 ) {
     val enceinte: EnceinteVue? get() = lecteurs.firstOrNull { it.lecteur == lecteur }
 }
@@ -47,9 +50,10 @@ data class ContenuMusique(val titre: String?, val elements: List<ElementMusique>
 
 data class ResultatsMusique(
     val titres: List<ElementMusique> = emptyList(), val albums: List<ElementMusique> = emptyList(), val artistes: List<ElementMusique> = emptyList(),
-    val playlists: List<ElementMusique> = emptyList(), val radios: List<ElementMusique> = emptyList(),
+    val playlists: List<ElementMusique> = emptyList(), val radios: List<ElementMusique> = emptyList(), val podcasts: List<ElementMusique> = emptyList(),
 ) {
-    val vide: Boolean get() = titres.isEmpty() && albums.isEmpty() && artistes.isEmpty() && playlists.isEmpty() && radios.isEmpty()
+    val vide: Boolean get() = titres.isEmpty() && albums.isEmpty() && artistes.isEmpty() && playlists.isEmpty() && radios.isEmpty() && podcasts.isEmpty()
+    fun de(t: TypeMusique): List<ElementMusique> = when (t) { TypeMusique.Titre -> titres; TypeMusique.Album -> albums; TypeMusique.Artiste -> artistes; TypeMusique.Playlist -> playlists; TypeMusique.Radio -> radios; TypeMusique.Podcast -> podcasts }
 }
 
 sealed interface ReponseMusique<out T> {
@@ -65,8 +69,9 @@ sealed interface ReponseMusique<out T> {
  */
 class ClientMusique(private val images: ImagesGardees? = null, private val lecteur: () -> String? = { null }, private val porte: () -> Porte?) {
     suspend fun lecture(de: String? = lecteur()): ReponseMusique<LectureVue> = lis(BASE + (de?.let { "?lecteur=${enc(it)}" } ?: "")) { lecture(it) }
-    suspend fun cherche(q: String): ReponseMusique<ResultatsMusique> = lis("$BASE/chercher?q=${enc(q)}") { o ->
-        ResultatsMusique(elements(o["titres"]), elements(o["albums"]), elements(o["artistes"]), elements(o["playlists"]), elements(o["radios"]))
+    /** [type] : un seul genre, avec plus de résultats ; null : un peu de tout. */
+    suspend fun cherche(q: String, type: TypeMusique? = null): ReponseMusique<ResultatsMusique> = lis("$BASE/chercher?q=${enc(q)}${type?.let { "&type=${it.mot}" } ?: ""}") { o ->
+        ResultatsMusique(elements(o["titres"]), elements(o["albums"]), elements(o["artistes"]), elements(o["playlists"]), elements(o["radios"]), elements(o["podcasts"]))
     }
     suspend fun bibliotheque(type: TypeMusique, favoris: Boolean = false): ReponseMusique<List<ElementMusique>> =
         lis("$BASE/bibliotheque?type=${type.mot}${if (favoris) "&favori=1" else ""}") { elements(it["elements"]) }
@@ -86,6 +91,11 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
     /** [avec] joue la même chose que [chef], ou la quitte. */
     suspend fun groupe(chef: String, avec: String, joindre: Boolean): ReponseMusique<Unit> =
         envoie("groupe", mapOf("lecteur" to JsonPrimitive(chef), "avec" to JsonArray(listOf(JsonPrimitive(avec))), "action" to JsonPrimitive(if (joindre) "joindre" else "quitter")))
+    /** Les stations que la maison a gardées, la dernière ajoutée d'abord. */
+    suspend fun stations(): ReponseMusique<List<ElementMusique>> = lis("$BASE/stations", SANS_STATIONS) { elements(it["stations"], 100) }
+    suspend fun ajouteStation(x: ElementMusique): ReponseMusique<Unit> =
+        envoie("stations", buildMap { put("uri", JsonPrimitive(x.uri)); put("nom", JsonPrimitive(x.nom)); x.image?.let { put("image", JsonPrimitive(it)) } }, SANS_STATIONS)
+    suspend fun retireStation(x: ElementMusique): ReponseMusique<Unit> = envoie("stations", mapOf("uri" to JsonPrimitive(x.uri), "retirer" to JsonPrimitive(true)), SANS_STATIONS)
     private fun ici(): Map<String, JsonPrimitive> = lecteur()?.let { mapOf("lecteur" to JsonPrimitive(it)) }.orEmpty()
 
     /** La pochette de ce qui joue ; null : aucune, ou injoignable. */
@@ -104,8 +114,8 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
                 ?.also { withContext(Dispatchers.IO) { images?.ecrit(cle, it) } }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
-    private suspend fun envoie(geste: String, corps: Map<String, JsonElement>): ReponseMusique<Unit> =
-        demande("POST", "$BASE/$geste", JsonObject(corps).toString().toByteArray()) { }
+    private suspend fun envoie(geste: String, corps: Map<String, JsonElement>, absent: String = A_JOUR): ReponseMusique<Unit> =
+        demande("POST", "$BASE/$geste", JsonObject(corps).toString().toByteArray(), absent) { }
     private suspend fun <T> lis(chemin: String, absent: String = A_JOUR, lit: (JsonObject) -> T?): ReponseMusique<T> = demande("GET", chemin, null, absent, lit)
 
     private suspend fun <T> demande(methode: String, chemin: String, corps: ByteArray?, absent: String = A_JOUR, lit: (JsonObject) -> T?): ReponseMusique<T> {
@@ -125,8 +135,11 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
         private const val A_JOUR = "La musique demande un Igor plus récent."
         private const val SANS_CONTENU = "Le détail demande un Igor plus récent."
 
+        private const val SANS_STATIONS = "Les stations demandent un Igor plus récent."
+
         fun phrase(code: Int, erreur: String?, absent: String = A_JOUR): String = when {
             code == 409 && erreur == "absente" -> "L'enceinte « Autoradio » n'est pas encore dans Music Assistant."
+            code == 409 && erreur == "pleine" -> "Cent stations au plus."
             code == 409 -> "Favori impossible pour ce titre."
             code == 403 -> "Musique non autorisée pour cet appareil : rôle à compléter dans Igor."
             code == 404 -> absent
@@ -161,6 +174,8 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
                 Repetition.entries.firstOrNull { it.mot == e.mot("repetition") } ?: Repetition.Non,
                 e.mot("pochette", 80)?.takeIf(IMAGE::matches), elements((o["file"] as? JsonObject)?.get("suivants")),
                 (o["lecteurs"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::enceinte) }.take(30),
+                ((o["file"] as? JsonObject)?.get("courant") as? JsonObject)?.let(::element),
+                (e["muet"] as? JsonPrimitive)?.booleanOrNull == true,
             )
         }
     }

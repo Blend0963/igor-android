@@ -65,8 +65,8 @@ private fun TuileTelephone(t: TelephoneVu?, modifier: Modifier) {
     Row(modifier.height(74.dp).teinte(k).padding(horizontal = 15.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
         AuTrait(Trait.Tel, Tons.texte)
         Column {
-            Mot(if (vert) "Téléphone relié" else "Téléphone absent", 18f, poids = FontWeight.Medium)
-            Mot(if (!vert) "reliez-le en Bluetooth" else if (t?.socle == false) "en Bluetooth" else "sur le socle : la carte", 15f, k)
+            Mot(if (vert) "Téléphone connecté" else "Téléphone non connecté", 18f, poids = FontWeight.Medium)
+            Mot(if (!vert) "à connecter en Bluetooth" else if (t?.socle == false) "en Bluetooth" else "sur le socle : la carte", 15f, k)
         }
     }
 }
