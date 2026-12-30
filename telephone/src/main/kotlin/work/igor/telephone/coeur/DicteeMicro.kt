@@ -38,6 +38,7 @@ import work.igor.telephone.EnregistreurAutoradio
 import work.igor.telephone.Micro
 import work.igor.telephone.Recorder
 import work.igor.telephone.mouvementsReduits
+import work.igor.telephone.voiture.FocusMusique
 
 /*
  * La dictée du fil et des notes (demande 13) : le micro reste ouvert tant qu'on parle, l'onde suit la voix et le texte
@@ -87,6 +88,9 @@ class DicteeMicro(private val ctx: Context) {
         travail?.cancel()
     }
 
+    /** La musique du téléphone se tait pendant l'écoute, puis reprend. */
+    private val musique by lazy { FocusMusique.android(ctx) }
+
     /** Écoute jusqu'au bout ; la permission du micro est déjà accordée. Annulée, lève une CancellationException. */
     suspend fun dicte(): IssueDictee {
         fini = false
@@ -98,6 +102,7 @@ class DicteeMicro(private val ctx: Context) {
         if (sansDirect) micro.methode = MethodeMicro.MediaRecorder
         var direct = if (sansDirect) null else runCatching { DirectMicro.ouvre(ctx) }.getOrNull()
         try {
+            musique.ecoute()
             // Le robinet avant le micro : le début de la parole n'est pas perdu.
             direct?.branche(micro)
             try {
@@ -116,6 +121,7 @@ class DicteeMicro(private val ctx: Context) {
                 try { ecoute(micro, d) } finally { suivi?.cancel() }
             }
         } finally {
+            musique.aucun()
             // Toujours : le micro fermé, la session fermée si elle n'a pas rendu son texte (sans effet sinon).
             withContext(NonCancellable + Dispatchers.IO) { micro.stopQuietly() }
             direct?.annule()
@@ -137,6 +143,7 @@ class DicteeMicro(private val ctx: Context) {
             }
         }
         if (annulee) return IssueDictee.Annulee
+        musique.aucun()
         _etat.value = EtatDictee.Transcrit((_etat.value as? EtatDictee.Ecoute)?.texte ?: "")
         if (direct != null) {
             // Le fil de lecture s'arrête : tout ce qu'il a lu est passé au direct.

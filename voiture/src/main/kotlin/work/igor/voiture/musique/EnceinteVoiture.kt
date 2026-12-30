@@ -59,6 +59,8 @@ interface Platine {
     val ids: List<String>
     /** Le son sort, ou sortirait si le réseau et le focus audio le laissaient. */
     val lance: Boolean
+    /** Le son s'est arrêté sur une erreur : [lance] est alors faux, et lancer le prépare de nouveau. */
+    val panne: Boolean get() = false
     /** Tout ce qui était en main est fini. */
     val finie: Boolean
     fun position(): Long
@@ -104,6 +106,9 @@ class EnceinteVoiture(private val platine: Platine, private val dit: (id: String
         platine.remplace(id, auto)
     }
 
+    /** Un autre appareil a pris la place de celui-ci : la musique ne joue pas à deux endroits. */
+    fun perdue() = vide()
+
     private fun vide() { attendu = null; charges.clear(); platine.vide() }
 
     /** Un ordre, ou le doigt : l'effet est immédiat, sans attendre la maison. */
@@ -115,8 +120,9 @@ class EnceinteVoiture(private val platine: Platine, private val dit: (id: String
         platine.volume(o.volume)
         val ici = platine.ids.firstOrNull()
         if (o.ids.isEmpty()) {
-            // Le cœur a oublié (redémarré, coupure longue) : le morceau en cours finit, rien n'est arraché.
-            if (ici != null && (!platine.lance || platine.finie)) vide()
+            // Le cœur a oublié (redémarré, coupure longue) : le morceau en cours finit, rien n'est arraché. Joint à la
+            // maison, il sait : la musique est ailleurs.
+            if (ici != null && (o.relie || !platine.lance || platine.finie)) vide()
             return
         }
         if (ici == null || ici !in o.ids) { neuf(o.ids.first(), o.lecture); return }
@@ -126,6 +132,8 @@ class EnceinteVoiture(private val platine: Platine, private val dit: (id: String
         o.ids.drop(o.ids.indexOf(ici) + 1).firstOrNull { it !in platine.ids }?.let(platine::enfile)
         when {
             platine.finie && platine.ids.size == 1 -> dit(ici, QuoiEnceinte.Fin, null)
+            // Arrêté sur une erreur, et attendu en lecture : préparé de nouveau, une fois par ouverture du flux.
+            platine.panne && o.lecture -> platine.lance()
             platine.lance && !o.lecture -> dit(ici, QuoiEnceinte.Reprise, platine.position())
             !platine.lance && o.lecture && attendu == null -> dit(ici, QuoiEnceinte.Pause, platine.position())
             else -> dit(ici, QuoiEnceinte.Position, platine.position())

@@ -94,8 +94,20 @@ class ReglesTunnelTest {
         e.lit(c); val auto = e.vue!!.ici!!; assertEquals("Continuer ici", e.sous(auto).first)
         ok = false; e.deplace(c, auto); assertEquals("L'appareil est éteint ou hors ligne." to true, e.sous(auto)); assertNull(e.vers)
         ok = true; e.deplace(c, auto); assertNull(e.refus); assertEquals("En lecture", e.sous(e.vue!!.ici!!).first)
-        assertTrue(s.vu.any { "\"vers\":\"mp.voiture\"" in it && "\"de\":\"mp.telephone\"" in it })
+        assertTrue(s.vu.any { "\"vers\":\"voiture\"" in it && "\"de\":\"telephone\"" in it && "\"lecture\":true" in it })
         assertTrue(m.retour()); assertFalse(m.enceintes); assertFalse(m.retour())
+    }
+
+    @Test fun `deplacer une musique en pause ne la relance pas, sauf la continuer ici`() = runBlocking {
+        val s = Site { Answer(409, """{"error":"remplace"}""") }; val c = work.igor.voiture.musique.ClientPartout { s }; val e = work.igor.voiture.ecrans.musique.EtatEnceintes()
+        fun x(g: work.igor.voiture.musique.GenreEnceinte, etat: EtatLecture = EtatLecture.Arret, ici: Boolean = false) = work.igor.voiture.musique.EnceintePartout(g, g.mot, "mp.${g.mot}", etat, ici, true)
+        val tel = x(work.igor.voiture.musique.GenreEnceinte.Telephone, EtatLecture.Pause); val auto = x(work.igor.voiture.musique.GenreEnceinte.Voiture, ici = true); val maison = x(work.igor.voiture.musique.GenreEnceinte.Maison)
+        fun lecture() = Regex("\"lecture\":(true|false)").find(s.vu.last())?.groupValues?.get(1)
+        e.vue = work.igor.voiture.musique.VuePartout(listOf(tel, auto, maison), tel, null)
+        e.deplace(c, maison); assertEquals("false", lecture()); e.deplace(c, auto); assertEquals("true", lecture())
+        e.vue = e.vue!!.copy(joue = tel.copy(etat = EtatLecture.Lecture)); e.deplace(c, maison); assertEquals("true", lecture())
+        // Un geste plus récent l'emporte : ce n'est pas un refus à montrer.
+        assertNull(e.refus)
     }
 
     @Test fun `aleatoire se pose avant de lancer la playlist, et seulement s'il change`() = runBlocking {

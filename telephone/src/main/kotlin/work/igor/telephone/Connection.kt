@@ -318,7 +318,7 @@ class ConnectionService : Service() {
                 // Un guidage d'Explorer en cours : sa position doit arriver l'écran fermé (GuidageNotification).
                 work.igor.commun.guidage.GuidageEnCours.actif
             return ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or (if (wanted && LocationAccess.any(ctx)) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) or
-                (if (work.igor.telephone.musique.EnceinteTelephone.enMain) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
+                (if (work.igor.telephone.musique.EnceinteTelephone.tenue) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
         }
     }
 }

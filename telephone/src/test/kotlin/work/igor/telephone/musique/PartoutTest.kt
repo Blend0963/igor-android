@@ -127,7 +127,7 @@ class PartoutTest {
         val p = etat(s) { allume++ }; val e = EtatMusique(); p.litVue(e); assertEquals("l.voiture", e.enceinte)
         s.repond = { c, _ -> if ("deplacer" in c) Answer(200, """{"ok":true,"lecteur":"l.telephone"}""") else Answer(200, json(0, tel = "lecture")) }
         assertTrue(p.deplace(e, p.vue!!.enceintes[0], lecture = true)); assertEquals(1, allume); assertEquals("l.telephone", e.enceinte); assertNull(p.enRoute)
-        assertTrue(s.vu.toString(), s.vu.any { "deplacer" in it && "\"vers\":\"l.telephone\"" in it && "\"de\":\"l.voiture\"" in it }); assertTrue(s.vu.any { "deplacer" in it && "\"lecture\":true" in it }); assertFalse("rien à redire ensuite", s.vu.any { "commande" in it })
+        assertTrue(s.vu.toString(), s.vu.any { "deplacer" in it && "\"vers\":\"telephone\"" in it && "\"de\":\"voiture\"" in it }); assertTrue(s.vu.any { "deplacer" in it && "\"lecture\":true" in it }); assertFalse("rien à redire ensuite", s.vu.any { "commande" in it })
     }
 
     @Test fun `deplacer une musique en pause la laisse en pause, une musique qui joue continue`() = runBlocking {

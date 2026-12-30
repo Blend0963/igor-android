@@ -24,8 +24,8 @@ data class EnceintePartout(
     val titre: String? = null, val artiste: String? = null, val album: String? = null, val dureeS: Int? = null, val positionS: Int? = null,
     val pochette: String? = null, val volume: Int? = null, val groupe: List<String> = emptyList(),
 ) {
-    /** Ce qui la désigne dans un geste : son lecteur, sinon son genre. */
-    val cle: String get() = lecteur ?: genre.mot
+    /** Ce qui la désigne dans un geste : son genre, seul de son espèce et toujours vrai ; une pièce de la maison, son lecteur. */
+    val cle: String get() = lecteur?.takeIf { genre == GenreEnceinte.Maison } ?: genre.mot
 }
 
 /** L'arrêt programmé : à une heure (ms depuis 1970), ou à la fin du titre. */
@@ -45,6 +45,9 @@ data class FileVue(val courant: ElementMusique?, val elements: List<ElementMusiq
 data class LigneParoles(val ms: Long?, val texte: String)
 data class ParolesVue(val titre: String?, val lignes: List<LigneParoles>, val synchro: Boolean)
 data class SelectionVue(val cle: String, val titre: String, val sous: String?, val n: Int)
+
+/** Ce qu'il faut dire de ce refus ; null : rien, un geste plus récent l'emporte. */
+val ReponseMusique.Refus.aDire: String? get() = phrase.takeIf { it != ClientPartout.REMPLACE }
 
 /** La musique partout (`/site/app/musique/partout…`), par la porte signée. Jamais d'exception : un échec est un [ReponseMusique.Refus]. */
 class ClientPartout(private val porte: () -> Porte?) {

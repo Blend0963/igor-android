@@ -26,6 +26,7 @@ import work.igor.voiture.musique.GesteArrivee
 import work.igor.voiture.musique.PassageVoiture
 import work.igor.voiture.musique.ReponseMusique
 import work.igor.voiture.musique.VuePartout
+import work.igor.voiture.musique.aDire
 
 /**
  * Le téléphone entre dans la voiture (son Bluetooth, ou le socle voiture démarrée) et de la musique joue ailleurs : la
@@ -83,7 +84,7 @@ object SuiteVoiture {
         val v = lit()
         if (v?.joue?.let { it.genre == GenreEnceinte.Voiture && it.etat == EtatLecture.Lecture } == true) { efface(); return }
         when (val r = EnceinteTelephone.partout.deplace(GenreEnceinte.Voiture.mot, v?.joue?.takeIf { it.genre != GenreEnceinte.Voiture }?.cle, lecture = true)) {
-            is ReponseMusique.Refus -> notifie(r.phrase, bouton = false)
+            is ReponseMusique.Refus -> r.aDire?.let { notifie(it, bouton = false) } ?: efface()
             is ReponseMusique.Ok -> efface()
         }
     }

@@ -16,7 +16,7 @@ class ClientPartoutTest {
         assertEquals(2, v.enceintes.size)
         assertEquals(GenreEnceinte.Telephone, v.proposer?.genre)
         assertEquals(listOf<Any?>("telephone", 92, 100), listOf(v.joue?.cle, v.joue?.positionS, v.joue?.volume))
-        assertEquals("media_player.autoradio", v.ici?.cle)
+        assertEquals("voiture", v.ici?.cle); assertEquals("media_player.autoradio", v.ici?.lecteur)
         assertEquals(ArretMusique.A(1_798_000_000_000), v.arret)
     }
     @Test fun `une réponse vide ne propose rien`() {

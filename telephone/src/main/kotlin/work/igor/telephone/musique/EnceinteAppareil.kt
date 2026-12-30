@@ -42,7 +42,7 @@ import work.igor.voiture.musique.OrdreEnceinte
 import work.igor.voiture.musique.OuvertureSon
 import work.igor.voiture.musique.Platine
 import work.igor.voiture.musique.QuoiEnceinte
-import work.igor.voiture.musique.ReglesPartout
+import work.igor.voiture.musique.PlaceDuTitre
 import work.igor.voiture.musique.ReponseMusique
 import work.igor.voiture.musique.SonRepris
 import java.io.IOException
@@ -101,8 +101,7 @@ internal class EnceinteAppareil(
     private var titreDe: String? = null
     private var demandeDe: String? = null
     private var lecture: Job? = null
-    /** L'écart entre le son reçu et sa place dans le titre ([ReglesPartout.decalage]). */
-    private var decalage = 0L
+    private val place = PlaceDuTitre()
 
     /** Le son sort vraiment (ni en attente du réseau, ni sous un appel). */
     val sonne: Boolean get() = platine?.sonne == true
@@ -114,7 +113,7 @@ internal class EnceinteAppareil(
     private var branchee = false
     val allumee: Boolean get() = travaux?.isActive == true
     /** Où en est le titre, en millisecondes. */
-    val position: Long get() = ((platine?.position() ?: 0) + decalage).coerceAtLeast(0)
+    val position: Long get() = place.position(platine?.position() ?: 0)
 
     /** [prendre] : sur un geste ou un ordre qui veut la musique ici. */
     fun demarre(prendre: Boolean = false) {
@@ -141,7 +140,7 @@ internal class EnceinteAppareil(
         titreDe = null
         demandeDe = null
         pose(null, null)
-        decalage = 0
+        place.vide()
         montre()
     }
 
@@ -158,7 +157,7 @@ internal class EnceinteAppareil(
     /** Une autre place dans le titre : dite à Music Assistant, qui renvoie le son à partir de là. */
     fun va(ms: Long) {
         if (platine?.ids.isNullOrEmpty()) return
-        decalage = ms - (platine?.position() ?: 0)
+        place.va(ms, platine?.position() ?: 0, android.os.SystemClock.elapsedRealtime())
         montre()
         portee.launch { musique.commande("position", (ms / 1_000).toDouble()) }
     }
@@ -210,9 +209,11 @@ internal class EnceinteAppareil(
             val attente = try {
                 val a = (client() ?: throw SiteException(401, "non appairé")).flux(if (debut < prendreAvant) "$ORDRES?prendre=1" else ORDRES)
                 try {
-                    prendreAvant = 0
                     occupe(a.status == 409)
+                    // La musique est chez l'autre : elle se tait ici.
+                    if (a.status == 409) e.perdue()
                     if (a.status != 200) throw SiteException(a.status, "refus")
+                    prendreAvant = 0
                     branchee = true
                     a.lines.collect { OrdreEnceinte.lit(it)?.let(e::ordre) }
                 } finally {
@@ -240,18 +241,19 @@ internal class EnceinteAppareil(
         val id = platine?.ids?.firstOrNull() ?: return
         lecture?.cancel()
         demandeDe = id
+        place.nouveau(android.os.SystemClock.elapsedRealtime())
         lecture = portee.launch {
             val avant = titre
-            for (attente in RELECTURES) { delay(attente); litTitre(); if (titre != null && titre?.titre != avant?.titre) return@launch }
+            for ((i, attente) in RELECTURES.withIndex()) { delay(attente); litTitre { it.titre != avant?.titre || i == RELECTURES.lastIndex }; if (titre != null && titre?.titre != avant?.titre) return@launch }
         }
     }
 
     /** Le titre vient de Music Assistant, par la page : l'enceinte, elle, ne reçoit que du son. */
-    private suspend fun litTitre() {
+    private suspend fun litTitre(sur: (TitreEnceinte) -> Boolean = { true }) {
         val id = platine?.ids?.firstOrNull() ?: return
         val l = source.titre() ?: return
         val p = platine?.takeIf { it.ids.firstOrNull() == id } ?: return
-        l.positionS?.let { decalage = ReglesPartout.decalage(decalage, it * 1_000L, p.position()) }
+        l.positionS?.let { place.site(it * 1_000L, p.position(), sur(l)) }
         titreDe = id
         titre = l
         montre()
@@ -350,7 +352,9 @@ private class PlatineExo(ctx: Context, private val ouvre: (id: String, octet: Lo
         .build().also { it.addListener(this) }
 
     override val ids: List<String> get() = (lecteur.currentMediaItemIndex until lecteur.mediaItemCount).map { lecteur.getMediaItemAt(it).mediaId }
-    override val lance: Boolean get() = lecteur.playWhenReady && lecteur.mediaItemCount > 0
+    // Après une erreur, ExoPlayer garde playWhenReady : rien ne sort pourtant, tant qu'il n'est pas préparé de nouveau.
+    override val lance: Boolean get() = lecteur.playWhenReady && lecteur.mediaItemCount > 0 && !panne
+    override val panne: Boolean get() = lecteur.playerError != null
     override val finie: Boolean get() = lecteur.playbackState == Player.STATE_ENDED && lecteur.mediaItemCount > 0
     /** Le son sort vraiment, maintenant. */
     val sonne: Boolean get() = lecteur.isPlaying
@@ -371,7 +375,7 @@ private class PlatineExo(ctx: Context, private val ouvre: (id: String, octet: Lo
         lecteur.addMediaSource(morceau(id))
     }
 
-    override fun lance() { lecteur.playWhenReady = true; change() }
+    override fun lance() { if (panne) lecteur.prepare(); lecteur.playWhenReady = true; change() }
     override fun pause() { lecteur.playWhenReady = false; change() }
     override fun vide() {
         commence = null

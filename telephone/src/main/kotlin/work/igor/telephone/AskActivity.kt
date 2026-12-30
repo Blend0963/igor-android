@@ -49,6 +49,7 @@ import work.igor.commun.DeviceRules
 import work.igor.commun.Silence
 import work.igor.commun.musique.DemandeMusique
 import work.igor.telephone.voiture.Autoradio
+import work.igor.telephone.voiture.FocusMusique
 
 /**
  * The bottom panel, over whatever application is open (croquis 50, A): a
@@ -88,6 +89,8 @@ class AskActivity : ComponentActivity() {
     private val parole = ParoleReponse()
     private val voix by lazy { VoixReponse(applicationContext, lifecycleScope) }
     private var listening: Job? = null
+    /** La musique du téléphone : en pause pendant l'écoute et la réflexion, rendue ensuite ([VoixReponse] prend le sien pour parler). */
+    private val focusMusique by lazy { FocusMusique.android(applicationContext) }
     /** « Partager → Igor » : le texte partagé, posé dans la question à relire (jamais envoyé seul). */
     private var shared: String? = null
     /** L'autoradio : la voix seulement (jamais de clavier), son micro et ses seuils (voir [Micro]). */
@@ -172,6 +175,8 @@ class AskActivity : ComponentActivity() {
                 pieces = remember { work.igor.telephone.coeur.pieces.PiecesTelephone.actions(applicationContext) { t -> closing?.cancel(); ask(t) } },
             )
         }
+        // L'écoute et la réflexion finies : la musique du téléphone reprend.
+        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { state }.collect { if (state !is AskState.Listening && state !is AskState.Thinking) focusMusique.aucun() } }
         start()
     }
 
@@ -192,6 +197,7 @@ class AskActivity : ComponentActivity() {
         listening?.cancel()
         micro.stopQuietly()
         annuleDirect()
+        focusMusique.aucun()
         fin = true
     }
 
@@ -248,6 +254,7 @@ class AskActivity : ComponentActivity() {
         // Le robinet avant le micro : le début de la parole n'est pas perdu.
         if (a != null) d?.branche(a)
         voixEntendue = false
+        focusMusique.ecoute()
         try {
             when {
                 a != null && autoradio -> a.start(Autoradio.reglageMicro(applicationContext)) { send() }
@@ -258,6 +265,7 @@ class AskActivity : ComponentActivity() {
             d?.annule()
             a?.oreille = null
             oreille?.ferme()
+            focusMusique.aucun()
             state = Micro.repli(autoradio, "Le micro ne répond pas.")
             return
         }
@@ -349,6 +357,7 @@ class AskActivity : ComponentActivity() {
     /** La question de musique, dite ou tapée : la réponse suit la règle de la voix ([ParoleReponse]). */
     private fun musique(question: String) {
         // Croquis 83 : le disque tourne, l'égaliseur suit le micro ; puis « Je cherche le morceau… ».
+        focusMusique.aucun()
         state = AskState.Musique()
         // Dans [listening] : fermer le volet arrête l'écoute, et rien n'est envoyé.
         listening = lifecycleScope.launch {
@@ -440,6 +449,7 @@ class AskActivity : ComponentActivity() {
         // Out of sight (the screen off, another application): Igor's voice stops too.
         parole.fermeture()
         voix.ferme()
+        focusMusique.aucun()
         super.onStop()
         if (!isChangingConfigurations) finish()
     }

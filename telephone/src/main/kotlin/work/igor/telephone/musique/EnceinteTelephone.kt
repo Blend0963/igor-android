@@ -37,6 +37,7 @@ import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.musique.ClientPartout
 import work.igor.voiture.musique.EnceintePartout
 import work.igor.voiture.musique.ReponseMusique
+import work.igor.voiture.musique.TenueMusique
 import work.igor.voiture.musique.VeilleEnceinte
 import java.lang.ref.WeakReference
 
@@ -92,12 +93,19 @@ object EnceinteTelephone : ConnectionListener {
     private val enceinteParesseuse = lazy { EnceinteAppareil(app, { House.client(app) }, portee, ecouteurs = true, titres = titres) { change() } }
     private val enceinte by enceinteParesseuse
 
-    /** Un morceau est là, en lecture ou en pause : le service au premier plan le tient. */
+    /** Un morceau est là, en lecture ou en pause. */
     val enMain: Boolean get() = _vue.value.enMain
+    private val tenueMusique = TenueMusique(portee) { tient() }
+    /** Le service au premier plan tient la musique : tant qu'elle est en main, et quelques secondes après. */
+    val tenue: Boolean get() = tenueMusique.tenue
+    /** Sa session de lecture, pour la montre ; null : jamais allumée. */
+    val session: android.media.session.MediaSession.Token? get() = if (enceinteParesseuse.isInitialized()) enceinte.session?.sessionToken else null
 
     /** Une fois, au démarrage de l'application : rien n'est ouvert ici. */
     fun branche(ctx: Context) {
         app = ctx.applicationContext
+        // Restée d'un arrêt brutal : ses boutons ne commanderaient plus rien.
+        runCatching { app.getSystemService(NotificationManager::class.java)?.cancel(Notices.MUSIQUE_ID) }
         Connection.register(this)
     }
 
@@ -113,8 +121,8 @@ object EnceinteTelephone : ConnectionListener {
     /** La page Musique est fermée : l'enceinte s'éteindra seule, plus tard. */
     fun pageFermee() { portee.launch { pageOuverte = false } }
 
-    /** L'ordre `enceinte` du site : une musique arrive, pour ce téléphone. */
-    internal fun ordre() { portee.launch { demarre(true) } }
+    /** L'ordre `enceinte` du site, envoyé à tous les téléphones : celui qui tient déjà la place la garde. */
+    internal fun ordre() { portee.launch { demarre(false) } }
 
     fun lecture() { if (enceinteParesseuse.isInitialized()) enceinte.lecture() }
     fun pause() { if (enceinteParesseuse.isInitialized()) enceinte.pause() }
@@ -150,19 +158,18 @@ object EnceinteTelephone : ConnectionListener {
         _vue.value = Vue(e.allumee, v != null, v?.joue == true, v?.titre, v?.artiste, t?.album.takeIf { v?.titre != null }, t?.dureeS?.takeIf { v != null && it > 0 }?.let { it * 1_000L },
             if (v != null) e.position else 0, SystemClock.elapsedRealtime(), e.sonne, t?.lecteur ?: avant.lecteur, e.occupee)
         notifie(e)
-        if (avant.enMain != enMain) tient()
+        if (avant.enMain != enMain) tenueMusique.enMain(enMain)
     }
 
     // ── Le premier plan ──
-    override fun onStarted(service: Context) { this.service = WeakReference(service); if (enMain) tient() }
-    override fun onStopped(service: Context) { this.service = null; if (enMain) tient() }
+    override fun onStarted(service: Context) { this.service = WeakReference(service); if (tenue) tient() }
+    override fun onStopped(service: Context) { this.service = null; if (tenue) tient() }
 
     private fun tient() {
         val s = service?.get() as? ConnectionService
         s?.refreshForeground()
-        val i = Intent(app, ServiceEnceinte::class.java)
         // Refusé (l'application derrière, sans la connexion permanente) : le son dure tant qu'Android garde l'application.
-        if (enMain && s == null) runCatching { ContextCompat.startForegroundService(app, i) } else if (!enMain) runCatching { app.stopService(i) }
+        if (!tenue) ServiceEnceinte.arrete() else if (s == null) runCatching { ContextCompat.startForegroundService(app, Intent(app, ServiceEnceinte::class.java)) }
     }
 
     // ── La notification : écran verrouillé, écouteurs, réglages rapides ──
@@ -231,6 +238,8 @@ class GestesMusique : BroadcastReceiver() {
 /** La musique du téléphone sans la connexion permanente : un service au premier plan, le temps qu'un morceau soit en main. */
 class ServiceEnceinte : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
+    override fun onCreate() { super.onCreate(); ici = this }
+    override fun onDestroy() { if (ici === this) ici = null; super.onDestroy() }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         EnceinteTelephone.canal(this)
@@ -238,7 +247,16 @@ class ServiceEnceinte : Service() {
             val n = EnceinteTelephone.notification()
             if (Build.VERSION.SDK_INT >= 29) startForeground(Notices.MUSIQUE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(Notices.MUSIQUE_ID, n)
         }.isSuccess
-        if (!tenu || !EnceinteTelephone.enMain) stopSelf()
+        pose = true
+        if (!tenu || !EnceinteTelephone.tenue) stopSelf()
         return START_NOT_STICKY
+    }
+
+    private var pose = false
+
+    companion object {
+        private var ici: ServiceEnceinte? = null
+        /** Jamais avant `startForeground`, qu'Android attend : pas encore passé, le service s'arrêtera de lui-même. */
+        fun arrete() { ici?.takeIf { it.pose }?.stopSelf() }
     }
 }

@@ -38,6 +38,10 @@ class PassageMusiqueTest {
         assertEquals(0L, ReglesPartout.decalage(92_000, 4_000, 4_000)) // le titre suivant
     }
 
+    @Test fun `un lecteur renomme ne perd pas un appareil - seule la maison se designe par le sien`() {
+        assertEquals(listOf("telephone", "voiture", "pc", "media_player.maison"), GenreEnceinte.entries.map { e(it).cle })
+    }
+
     // ── L'enceinte du téléphone qui s'éteint seule ──
     @Test fun `elle s'eteint sans rien en main, ou apres une longue pause`() {
         val v = VeilleEnceinte(); v.reveille(0)

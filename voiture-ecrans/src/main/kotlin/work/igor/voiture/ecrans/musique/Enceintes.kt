@@ -45,6 +45,7 @@ import work.igor.voiture.musique.GenreEnceinte
 import work.igor.voiture.musique.ReglesPartout
 import work.igor.voiture.musique.ReponseMusique
 import work.igor.voiture.musique.VuePartout
+import work.igor.voiture.musique.aDire
 
 internal fun traitDe(g: GenreEnceinte): Trait = when (g) { GenreEnceinte.Telephone -> Trait.Mobile; GenreEnceinte.Voiture -> Trait.Voiture; GenreEnceinte.Pc -> Trait.Pc; GenreEnceinte.Maison -> Trait.Enceinte }
 
@@ -81,8 +82,10 @@ class EtatEnceintes {
         if (vers != null) return
         refus = null; vers = e.genre
         try {
-            when (val r = c.deplace(e.cle, vue?.joue?.cle)) {
-                is ReponseMusique.Refus -> refus = e.genre to r.phrase
+            // En pause, elle le reste ailleurs ; « Continuer ici » veut l'entendre.
+            val joue = vue?.joue
+            when (val r = c.deplace(e.cle, joue?.cle, lecture = e.ici || joue?.etat == EtatLecture.Lecture)) {
+                is ReponseMusique.Refus -> refus = r.aDire?.let { e.genre to it }
                 is ReponseMusique.Ok -> lit(c)
             }
         } finally { vers = null }

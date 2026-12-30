@@ -15,11 +15,12 @@ class EnceinteVoitureTest {
         override var ids = listOf<String>()
         override var lance = false
         override var finie = false
+        override var panne = false
         var v = -1f
         override fun position() = 4_000L
         override fun remplace(id: String, lance: Boolean) { ids = listOf(id); this.lance = lance; finie = false }
         override fun enfile(id: String) { ids = listOf(ids.first(), id) }
-        override fun lance() { lance = true }
+        override fun lance() { lance = true; panne = false }
         override fun pause() { lance = false }
         override fun vide() { ids = emptyList(); lance = false }
         override fun volume(v: Float) { this.v = v }
@@ -67,6 +68,27 @@ class EnceinteVoitureTest {
     @Test fun `le coeur a oublie - ce qui joue finit, ce qui dort s'efface`() {
         e.ordre(Jouer("a-1", true, false)); e.ordre(Reprise(emptyList(), false, 1f, false)); assertEquals(listOf("a-1"), p.ids)
         e.pause(); e.ordre(Reprise(emptyList(), false, 1f, false)); assertTrue(p.ids.isEmpty())
+    }
+
+    private fun enPanne() { e.ordre(Jouer("a-1", true, false)); p.lance = false; p.panne = true; e.erreur("a-1"); dits.clear() }
+
+    @Test fun `apres une erreur, plus de position, et le bouton relance`() {
+        enPanne(); e.ouEnEst(); assertEquals(emptyList<String>(), dits)
+        e.lecture(); assertTrue(p.lance); assertEquals(false, p.panne)
+    }
+
+    @Test fun `apres une erreur, la reouverture du flux prepare de nouveau le meme morceau`() {
+        enPanne(); e.ordre(Reprise(listOf("a-1"), true, 1f, true)); assertTrue(p.lance); assertEquals(false, dits.any { "pause" in it })
+        // En pause pour le cœur : rien ne repart seul.
+        p.lance = false; p.panne = true; e.ordre(Reprise(listOf("a-1"), false, 1f, true)); assertEquals(false, p.lance)
+    }
+
+    @Test fun `le coeur, joint a la maison, n'a plus rien ici - la musique jouee ailleurs ne reste pas`() {
+        e.ordre(Jouer("a-1", true, false)); e.ordre(Reprise(emptyList(), false, 1f, true)); assertTrue(p.ids.isEmpty())
+    }
+
+    @Test fun `la place prise par un autre appareil fait taire celui-ci`() {
+        e.ordre(Jouer("a-1", true, false)); e.perdue(); assertTrue(p.ids.isEmpty())
     }
 
     @Test fun `l'application relancee recharge ce qui jouait`() {

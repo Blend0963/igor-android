@@ -20,6 +20,7 @@ import work.igor.voiture.musique.GenreEnceinte
 import work.igor.voiture.musique.GesteArrivee
 import work.igor.voiture.musique.ReponseMusique
 import work.igor.voiture.musique.SuiteMusique
+import work.igor.voiture.musique.aDire
 
 /**
  * La musique retrouvée en montant : l'autoradio regarde, dans les premières minutes d'un trajet, si elle joue ailleurs, et la
@@ -97,8 +98,8 @@ internal class ContinuerAutoradio(
         val pas = if (joue?.genre == GenreEnceinte.Voiture) PasArrivee.Prise else {
             // Prendre la place d'un autre autoradio : seulement sur un geste.
             if (geste) enceinte().demarre(prendre = true)
-            when (val r = partout.deplace(GenreEnceinte.Voiture.mot, (joue ?: e).cle)) {
-                is ReponseMusique.Refus -> PasArrivee.Refusee(r.phrase)
+            when (val r = partout.deplace(GenreEnceinte.Voiture.mot, (joue ?: e).cle, lecture = true)) {
+                is ReponseMusique.Refus -> PasArrivee.Refusee(r.aDire ?: run { _carte.value = null; return })
                 is ReponseMusique.Ok -> PasArrivee.Prise
             }
         }

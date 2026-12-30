@@ -20,6 +20,7 @@ import work.igor.commun.montre.CommandeLecteur
 import work.igor.commun.montre.MusiqueRegles
 import work.igor.connect.contrat.Musique
 import work.igor.telephone.actions.IgorNotificationListener
+import work.igor.telephone.musique.EnceinteTelephone
 
 /**
  * La musique du téléphone sur la montre : les sessions multimédias, lues avec l'accès aux notifications d'Igor (son
@@ -85,10 +86,13 @@ object MusiqueMontre {
     private fun prend(l: List<MediaController>) {
         val c = appli ?: return
         sessions.forEach { runCatching { it.unregisterCallback(rappel) } }
-        sessions = l.filter { it.packageName != c.packageName }
+        sessions = l.filter { utile(it, c) }
         sessions.forEach { runCatching { it.registerCallback(rappel, main) } }
         publie()
     }
+
+    /** Les autres applications, et la musique d'Igor jouée sur ce téléphone ([EnceinteTelephone]). */
+    private fun utile(m: MediaController, c: Context) = m.packageName != c.packageName || m.sessionToken == EnceinteTelephone.session
 
     private fun choisie(): MediaController? =
         sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
@@ -144,7 +148,7 @@ object MusiqueMontre {
 
     /** Sans suivi (la montre vient de se connecter), la session lue tout de suite. */
     private fun controleur(c: Context): MediaController? = runCatching {
-        val l = c.getSystemService(MediaSessionManager::class.java).getActiveSessions(IgorNotificationListener.component(c)).filter { it.packageName != c.packageName }
+        val l = c.getSystemService(MediaSessionManager::class.java).getActiveSessions(IgorNotificationListener.component(c)).filter { utile(it, c) }
         l.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: l.firstOrNull()
     }.getOrNull()
 }
