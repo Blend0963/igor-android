@@ -92,6 +92,8 @@ object Orders {
             // « sonner » et « silence » (Sonnerie.kt) : deux minutes sur le téléphone, 20 secondes ailleurs.
             DeviceOrder.Ring -> Sonnerie.sonne(ctx, work.igor.commun.CauseSonnerie.IGOR)
             DeviceOrder.Silence -> Sonnerie.arrete(ctx)
+            // La musique partout : l'enceinte du téléphone s'allume (elle vérifie le rôle) ; la musique suit.
+            DeviceOrder.Enceinte -> work.igor.telephone.musique.EnceinteTelephone.ordre()
             is DeviceOrder.Open -> front(ctx, o.label) { putExtra(EXTRA_OPEN, o.target.text) }
             // « Ouvrir » (https seulement) ou « Copier », par une notification.
             is DeviceOrder.Link, is DeviceOrder.Text -> work.igor.telephone.actions.Traces.order(ctx, o)

@@ -53,6 +53,7 @@ import work.igor.voiture.EtatVoiture
 import work.igor.voiture.ecrans.degrade.CoucheReprise
 import work.igor.voiture.ecrans.lanceurs.BarreLanceurs
 import work.igor.voiture.ecrans.messages.EcranMessage
+import work.igor.voiture.ecrans.musique.CarteContinuer
 import work.igor.voiture.ecrans.parler.SpecEcouteAutoradio
 import work.igor.voiture.ecrans.route.Chercher
 import work.igor.voiture.ecrans.route.FenetreEtapes
@@ -100,6 +101,7 @@ fun HoteAutoradio(
     val route by portes.route.collectAsState()
     val message by portes.message.collectAsState()
     val trajets by portes.trajets.collectAsState()
+    val arrivee by portes.arrivee.collectAsState()
 
     var maintenant by remember { mutableLongStateOf(horloge()) }
     LaunchedEffect(Unit) {
@@ -122,6 +124,7 @@ fun HoteAutoradio(
     // Un portail ne se commande pas à travers ce qui le couvre, ni sur une fenêtre oubliée dessous.
     LaunchedEffect(recouvert, etat.portails, reglages.portails.isEmpty()) { if (etat.portails != null && (recouvert || reglages.portails.isEmpty())) etat.fermeFenetres() }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
+        BackHandler(enabled = arrivee?.pas == work.igor.voiture.ecrans.musique.PasArrivee.Propose && !recouvert) { portes.reponseArrivee(false) }
         BackHandler(enabled = message != null) { portes.geste(GesteAutoradio.ArreterMessage) }
         BackHandler(enabled = message == null && etat.aRefermer) { etat.retour() }
     }
@@ -138,7 +141,7 @@ fun HoteAutoradio(
     LaunchedEffect(motParler) { if (motParler != null) { delay(SpecEcouteAutoradio.LIBELLE_MS); motParler = null } }
     val palier = LocalPalierDessin.current
     // Croquis 183 : l'écran n'est gardé pour être flouté que lorsqu'un encart est posé dessus.
-    val fondFlou = rememberFondFlou(voulu = etat.refus != null || route.encartReprise != null || message != null, palier = palier)
+    val fondFlou = rememberFondFlou(voulu = etat.refus != null || route.encartReprise != null || message != null || arrivee != null, palier = palier)
     val vitesseKmh = voiture.mesures[Pids.VITESSE]?.valeur
     val contexte = ContexteEcoute(
         enRoulant = SpecEcouteAutoradio.enRoulant(vitesseKmh),
@@ -150,6 +153,7 @@ fun HoteAutoradio(
     // l'écran se compose (une rotation, les captures) sont posées d'un coup : on retient LESQUELLES (chaque ouverture crée
     // son propre objet), pas « la première composition » : la page se compose plus tard que cet hôte.
     val auDepart = remember { etat.fenetresOuvertes() }
+    val arriveeAuDepart = remember { arrivee != null }
     val leve: @Composable (Any) -> Modifier = { f -> fenetreQuiSeLeve(posee = reduits || auDepart.any { it === f }) }
     val horsLigne = route.horsLigne != null || lien != EtatLien.EnDirect
     val lanceurs = remember(reglages.lanceurs) { (reglages.lanceurs ?: BarreLanceurs.DEPART).visibles() }
@@ -187,7 +191,7 @@ fun HoteAutoradio(
         // Aux cotes du croquis 238.
         etat.musique?.let { m ->
             Box(Modifier.fillMaxSize().then(leve(m)).arreteToucher().fondIgor(autoradio = true)) {
-                work.igor.voiture.ecrans.musique.PageMusique(m, portes.musique, horsLigne = reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct || lien != EtatLien.EnDirect, onFerme = { etat.fermeFenetres() }, horloge = horloge)
+                work.igor.voiture.ecrans.musique.PageMusique(m, portes.musique, horsLigne = reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct || lien != EtatLien.EnDirect, onFerme = { etat.fermeFenetres() }, horloge = horloge, partout = portes.partout)
             }
         }
         CotesAnciennes {
@@ -233,6 +237,11 @@ fun HoteAutoradio(
             }
         }
         }
+        }
+        // La musique retrouvée en montant (croquis 239) : jamais par-dessus une question, un refus ou la voix.
+        val arrivante = arrivee?.takeIf { !recouvert && etat.confirmation == null && etat.refus == null }
+        if (arrivante != null) CompositionLocalProvider(LocalFondFlou provides fondFlou) {
+            Box(Modifier.fillMaxSize()) { CarteContinuer(arrivante, enGuidage || contexte.enRoulant || etat.portails != null, maintenant, fenetreQuiSeLeve(posee = reduits || arriveeAuDepart), { portes.reponseArrivee(true) }, { portes.reponseArrivee(false) }) }
         }
         CotesAnciennes {
         CompositionLocalProvider(LocalFondFlou provides fondFlou) { etat.refus?.let { Refus(it) { etat.refus = null } } }

@@ -419,7 +419,7 @@ class MainActivity : FragmentActivity() {
                 else -> {
                     val oublie = {
                         Connection.stop(this); Kiosk.off(this); IgorAdmin.remove(this)
-                        House.forget(this); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie()
+                        House.forget(this); store.forget(); DeviceKey.forget(); AppLock.setNone(this); Autoradio.oublie(); work.igor.telephone.musique.EnceinteTelephone.eteint()
                         work.igor.telephone.montre.Montre.oublieAppareil(this)
                         // Les trajets qui attendaient de partir au carnet (avec leur tracé) s'en vont aussi.
                         work.igor.telephone.voiture.TrajetsTelephone.oublie(this)

@@ -1,6 +1,8 @@
-package work.igor.telephone.voiture
+package work.igor.telephone.musique
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -22,22 +24,25 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.SiteClient
 import work.igor.commun.SiteException
+import work.igor.telephone.voiture.MusiqueLocale
 import work.igor.voiture.ecrans.CommandeMusique
 import work.igor.voiture.ecrans.MusiqueVue
 import work.igor.voiture.musique.ClientMusique
 import work.igor.voiture.musique.EnceinteVoiture
-import work.igor.voiture.musique.LectureVue
 import work.igor.voiture.musique.OrdreEnceinte
 import work.igor.voiture.musique.OuvertureSon
 import work.igor.voiture.musique.Platine
 import work.igor.voiture.musique.QuoiEnceinte
+import work.igor.voiture.musique.ReglesPartout
 import work.igor.voiture.musique.ReponseMusique
 import work.igor.voiture.musique.SonRepris
 import java.io.IOException
@@ -45,37 +50,81 @@ import java.net.HttpURLConnection
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
+/** Le titre que Music Assistant donne à ce qui joue ici ; [cle] : sa pochette ; [lecteur] : l'enceinte à commander. */
+internal data class TitreEnceinte(
+    val titre: String?, val artiste: String?, val album: String? = null, val dureeS: Int? = null, val positionS: Int? = null,
+    val cle: String? = null, val lecteur: String? = null,
+)
+
+/** D'où vient le titre : l'autoradio ne voit que son lecteur, le téléphone cherche le sien parmi les quatre enceintes. */
+internal interface SourceTitre {
+    suspend fun titre(): TitreEnceinte?
+    suspend fun pochette(t: TitreEnceinte): ByteArray?
+}
+
 /**
- * L'enceinte « Autoradio » de Music Assistant : les ordres et le son viennent du site d'Igor, signés comme le reste. Les
+ * Cet appareil, enceinte de Music Assistant (l'autoradio, le téléphone) : les ordres et le son viennent du site d'Igor, signés comme le reste. Les
  * décisions sont dans [EnceinteVoiture] (essayée sans Android) ; ici, le lecteur d'Android et le flux des ordres. Tout se
  * passe sur le fil principal, sauf la lecture du son.
  */
 @OptIn(UnstableApi::class)
-internal class EnceinteAutoradio(
+internal class EnceinteAppareil(
     private val ctx: Context,
     private val client: () -> SiteClient?,
     private val portee: CoroutineScope,
+    /** Le débranchement des écouteurs met en pause : le téléphone, jamais l'autoradio. */
+    private val ecouteurs: Boolean = false,
+    /** null : ce que dit le lecteur par défaut du site. */
+    private val titres: SourceTitre? = null,
     /** Ce qui joue a changé. */
     private val change: () -> Unit,
 ) : MusiqueLocale.Interne {
-    val musique = ClientMusique(work.igor.voiture.musique.ImagesGardees(java.io.File(ctx.cacheDir, "pochettes"))) { client()?.porte() }
+    val musique = ClientMusique(work.igor.voiture.musique.ImagesGardees(java.io.File(ctx.cacheDir, "pochettes")), { titre?.lecteur }) { client()?.porte() }
+    private val source = titres ?: object : SourceTitre {
+        private var l: work.igor.voiture.musique.LectureVue? = null
+        override suspend fun titre() = (musique.lecture() as? ReponseMusique.Ok)?.valeur?.also { l = it }?.let { TitreEnceinte(it.titre, it.artiste, it.album, it.dureeS, it.positionS, it.pochette) }
+        override suspend fun pochette(t: TitreEnceinte) = l?.takeIf { it.pochette == t.cle }?.let { musique.pochette(it) }
+    }
     private val main = Handler(Looper.getMainLooper())
     private val dits = Channel<Triple<String, QuoiEnceinte, Long?>>(64)
     private val reveil = Channel<Unit>(Channel.CONFLATED)
     private var platine: PlatineExo? = null
     private var enceinte: EnceinteVoiture? = null
     private var travaux: Job? = null
-    private var session: MediaSession? = null
-    private var titre: LectureVue? = null
+    var session: MediaSession? = null
+        private set
+    var titre: TitreEnceinte? = null
+        private set
+    var pochette: Bitmap? = null
+        private set
+    private var pochetteDe: String? = null
     private var titreDe: String? = null
+    private var demandeDe: String? = null
+    private var lecture: Job? = null
+    /** L'écart entre le son reçu et sa place dans le titre ([ReglesPartout.decalage]). */
+    private var decalage = 0L
 
-    fun demarre() {
+    /** Le son sort vraiment (ni en attente du réseau, ni sous un appel). */
+    val sonne: Boolean get() = platine?.sonne == true
+    /** Un autre appareil du même genre écoute déjà les ordres (409 `occupe`). */
+    var occupee = false
+        private set
+    /** La prochaine ouverture du flux prend la place d'un autre appareil : une seule fois, jamais à une reconnexion. */
+    private var prendreAvant = 0L
+    private var branchee = false
+    val allumee: Boolean get() = travaux?.isActive == true
+    /** Où en est le titre, en millisecondes. */
+    val position: Long get() = ((platine?.position() ?: 0) + decalage).coerceAtLeast(0)
+
+    /** [prendre] : sur un geste ou un ordre qui veut la musique ici. */
+    fun demarre(prendre: Boolean = false) {
+        if (prendre && !branchee) prendreAvant = android.os.SystemClock.elapsedRealtime() + GESTE_MS
         if (travaux?.isActive == true) { reveil.trySend(Unit); return }
         val e = enceinte ?: prepare()
         travaux = portee.launch {
             launch { for ((id, quoi, ms) in dits) musique.dit(id, quoi, ms) }
             launch { while (true) { delay(POSITION_MS); e.ouEnEst() } }
-            launch { while (true) { litTitre(); delay(TITRE_MS) } }
+            launch { while (true) { if (lecture?.isActive != true) litTitre(); delay(TITRE_MS) } }
             ecoute(e)
         }
     }
@@ -84,10 +133,15 @@ internal class EnceinteAutoradio(
     fun arrete() {
         travaux?.cancel()
         travaux = null
+        prendreAvant = 0; occupee = false
         platine?.vide()
         while (dits.tryReceive().isSuccess) Unit // ce qui n'est pas parti ne vaut plus rien
+        lecture?.cancel()
         titre = null
         titreDe = null
+        demandeDe = null
+        pose(null, null)
+        decalage = 0
         montre()
     }
 
@@ -99,14 +153,26 @@ internal class EnceinteAutoradio(
     }
 
     override fun lecture() { enceinte?.lecture() }
+    fun pause() { enceinte?.pause() }
+
+    /** Une autre place dans le titre : dite à Music Assistant, qui renvoie le son à partir de là. */
+    fun va(ms: Long) {
+        if (platine?.ids.isNullOrEmpty()) return
+        decalage = ms - (platine?.position() ?: 0)
+        montre()
+        portee.launch { musique.commande("position", (ms / 1_000).toDouble()) }
+    }
 
     override fun commande(c: CommandeMusique) { portee.launch { demande(c) } }
 
     /** La même, avec la raison d'un refus. Rien en main ici : c'est Music Assistant qui reprend sa file. */
     suspend fun demande(c: CommandeMusique): String? {
         val p = platine?.takeIf { it.ids.isNotEmpty() && !it.finie }
+        if (c == CommandeMusique.LecturePause && p != null) { if (p.lance) enceinte?.pause() else enceinte?.lecture(); return null }
+        // Sans le nom de cette enceinte, la commande irait à une autre de la maison.
+        if (titres != null && titre?.lecteur == null) titre = titres.titre()?.takeIf { it.lecteur != null } ?: return "Igor est hors ligne."
         val r = when (c) {
-            CommandeMusique.LecturePause -> if (p != null) { if (p.lance) enceinte?.pause() else enceinte?.lecture(); return null } else musique.commande("basculer")
+            CommandeMusique.LecturePause -> musique.commande("basculer")
             CommandeMusique.Suivant -> musique.commande("suivant")
             CommandeMusique.Precedent -> musique.commande("precedent")
         }
@@ -114,10 +180,10 @@ internal class EnceinteAutoradio(
     }
 
     private fun prepare(): EnceinteVoiture {
-        val p = PlatineExo(ctx, { e, octet -> ouvre(e, octet) }, main)
+        val p = PlatineExo(ctx, { e, octet -> ouvre(e, octet) }, main, ecouteurs)
         val e = EnceinteVoiture(p) { id, quoi, ms -> dits.trySend(Triple(id, quoi, ms)) }
         p.enceinte = e
-        p.change = { montre(); if (titreDe != p.ids.firstOrNull()) portee.launch { litTitre() } }
+        p.change = { montre(); if (demandeDe != p.ids.firstOrNull()) relit() }
         platine = p
         enceinte = e
         // Les touches du volant et le bandeau d'Android.
@@ -127,6 +193,7 @@ internal class EnceinteAutoradio(
                     override fun onPlay() { enceinte?.lecture() }
                     override fun onPause() { enceinte?.pause() }
                     override fun onStop() { enceinte?.pause() }
+                    override fun onSeekTo(pos: Long) = va(pos)
                     override fun onSkipToNext() = commande(CommandeMusique.Suivant)
                     override fun onSkipToPrevious() = commande(CommandeMusique.Precedent)
                 }, main)
@@ -141,11 +208,15 @@ internal class EnceinteAutoradio(
         while (true) {
             val debut = android.os.SystemClock.elapsedRealtime()
             val attente = try {
-                val a = (client() ?: throw SiteException(401, "non appairé")).flux(ORDRES)
+                val a = (client() ?: throw SiteException(401, "non appairé")).flux(if (debut < prendreAvant) "$ORDRES?prendre=1" else ORDRES)
                 try {
+                    prendreAvant = 0
+                    occupe(a.status == 409)
                     if (a.status != 200) throw SiteException(a.status, "refus")
+                    branchee = true
                     a.lines.collect { OrdreEnceinte.lit(it)?.let(e::ordre) }
                 } finally {
+                    branchee = false
                     a.close()
                 }
                 null
@@ -153,7 +224,7 @@ internal class EnceinteAutoradio(
                 throw x
             } catch (x: SiteException) {
                 // Le rôle n'a pas l'enceinte, ou le site est plus ancien : inutile d'insister.
-                REFUS_MS.takeIf { x.status == 403 || x.status == 404 }
+                when (x.status) { 403, 404 -> REFUS_MS; 409 -> OCCUPE_MS; else -> null }
             } catch (_: Exception) {
                 null
             }
@@ -162,21 +233,57 @@ internal class EnceinteAutoradio(
         }
     }
 
+    private fun occupe(oui: Boolean) { if (occupee != oui) { occupee = oui; change() } }
+
+    /** Un autre morceau : Music Assistant met parfois quelques secondes à en donner le titre. */
+    private fun relit() {
+        val id = platine?.ids?.firstOrNull() ?: return
+        lecture?.cancel()
+        demandeDe = id
+        lecture = portee.launch {
+            val avant = titre
+            for (attente in RELECTURES) { delay(attente); litTitre(); if (titre != null && titre?.titre != avant?.titre) return@launch }
+        }
+    }
+
     /** Le titre vient de Music Assistant, par la page : l'enceinte, elle, ne reçoit que du son. */
     private suspend fun litTitre() {
         val id = platine?.ids?.firstOrNull() ?: return
-        val l = (musique.lecture() as? ReponseMusique.Ok)?.valeur ?: return
-        if (platine?.ids?.firstOrNull() != id) return
+        val l = source.titre() ?: return
+        val p = platine?.takeIf { it.ids.firstOrNull() == id } ?: return
+        l.positionS?.let { decalage = ReglesPartout.decalage(decalage, it * 1_000L, p.position()) }
         titreDe = id
-        if (l != titre) { titre = l; montre() }
+        titre = l
+        montre()
+        if (l.cle == pochetteDe) return
+        val image = l.cle?.let { source.pochette(l) }?.let { o -> withContext(Dispatchers.Default) { petite(o) } }
+        // Une image perdue en route se redemande à la lecture suivante.
+        if (titre === l) { pose(image, l.cle.takeIf { image != null }); montre() }
     }
+
+    private fun pose(b: Bitmap?, de: String?) { pochette = b; pochetteDe = de }
+
+    /** Pour l'écran verrouillé : jamais une grande image en mémoire. */
+    private fun petite(o: ByteArray): Bitmap? = runCatching {
+        val t = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(o, 0, o.size, t)
+        var n = 1
+        while (minOf(t.outWidth, t.outHeight) / (n * 2) >= POCHETTE) n *= 2
+        BitmapFactory.decodeByteArray(o, 0, o.size, BitmapFactory.Options().apply { inSampleSize = n })
+    }.getOrNull()
 
     private fun montre() {
         val v = vue()
         session?.runCatching {
             val etat = when { v == null -> PlaybackState.STATE_NONE; v.joue -> PlaybackState.STATE_PLAYING; else -> PlaybackState.STATE_PAUSED }
-            setPlaybackState(PlaybackState.Builder().setActions(ACTIONS).setState(etat, platine?.position() ?: 0, if (v?.joue == true) 1f else 0f).build())
-            setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, v?.titre).putString(MediaMetadata.METADATA_KEY_ARTIST, v?.artiste).build())
+            val duree = titre?.dureeS?.takeIf { v != null && it > 0 }?.let { it * 1_000L }
+            // Un son en attente (réseau, appel) n'avance pas.
+            setPlaybackState(PlaybackState.Builder().setActions(if (duree != null) ACTIONS or PlaybackState.ACTION_SEEK_TO else ACTIONS).setState(etat, position, if (sonne) 1f else 0f).build())
+            setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, v?.titre).putString(MediaMetadata.METADATA_KEY_ARTIST, v?.artiste)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, titre?.album.takeIf { v?.titre != null })
+                // Sans durée (une radio) : -1, « inconnue » pour Android.
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, duree ?: -1L)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, pochette.takeIf { v?.titre != null }).build())
             isActive = v != null
         }
         change()
@@ -213,8 +320,13 @@ internal class EnceinteAutoradio(
         const val FLUX = "/site/app/musique/enceinte/flux"
         const val POSITION_MS = 5_000L
         const val TITRE_MS = 20_000L
+        val RELECTURES = listOf(0L, 1_500L, 3_000L)
+        const val POCHETTE = 480
         const val TENU_MS = 30_000L
         const val ATTENTE_MAX_MS = 60_000L
+        /** Hors ligne au moment du geste : passé ce délai, il ne vaut plus. */
+        const val GESTE_MS = 45_000L
+        const val OCCUPE_MS = 90_000L
         const val REFUS_MS = 10 * 60_000L
         const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
             PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
@@ -223,7 +335,7 @@ internal class EnceinteAutoradio(
 
 /** La [Platine] sur ExoPlayer : une réserve de plusieurs minutes, le focus audio d'Android, rien de décidé ici. */
 @OptIn(UnstableApi::class)
-private class PlatineExo(ctx: Context, private val ouvre: (id: String, octet: Long) -> OuvertureSon, private val main: Handler) : Platine, Player.Listener {
+private class PlatineExo(ctx: Context, private val ouvre: (id: String, octet: Long) -> OuvertureSon, private val main: Handler, ecouteurs: Boolean) : Platine, Player.Listener {
     lateinit var enceinte: EnceinteVoiture
     var change: () -> Unit = {}
     /** Le morceau dont le son a commencé. */
@@ -234,11 +346,14 @@ private class PlatineExo(ctx: Context, private val ouvre: (id: String, octet: Lo
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(RESERVE_MS, RESERVE_MS, 1_000, 2_000).setTargetBufferBytes(RESERVE_OCTETS).setPrioritizeTimeOverSizeThresholds(false).build())
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
+        .setHandleAudioBecomingNoisy(ecouteurs)
         .build().also { it.addListener(this) }
 
     override val ids: List<String> get() = (lecteur.currentMediaItemIndex until lecteur.mediaItemCount).map { lecteur.getMediaItemAt(it).mediaId }
     override val lance: Boolean get() = lecteur.playWhenReady && lecteur.mediaItemCount > 0
     override val finie: Boolean get() = lecteur.playbackState == Player.STATE_ENDED && lecteur.mediaItemCount > 0
+    /** Le son sort vraiment, maintenant. */
+    val sonne: Boolean get() = lecteur.isPlaying
     override fun position(): Long = lecteur.currentPosition.coerceAtLeast(0)
 
     override fun remplace(id: String, lance: Boolean) {
@@ -279,7 +394,7 @@ private class PlatineExo(ctx: Context, private val ouvre: (id: String, octet: Lo
         change()
     }
 
-    override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) debute() }
+    override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) debute(); change() }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
@@ -300,6 +415,8 @@ private class PlatineExo(ctx: Context, private val ouvre: (id: String, octet: Lo
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         // Le focus perdu pour de bon (une autre application joue) passe aussi par ici. Le premier départ est dit par [debute].
         if (commence != null && commence == ici()) { if (playWhenReady) enceinte.repart() else enceinte.enPause() }
+        // Le son refusé avant sa première note (un appel en cours) : dit, sinon le cœur croirait qu'il joue.
+        else if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) enceinte.enPause()
         change()
     }
 
