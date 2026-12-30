@@ -49,8 +49,14 @@ class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: Client
     }
 
     companion object {
-        /** JONCTION : à remplacer par l'objet qui fait de ce téléphone une enceinte (`EnceinteTelephone`). */
-        private val enceinteDuTelephone: EnceinteDuTelephone = object : EnceinteDuTelephone {}
+        private val enceinteDuTelephone = object : EnceinteDuTelephone {
+            override val possible get() = EnceinteTelephone.possible
+            override fun allume(prendre: Boolean) = EnceinteTelephone.allume(prendre)
+            override fun pageFermee() = EnceinteTelephone.pageFermee()
+            override fun lecture() = EnceinteTelephone.lecture()
+            override fun pause() = EnceinteTelephone.pause()
+            override fun position() = EnceinteTelephone.vue.value.takeIf { it.enMain }?.position()
+        }
 
         /** Un geste part toujours vers l'enceinte affichée, même si celle par défaut change entre-temps. */
         fun duSite(context: Context): MusiqueTelephone {
