@@ -38,7 +38,7 @@ interface VolumeTelephone { val volume: Int; fun lis(); fun pose(v: Int) }
 
 /**
  * Ce téléphone comme enceinte, vu des pages Musique. JONCTION : l'objet `EnceinteTelephone` y répond, branché dans
- * [MusiqueTelephone.enceinteDuTelephone] ; en attendant, aucun geste n'a d'effet.
+ * `MusiqueTelephone.duSite` ; en attendant, aucun geste n'a d'effet.
  */
 interface EnceinteDuTelephone {
     /** Cet appareil a le droit d'être une enceinte. */

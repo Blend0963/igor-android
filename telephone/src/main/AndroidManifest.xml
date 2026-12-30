@@ -137,6 +137,23 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- L'icône « Musique » : une activité à part, sa propre entrée dans les applications récentes ; « Retour » la quitte. Même
+             verrou et même appairage qu'Igor ; la notification de lecture et la carte du système y mènent. -->
+        <activity
+            android:name=".musique.MusiqueActivity"
+            android:exported="true"
+            android:label="Musique"
+            android:icon="@mipmap/ic_musique"
+            android:roundIcon="@mipmap/ic_musique"
+            android:launchMode="singleTask"
+            android:taskAffinity="work.igor.telephone.musique"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- L'écran d'accueil de la tablette : désactivé ; activé seulement en rôle tablette, depuis les réglages. -->
         <activity-alias
             android:name=".Accueil"

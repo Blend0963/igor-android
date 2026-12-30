@@ -74,10 +74,10 @@ import work.igor.voiture.musique.TypeMusique
 private const val RELECTURE_MS = 3_000L
 private const val AVIS_MS = 4_000L
 /** Les genres d'une recherche ; null : tous. */
-private val GENRES = listOf<TypeMusique?>(null) + TypeMusique.entries
+private val GENRES = listOf<TypeMusique?>(null) + TypeMusique.CHERCHES
 
 /** Ce que les vues font faire à Igor. */
-private class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val favori: () -> Unit, val son: () -> Unit, val station: (ElementMusique) -> Unit, val joue: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit)
+private class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val favori: () -> Unit, val son: () -> Unit, val station: (ElementMusique) -> Unit, val joue: (ElementMusique) -> Unit, val lit: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit, val suite: () -> Unit)
 
 /**
  * La page Musique de l'autoradio (croquis 238) : la musique de la maison, jouée ici même. Quatre vues, une chose à la fois : ce
@@ -100,7 +100,7 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
     LaunchedEffect(e.avis) { if (e.avis != null) { delay(AVIS_MS); e.avis = null } }
     val g = GestesMusique(
         { k -> fais { e.commande(it, k) } }, { s -> fais { e.va(it, s, horloge) } }, { fais { e.favori(it) } }, { fais { e.retablitSon(it) } }, { x -> fais { e.station(it, x) } },
-        { x -> if (ReglesMusique.sOuvre(x)) e.ouvre(x) else fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x, ModeJouer.Ensuite) } }, { x, h -> fais { e.ecoute(it, x, h) } },
+        { x -> if (ReglesMusique.sOuvre(x)) e.ouvre(x) else fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x, ModeJouer.Ensuite) } }, { x, h -> fais { e.ecoute(it, x, h) } }, { fais { e.litSuite(it) } },
     )
     val reduites = animationsReduites()
     val teinte by animateColorAsState(e.teinte ?: Color.Transparent, tween(if (reduites) 0 else 800), label = "lueur")
@@ -286,28 +286,29 @@ private fun Rangee(e: EtatMusique, client: ClientMusique?, liste: ListeMusique, 
     }
 }
 
-/** Une playlist, un album ou un artiste ouvert : sa pochette à gauche, ses titres à droite. */
+/** Une playlist, un album, un artiste ou un podcast ouvert : sa pochette à gauche, ses titres ou ses épisodes à droite. */
 @Composable
 private fun Contenu(e: EtatMusique, client: ClientMusique?, x: ElementMusique, g: GestesMusique) {
-    val liste = e.ouvert?.takeIf { it.element == x }?.liste ?: ListeMusique.EnCours
+    val o = e.ouvert?.takeIf { it.element == x }; val liste = o?.liste ?: ListeMusique.EnCours; val podcast = x.type == TypeMusique.Podcast
     val l = (liste as? ListeMusique.Elements)?.elements
     val bas = if (e.lecture?.titre != null) 128.dp else 24.dp
     Row(Modifier.fillMaxSize().padding(start = 76.dp, end = 60.dp, top = 126.dp), Arrangement.spacedBy(56.dp)) {
         Column(Modifier.width(330.dp)) {
             Pochette(imageDe(e, client, x), traitDe(x.type), Modifier.size(330.dp), 26.dp, grande = true)
             Mot(x.nom, 34f, poids = FontWeight.Light, modifier = Modifier.padding(top = 22.dp))
-            Mot(listOfNotNull(x.artiste, l?.size?.takeIf { it > 0 }?.let { n -> if (l.all { ReglesMusique.sOuvre(it) }) (if (n > 1) "$n albums" else "1 album") else if (n > 1) "$n titres" else "1 titre" }).joinToString(" · "), 21f, Tons.gris, modifier = Modifier.padding(top = 4.dp))
+            Mot(listOfNotNull(x.artiste, ReglesMusique.combien(o)).joinToString(" · "), 21f, Tons.gris, modifier = Modifier.padding(top = 4.dp))
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = bas)) {
             Row(Modifier.padding(bottom = 18.dp), Arrangement.spacedBy(16.dp)) {
-                GrosBouton("Écouter", Trait.Lecture, fort = true) { g.ecoute(x, false) }
-                GrosBouton("Aléatoire", Trait.Aleatoire, fort = false) { g.ecoute(x, true) }
+                GrosBouton(if (podcast) "Lire" else "Écouter", Trait.Lecture, fort = true) { if (podcast) g.lit(x) else g.ecoute(x, false) }
+                if (!podcast) GrosBouton("Aléatoire", Trait.Aleatoire, fort = false) { g.ecoute(x, true) }
             }
-            if (l.isNullOrEmpty()) Mot(when (liste) { is ListeMusique.Refus -> liste.phrase; ListeMusique.EnCours -> "Chargement"; else -> "Aucun titre" }, 22f, if (liste is ListeMusique.Refus) Tons.or else Tons.gris, modifier = Modifier.padding(20.dp))
+            if (l.isNullOrEmpty()) Mot(when (liste) { is ListeMusique.Refus -> liste.phrase; ListeMusique.EnCours -> "Chargement"; else -> if (podcast) "Aucun épisode" else "Aucun titre" }, 22f, if (liste is ListeMusique.Refus) Tons.or else Tons.gris, modifier = Modifier.padding(20.dp))
             else {
                 val etat = rememberLazyListState()
                 ListeSansCouper(Modifier.fillMaxWidth().weight(1f).fonduBas(64.dp) { etat.canScrollForward }, etat) {
-                    items(l.size) { i -> val t = l[i]; LigneMusique(t, ReglesMusique.joue(t, e.lecture), i + 1, null, { g.joue(t) }) { g.ensuite(t) } }
+                    items(l.size) { i -> val t = l[i]; val episode = t.type == TypeMusique.Episode; LigneMusique(t, ReglesMusique.joue(t, e.lecture), if (episode) null else i + 1, if (episode) imageDe(e, client, t) else null, { g.joue(t) }) { g.ensuite(t) } }
+                    if (o?.suite == true) item(key = "suite") { Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), Alignment.Center) { if (o.suiteEnCours) Box(Modifier.height(64.dp), Alignment.Center) { Mot("Chargement", 22f, Tons.gris) } else GrosBouton("Afficher la suite", null, fort = false, onClick = g.suite) } }
                 }
             }
         }

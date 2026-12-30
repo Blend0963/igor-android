@@ -98,13 +98,12 @@ private const val RELECTURE_MS = 3_000L
 private const val PAUSE_MS = 350L
 private const val AVIS_MS = 4_000L
 /** Les genres d'une recherche ; null : tous. */
-private val GENRES = listOf<TypeMusique?>(null) + TypeMusique.entries
+private val GENRES = listOf<TypeMusique?>(null) + TypeMusique.CHERCHES
 
 @Composable
-internal fun PageMusiqueMaison(m: MusiqueTelephone, vue: View, carte: MusicCard, env: CardEnv, visible: Boolean) {
+internal fun PageMusiqueMaison(m: MusiqueTelephone, horloge: () -> Long, visible: Boolean, suite: @Composable () -> Unit = {}) {
     val e = m.etat; val client = m.client; val p = m.partout; val partout = p != null && !p.ancien
     val portee = rememberCoroutineScope()
-    val horloge = { env.now().toInstant().toEpochMilli() }
     var maintenant by remember { mutableLongStateOf(horloge()) }
     var enceintes by remember { mutableStateOf(false) }
     if (client != null && visible) {
@@ -129,7 +128,6 @@ internal fun PageMusiqueMaison(m: MusiqueTelephone, vue: View, carte: MusicCard,
         if (client != null) portee.launch { f(client); delay(500); p?.litVue(e); e.litLecture(client, horloge) }
     }
     if (!partout && LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = visible && (e.ouvert != null || e.recherche)) { e.retour() }
-    val suite: @Composable () -> Unit = { Reste(vue, carte, env, e) }
     Box(Modifier.fillMaxSize()) {
         if (p != null && partout) PagesPartout(Partout(g, p, visible, horloge), suite) else if (LocalForme.current.deplie) Deplie(g, suite) else Plie(g, suite)
         // Ce que le dernier geste a donné : sous les vues, sur sa propre pièce, lisible devant toute pochette.
@@ -140,7 +138,7 @@ internal fun PageMusiqueMaison(m: MusiqueTelephone, vue: View, carte: MusicCard,
 
 /** Ce que la page d'avant avait en plus : les favoris de la carte, les musiques reconnues, les autres cartes de la vue. */
 @Composable
-private fun Reste(vue: View, carte: MusicCard, env: CardEnv, e: EtatMusique) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.u)) {
+internal fun Reste(vue: View, carte: MusicCard, env: CardEnv, e: EtatMusique) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.u)) {
     val lecteur = e.lecture?.lecteur?.takeIf { it in carte.players } ?: carte.players.firstOrNull()
     if (lecteur != null && carte.favorites.isNotEmpty()) Carte("Favoris de la maison") {
         val absent = nowPlaying(lecteur, env.states[lecteur]).gone
@@ -304,11 +302,11 @@ internal fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable ()
     }
 }
 
-/** Une playlist, un album ou un artiste ouvert. */
+/** Une playlist, un album, un artiste ou un podcast ouvert. */
 @Composable
 internal fun Contenu(g: Gestes, x: ElementMusique) {
     val e = g.e; val m = LocalMargesSocle.current; val deplie = LocalForme.current.deplie; val etat = rememberLazyListState(); val image = imageDe(g, x)
-    val liste = e.ouvert?.takeIf { it.element == x }?.liste ?: ListeMusique.EnCours
+    val o = e.ouvert?.takeIf { it.element == x }; val liste = o?.liste ?: ListeMusique.EnCours; val podcast = x.type == TypeMusique.Podcast
     val l = (liste as? ListeMusique.Elements)?.elements
     Box(Modifier.fillMaxSize()) {
         if (!deplie) PochetteFondue(image, 400.c, etat)
@@ -318,16 +316,18 @@ internal fun Contenu(g: Gestes, x: ElementMusique) {
                     if (deplie) Row(Modifier.padding(bottom = 18.c), Arrangement.spacedBy(12.c), Alignment.CenterVertically) { Nu(Traits205.chevronGauche, "Retour") { e.ouvert = null }; Pochette(image, traitDe(x.type), Modifier.size(110.c), 18.c, 40.c) }
                     else Spacer(Modifier.height(170.c))
                     Text(x.nom, style = lettres(39f, CLAIR, FontWeight.Light, 1.08f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val n = l?.size ?: 0
-                    Text(listOfNotNull(x.artiste, if (n == 0) null else if (l!!.all(ReglesMusique::sOuvre)) (if (n > 1) "$n albums" else "1 album") else if (n > 1) "$n titres" else "1 titre").joinToString(" · "), style = lettres(18f, Color(0xFFBDB6AA)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.c))
+                    Text(listOfNotNull(x.artiste, ReglesMusique.combien(o)).joinToString(" · "), style = lettres(18f, Color(0xFFBDB6AA)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.c))
                     Row(Modifier.padding(top = 18.c, bottom = 20.c), Arrangement.spacedBy(12.c)) {
-                        Gros("Écouter", Traits205.lecture, true) { g.ecoute(x, false) }
-                        Gros("Aléatoire", Traits205.aleatoire, false) { g.ecoute(x, true) }
+                        if (podcast) Gros("Lire", Traits205.lecture, true) { g.lit(x) }
+                        else { Gros("Écouter", Traits205.lecture, true) { g.ecoute(x, false) }; Gros("Aléatoire", Traits205.aleatoire, false) { g.ecoute(x, true) } }
                     }
                 }
             }
-            if (l.isNullOrEmpty()) item { Dit(mot(liste, "Aucun titre")) }
+            if (l.isNullOrEmpty()) item { Dit(mot(liste, if (podcast) "Aucun épisode" else "Aucun titre")) }
             else itemsIndexed(l) { i, t -> LigneTitre(g, t, ReglesMusique.joue(t, e.lecture), i + 1, null) }
+            if (o?.suite == true) item(key = "suite") {
+                Box(Modifier.fillMaxWidth().padding(vertical = 18.c).height(54.c), contentAlignment = Alignment.Center) { if (o.suiteEnCours) Text("Chargement", style = lettres(17f, Tons.pale)) else Gros("Afficher la suite", null, false) { g.fais { e.litSuite(it) } } }
+            }
         }
     }
 }

@@ -119,6 +119,18 @@ abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
         val c = capture(musique(VueMusique.Bibliotheque) { enCours(joue.copy(titre = "Nationale 12", artiste = "Camille Untel")); ouvert = ContenuOuvert(listes[0], ListeMusique.Elements(titres.map { it.copy(dureeS = null) })) }).first
         assertTrue(c.containsAll(listOf("Écouter", "Aléatoire", "Retour", "Écouter : Pluie d'été")))
     }
+    @Test fun musiquePlaylistLongue() {
+        val c = capture(musique(VueMusique.Bibliotheque) { enCours(); ouvert = ContenuOuvert(listes[0], ListeMusique.Elements(titres.take(1)), 200, 450) }).first
+        assertTrue(c.contains("Afficher la suite"))
+    }
+    @Test fun musiquePlaylistEnPreparation() { assertTrue(capture(musique(VueMusique.Bibliotheque) { enCours(); ouvert = ContenuOuvert(listes[0]) }).second.contains("Chargement")) }
+    private val podcast = ElementMusique("x://podcast/1", TypeMusique.Podcast, "Les nuits de la route", "Radio inventée", image = "i4")
+    @Test fun musiqueEpisodes() {
+        val l = listOf("Traverser l'hiver sans quitter la nationale : récit d'un aller simple, première partie", "Le dernier péage", "Stations oubliées", "Un pont, deux rives").mapIndexed { i, n -> ElementMusique("x://podcast_episode/$i", TypeMusique.Episode, n, dureeS = 2520 + 700 * i, image = "i${i + 2}", date = "2026-12-${28 - 7 * i}") }
+        val (c, t) = capture(musique(VueMusique.Bibliotheque, Rayon.Podcasts) { enCours(); ouvert = ContenuOuvert(podcast, ListeMusique.Elements(l), 200, 312) })
+        assertTrue(c.containsAll(listOf("Lire", "Écouter : Le dernier péage"))); assertFalse("Aléatoire" in c); assertTrue("$t", t.any { "28 décembre 2026" in it } && "Radio inventée · 312 épisodes" in t)
+    }
+    @Test fun musiqueSansEpisodes() { assertTrue("Lire" in capture(musique(VueMusique.Bibliotheque, Rayon.Podcasts) { ouvert = ContenuOuvert(podcast, ListeMusique.Refus(work.igor.voiture.musique.ClientMusique.phrase(404, "sans_episodes"))) }).first) }
     @Test fun musiquePlaylistRefus() { capture(musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(listes[1], ListeMusique.Refus("Le détail demande un Igor plus récent.")) }) }
     @Test fun musiqueRecherche() {
         capture(musique(VueMusique.Lecture) { enCours(); ouvreRecherche("phares"); resultats = ListeMusique.Elements(titres.take(3) + ElementMusique("x://a", TypeMusique.Artiste, "Les Peupliers") + listes) })

@@ -3,6 +3,7 @@ package work.igor.voiture.musique
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,6 +35,35 @@ class ClientMusiqueTest {
     @Test fun `deux cents titres au plus`() = runBlocking {
         val p = FaussePorte(Answer(200, """{"elements":[${(1..300).joinToString(",") { """{"uri":"library://track/$it","type":"track","nom":"T$it"}""" }}]}"""))
         assertEquals(200, (ClientMusique { p }.contenu(liste) as ReponseMusique.Ok).valeur.elements.size)
+    }
+
+    @Test fun `une longue playlist - le total, et la suite demandee la ou l'on en est`() = runBlocking {
+        val p = FaussePorte(Answer(200, """{"titre":"Longue route","total":450,"elements":[{"uri":"library://track/1","type":"track","nom":"Un"},{"uri":"x","type":"inconnu","nom":"Deux"}]}"""))
+        val c = (ClientMusique { p }.contenu(liste, 200) as ReponseMusique.Ok).valeur
+        assertTrue(p.demandes.single().endsWith("&type=playlist&depuis=200")); assertEquals(450, c.total); assertEquals("les éléments illisibles comptent dans la place", 2, c.recus); assertFalse(c.encours)
+        p.reponse = Answer(200, """{"titre":"","elements":[],"total":0,"encours":true}""")
+        assertTrue((ClientMusique { p }.contenu(liste) as ReponseMusique.Ok).valeur.encours)
+        // Un Igor d'avant ne dit pas le total : tout est là.
+        p.reponse = Answer(200, """{"titre":"A","elements":[{"uri":"library://track/1","type":"track","nom":"Un"}]}"""); assertEquals(1, (ClientMusique { p }.contenu(liste) as ReponseMusique.Ok).valeur.total)
+    }
+
+    @Test fun `les episodes d'un podcast - leur date, et un seul se joue`() = runBlocking {
+        val p = FaussePorte(Answer(200, """{"titre":"Nuits","total":1,"elements":[{"uri":"deezer://podcast_episode/9","type":"podcast_episode","nom":"Le premier","duree":2520,"date":"2026-12-28"}]}"""))
+        val e = (ClientMusique { p }.contenu(ElementMusique("deezer://podcast/3", TypeMusique.Podcast, "Nuits")) as ReponseMusique.Ok).valeur.elements.single()
+        assertEquals(TypeMusique.Episode, e.type); assertEquals("2026-12-28", e.date); assertEquals(2520, e.dureeS)
+        p.reponse = Answer(200, """{"ok":true}"""); assertEquals(false, (ClientMusique { p }.joue(e, ModeJouer.Maintenant) as ReponseMusique.Ok).valeur); assertTrue("\"type\":\"podcast_episode\"" in p.demandes.last())
+        p.reponse = Answer(404, """{"error":"sans_episodes"}"""); assertEquals("Liste des épisodes indisponible pour ce podcast.", (ClientMusique { p }.contenu(e) as ReponseMusique.Refus).phrase)
+    }
+
+    @Test fun `une liste qui se prepare n'est pas une erreur`() = runBlocking {
+        val p = FaussePorte(Answer(200, """{"ok":true,"encours":true}""")); assertEquals(true, (ClientMusique { p }.joue(liste, ModeJouer.Remplacer) as ReponseMusique.Ok).valeur)
+        p.reponse = Answer(409, """{"error":"encours"}"""); assertEquals("Music Assistant prépare déjà une liste.", (ClientMusique { p }.joue(liste, ModeJouer.Remplacer) as ReponseMusique.Refus).phrase)
+    }
+
+    @Test fun `une image a l'identifiant du coeur (32 signes hexadecimaux) se lit et se conserve, illisible elle s'efface`() = runBlocking {
+        val id = "0123456789abcdef0123456789abcdef"
+        val p = FaussePorte(); val g = ImagesGardees(dossier.newFolder()); val c = ClientMusique(g) { p }
+        c.image(id); c.image(id); assertEquals(1, p.demandes.size); c.oublieImage(id); c.image(id); assertEquals(2, p.demandes.size)
     }
 
     @Test fun `un Igor d'avant le dit, sans rien casser`() = runBlocking {

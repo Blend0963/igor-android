@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.awaitCancellation
 import work.igor.theme.Teintes
 
+/** À quel clavier s'écrit cet appareil : celui d'Igor à l'autoradio seulement, celui d'Android au téléphone et à la tablette. */
+object Saisie { var clavierIgor by mutableStateOf(false) }
+
 /** Ce qu'un champ demande au clavier, lu dans ce qu'il annonce à Android. */
 internal data class DemandeSaisie(val nombre: Boolean, val action: Int, val ligne: Boolean) {
     /** La touche ambre. */
@@ -116,7 +119,7 @@ private class PlaceClavier(private val s: SaisieEnCours) : WindowInsets {
     override fun getBottom(density: Density) = if (s.ouverte) s.hauteur else 0
 }
 
-/** La place que prend le clavier d'Igor en bas de la fenêtre : à employer partout au lieu de `WindowInsets.ime`. */
+/** La place que prend le clavier en bas de la fenêtre, celui d'Igor ou celui d'Android : à employer partout au lieu de `WindowInsets.ime`. */
 @Composable
 fun placeDuClavier(): WindowInsets {
     val s = LocalSaisie.current ?: return WindowInsets.ime
@@ -129,7 +132,7 @@ fun placeDuClavier(): WindowInsets {
 fun Modifier.auDessusDuClavier(): Modifier = windowInsetsPadding(placeDuClavier())
 
 /**
- * Tout champ de saisie de [contenu] s'écrit au clavier d'Igor, jamais à celui d'Android (demande du 29 décembre) : la
+ * L'autoradio seulement ([Saisie]) : tout champ de saisie de [contenu] s'écrit au clavier d'Igor, jamais à celui d'Android. La
  * demande du champ est interceptée avant le système. Posé une fois autour de chaque fenêtre par [work.igor.theme.SocleIgor].
  */
 @OptIn(ExperimentalComposeUiApi::class)

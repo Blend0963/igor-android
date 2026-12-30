@@ -15,7 +15,10 @@ import work.igor.commun.PhoneAction
 import work.igor.commun.montre.Contexte
 import work.igor.commun.montre.NotifPhone
 import work.igor.commun.montre.SorteNotif
+import work.igor.commun.montre.SignesNotif
+import work.igor.commun.montre.partirait
 import work.igor.commun.montre.passe
+import work.igor.telephone.Notices
 import work.igor.commun.montre.reponses
 import work.igor.commun.montre.sorteDe
 import work.igor.connect.contrat.Appel
@@ -52,12 +55,12 @@ object NotifsMontre {
         if (!Montre.installee(ctx)) return
         Montre.branche(ctx)
         val n = sbn.notification
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val signes = SignesNotif(sbn.isOngoing, n.flags and Notification.FLAG_GROUP_SUMMARY != 0, n.category, n.extras.getString(Notification.EXTRA_TEMPLATE), n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION))
+        if (!partirait(signes)) return
         val propre = sbn.packageName == ctx.packageName
-        // Les alertes de santé passent par AlertesMontre (« la montre vibre aussi »), pas ici.
-        if (propre && n.channelId == AlertesMontre.CANAL) return
+        // Les alertes de santé passent par AlertesMontre (« la montre vibre aussi »), pas ici ; la musique, jamais.
+        if (propre && (n.channelId == AlertesMontre.CANAL || sbn.id == Notices.MUSIQUE_ID || sbn.id == Notices.MUSIQUE_VOITURE_ID)) return
         val sonne = n.category == Notification.CATEGORY_CALL && sbn.isOngoing
-        if (sbn.isOngoing && !sonne) return
         val x = n.extras
         val brut = x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val texteBrut = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()

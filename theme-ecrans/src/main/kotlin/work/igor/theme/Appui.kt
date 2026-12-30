@@ -1,5 +1,9 @@
 package work.igor.theme
 
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import work.igor.theme.clavier.Saisie
 import work.igor.theme.clavier.SaisieIgor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
@@ -257,8 +261,15 @@ internal class PieceNoeud(private var appui: PartAppui?, var lueur: (DrawScope.(
 
 /**
  * Le socle d'une application d'Igor : ce qui vaut pour tous ses écrans, posé une fois autour du contenu de chaque
- * activité. L'appui ([AppuiIgor]) et les lueurs vivantes du fond ([FondVivant]), le clavier d'Igor ([SaisieIgor]) ; les fenêtres et les feuilles ouvertes
+ * activité. L'appui ([AppuiIgor]) et les lueurs vivantes du fond ([FondVivant]), à l'autoradio le clavier d'Igor ([Saisie]) ; les fenêtres et les feuilles ouvertes
  * dedans en héritent.
  */
 @Composable
-fun SocleIgor(contenu: @Composable () -> Unit) = CompositionLocalProvider(LocalIndication provides AppuiIgor) { FondVivant { SaisieIgor(contenu) } }
+fun SocleIgor(clavierIgor: Boolean = Saisie.clavierIgor, contenu: @Composable () -> Unit) = CompositionLocalProvider(LocalIndication provides AppuiIgor) {
+    FondVivant {
+        // Le rôle s'apprend à l'appairage : ce qui est ouvert passe alors d'un clavier à l'autre sans se refaire.
+        val vu by rememberUpdatedState(contenu)
+        val corps = remember { movableContentOf { vu() } }
+        if (clavierIgor) SaisieIgor(corps) else corps()
+    }
+}

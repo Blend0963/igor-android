@@ -223,6 +223,8 @@ object Autoradio {
      */
     fun branche(application: Context) {
         app = application.applicationContext
+        // Appairé ou non : l'autoradio s'écrit au clavier d'Igor, tout autre appareil à celui d'Android.
+        work.igor.theme.clavier.Saisie.clavierIgor = etaitAutoradio(app)
         Voiture.porte = { porte() }
         Voiture.branchements = { _ ->
             Branchements(
@@ -282,6 +284,7 @@ object Autoradio {
     fun role(ctx: Context, role: String?) {
         if (role == null) return
         val autoradio = DeviceRules.car(role)
+        work.igor.theme.clavier.Saisie.clavierIgor = autoradio
         runCatching { Voiture.role(ctx.applicationContext, autoradio) }
         // Le boîtier du portail n'est cherché que sur l'autoradio.
         if (::app.isInitialized) runCatching { if (autoradio) portail.demarre() else portail.arrete() }

@@ -144,6 +144,18 @@ fun passe(notif: NotifPhone, reglages: ReglagesMontre, contexte: Contexte): Bool
     return true
 }
 
+/** Ce que dit une notification d'Android d'elle-même ; [style] : le nom de sa mise en forme ; [session] : elle porte une session de lecture. */
+data class SignesNotif(val enCours: Boolean = false, val resume: Boolean = false, val categorie: String? = null, val style: String? = null, val session: Boolean = false) {
+    /**
+     * La musique en cours, de n'importe quel lecteur. En pause, elle n'est plus « en cours » pour Android : sans ce
+     * signe, chaque pause la faisait partir à la montre.
+     */
+    val musique: Boolean get() = categorie == "transport" || session || style.orEmpty().substringAfterLast('$').let { it == "MediaStyle" || it == "DecoratedMediaCustomViewStyle" }
+}
+
+/** Peut-elle seulement être relayée ? Jamais la musique, un résumé de groupe ni une permanente, sauf un appel qui sonne. */
+fun partirait(n: SignesNotif): Boolean = !n.resume && !n.musique && (!n.enCours || n.categorie == "call")
+
 /** Les réponses rapides proposées sur la montre : seulement si la notification en a une et si le réglage le veut. */
 fun reponses(notif: NotifPhone, reglages: ReglagesMontre): List<String> =
     if (notif.repondable && reglages.reponsesRapides) ReglagesMontre.REPONSES else emptyList()

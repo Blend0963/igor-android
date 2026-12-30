@@ -20,7 +20,10 @@ import kotlinx.coroutines.withContext
 import work.igor.theme.clavier.EtatClavier
 import work.igor.voiture.ecrans.route.ReglesChercher
 import work.igor.theme.clavier.Touche
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.voiture.musique.ClientMusique
+import work.igor.voiture.musique.ContenuMusique
 import work.igor.voiture.musique.ElementMusique
 import work.igor.voiture.musique.EtatLecture
 import work.igor.voiture.musique.LectureVue
@@ -51,8 +54,10 @@ sealed interface ListeMusique {
     data class Elements(val elements: List<ElementMusique>) : ListeMusique
 }
 
-/** Une playlist, un album ou un artiste ouvert. */
-data class ContenuOuvert(val element: ElementMusique, val liste: ListeMusique = ListeMusique.EnCours)
+/** Une playlist, un album, un artiste ou un podcast ouvert ; [recus] sur [total] : la suite se demande. */
+data class ContenuOuvert(val element: ElementMusique, val liste: ListeMusique = ListeMusique.EnCours, val recus: Int = 0, val total: Int = 0, val suiteEnCours: Boolean = false) {
+    val suite: Boolean get() = liste is ListeMusique.Elements && recus < total
+}
 
 object ReglesMusique {
     /** Un titre s'ajoute à l'instant ; un album, une playlist ou une radio prend la place de la file. */
@@ -89,14 +94,26 @@ object ReglesMusique {
     /** Sous le nom, dans une recherche. */
     fun sousNom(e: ElementMusique): String = if (e.type == TypeMusique.Radio) source(e)?.nom ?: "Radio" else genre(e.type)
 
-    /** Un titre, une radio et un podcast se jouent ; le reste s'ouvre. */
-    fun sOuvre(e: ElementMusique): Boolean = e.type == TypeMusique.Playlist || e.type == TypeMusique.Album || e.type == TypeMusique.Artiste
+    /** Un titre, une radio et un épisode se jouent ; le reste s'ouvre. */
+    fun sOuvre(e: ElementMusique): Boolean = e.type == TypeMusique.Playlist || e.type == TypeMusique.Album || e.type == TypeMusique.Artiste || e.type == TypeMusique.Podcast
+
+    /** « 128 épisodes », sous le nom de ce qui est ouvert ; null : la liste n'est pas là. */
+    fun combien(o: ContenuOuvert?): String? {
+        val l = (o?.liste as? ListeMusique.Elements)?.elements?.takeIf { it.isNotEmpty() } ?: return null
+        val n = maxOf(o.total, l.size)
+        return "$n " + (if (o.element.type == TypeMusique.Podcast) "épisode" else if (l.all(::sOuvre)) "album" else "titre") + if (n > 1) "s" else ""
+    }
+
+    /** « 28 décembre 2026 ». */
+    fun jour(date: String?): String? = date?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }?.let { d ->
+        (if (d.dayOfMonth == 1) "1er" else "${d.dayOfMonth}") + " " + d.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.FRENCH))
+    }
 
     /** Ce titre est celui qui joue : Music Assistant ne donne pas son numéro, seulement ses mots. */
     fun joue(e: ElementMusique, l: LectureVue?): Boolean =
         l?.titre != null && e.type == TypeMusique.Titre && e.nom.equals(l.titre, true) && (e.artiste == null || l.artiste == null || e.artiste.equals(l.artiste, true))
 
-    fun genre(t: TypeMusique): String = when (t) { TypeMusique.Titre -> "Titre"; TypeMusique.Album -> "Album"; TypeMusique.Artiste -> "Artiste"; TypeMusique.Playlist -> "Playlist"; TypeMusique.Radio -> "Radio"; TypeMusique.Podcast -> "Podcast" }
+    fun genre(t: TypeMusique): String = when (t) { TypeMusique.Titre -> "Titre"; TypeMusique.Album -> "Album"; TypeMusique.Artiste -> "Artiste"; TypeMusique.Playlist -> "Playlist"; TypeMusique.Radio -> "Radio"; TypeMusique.Podcast -> "Podcast"; TypeMusique.Episode -> "Épisode" }
 
     /** Au pluriel, pour choisir. */
     fun genres(t: TypeMusique): String = genre(t) + "s"
@@ -269,7 +286,7 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
 
     suspend fun joue(c: ClientMusique, e: ElementMusique, mode: ModeJouer = ReglesMusique.mode(e)) = when (val r = c.joue(e, mode)) {
         is ReponseMusique.Refus -> avis = r.phrase
-        is ReponseMusique.Ok -> avis = if (mode == ModeJouer.Ensuite) "« ${e.nom} » ensuite" else null
+        is ReponseMusique.Ok -> avis = if (r.valeur) "Liste en préparation : la musique suivra" else if (mode == ModeJouer.Ensuite) "« ${e.nom} » ensuite" else null
     }
 
     /** Une playlist entière, dans l'ordre ou non : l'ordre se pose avant de la lancer, son premier titre en dépend. */
@@ -351,11 +368,39 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     suspend fun litContenu(c: ClientMusique) {
         val o = ouvert ?: return
         if (o.liste is ListeMusique.Elements) return
-        val vu = when (val x = c.contenu(o.element)) { is ReponseMusique.Refus -> ListeMusique.Refus(x.phrase); is ReponseMusique.Ok -> ListeMusique.Elements(x.valeur.elements) }
-        if (ouvert?.element == o.element) ouvert = o.copy(liste = vu)
+        val vu = when (val x = contenu(c, o.element, 0)) { is ReponseMusique.Refus -> o.copy(liste = ListeMusique.Refus(x.phrase)); is ReponseMusique.Ok -> x.valeur.let { o.copy(liste = ListeMusique.Elements(it.elements), recus = it.recus, total = it.total) } }
+        if (ouvert?.element == o.element) ouvert = vu
     }
 
-    /** L'image d'un élément, une seule fois chacune, quatre à la fois ; plusieurs essais espacés, car un réseau de voiture en perd. */
+    /** Les suivants de la liste ouverte ; un refus laisse ceux déjà là. */
+    suspend fun litSuite(c: ClientMusique) {
+        val o = ouvert?.takeIf { it.suite && !it.suiteEnCours } ?: return
+        ouvert = o.copy(suiteEnCours = true)
+        var fin = o
+        try {
+            when (val x = contenu(c, o.element, o.recus)) {
+                is ReponseMusique.Refus -> if (ouvert?.element == o.element) avis = x.phrase
+                // Plus aucun élément : la liste a raccourci entre-temps, il n'y a plus de suite.
+                is ReponseMusique.Ok -> x.valeur.let { v -> fin = o.copy(liste = ListeMusique.Elements((o.liste as ListeMusique.Elements).elements + v.elements), recus = o.recus + v.recus, total = if (v.recus == 0) o.recus else v.total) }
+            }
+        } finally { if (ouvert?.element == o.element) ouvert = fin }
+    }
+
+    /** Music Assistant peut mettre longtemps à lire une longue liste : elle est redemandée, sans que ce soit une panne. */
+    private suspend fun contenu(c: ClientMusique, e: ElementMusique, depuis: Int): ReponseMusique<ContenuMusique> = withTimeoutOrNull(PREPARATION_MS) {
+        while (true) { val r = c.contenu(e, depuis); if ((r as? ReponseMusique.Ok)?.valeur?.encours != true) return@withTimeoutOrNull r; delay(REDEMANDE_MS) }
+        @Suppress("UNREACHABLE_CODE") null
+    } ?: ReponseMusique.Refus("Liste encore en préparation dans Music Assistant : à rouvrir plus tard.")
+
+    /** Les images à l'écran : elles restent en mémoire, si nombreuses soient-elles. */
+    private val montrees = mutableMapOf<String, Int>()
+    /** L'image d'un élément, le temps qu'il est à l'écran. */
+    suspend fun suisImage(c: ClientMusique, id: String) {
+        montrees[id] = (montrees[id] ?: 0) + 1
+        try { litImage(c, id); awaitCancellation() } finally { val n = montrees.getValue(id) - 1; if (n > 0) montrees[id] = n else montrees.remove(id) }
+    }
+
+    /** Une seule fois chacune, quatre à la fois ; celle qui manque est redemandée une fois. */
     suspend fun litImage(c: ClientMusique, id: String) {
         if (id in images) return
         val d = demandees.getOrPut(id) { Demande() }
@@ -366,8 +411,11 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     private suspend fun charge(c: ClientMusique, id: String) {
         for (attente in ATTENTES) {
             delay(attente)
-            val i = ensemble.withPermit { c.image(id)?.let { imageMusique(it, 300) } } ?: continue
-            while (ordre.size >= IMAGES_MAX) images.remove(ordre.removeFirst())
+            val o = ensemble.withPermit { c.image(id) } ?: continue
+            val i = imageMusique(o, 300)
+            if (i == null) { c.oublieImage(id); continue }
+            // Celles à l'écran ne s'en vont pas : elles n'y reviendraient plus.
+            while (ordre.size >= IMAGES_MAX) { val x = ordre.firstOrNull { it !in montrees } ?: break; ordre.remove(x); images.remove(x) }
             images[id] = i; ordre.addLast(id)
             return
         }
@@ -376,8 +424,10 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     companion object {
         private const val IMAGES_MAX = 90
         private const val ESSAIS = 3
-        /** Avant chaque essai d'une image : Igor lui-même redemande celle qui a manqué au bout de deux secondes et demie. */
-        private val ATTENTES = listOf(0L, 800L, 3_000L, 6_000L)
+        /** Avant chaque essai d'une image. */
+        private val ATTENTES = listOf(0L, 3_000L)
+        private const val PREPARATION_MS = 90_000L
+        private const val REDEMANDE_MS = 2_000L
         /** Non autorisée, inconnue, absente de Music Assistant, à régler : là, il n'y a plus rien à montrer. */
         private val SANS_MUSIQUE = setOf(403, 404, 409, 503)
 

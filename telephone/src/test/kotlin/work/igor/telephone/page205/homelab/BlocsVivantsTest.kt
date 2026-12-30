@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -51,7 +52,6 @@ import work.igor.telephone.maquette.LocalOuvreToile
 import work.igor.telephone.maquette.MaquettePrete
 import work.igor.telephone.maquette.ToileMaquette
 import work.igor.theme.SocleIgor
-import work.igor.theme.clavier.placeDuClavier
 
 /**
  * Le vrai chemin du téléphone, que les captures ne prennent pas : la vraie [work.igor.telephone.maquette.MaquetteVue], sa vraie
@@ -142,16 +142,17 @@ class BlocsVivantsTest {
     private fun saisit(racine: View) = vues(racine).filterIsInstance<RootForTest>().flatMap { noeuds(it.semanticsOwner.unmergedRootSemanticsNode) }.any { it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.getOrNull(SemanticsProperties.EditableText) != null }
 
     /** La page est d'abord là sans recherche, puis la loupe est touchée ; à la fin, elle est regardée de nouveau. */
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     private fun loupe(visible: Boolean): List<Boolean> {
         val e = LabEssai.etat(); val focus = mutableListOf<Boolean>(); val clavier = mutableListOf<Boolean>()
         joue(4, { i ->
-            SocleIgor { clavierOuvert = placeDuClavier().getBottom(LocalDensity.current) > 0; Column { Tete(e, visible || i == 3) } }
+            androidx.compose.ui.platform.InterceptPlatformTextInput(remember { androidx.compose.ui.platform.PlatformTextInputInterceptor { _, _ -> clavierOuvert = true; try { kotlinx.coroutines.awaitCancellation() } finally { clavierOuvert = false } } }) { SocleIgor { Column { Tete(e, visible || i == 3) } } }
             LaunchedEffect(i) { if (i == 1) e.cherche() }
         }) { _, r -> focus += saisit(r); clavier += clavierOuvert }
-        assertEquals("le clavier d'Igor suit le champ", focus, clavier)
+        assertEquals("le clavier d'Android suit le champ", focus, clavier)
         return focus
     }
-    @Test fun `la loupe ouvre le clavier d'Igor`() = assertEquals(listOf(false, true, true, true), loupe(true))
+    @Test fun `la loupe ouvre le clavier d'Android`() = assertEquals(listOf(false, true, true, true), loupe(true))
     @Test fun `une page voisine n'ouvre aucun clavier, meme une fois regardee`() = assertEquals(List(4) { false }, loupe(false))
     private var clavierOuvert = false
 

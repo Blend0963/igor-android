@@ -76,6 +76,8 @@ internal class EnceinteAppareil(
     private val ecouteurs: Boolean = false,
     /** null : ce que dit le lecteur par défaut du site. */
     private val titres: SourceTitre? = null,
+    /** Où mène la carte de lecture du système ; null : nulle part (l'autoradio, plein écran). */
+    private val ouvre: () -> android.app.PendingIntent? = { null },
     /** Ce qui joue a changé. */
     private val change: () -> Unit,
 ) : MusiqueLocale.Interne {
@@ -188,6 +190,7 @@ internal class EnceinteAppareil(
         // Les touches du volant et le bandeau d'Android.
         session = runCatching {
             MediaSession(ctx, "Igor").apply {
+                ouvre()?.let(::setSessionActivity)
                 setCallback(object : MediaSession.Callback() {
                     override fun onPlay() { enceinte?.lecture() }
                     override fun onPause() { enceinte?.pause() }

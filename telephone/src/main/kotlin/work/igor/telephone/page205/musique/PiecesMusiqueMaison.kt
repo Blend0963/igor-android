@@ -93,7 +93,8 @@ internal class Gestes(
 ) {
     val e get() = m.etat
     fun commande(k: CommandeLecteur) = fais { if (k != CommandeLecteur.Basculer || m.partout?.bascule(e) != true) e.commande(it, k) }
-    fun touche(x: ElementMusique) = if (ReglesMusique.sOuvre(x)) e.ouvre(x) else fais { if (avantDeJouer()) e.joue(it, x) }
+    fun touche(x: ElementMusique) { if (ReglesMusique.sOuvre(x)) e.ouvre(x) else lit(x) }
+    fun lit(x: ElementMusique) = fais { if (avantDeJouer()) e.joue(it, x) }
     fun ensuite(x: ElementMusique) = fais { if (avantDeJouer()) e.joue(it, x, ModeJouer.Ensuite) }
     fun ecoute(x: ElementMusique, auHasard: Boolean) = fais { if (avantDeJouer()) e.ecoute(it, x, auHasard) }
 }
@@ -236,12 +237,12 @@ internal fun CarteElement(g: Gestes, x: ElementMusique, modifier: Modifier) = Co
 }
 
 internal fun nomDe(x: ElementMusique) = (if (ReglesMusique.sOuvre(x)) "Ouvrir : " else "Écouter : ") + x.nom
-internal fun traitDe(t: TypeMusique) = if (t == TypeMusique.Radio || t == TypeMusique.Podcast) Traits205.son else Traits205.note
+internal fun traitDe(t: TypeMusique) = if (t == TypeMusique.Radio || t == TypeMusique.Podcast || t == TypeMusique.Episode) Traits205.son else Traits205.note
 
 @Composable
 internal fun imageDe(g: Gestes, x: ElementMusique): ImageBitmap? {
     val id = x.image ?: return null; val c = g.m.client
-    if (c != null) LaunchedEffect(id) { g.e.litImage(c, id) }
+    if (c != null) LaunchedEffect(id) { g.e.suisImage(c, id) }
     return g.e.images[id]
 }
 
@@ -250,15 +251,15 @@ internal fun imageDe(g: Gestes, x: ElementMusique): ImageBitmap? {
 internal fun LigneTitre(g: Gestes, x: ElementMusique, joue: Boolean, numero: Int?, genre: String?, station: Boolean = false) {
     val touchable = x.uri.isNotEmpty()
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (LocalForme.current.deplie) 0.dp else 12.c).height(68.c).then(if (joue) Modifier.creux(20.c) else Modifier)
+        Modifier.fillMaxWidth().padding(horizontal = if (LocalForme.current.deplie) 0.dp else 12.c).height(if (x.type == TypeMusique.Episode) 86.c else 68.c).then(if (joue) Modifier.creux(20.c) else Modifier)
             .then(if (touchable) Modifier.semantics { contentDescription = nomDe(x) }.clickable(null, AppuiIgor, role = Role.Button) { g.touche(x) } else Modifier).padding(start = 12.c, end = 4.c),
         Arrangement.spacedBy(15.c), Alignment.CenterVertically,
     ) {
         if (numero != null && x.image == null) Box(Modifier.width(30.c), contentAlignment = Alignment.Center) { Text("$numero", style = nombres(15f), maxLines = 1) }
         else Pochette(imageDe(g, x), traitDe(x.type), Modifier.size(50.c), 12.c, 22.c)
         Column(Modifier.weight(1f)) {
-            Text(x.nom, style = lettres(18f, if (joue) VIOLET else CLAIR), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            listOfNotNull(genre, x.artiste).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = lettres(14.5f, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Text(x.nom, style = lettres(18f, if (joue) VIOLET else CLAIR), maxLines = if (x.type == TypeMusique.Episode) 2 else 1, overflow = TextOverflow.Ellipsis)
+            listOfNotNull(genre, ReglesMusique.jour(x.date) ?: x.artiste).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = lettres(14.5f, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         x.dureeS?.takeIf { it > 0 }?.let { Text(ReglesMusique.duree(it), style = nombres(15f), maxLines = 1) }
         if (touchable && x.type == TypeMusique.Titre) Nu(Traits205.ensuite, "Écouter ensuite : ${x.nom}", couleur = Tons.pale) { g.ensuite(x) }
@@ -277,12 +278,12 @@ internal fun Nu(t: Trait205, nom: String, modifier: Modifier = Modifier, allume:
     }
 
 @Composable
-internal fun Gros(mot: String, t: Trait205, fort: Boolean, onClick: () -> Unit) {
+internal fun Gros(mot: String, t: Trait205?, fort: Boolean, onClick: () -> Unit) {
     val encre = if (fort) Color(0xFF1C1230) else CLAIR
     Row(
         Modifier.height(54.c).then(if (fort) Modifier.plein(27.c, degradeEnBiais(145f, Color(0xFFD3BFF5), Color(0xFF9F7FE0)), Color(0x73B79CF0)) else Modifier.verre(27.c)).semantics { contentDescription = mot }.clickable(role = Role.Button, onClick = onClick).padding(horizontal = 26.c),
         Arrangement.spacedBy(12.c), Alignment.CenterVertically,
-    ) { Picto(t, encre, 22.c); Text(mot, style = lettres(18f, encre, FontWeight.Medium), maxLines = 1) }
+    ) { if (t != null) Picto(t, encre, 22.c); Text(mot, style = lettres(18f, encre, FontWeight.Medium), maxLines = 1) }
 }
 
 /** Une pochette et son ombre ; sans image : le creux et le pictogramme de son genre. */

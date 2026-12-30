@@ -27,6 +27,8 @@ class ImagesGardees(private val dossier: File, private val max: Long = 40L * 102
         }
     }
 
+    @Synchronized fun efface(cle: String) { fichier(cle)?.let { f -> val n = f.length(); if (f.delete() && total > 0) total -= n } }
+
     /** Les moins récemment regardées d'abord, jusqu'aux trois quarts : pas un tri à chaque image. */
     private fun allege() {
         val l = dossier.listFiles().orEmpty().sortedBy { it.lastModified() }

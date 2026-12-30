@@ -49,10 +49,11 @@ class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: Client
     }
 
     companion object {
-        private val enceinteDuTelephone = object : EnceinteDuTelephone {
+        /** Une par page Musique ouverte (celle d'Igor, l'application « Musique ») : l'une se ferme sans éteindre l'autre. */
+        private fun enceinteDuTelephone() = object : EnceinteDuTelephone {
             override val possible get() = EnceinteTelephone.possible
-            override fun allume(prendre: Boolean) = EnceinteTelephone.allume(prendre)
-            override fun pageFermee() = EnceinteTelephone.pageFermee()
+            override fun allume(prendre: Boolean) = EnceinteTelephone.allume(this, prendre)
+            override fun pageFermee() = EnceinteTelephone.pageFermee(this)
             override fun lecture() = EnceinteTelephone.lecture()
             override fun pause() = EnceinteTelephone.pause()
             override fun position() = EnceinteTelephone.vue.value.takeIf { it.enMain }?.position()
@@ -62,7 +63,7 @@ class MusiqueTelephone(val etat: EtatMusique = EtatMusique(), val client: Client
         fun duSite(context: Context): MusiqueTelephone {
             val ctx = context.applicationContext; val etat = EtatMusique()
             val client = ClientMusique(ImagesGardees(File(ctx.cacheDir, "pochettes")), { etat.enceinte ?: etat.lecture?.lecteur }) { House.client(ctx)?.porte() }
-            return MusiqueTelephone(etat, client, EtatPartout(ClientPartout { House.client(ctx)?.porte() }, client, enceinteDuTelephone, VolumeAndroid(ctx)))
+            return MusiqueTelephone(etat, client, EtatPartout(ClientPartout { House.client(ctx)?.porte() }, client, enceinteDuTelephone(), VolumeAndroid(ctx)))
         }
     }
 }

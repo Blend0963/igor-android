@@ -97,13 +97,13 @@ internal fun Pochette(image: ImageBitmap?, sinon: Trait, modifier: Modifier, ray
     }
 }
 
-internal fun traitDe(t: TypeMusique): Trait = when (t) { TypeMusique.Radio -> Trait.Radio; TypeMusique.Podcast -> Trait.Voix; else -> Trait.Note }
+internal fun traitDe(t: TypeMusique): Trait = when (t) { TypeMusique.Radio -> Trait.Radio; TypeMusique.Podcast, TypeMusique.Episode -> Trait.Voix; else -> Trait.Note }
 
 /** L'image d'un élément ; elle se demande quand elle se montre. */
 @Composable
 internal fun imageDe(e: EtatMusique, client: ClientMusique?, x: ElementMusique): ImageBitmap? {
     val id = x.image ?: return null
-    if (client != null) LaunchedEffect(id) { e.litImage(client, id) }
+    if (client != null) LaunchedEffect(id) { e.suisImage(client, id) }
     return e.images[id]
 }
 
@@ -129,15 +129,15 @@ internal fun CarteMusique(e: EtatMusique, client: ClientMusique?, x: ElementMusi
 @Composable
 internal fun LigneMusique(x: ElementMusique, joue: Boolean, numero: Int?, image: ImageBitmap?, onClick: (() -> Unit)?, onEnsuite: (() -> Unit)?) {
     Row(
-        Modifier.fillMaxWidth().height(88.dp).then(if (joue) Modifier.creux(22.dp) else Modifier)
+        Modifier.fillMaxWidth().height(if (x.type == TypeMusique.Episode) 104.dp else 88.dp).then(if (joue) Modifier.creux(22.dp) else Modifier)
             .then(if (onClick != null) Modifier.touche((if (ReglesMusique.sOuvre(x)) "Ouvrir : " else "Écouter : ") + x.nom, onClick = onClick) else Modifier).padding(horizontal = 20.dp),
         Arrangement.spacedBy(24.dp), Alignment.CenterVertically,
     ) {
         if (numero != null) Box(Modifier.width(32.dp), Alignment.CenterStart) { Chiffre("$numero", 19, Tons.gris) }
         else Pochette(image, traitDe(x.type), Modifier.size(64.dp), 14.dp)
         Column(Modifier.weight(1f)) {
-            Mot(x.nom, 24f, if (joue) VIOLET_CLAIR else Tons.texte)
-            x.artiste?.let { Mot(it, 18.5f, Tons.gris) }
+            if (x.type == TypeMusique.Episode) Mot(x.nom, 22f, if (joue) VIOLET_CLAIR else Tons.texte, lignes = 2, interligne = 1.15f) else Mot(x.nom, 24f, if (joue) VIOLET_CLAIR else Tons.texte)
+            (ReglesMusique.jour(x.date) ?: x.artiste)?.let { Mot(it, 18.5f, Tons.gris) }
         }
         x.dureeS?.takeIf { it > 0 }?.let { Chiffre(ReglesMusique.duree(it), 19, Tons.gris) }
         if (onEnsuite != null && x.type == TypeMusique.Titre) Rond("Écouter ensuite : ${x.nom}", Trait.Ensuite, 60.dp, 28.dp, nu = true, onClick = onEnsuite)
@@ -185,6 +185,6 @@ internal fun Curseur(part: Float?, nom: String, modifier: Modifier = Modifier, o
 
 /** Un gros bouton à mot : « Écouter », « Aléatoire ». */
 @Composable
-internal fun GrosBouton(mot: String, t: Trait, fort: Boolean, onClick: () -> Unit) = Row(
+internal fun GrosBouton(mot: String, t: Trait?, fort: Boolean, onClick: () -> Unit) = Row(
     Modifier.height(64.dp).then(if (fort) Modifier.violet(32.dp) else Modifier.relief(32.dp)).touche(mot, onClick = onClick).padding(horizontal = 30.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-) { val c = if (fort) ENCRE_VIOLETTE else Tons.texte; AuTrait(t, c, 24.dp); Mot(mot, 22f, c, FontWeight.Medium) }
+) { val c = if (fort) ENCRE_VIOLETTE else Tons.texte; if (t != null) AuTrait(t, c, 24.dp); Mot(mot, 22f, c, FontWeight.Medium) }
