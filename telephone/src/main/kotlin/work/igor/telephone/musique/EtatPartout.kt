@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -152,21 +153,25 @@ class EtatPartout(
         enRoute = x.cle; gestes++
         try {
             if (x.genre == GenreEnceinte.Telephone) telephone.allume(prendre = true)
-            when (val r = client.deplace(x.cle, de.cle)) {
+            // Une musique en pause le reste, sauf demande : sans précision, Igor la relancerait.
+            val joue = lecture || de.etat == EtatLecture.Lecture
+            when (val r = client.deplace(x.cle, de.cle, lecture = joue)) {
                 is ReponseMusique.Refus -> { dit(e, r); return false }
                 is ReponseMusique.Ok -> {
                     aPart = null; choisie = null
                     val id = r.valeur ?: x.lecteur ?: return true
                     // Montré tout de suite : la relecture confirme, avec la position.
-                    val la = x.copy(lecteur = id, present = true, etat = de.etat, titre = de.titre, artiste = de.artiste, album = de.album, dureeS = de.dureeS, positionS = de.positionS, pochette = de.pochette)
+                    val la = x.copy(lecteur = id, present = true, etat = if (joue) EtatLecture.Lecture else de.etat, titre = de.titre, artiste = de.artiste, album = de.album, dureeS = de.dureeS, positionS = de.positionS, pochette = de.pochette)
                     vue = vue?.let { v -> v.copy(enceintes = v.enceintes.map { if (it.cle == x.cle) la else if (it.cle == de.cle) it.copy(etat = EtatLecture.Arret, titre = null, groupe = emptyList()) else it }, joue = la, proposer = null) }
                     commande(e, id)
-                    if (lecture && de.etat != EtatLecture.Lecture) (musique?.commande("lecture", a = id) as? ReponseMusique.Refus)?.let { e.avis = it.phrase }
                     return true
                 }
             }
         } finally { enRoute = null; gestes++ }
     }
+
+    /** Page à l'écran : ce téléphone écoute les ordres, la musique peut y venir. À relancer à chaque retour, l'enceinte s'éteignant d'elle-même. */
+    suspend fun pageOuverte() { telephone.allume(); try { awaitCancellation() } finally { telephone.pageFermee() } }
 
     /** [x] joue la même musique, ou la quitte. */
     suspend fun groupe(e: EtatMusique, x: EnceintePartout) {
@@ -246,6 +251,7 @@ class EtatPartout(
      * finir seul un peu plus tard, et laisser en tête le titre déjà confié à l'enceinte.
      */
     suspend fun range(e: EtatMusique, lecteur: String, suite: List<ElementMusique>) {
+        if (suite.isEmpty()) return
         val f = file ?: return; val courant = f.courant?.uri ?: e.lecture?.courant?.uri ?: return; val c = client ?: return
         val rang = ++gestesFile; dernierRang = rang; file = f.copy(elements = suite, total = suite.size)
         val r = fileUnAUn.withLock { c.range(lecteur, courant, suite.map { it.uri }) }

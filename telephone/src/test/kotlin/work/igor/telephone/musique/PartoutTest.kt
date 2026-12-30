@@ -1,6 +1,9 @@
 package work.igor.telephone.musique
 
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -124,7 +127,36 @@ class PartoutTest {
         val p = etat(s) { allume++ }; val e = EtatMusique(); p.litVue(e); assertEquals("l.voiture", e.enceinte)
         s.repond = { c, _ -> if ("deplacer" in c) Answer(200, """{"ok":true,"lecteur":"l.telephone"}""") else Answer(200, json(0, tel = "lecture")) }
         assertTrue(p.deplace(e, p.vue!!.enceintes[0], lecture = true)); assertEquals(1, allume); assertEquals("l.telephone", e.enceinte); assertNull(p.enRoute)
-        assertTrue(s.vu.toString(), s.vu.any { "deplacer" in it && "\"vers\":\"l.telephone\"" in it && "\"de\":\"l.voiture\"" in it }); assertTrue(s.vu.any { "\"lecture\"" in it && "commande" in it })
+        assertTrue(s.vu.toString(), s.vu.any { "deplacer" in it && "\"vers\":\"l.telephone\"" in it && "\"de\":\"l.voiture\"" in it }); assertTrue(s.vu.any { "deplacer" in it && "\"lecture\":true" in it }); assertFalse("rien à redire ensuite", s.vu.any { "commande" in it })
+    }
+
+    @Test fun `deplacer une musique en pause la laisse en pause, une musique qui joue continue`() = runBlocking {
+        for ((mot, attendu) in listOf("pause" to false, "lecture" to true)) {
+            val s = Site { c, _ -> if ("deplacer" in c) Answer(200, """{"ok":true,"lecteur":"l.telephone"}""") else Answer(200, json(1, auto = mot)) }
+            val p = etat(s); val e = EtatMusique(); p.litVue(e); assertTrue(p.deplace(e, p.vue!!.enceintes[0]))
+            assertTrue(s.vu.toString(), s.vu.any { "deplacer" in it && "\"lecture\":$attendu" in it }); assertFalse(s.vu.any { "commande" in it })
+            assertEquals(if (attendu) EtatLecture.Lecture else EtatLecture.Pause, p.vue!!.joue!!.etat)
+        }
+    }
+
+    @Test fun `page ouverte - l'enceinte s'allume a chaque retour, et se ferme a chaque sortie`() = runBlocking {
+        val vu = mutableListOf<String>()
+        val p = EtatPartout(null, null, object : EnceinteDuTelephone { override fun allume(prendre: Boolean) { vu += "allume" }; override fun pageFermee() { vu += "ferme" } })
+        repeat(2) { val page = launch { p.pageOuverte() }; yield(); assertEquals("allume", vu.last()); page.cancelAndJoin(); assertEquals("ferme", vu.last()) }
+        assertEquals(listOf("allume", "ferme", "allume", "ferme"), vu)
+    }
+
+    @Test fun `la position de ce telephone ne sert qu'a ce qu'il joue lui-meme`() {
+        val t = tel.copy(etat = EtatLecture.Lecture); val v = vue(t, salon.copy(etat = EtatLecture.Lecture), joue = t)
+        assertTrue(ReglesPartoutTel.joueIci(v, "l.telephone")); assertFalse("une enceinte commandée à part", ReglesPartoutTel.joueIci(v, "l.maison"))
+        assertFalse(ReglesPartoutTel.joueIci(v, null)); assertFalse(ReglesPartoutTel.joueIci(null, "l.telephone")); assertFalse("le téléphone d'un autre", ReglesPartoutTel.joueIci(vue(t.copy(ici = false)), "l.telephone"))
+    }
+
+    @Test fun `le dernier titre a suivre reste - une suite vide ne part pas`() = runBlocking {
+        val s = Site { _, _ -> Answer(200, """{"courant":{"uri":"c","type":"track","nom":"C"},"elements":[{"uri":"a","type":"track","nom":"A"}],"total":1,"modifiable":true}""") }
+        val p = etat(s); val e = EtatMusique(); p.litFile("l.x"); p.range(e, "l.x", emptyList())
+        assertEquals(listOf("a"), p.file!!.elements.map { it.uri }); assertEquals(1, s.vu.size); assertNull(e.avis)
+        assertFalse(ReglesPartoutTel.retirable(1)); assertTrue(ReglesPartoutTel.retirable(2))
     }
 
     @Test fun `un appareil qui ne se reveille pas - le refus est dit, la musique reste ou elle est`() = runBlocking {
@@ -161,7 +193,7 @@ class PartoutTest {
         val file = """{"courant":{"uri":"c","type":"track","nom":"C"},"elements":[{"uri":"a","type":"track","nom":"A"},{"uri":"b","type":"track","nom":"B"}],"total":2,"modifiable":true}"""
         val s = Site { _, c -> if (c.isEmpty()) Answer(200, file) else Answer(200, """{"ok":true}""") }; val p = etat(s); val e = EtatMusique(); p.litFile("l.x"); assertEquals(2, p.file!!.elements.size)
         p.range(e, "l.x", p.file!!.elements.reversed()); assertTrue(s.vu.toString(), s.vu.any { "\"courant\":\"c\"" in it && "\"ordre\":[\"b\",\"a\"]" in it })
-        s.repond = { _, c -> if (c.isEmpty()) Answer(200, file) else Answer(409, """{"error":"change"}""") }; p.range(e, "l.x", emptyList()); assertEquals("La file a changé entre-temps.", e.avis); assertEquals(listOf("a", "b"), p.file!!.elements.map { it.uri })
+        s.repond = { _, c -> if (c.isEmpty()) Answer(200, file) else Answer(409, """{"error":"change"}""") }; p.range(e, "l.x", p.file!!.elements.take(1)); assertEquals("La file a changé entre-temps.", e.avis); assertEquals(listOf("a", "b"), p.file!!.elements.map { it.uri })
     }
 
     @Test fun `apres le rangement, l'ordre reel est relu et montre`() = runBlocking {

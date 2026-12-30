@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -59,6 +60,8 @@ private const val RELECTURE_FILE_MS = 8_000L
 internal fun ASuivre(x: Partout) {
     val e = x.e; val p = x.p; val m = LocalMargesSocle.current; val l = e.lecture; val lecteur = l?.lecteur
     LaunchedEffect(lecteur, l?.titre, x.visible) { if (x.visible && lecteur != null) while (true) { p.litFile(lecteur); delay(RELECTURE_FILE_MS) } }
+    // Page fermée, un titre encore tenu : la file doit pouvoir se relire ensuite.
+    DisposableEffect(p) { onDispose { p.fileTenue = false } }
     val f = p.file; val etat = rememberLazyListState(); val reduites = LocalInspectionMode.current || animationsReduites()
     val rangs = remember(f?.elements) { ReglesPartoutTel.rangs(f?.elements ?: l?.suivants.orEmpty()) }
     var ordre by remember(rangs) { mutableStateOf(rangs) }
@@ -101,7 +104,8 @@ internal fun ASuivre(x: Partout) {
                         ) { c, dy -> c.consume(); decale += dy; franchit(t.cle) }
                     },
                     onMonte = if (i > 0) ({ bouge(r.cle, i - 1); envoie(ordre) }) else null, onDescend = if (i < ordre.lastIndex) ({ bouge(r.cle, i + 1); envoie(ordre) }) else null,
-                ) { ordre = ordre - r; envoie(ordre) }
+                    onRetire = if (ReglesPartoutTel.retirable(ordre.size)) ({ ordre = ordre - r; envoie(ordre) }) else null,
+                )
             }
         }
         ArretProgramme(x, Modifier.align(Alignment.BottomCenter).padding(bottom = m.bas - 46.u + 12.c))
@@ -126,7 +130,7 @@ private fun Noms(c: ElementMusique, couleur: androidx.compose.ui.graphics.Color,
 
 /** Un titre à suivre : le toucher le joue, sa poignée le déplace, sa croix le retire ; les mêmes gestes en actions d'accessibilité. */
 @Composable
-private fun LigneFile(x: Partout, t: ElementMusique, modifier: Modifier, poignee: Modifier, onMonte: (() -> Unit)?, onDescend: (() -> Unit)?, onRetire: () -> Unit) = Row(
+private fun LigneFile(x: Partout, t: ElementMusique, modifier: Modifier, poignee: Modifier, onMonte: (() -> Unit)?, onDescend: (() -> Unit)?, onRetire: (() -> Unit)?) = Row(
     Modifier.padding(horizontal = if (LocalForme.current.deplie) 0.c else 12.c).then(modifier).fillMaxWidth().height(68.c)
         .semantics { contentDescription = nomDe(t); customActions = listOfNotNull(onMonte?.let { f -> CustomAccessibilityAction("Monter") { f(); true } }, onDescend?.let { f -> CustomAccessibilityAction("Descendre") { f(); true } }) }
         .clickable(null, AppuiIgor, role = Role.Button) { x.g.touche(t) }.padding(start = 12.c), Arrangement.spacedBy(15.c), Alignment.CenterVertically,
@@ -134,7 +138,7 @@ private fun LigneFile(x: Partout, t: ElementMusique, modifier: Modifier, poignee
     Pochette(imageDe(x.g, t), Traits205.note, Modifier.size(50.c), 12.c, 22.c)
     Noms(t, CLAIR, Modifier.weight(1f))
     Row {
-        Nu(Traits205.croix, "Retirer de la file : ${t.nom}", couleur = Tons.eteint, onClick = onRetire)
+        if (onRetire != null) Nu(Traits205.croix, "Retirer de la file : ${t.nom}", couleur = Tons.eteint, onClick = onRetire)
         Box(poignee.size(48.c), contentAlignment = Alignment.Center) { Picto(Traits205.poignee, Tons.pale, 22.c) }
     }
 }

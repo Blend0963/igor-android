@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -117,7 +116,7 @@ internal fun PageMusiqueMaison(m: MusiqueTelephone, vue: View, carte: MusicCard,
         LaunchedEffect(client) { e.litRecents(client) }
         // Page ouverte : ce téléphone écoute les ordres, la musique peut y venir.
         if (p != null && partout) {
-            DisposableEffect(p) { p.telephone.allume(); onDispose { p.telephone.pageFermee() } }
+            LaunchedEffect(p, cycle) { cycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { p.pageOuverte() } }
             LaunchedEffect(p) { p.litSelections(); p.litRadios(e) }
         }
         LaunchedEffect(client) { e.litStations(client) }

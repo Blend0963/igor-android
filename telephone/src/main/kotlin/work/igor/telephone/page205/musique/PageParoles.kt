@@ -72,7 +72,7 @@ internal fun Paroles(x: Partout) {
 private fun Suivies(x: Partout, v: ParolesVue, pied: androidx.compose.ui.unit.Dp?) {
     val e = x.e; val p = x.p; val l = e.lecture; val fige = LocalInspectionMode.current; val reduites = fige || animationsReduites()
     val joue = l?.etat == EtatLecture.Lecture
-    fun ou(t: Long): Int { val ici = if (p.vue?.joue?.ici == true) p.telephone.position() else null; return ReglesPartoutTel.ligne(v.lignes, ici ?: p.horlogeParoles.position(t)) }
+    fun ou(t: Long): Int { val ici = if (ReglesPartoutTel.joueIci(p.vue, l?.lecteur)) p.telephone.position() else null; return ReglesPartoutTel.ligne(v.lignes, ici ?: p.horlogeParoles.position(t)) }
     // Avant le premier calcul de la ligne, l'horloge connaît la position.
     remember(l?.titre, l?.positionS, e.recueA, joue) { l?.positionS?.let { p.horlogeParoles.recale(l.titre, it, e.recueA, joue) }; 0 }
     var ligne by remember(v) { mutableIntStateOf(ou(x.horloge())) }

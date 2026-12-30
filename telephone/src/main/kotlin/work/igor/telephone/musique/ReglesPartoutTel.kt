@@ -32,6 +32,12 @@ object ReglesPartoutTel {
     /** Ce téléphone, s'il est déjà une enceinte allumée. */
     fun leTelephone(v: VuePartout?): EnceintePartout? = v?.enceintes?.firstOrNull { it.genre == GenreEnceinte.Telephone && it.ici }
 
+    /** Le lecteur montré est ce téléphone : lui seul connaît alors la position exacte. */
+    fun joueIci(v: VuePartout?, lecteur: String?): Boolean = lecteur != null && leTelephone(v)?.lecteur == lecteur
+
+    /** Un titre se retire tant qu'il en reste un autre : Igor refuse une suite sans titre. */
+    fun retirable(titres: Int): Boolean = titres > 1
+
     /** Le lecteur commandé : [aPart], une enceinte qui joue autre chose, tant qu'elle joue ; sinon celle qui a la musique ; sinon [choisie], sinon ce téléphone. */
     fun aCommander(v: VuePartout?, aPart: String?, choisie: String?): String? {
         if (v == null) return null
