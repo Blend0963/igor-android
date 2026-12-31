@@ -339,6 +339,11 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         val r = capture(FaussesPortes(Jeu.CONTACT, carnet = Jeu.CARNET.copy(gestes = emptyList(), plein = true)), sur(Onglet.Carnet))
         assertTrue(r.cibles.contains(EtatEcrans.nomGeste(GesteCarnet.Plein)))
     }
+    /** Rien n'est réglé sur le site : le bouton reste là, et dit ce qui manque. */
+    @Test fun carnetPleinARegler() {
+        val r = capture(FaussesPortes(Jeu.CONTACT, carnet = Jeu.CARNET.copy(gestes = emptyList(), plein = false)), sur(Onglet.Carnet).apply { refus = PLEIN_A_REGLER })
+        assertTrue(r.cibles.contains("Plein fait")); assertTrue(PLEIN_A_REGLER in r.textes)
+    }
     /** Le pavé du plein : litres tapés, prix de la station, compteur vivant, total. */
     @Test fun carnetPlein() {
         val etat = sur(Onglet.Carnet)
