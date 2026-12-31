@@ -90,6 +90,9 @@ class FauxMoteur(private val horloge: Horloge) : MoteurObd {
         if (defautsEnPanne) throw IOException("Lecture des codes ratée")
         return Defauts(false, codes, emptyList(), emptyList(), horloge.maintenant(), null)
     }
+    var figee: Map<String, Double> = emptyMap()
+    override suspend fun trameFigee(code: String): Map<String, Double> { appels += "figee($code)"; return figee }
+    override suspend fun litSerie() { appels += "serie" }
     override suspend fun regime(): Double? {
         appels += "regime"
         if (regimeEnPanne) throw IOException("Pas de réponse à 010C")
@@ -101,6 +104,20 @@ class FauxMoteur(private val horloge: Horloge) : MoteurObd {
         if (!tourne) codes = emptyList()
         return Effacement(!tourne, if (tourne) "Moteur en marche : les défauts n'ont pas été effacés." else "Défauts effacés.", horloge.maintenant())
     }
+}
+
+/** Des relevés réglables : ce qu'ils reçoivent, un relevé fini, un disque ou un site en panne. */
+class FauxReleves : Releves {
+    var secondes = 0
+    val codes = ArrayList<work.igor.commun.voiture.CodeVu>()
+    val envois = ArrayList<Long>()
+    var fini = false
+    var enPanne = false
+    var attente: Long? = null
+    var temps: () -> Long = { 0 }
+    override fun seconde(e: EtatVoiture): Boolean { secondes++; if (enPanne) error("disque plein"); return fini.also { fini = false } }
+    override fun code(c: work.igor.commun.voiture.CodeVu) { if (enPanne) error("disque plein"); codes += c }
+    override suspend fun envoie(): Long? { envois += temps(); if (enPanne) error("panne"); return attente }
 }
 
 class FauxTrajets : SuiviTrajets {

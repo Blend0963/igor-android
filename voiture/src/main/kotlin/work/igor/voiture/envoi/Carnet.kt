@@ -30,6 +30,8 @@ data class Carnet(
     val recalage: Boolean = false,
     /** Le plein se saisit (`plein_script` dans voiture.json, croquis 147) : la tuile « Plein fait » ouvre le pavé. */
     val plein: Boolean = false,
+    /** La correction de la consommation apprise des pleins (0,3 à 3) ; null : aucune, ou site plus ancien. */
+    val correction: Double? = null,
 )
 enum class EtatEcheance(val mot: String) { Ok("ok"), Bientot("bientot"), Depasse("depasse") }
 data class Echeance(val nom: String, val resteKm: Double?, val resteJours: Double?, val etat: EtatEcheance)
@@ -91,6 +93,7 @@ object CarnetWire {
             vehicule = (o["vehicule"] as? JsonObject)?.let(::vehicule),
             recalage = (o["recalage"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true,
             plein = (o["plein"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true,
+            correction = nombre(o["correction"])?.takeIf { it in work.igor.voiture.conduite.Consommation.CORRECTION },
         )
     }
 
@@ -140,6 +143,7 @@ object CarnetWire {
         } } ?: JsonNull)
         put("recalage", JsonPrimitive(c.recalage))
         put("plein", JsonPrimitive(c.plein))
+        put("correction", n(c.correction))
         put("vehicule", c.vehicule?.let { v -> buildJsonObject {
             v.nom?.let { put("nom", JsonPrimitive(it)) }
             v.chevaux?.let { put("chevaux", JsonPrimitive(it)) }; v.regimePuissance?.let { put("regime_puissance", JsonPrimitive(it)) }

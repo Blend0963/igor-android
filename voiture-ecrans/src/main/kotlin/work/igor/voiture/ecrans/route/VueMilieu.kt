@@ -47,7 +47,7 @@ data class MoteurEnPlus(val conseil: Conseil? = null, val puissanceCh: Double? =
 
 object VueMilieuRegles {
     /**
-     * La vue en croisière du trajet [t]. [milieu] donne la courbe ; [prixLitre] (le carnet, s'il le sait) le coût ;
+     * La vue en croisière du trajet [t], ses litres déjà corrigés ([Consommation.corrige]). [milieu] donne la courbe ; [prixLitre] (le carnet, s'il le sait) le coût ;
      * [conso] et [moyenne] viennent de [Consommation].
      */
     fun croisiere(t: Trajet, milieu: VueMilieu, conso: ConsoInstant?, moyenne: Double?, prixLitre: Double?, maintenant: Long, zone: TimeZone): CroisiereVue {

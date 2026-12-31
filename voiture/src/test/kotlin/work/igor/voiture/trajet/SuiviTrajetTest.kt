@@ -270,6 +270,44 @@ class SuiviTrajetTest {
         assertTrue("ralenti $debit L/h", debit in 0.4..1.0)
     }
 
+    @Test fun `pied leve, moteur entraine, l'injection est coupee`() {
+        val t = roule(0, List(200) { 72.0 }, debit = 20.0)
+        val avant = suivi.enCours!!.fuelLitres
+        assertTrue(avant > 0)
+        // La charge lue tombe à 0 : plus un millilitre, et l'instantané montre 0
+        var a = t
+        repeat(120) {
+            donne(suivi, 0x04, 0.4, a); donne(suivi, 0x0C, 1900.0, a); donne(suivi, 0x0D, 70.0, a); donne(suivi, 0x10, 20.0, a)
+            a += 500
+        }
+        assertEquals(0.0, suivi.enCours!!.fuelRateLh!!, 0.0)
+        assertEquals(0.0, suivi.enCours!!.fuelL100!!, 0.0)
+        val coupe = suivi.enCours!!.fuelLitres
+        assertEquals(avant, coupe, 0.003)
+        // Il remet du gaz : le carburant revient
+        repeat(10) { donne(suivi, 0x04, 40.0, a); donne(suivi, 0x10, 20.0, a); a += 500 }
+        assertTrue(suivi.enCours!!.fuelLitres > coupe)
+    }
+
+    @Test fun `l'injection n'est pas coupee au ralenti, a basse vitesse, sans charge lue ou sur une charge ancienne`() {
+        fun debit(charge: Double?, regime: Double, vitesse: Double, chargeA: Long = 0): Double {
+            val s = SuiviTrajet(FausseMemoire(), horloge)
+            horloge.a = 0
+            for (i in 0..8) {
+                val a = i * 500L + chargeA
+                if (charge != null && (chargeA == 0L || i == 0)) s.recoit(Mesure(0x04, charge, i * 500L))
+                s.recoit(Mesure(0x0C, regime, a)); s.recoit(Mesure(0x0D, vitesse, a)); s.recoit(Mesure(0x10, 12.0, a))
+            }
+            return s.enCours!!.fuelRateLh!!
+        }
+        assertEquals(0.0, debit(1.0, 1900.0, 70.0), 0.0)
+        assertTrue(debit(1.0, 850.0, 70.0) > 0)
+        assertTrue(debit(1.0, 1900.0, 10.0) > 0)
+        assertTrue(debit(5.0, 1900.0, 70.0) > 0)
+        assertTrue(debit(null, 1900.0, 70.0) > 0)
+        assertTrue(debit(1.0, 1900.0, 70.0, chargeA = 20_000) > 0)
+    }
+
     @Test fun `the lambda sensor gives the fuel when it is not saturated`() {
         donne(suivi, 0x24, 1.5, 0)
         roule(0, List(7201) { 72.0 }, debit = 21.75)  // 21,75 g/s d'air à λ 1,5 : 1 g/s de gazole

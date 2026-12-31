@@ -198,6 +198,16 @@ class ClientVoitureTest {
         assertEquals(JsonNull, CarnetWire.ecrit(sans)["vehicule"])
     }
 
+    @Test fun `la correction de la consommation, bornee, et gardee hors ligne`() {
+        fun lu(v: String) = CarnetWire.lit("""{"ok":true,"at":1,"correction":$v}""")!!.correction
+        assertEquals(0.75, lu("0.75")!!, 0.0)
+        for (v in listOf("null", "0", "0.29", "3.01", "-1", "\"0.8\"", "true", "{}")) assertNull(v, lu(v))
+        assertNull(CarnetWire.lit("""{"ok":true,"at":1}""")!!.correction)
+        val m = FausseMemoire()
+        CarnetGarde(m).garde(CarnetWire.lit("""{"ok":true,"at":1,"correction":0.75}""")!!, 5L)
+        assertEquals(0.75, CarnetGarde(m).lit()!!.first.correction!!, 0.0)
+    }
+
     @Test fun `the logbook kept for offline, with the hour it was received`() {
         val m = FausseMemoire()
         val garde = CarnetGarde(m)

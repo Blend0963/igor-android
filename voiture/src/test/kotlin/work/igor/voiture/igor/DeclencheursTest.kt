@@ -34,9 +34,10 @@ class DeclencheursTest {
         val l = d.tout(e(a = t0 + min, codes = listOf(CodeDefaut("P1351", "préchauffage"), CodeDefaut("P0401", "recirculation des gaz : débit insuffisant"))))
         val m = l.single { it.cle.startsWith("defaut") }
         assertEquals(Urgence.Alerte, m.urgence)
-        assertEquals(Forme.Alerte, m.forme)
+        // Une bulle et la voix : la carte du croquis 245 montre le code. Aucun avis sur la conduite.
+        assertEquals(Forme.Bulle, m.forme)
         assertFalse(m.grave)
-        assertTrue(m.phrase!!.contains("Vous pouvez continuer"))
+        assertFalse((m.titre + m.phrase + m.lignes.joinToString { it.toString() }).contains("ouvez continuer"))
         assertTrue(m.titre.contains("P0401"))
         assertTrue(d.tout(e(a = t0 + 2 * min, codes = listOf(CodeDefaut("P0401", "x")))).none { it.cle.startsWith("defaut") })
     }
