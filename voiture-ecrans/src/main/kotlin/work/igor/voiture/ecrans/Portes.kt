@@ -224,6 +224,8 @@ sealed interface GesteAutoradio {
     data class OuvrirPortail(val numero: Int) : GesteAutoradio
     /** Le nom d'un portail, choisi et gardé sur l'autoradio ; vide : celui que donne le boîtier ou Igor. */
     data class NommerPortail(val numero: Int, val nom: String) : GesteAutoradio
+    /** Où est un portail, gardé sur l'autoradio ; null : position retirée, la distance ne se vérifie plus. */
+    data class PlacerPortail(val numero: Int, val lieu: work.igor.voiture.portail.LieuPortail?) : GesteAutoradio
     data class OuvrirApplication(val id: String) : GesteAutoradio
     data class Systeme(val ecran: EcranSysteme) : GesteAutoradio
     data object OublierAppareil : GesteAutoradio

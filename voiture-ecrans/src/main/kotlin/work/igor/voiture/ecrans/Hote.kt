@@ -129,7 +129,7 @@ fun HoteAutoradio(
         BackHandler(enabled = message == null && etat.aRefermer) { etat.retour() }
     }
 
-    val vue = Vue(voiture, lien, carnet, telephone, reglages, maintenant, zone, etat) { g -> etat.demande(g, voiture, reglages)?.let(portes::geste) }
+    val vue = Vue(voiture, lien, carnet, telephone, reglages, maintenant, zone, etat) { g -> etat.demande(g, voiture, reglages, horloge())?.let(portes::geste) }
     // Croquis 201 : « Parler à Igor » étire la pilule rouge sur la barre du bas ; rien d'autre ne bouge à l'écran.
     val reduits = work.igor.theme.animationsReduites()
     val enGuidage = guide(route)
@@ -172,11 +172,12 @@ fun HoteAutoradio(
         Tete(vue, meteo, route.igor)
         // Rien ne doit pouvoir commander un portail à travers une question ou un message posé par-dessus.
         val portailsActif = !recouvert && etat.confirmation == null && etat.refus == null
-        if (barre) etat.portails?.takeIf { reglages.portails.isNotEmpty() }?.let { p ->
-            Voile("Fermer les portails") { etat.fermeFenetres() }
+        if (barre) etat.portails?.takeIf { reglages.portails.isNotEmpty() && etat.confirmation?.geste !is GesteAutoradio.OuvrirPortail }?.let { p ->
+            // Croquis 241, choix A : pas de voile, la vitesse et la route restent visibles ; toucher à côté ferme, sans rien d'autre.
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClickLabel = "Fermer les portails", role = Role.Button) { etat.fermeFenetres() })
             androidx.compose.runtime.key(p) {
-                work.igor.voiture.ecrans.portails.FenetrePortails(
-                    reglages.portails, portailsActif, Modifier.align(Alignment.BottomCenter).padding(bottom = 116.dp).then(leve(p)),
+                work.igor.voiture.ecrans.portails.MenuPortails(
+                    reglages.portails, voiture.position, maintenant, portailsActif, Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 112.dp).then(leve(p)),
                     onFerme = { etat.fermeFenetres() }, onTenu = { vue.geste(GesteAutoradio.OuvrirPortail(it.numero)) },
                 )
             }
@@ -243,9 +244,13 @@ fun HoteAutoradio(
         if (arrivante != null) CompositionLocalProvider(LocalFondFlou provides fondFlou) {
             Box(Modifier.fillMaxSize()) { CarteContinuer(arrivante, enGuidage || contexte.enRoulant || etat.portails != null, maintenant, fenetreQuiSeLeve(posee = reduits || arriveeAuDepart), { portes.reponseArrivee(true) }, { portes.reponseArrivee(false) }) }
         }
+        etat.confirmation?.takeIf { it.geste is GesteAutoradio.OuvrirPortail }?.let { c ->
+            Voile("Annuler") { etat.annule() }
+            Box(Modifier.fillMaxSize(), Alignment.Center) { work.igor.voiture.ecrans.portails.ConfirmePortail(c, onNon = { etat.annule() }) { etat.confirme(voiture, horloge())?.let(portes::geste) } }
+        }
         CotesAnciennes {
         CompositionLocalProvider(LocalFondFlou provides fondFlou) { etat.refus?.let { Refus(it) { etat.refus = null } } }
-        etat.confirmation?.let { c ->
+        etat.confirmation?.takeIf { it.geste !is GesteAutoradio.OuvrirPortail }?.let { c ->
             Confirme(c, onNon = { etat.annule() }, onAutre = { etat.prendAutre()?.let(portes::geste) }, onOui = { etat.confirme(voiture, horloge())?.let(portes::geste) })
         }
         // « Reprendre le trajet ? » et le bandeau « Trajet repris » : par-dessus tous les onglets et fenêtres, sous la voix.

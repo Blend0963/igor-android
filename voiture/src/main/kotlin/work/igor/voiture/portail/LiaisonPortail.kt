@@ -17,7 +17,9 @@ enum class EtatPortail {
 }
 
 /** Un portail du boîtier. [nom] : celui que le boîtier donne (jamais écrit dans l'application) ; null : il n'en donne pas. */
-data class PortailVu(val numero: Int, val nom: String?, val etat: EtatPortail) {
+data class PortailVu(val numero: Int, val nom: String?, val etat: EtatPortail,
+    /** Sa position, enregistrée sur l'autoradio ; null : la distance ne se vérifie pas. */
+    val lieu: LieuPortail? = null) {
     /** Commandé par l'interphone, donc par Internet, d'où que soit la voiture. */
     val interphone: Boolean get() = numero == INTERPHONE
     companion object {
@@ -30,6 +32,8 @@ data class PortailVu(val numero: Int, val nom: String?, val etat: EtatPortail) {
 
         /** Les noms choisis sur l'autoradio passent avant ceux du boîtier et d'Igor. */
         fun nommes(l: List<PortailVu>, noms: Map<Int, String>): List<PortailVu> = l.map { p -> noms[p.numero]?.let { p.copy(nom = it) } ?: p }
+
+        fun places(l: List<PortailVu>, lieux: Map<Int, LieuPortail>): List<PortailVu> = l.map { it.copy(lieu = lieux[it.numero]) }
 
         // Gardés en une ligne : « numéro=nom », séparés par une tabulation (aucun nom n'en contient).
         fun ecritNoms(noms: Map<Int, String>): String? = noms.entries.joinToString("\t") { "${it.key}=${it.value}" }.ifEmpty { null }

@@ -130,6 +130,7 @@ object Autoradio {
     private const val CLE_IGNORES = "defauts.ignores"
     /** Le dernier prix au litre tapé dans « Plein fait » (prérempli la fois suivante). */
     private const val CLE_NOMS_PORTAILS = "portails.noms"
+    private const val CLE_LIEUX_PORTAILS = "portails.lieux"
     private const val CLE_DERNIER_PRIX = "plein.dernier_prix"
     /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
@@ -213,6 +214,12 @@ object Autoradio {
     /** Le dernier carnet (reçu ou gardé) et l'heure de l'appareil à son arrivée : la météo et le véhicule en viennent. */
     @Volatile private var dernierCarnet: Pair<Carnet, Long>? = null
     private val _reglages = MutableStateFlow(ReglagesAutoradio())
+    /** Une adresse de la maison : dans le stockage protégé, lisible après le premier déverrouillage ; null : pas encore lue. */
+    private val lieuxPortails = MutableStateFlow<Map<Int, work.igor.voiture.portail.LieuPortail>?>(null)
+    private val memoireLieux by lazy { MemoirePrefs(app, "route-lieux") }
+    @Synchronized private fun litLieuxPortails() {
+        if (lieuxPortails.value == null) runCatching { lieuxPortails.value = work.igor.voiture.portail.LieuPortail.lit(memoireLieux.lit(CLE_LIEUX_PORTAILS)) }
+    }
     private val nomsPortails by lazy { MutableStateFlow(PortailVu.litNoms(memoire.lit(CLE_NOMS_PORTAILS))) }
     private var essai: String? = null
     /** Un « Tester le micro » en cours : un second appui ne lance rien. */
@@ -323,6 +330,8 @@ object Autoradio {
         RemotePhone.clear()
         // La route : les derniers lieux, la mémoire d'Igor sur la route et la reprise du trajet.
         runCatching { RouteAutoradio.oublie() }
+        // Les adresses des portails sont celles de cette maison.
+        runCatching { memoireLieux.ecrit(CLE_LIEUX_PORTAILS, null); lieuxPortails.value = emptyMap() }
         synchronized(this) { client = null; appairage = null }
         // Le tunnel menait à cette maison : sa clé s'en va avec l'appairage.
         runCatching { continuer.arrete(); enceinte.arrete(); tunnel.oublie() }
@@ -471,7 +480,8 @@ object Autoradio {
         runCatching { carnetGarde.lit()?.let { (c, recu) -> montreCarnet(c, recu) } }
         runCatching { Voiture.file(file.etat()) }
         majLien()
-        RouteAutoradio.demarre(app, memoire, MemoirePrefs(app, "route-lieux"), hoteRoute)
+        RouteAutoradio.demarre(app, memoire, memoireLieux, hoteRoute)
+        litLieuxPortails()
         rafraichit()
         suitMusique()
         // La position choisie par l'arbitre (GPS USB, sinon le relais du téléphone), pour l'écran GPS.
@@ -479,7 +489,7 @@ object Autoradio {
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         if (reglages.autoradio) runCatching { portail.demarre() }
-        portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, nomsPortails) { b, i, noms -> PortailVu.nommes(PortailVu.ensemble(b, i), noms) }.collect { l -> _reglages.update { it.copy(portails = l) } } }
+        portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, nomsPortails, lieuxPortails) { b, i, noms, lieux -> PortailVu.places(PortailVu.nommes(PortailVu.ensemble(b, i), noms), lieux.orEmpty()) }.collect { l -> _reglages.update { it.copy(portails = l) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
         portee.launch { tunnel.vu.collect { t -> _reglages.update { it.copy(tunnel = t) } } }
         // Le téléphone, relu à chaque état reçu, à chaque changement du flux et toutes les 10 s (pour le dire absent
@@ -509,7 +519,7 @@ object Autoradio {
                 override fun onAvailable(network: Network) { Voiture.reseau() }
             })
         }
-        portee.launch(Dispatchers.IO) { while (true) { suitMeteo(); delay(METEO_TOUR_MS) } }
+        portee.launch(Dispatchers.IO) { while (true) { litLieuxPortails(); suitMeteo(); delay(METEO_TOUR_MS) } }
         portee.launch {
             while (true) {
                 litCarnet()
@@ -820,6 +830,12 @@ object Autoradio {
             is Suite.NomPortail -> {
                 nomsPortails.update { if (s.nom == null) it - s.numero else it + (s.numero to s.nom) }
                 memoire.ecrit(CLE_NOMS_PORTAILS, PortailVu.ecritNoms(nomsPortails.value))
+            }
+            is Suite.PlacePortail -> {
+                litLieuxPortails()
+                val l = lieuxPortails.value.orEmpty().let { m -> s.lieu?.let { m + (s.numero to it) } ?: (m - s.numero) }
+                lieuxPortails.value = l
+                runCatching { memoireLieux.ecrit(CLE_LIEUX_PORTAILS, work.igor.voiture.portail.LieuPortail.ecrit(l)) }
             }
             is Suite.Lanceurs -> RouteAutoradio.lanceurs(s.barre)
             is Suite.Sensibilite -> RouteAutoradio.sensibilite(s.sensibilite)

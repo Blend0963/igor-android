@@ -82,6 +82,7 @@ sealed interface Suite {
     data class Lanceurs(val barre: BarreLanceurs) : Suite
     /** Le nom d'un portail, gardé dans l'autoradio ; null : celui d'origine. */
     data class NomPortail(val numero: Int, val nom: String?) : Suite
+    data class PlacePortail(val numero: Int, val lieu: work.igor.voiture.portail.LieuPortail?) : Suite
     data class Sensibilite(val sensibilite: work.igor.voiture.ecrans.parler.Sensibilite) : Suite
     /** « Micro de Parler à Igor » : la source et la méthode, gardées dans la mémoire de l'autoradio. */
     data class Micro(val reglage: work.igor.voiture.ecrans.parler.ReglageMicro) : Suite
@@ -167,6 +168,7 @@ object Aiguillage {
         is GesteAutoradio.ActionEncart, GesteAutoradio.EffacerHistorique -> Suite.Route(g)
         is GesteAutoradio.Reprise -> Suite.Reprise(g.oui)
         is GesteAutoradio.NommerPortail -> Suite.NomPortail(g.numero, work.igor.voiture.portail.PortailVu.nomPropre(g.nom))
+        is GesteAutoradio.PlacerPortail -> if (g.lieu?.valide == false) Suite.SansEffet("Position inconnue.") else Suite.PlacePortail(g.numero, g.lieu)
         is GesteAutoradio.Lanceurs -> Suite.Lanceurs(g.barre)
         is GesteAutoradio.ReglerSensibilite -> Suite.Sensibilite(g.sensibilite)
         is GesteAutoradio.ReglerMicro -> Suite.Micro(g.reglage)

@@ -58,18 +58,18 @@ import work.igor.voiture.envoi.Plein
 
 /** Croquis 57, planches 5 à 15 : l'accueil des réglages, puis chaque menu avec sa liste à gauche et son détail à droite. */
 @Composable
-internal fun EcranReglages(v: Vue) {
+internal fun EcranReglages(v: Vue, chercheur: work.igor.voiture.ecrans.route.ChercheurLieux? = null) {
     val page = v.etat.page
     if (page == PageReglages.Accueil) {
         Accueil(v)
         return
     }
-    CotesAnciennes { Pages(v, page) }
+    CotesAnciennes { Pages(v, page, chercheur) }
 }
 
 /** Les pages des réglages, que le croquis 201 ne montre pas : leurs cotes d'avant, sur toute la hauteur (la barre du bas s'y retire). */
 @Composable
-private fun Pages(v: Vue, page: PageReglages) {
+private fun Pages(v: Vue, page: PageReglages, chercheur: work.igor.voiture.ecrans.route.ChercheurLieux?) {
     Row(Modifier.fillMaxSize()) {
         Liste(v, page)
         // « .d-dt » du croquis 172 : 14 en haut, 20 à gauche, 16 à droite.
@@ -96,7 +96,7 @@ private fun Pages(v: Vue, page: PageReglages) {
                 PageReglages.EssaiMicro -> PageEssaiMicro(v.reglages.essaiMicro) { v.geste(GesteAutoradio.EssayerMicro) }
                 PageReglages.Micro -> PageMicro(v.reglages.micro, { v.geste(GesteAutoradio.ReglerMicro(it)) })
                 PageReglages.Lanceurs -> PageLanceurs(v)
-                PageReglages.Portails -> work.igor.voiture.ecrans.portails.ReglagePortails(v.reglages.portails) { n, nom -> v.geste(GesteAutoradio.NommerPortail(n, nom)) }
+                PageReglages.Portails -> work.igor.voiture.ecrans.portails.ReglagePortails(v.reglages.portails, v.voiture.position, v.maintenant, chercheur = chercheur, onGeste = v.geste)
                 PageReglages.Accueil -> Unit
             }
         }
@@ -574,7 +574,7 @@ private fun CetEcran(v: Vue) {
         Filet()
         Ligne("Lanceurs du bas de Route", "›", onClick = { v.etat.ouvre(PageReglages.Lanceurs) })
         Filet()
-        Ligne("Noms des portails", "›", onClick = { v.etat.ouvre(PageReglages.Portails) })
+        Ligne("Portails", "›", onClick = { v.etat.ouvre(PageReglages.Portails) })
     }
     Section("Le guidage", Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
     Groupe {

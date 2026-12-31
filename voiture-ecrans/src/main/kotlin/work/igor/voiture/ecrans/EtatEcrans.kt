@@ -24,7 +24,7 @@ enum class PageReglages(val nom: String, val parent: PageReglages?) {
     Boite("Rapports de boîte", Obd),
     Gps("GPS", Accueil), Igor("Igor", Accueil), Voix("Voix d'Igor", Igor), IgorRoute("Igor sur la route", Igor),
     EssaiMicro("Tester le micro", Igor), Micro("Micro de Parler à Igor", Igor),
-    Tunnel("Tunnel", Accueil), Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), Lanceurs("Lanceurs du bas", CetEcran), Portails("Noms des portails", CetEcran), APropos("À propos", Accueil);
+    Tunnel("Tunnel", Accueil), Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), Lanceurs("Lanceurs du bas", CetEcran), Portails("Portails", CetEcran), APropos("À propos", Accueil);
 
     /** Dans le menu « Voiture · OBD » (sa liste à gauche). */
     val dansObd: Boolean get() = this == Obd || parent == Obd
@@ -224,6 +224,8 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     fun retour(): Boolean {
         when {
             parler -> parler = false
+            // Toujours posée par-dessus le reste.
+            confirmation != null -> confirmation = null
             chercher != null -> chercher = null
             musique != null -> if (musique?.retour() != true) musique = null
             appels != null -> if (appels?.retour() != true) appels = null
@@ -231,7 +233,6 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
             stations != null -> stations = null
             surLeTrajet != null -> fermeFenetres()
             etapes -> etapes = false
-            confirmation != null -> confirmation = null
             saisieKm != null -> saisieKm = null
             saisiePlein != null -> saisiePlein = null
             plus -> plus = false
@@ -246,7 +247,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
      * Un geste demandé par un écran. Rend le geste à envoyer tout de suite, ou null : il attend une confirmation
      * (effacer les défauts, un geste du carnet, oublier l'appareil) ou il est refusé ([refus] dit pourquoi).
      */
-    fun demande(g: GesteAutoradio, voiture: EtatVoiture, reglages: ReglagesAutoradio = ReglagesAutoradio()): GesteAutoradio? {
+    fun demande(g: GesteAutoradio, voiture: EtatVoiture, reglages: ReglagesAutoradio = ReglagesAutoradio(), maintenant: Long = System.currentTimeMillis()): GesteAutoradio? {
         refus = null
         ReglesTunnel.question(g, reglages)?.let { confirmation = it; return null }
         return when (g) {
@@ -294,6 +295,10 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
             GesteAutoradio.OublierAppareil -> {
                 confirmation = Confirmation(g, "Oublier cet appareil ?", "L'autoradio ne sera plus relié à Igor : il faudra l'appairer de nouveau.", "Oublier")
                 null
+            }
+            is GesteAutoradio.OuvrirPortail -> {
+                confirmation = work.igor.voiture.ecrans.portails.questionPortail(g, reglages.portails, voiture.position, maintenant)
+                if (confirmation == null) g else null
             }
             else -> g
         }

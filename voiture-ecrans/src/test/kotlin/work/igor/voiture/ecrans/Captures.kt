@@ -141,9 +141,14 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun portailsEnvoi() { deuxPortails(work.igor.voiture.portail.EtatPortail.Envoi, work.igor.voiture.portail.EtatPortail.Emis, true) }
     @Test fun portailsSansReponse() { deuxPortails(work.igor.voiture.portail.EtatPortail.SansReponse, work.igor.voiture.portail.EtatPortail.Deconnecte, true) }
     @Test fun portailSeulOuvert() { capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = listOf(work.igor.voiture.portail.PortailVu(1, null, work.igor.voiture.portail.EtatPortail.Attendre)))), EtatEcrans().apply { basculePortails() }) }
+    @Test fun portailLoin() {
+        val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = portails(work.igor.voiture.portail.EtatPortail.Pret, work.igor.voiture.portail.EtatPortail.Pret))),
+            EtatEcrans().apply { basculePortails(); demande(GesteAutoradio.OuvrirPortail(0), Jeu.LECTURE, Jeu.REGLAGES.copy(portails = portails(work.igor.voiture.portail.EtatPortail.Pret, work.igor.voiture.portail.EtatPortail.Pret)), Jeu.MAINTENANT) })
+        assertTrue("Belle-Rive semble loin" in r.textes); assertTrue("Confirmer" in r.cibles && "Annuler" in r.cibles)
+    }
     @Test fun reglagesPortails() { capture(FaussesPortes(Jeu.LECTURE, reglages = Jeu.REGLAGES.copy(portails = portails(work.igor.voiture.portail.EtatPortail.Pret, work.igor.voiture.portail.EtatPortail.Pret))), page(PageReglages.Portails)) }
     private fun portails(un: work.igor.voiture.portail.EtatPortail, deux: work.igor.voiture.portail.EtatPortail) =
-        listOf(work.igor.voiture.portail.PortailVu(1, "Val-Songe", un), work.igor.voiture.portail.PortailVu(work.igor.voiture.portail.PortailVu.INTERPHONE, "Belle-Rive", deux))
+        listOf(work.igor.voiture.portail.PortailVu(1, "Val-Songe", un, work.igor.voiture.portail.LieuPortail(48.85696, 2.3522)), work.igor.voiture.portail.PortailVu(work.igor.voiture.portail.PortailVu.INTERPHONE, "Belle-Rive", deux, work.igor.voiture.portail.LieuPortail(46.8, 2.1, "Chemin du Lac, Belle-Rive")))
     private fun deuxPortails(un: work.igor.voiture.portail.EtatPortail, deux: work.igor.voiture.portail.EtatPortail = work.igor.voiture.portail.EtatPortail.Pret, fenetre: Boolean = false) {
         val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = portails(un, deux))), EtatEcrans().apply { if (fenetre) basculePortails() })
         assertTrue("Portails" in r.cibles); assertTrue((r.cibles + r.textes).none { it.contains("ouvrir le portail", true) })
