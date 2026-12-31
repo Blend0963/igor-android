@@ -57,6 +57,12 @@ class MusiquePartoutShots {
     /** Rien à reprendre ni de préparé : les écoutes récentes d'abord. */
     @Test fun musiquePartoutEcouterSimple() = capture(e.etat(PageMusiqueTel.Ecouter, sel = emptyList()))
     @Test fun musiquePartoutLecture() = capture(e.etat(PageMusiqueTel.Lecture, p = 1))
+    private fun menu(m: work.igor.telephone.musique.MusiqueTelephone) = paparazzi.snapshot { MusiqueEssai.Menu(m) }
+    /** Le menu à trois points, le cœur plein, puis le choix d'une playlist. */
+    @Test fun musiquePartoutMenu() = menu(e.etat(PageMusiqueTel.Lecture, p = 1) { pose(lecture!!.copy(courant = MusiqueEssai.titres[0].copy(favori = true)), SuiteEssai.env.now().toInstant().toEpochMilli()); menu.ouvre(MusiqueEssai.titres[0]) })
+    @Test fun musiquePartoutMenuPlaylists() = menu(e.etat(PageMusiqueTel.Bibliotheque) { menu.ouvre(MusiqueEssai.titres[1]); menu.choix = true; menu.playlistsPourEssai(listOf("Route du soir", "Dimanche matin").mapIndexed { i, n -> ElementMusique("igor://playlist/$i", TypeMusique.Playlist, n) }) })
+    @Test fun musiquePartoutMenuNom() = menu(e.etat(PageMusiqueTel.Bibliotheque) { menu.ouvre(MusiqueEssai.titres[1]); menu.choix = true; menu.nom = "" })
+    @Test fun musiquePartoutPodcasts() = capture(e.etat(PageMusiqueTel.Bibliotheque) { choisit(Rayon.Podcasts); rayons[Rayon.Podcasts] = ListeMusique.Elements(listOf(ElementMusique("p://1", TypeMusique.Podcast, "Le jazz en dix nuits", favori = true), ElementMusique("p://2", TypeMusique.Podcast, "Histoires de phares", propose = true), ElementMusique("p://3", TypeMusique.Podcast, "Cuisine lente", propose = true))) })
     @Test fun musiquePartoutClaire() = capture(e.etat(PageMusiqueTel.Lecture, p = 5) { avis = "Ajouté aux favoris" })
     @Test fun musiquePartoutBibliotheque() = capture(e.etat(PageMusiqueTel.Bibliotheque))
     @Test fun musiquePartoutParoles() = capture(e.etat(PageMusiqueTel.Paroles))

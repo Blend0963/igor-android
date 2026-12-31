@@ -82,7 +82,7 @@ private const val RELECTURE_MS = 3_000L
 private const val AVIS_MS = 4_000L
 
 /** Ce que les vues font faire à Igor. */
-internal class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val favori: () -> Unit, val son: () -> Unit, val station: (ElementMusique) -> Unit, val joue: (ElementMusique) -> Unit, val lit: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val mix: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit, val suite: () -> Unit)
+internal class GestesMusique(val commande: (CommandeLecteur) -> Unit, val va: (Int) -> Unit, val favori: () -> Unit, val son: () -> Unit, val station: (ElementMusique) -> Unit, val joue: (ElementMusique) -> Unit, val lit: (ElementMusique) -> Unit, val ensuite: (ElementMusique) -> Unit, val menu: (ElementMusique) -> Unit, val suit: (ElementMusique) -> Unit, val ecoute: (ElementMusique, Boolean) -> Unit, val suite: () -> Unit)
 
 /**
  * La page Musique de l'autoradio (croquis 238) : la musique de la maison, jouée ici même. Quatre vues, une chose à la fois : ce
@@ -106,7 +106,7 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
     LaunchedEffect(e.avis) { if (e.avis != null) { delay(AVIS_MS); e.avis = null } }
     val g = GestesMusique(
         { k -> fais { e.commande(it, k) } }, { s -> fais { e.va(it, s, horloge) } }, { fais { e.favori(it) } }, { fais { e.retablitSon(it) } }, { x -> fais { e.station(it, x) } },
-        { x -> if (ReglesMusique.sOuvre(x)) e.ouvre(x) else fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x, ModeJouer.Ensuite) } }, { x -> fais { e.mix(it, x) } }, { x, h -> fais { e.ecoute(it, x, h) } }, { fais { e.litSuite(it) } },
+        { x -> if (ReglesMusique.sOuvre(x)) e.ouvre(x) else fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x) } }, { x -> fais { e.joue(it, x, ModeJouer.Ensuite) } }, { x -> e.menu.ouvre(x) }, { x -> fais { e.suis(it, x) } }, { x, h -> fais { e.ecoute(it, x, h) } }, { fais { e.litSuite(it) } },
     )
     val reduites = animationsReduites()
     val teinte by animateColorAsState(e.teinte ?: Color.Transparent, tween(if (reduites) 0 else 800), label = "lueur")
@@ -142,6 +142,7 @@ fun PageMusique(e: EtatMusique, client: ClientMusique?, horsLigne: Boolean, onFe
             if (mini && e.lecture?.titre != null) LecteurDuBas(e, maintenant, g, Modifier.align(Alignment.BottomCenter))
         }
         Haut(e, horsLigne, onFerme)
+        MenuVoiture(e, client, { a -> fais { e.agit(it, a) } }) { p -> fais { e.ajoute(it, p) } }
         e.avis?.let { a ->
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (e.clavierOuvert) 290.dp else if (lecture || e.vue == VueMusique.Suite && e.dessus == null) 10.dp else 126.dp).relief(23.dp).padding(horizontal = 24.dp, vertical = 10.dp)) { Mot(a, 20f, Tons.texte, lignes = 2, centre = true) }
         }
@@ -202,7 +203,7 @@ private fun Lecture(e: EtatMusique, maintenant: Long, g: GestesMusique) {
                 Mot(e.panne ?: l?.artiste ?: "", if (e.panne != null) 22f else 27f, if (e.panne != null) Tons.or else Tons.gris, modifier = Modifier.padding(top = 10.dp), lignes = if (e.panne != null) 2 else 1)
                 if (l != null && (l.muet || l.volume == 0)) Box(Modifier.padding(top = 14.dp).height(66.dp).relief(33.dp).touche("Rétablir le son", onClick = g.son).padding(horizontal = 30.dp), contentAlignment = Alignment.Center) { Mot("Rétablir le son", 22f) }
               }
-              if (l?.titre != null) Rond(e.motCoeur, Trait.Coeur, 66.dp, 31.dp, nu = true, allume = e.gardee, onClick = g.favori)
+              if (l?.titre != null) Rond(e.motCoeur, if (e.gardee) Trait.CoeurPlein else Trait.Coeur, 66.dp, 31.dp, nu = true, allume = e.gardee, onClick = g.favori)
             }
             Avancee(e, maintenant, g.va)
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -216,7 +217,7 @@ private fun Lecture(e: EtatMusique, maintenant: Long, g: GestesMusique) {
             // Où joue la musique (croquis 239) : ici, sur l'autoradio ; le toucher montre les autres enceintes.
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 Pilule("Autoradio", Trait.Voiture, "Enceintes") { e.enceintes = true }
-                e.aMixer?.let { x -> Pilule("Mix", Trait.Mix, "Mix : ${x.nom}") { g.mix(x) } }
+                l?.courant?.takeIf(e::aUnMenu)?.let { x -> Rond("Autres actions : ${x.nom}", Trait.Points, 66.dp, 30.dp) { g.menu(x) } }
             }
         }
     }
@@ -319,7 +320,8 @@ private fun Contenu(e: EtatMusique, client: ClientMusique?, x: ElementMusique, g
         Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = bas)) {
             Row(Modifier.padding(bottom = 18.dp), Arrangement.spacedBy(16.dp)) {
                 GrosBouton(if (podcast) "Lire" else "Écouter", Trait.Lecture, fort = true) { if (podcast) g.lit(x) else g.ecoute(x, false) }
-                if (!podcast) GrosBouton("Aléatoire", Trait.Aleatoire, fort = false) { g.ecoute(x, true) }
+                if (podcast) { val s = e.suivi(x); GrosBouton(if (s) "Suivi" else "Suivre", if (s) Trait.CoeurPlein else Trait.Coeur, fort = false) { g.suit(x) } } else GrosBouton("Aléatoire", Trait.Aleatoire, fort = false) { g.ecoute(x, true) }
+                if (e.aUnMenu(x)) Rond("Autres actions : ${x.nom}", Trait.Points, 64.dp, 28.dp) { g.menu(x) }
             }
             if (l.isNullOrEmpty()) Mot(when (liste) { is ListeMusique.Refus -> liste.phrase; ListeMusique.EnCours -> "Chargement"; else -> if (podcast) "Aucun épisode" else "Aucun titre" }, 22f, if (liste is ListeMusique.Refus) Tons.or else Tons.gris, modifier = Modifier.padding(20.dp))
             else {

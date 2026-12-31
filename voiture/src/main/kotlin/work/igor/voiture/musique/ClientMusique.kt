@@ -30,7 +30,14 @@ data class ElementMusique(
     val date: String? = null,
     /** L'année d'un album, « 2023 ». */
     val annee: String? = null,
-)
+    /** Aimé, ou suivi pour un podcast. */
+    val favori: Boolean = false,
+    /** Un podcast qu'Igor propose, sans qu'il soit suivi. */
+    val propose: Boolean = false,
+) {
+    /** Une playlist gardée par Igor : lui seul peut y ajouter un titre. */
+    val dIgor: Boolean get() = type == TypeMusique.Playlist && uri.startsWith("igor://")
+}
 
 /** Ce que joue le lecteur « Autoradio » de Music Assistant ; [position] datée par l'écran qui l'a reçue. */
 data class LectureVue(
@@ -132,6 +139,17 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
     suspend fun ajouteStation(x: ElementMusique): ReponseMusique<Unit> =
         envoie("stations", buildMap { put("uri", JsonPrimitive(x.uri)); put("nom", JsonPrimitive(x.nom)); x.image?.let { put("image", JsonPrimitive(it)) } }, SANS_STATIONS)
     suspend fun retireStation(x: ElementMusique): ReponseMusique<Unit> = envoie("stations", mapOf("uri" to JsonPrimitive(x.uri), "retirer" to JsonPrimitive(true)), SANS_STATIONS)
+    /** Suivre un podcast, ou ne plus le suivre. */
+    suspend fun suis(x: ElementMusique, oui: Boolean): ReponseMusique<Unit> =
+        envoie("podcasts", if (oui) buildMap { put("uri", JsonPrimitive(x.uri)); put("nom", JsonPrimitive(x.nom)); x.image?.let { put("image", JsonPrimitive(it)) } } else mapOf("uri" to JsonPrimitive(x.uri), "retirer" to JsonPrimitive(true)), SANS_PLAYLISTS)
+    suspend fun creePlaylist(nom: String, titre: ElementMusique?): ReponseMusique<Unit> = envoie("playlists", buildMap { put("nom", JsonPrimitive(nom)); titre?.let { put("titre", enTitre(it)) } }, SANS_PLAYLISTS)
+    suspend fun ajoute(playlist: ElementMusique, titre: ElementMusique): ReponseMusique<Unit> = envoie("playlists", mapOf("uri" to JsonPrimitive(playlist.uri), "titre" to enTitre(titre)), SANS_PLAYLISTS)
+    suspend fun retire(playlist: ElementMusique, titre: ElementMusique): ReponseMusique<Unit> = envoie("playlists", mapOf("uri" to JsonPrimitive(playlist.uri), "retirer" to JsonPrimitive(titre.uri)), SANS_PLAYLISTS)
+    suspend fun supprimePlaylist(x: ElementMusique): ReponseMusique<Unit> = envoie("playlists", mapOf("uri" to JsonPrimitive(x.uri), "supprimer" to JsonPrimitive(true)), SANS_PLAYLISTS)
+    private fun enTitre(x: ElementMusique) = JsonObject(buildMap {
+        put("uri", JsonPrimitive(x.uri)); put("nom", JsonPrimitive(x.nom)); x.artiste?.let { put("artiste", JsonPrimitive(it)) }
+        x.dureeS?.takeIf { it > 0 }?.let { put("duree", JsonPrimitive(it)) }; x.image?.let { put("image", JsonPrimitive(it)) }
+    })
     private fun ici(): Map<String, JsonPrimitive> = lecteur()?.let { mapOf("lecteur" to JsonPrimitive(it)) }.orEmpty()
 
     /** La pochette de ce qui joue ; null : aucune, ou injoignable. */
@@ -178,15 +196,18 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
 
         private const val SANS_ARTISTE = "La page d'artiste demande un Igor plus récent."
         private const val SANS_STATIONS = "Les stations demandent un Igor plus récent."
+        private const val SANS_PLAYLISTS = "Les playlists demandent un Igor plus récent."
 
         fun phrase(code: Int, erreur: String?, absent: String = A_JOUR): String = when {
             code == 409 && erreur == "absente" -> "L'enceinte « Autoradio » n'est pas encore dans Music Assistant."
-            code == 409 && erreur == "pleine" -> "Cent stations au plus."
+            code == 409 && erreur == "deja" -> "Déjà dans cette playlist."
+            code == 409 && erreur == "pleine" -> if (absent == SANS_PLAYLISTS) "Liste complète." else "Cent stations au plus."
             code == 409 && erreur == "encours" -> "Music Assistant prépare déjà une liste."
             code == 409 -> "Favori impossible pour ce titre."
             code == 403 -> "Musique non autorisée pour cet appareil : rôle à compléter dans Igor."
             code == 404 && erreur == "sans_episodes" -> "Liste des épisodes indisponible pour ce podcast."
             code == 404 && erreur == "introuvable" && absent == SANS_ARTISTE -> "Artiste introuvable."
+            code == 404 && erreur == "introuvable" && absent == SANS_PLAYLISTS -> "Playlist introuvable."
             code == 404 -> absent
             code == 429 -> "Trop de demandes : attendre une minute."
             code == 503 -> "Music Assistant est à régler dans Igor."
@@ -200,7 +221,7 @@ class ClientMusique(private val images: ImagesGardees? = null, private val lecte
 
         fun element(o: JsonObject): ElementMusique? {
             val type = TypeMusique.entries.firstOrNull { it.mot == o.mot("type") } ?: return null
-            return ElementMusique(o.mot("uri", 300) ?: return null, type, o.mot("nom") ?: return null, o.mot("artiste"), o.mot("album"), o.entier("duree"), o.mot("image", 80)?.takeIf(IMAGE::matches), o.mot("date", 10)?.takeIf(JOUR::matches), o.mot("annee", 5)?.takeIf(ANNEE::matches))
+            return ElementMusique(o.mot("uri", 300) ?: return null, type, o.mot("nom") ?: return null, o.mot("artiste"), o.mot("album"), o.entier("duree"), o.mot("image", 80)?.takeIf(IMAGE::matches), o.mot("date", 10)?.takeIf(JOUR::matches), o.mot("annee", 5)?.takeIf(ANNEE::matches), favori = o.vrai("favori"), propose = o.vrai("propose"))
         }
         private fun elements(a: JsonElement?, max: Int = 50): List<ElementMusique> = (a as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::element) }.take(max)
 

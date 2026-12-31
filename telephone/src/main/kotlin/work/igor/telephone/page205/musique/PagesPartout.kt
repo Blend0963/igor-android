@@ -26,15 +26,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import work.igor.telephone.AskActivity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -77,7 +81,7 @@ internal fun PagesPartout(x: Partout, suite: @Composable () -> Unit) {
         FondVivant(e, anime = x.visible && e.lecture?.etat == EtatLecture.Lecture)
         if (LocalForme.current.deplie) Deplie(x, onCherche, suite) else {
             Vues(x, p.page, suite)
-            val lecteur = p.page == PageMusiqueTel.Ecouter || p.page == PageMusiqueTel.Bibliotheque
+            val lecteur = p.page.onglet && (p.page != PageMusiqueTel.Lecture || e.dessus != null || e.recherche)
             if (lecteur && e.lecture?.titre != null && !clavierLeve()) LecteurDuBas(x.g, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalMargesSocle.current.bas - 46.u + 12.c))
             Tete(x, p.page, PageMusiqueTel.entries.filter { it.onglet }, onCherche)
         }
@@ -93,7 +97,7 @@ private fun Deplie(x: Partout, onCherche: () -> Unit, suite: @Composable () -> U
             // Une fenêtre basse : la pochette cède la place aux commandes.
             val cote = minOf(maxWidth, (maxHeight - 330.c).coerceAtLeast(120.c))
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Pochette(e.pochette, Traits205.note, Modifier.size(cote), 28.c, 90.c)
+                Vignette(x.g, cote, remember { Rangement() }, null)
                 Column(Modifier.fillMaxWidth().padding(top = 22.c), verticalArrangement = Arrangement.spacedBy(16.c)) { Commandes239(x, 30f, coeur = true) }
             }
         }
@@ -152,27 +156,42 @@ private fun BoxScope.Tete(x: Partout, page: PageMusiqueTel, onglets: List<PageMu
                 }
             }
         }
-        if (page == PageMusiqueTel.Ecouter) Nu(Traits205.loupe, "Rechercher", onClick = onCherche)
-        else if (page == PageMusiqueTel.Lecture && e.lecture?.titre != null) Nu(Traits205.coeur, e.motCoeur, couleur = if (e.gardee) VIOLET else CLAIR) { x.g.fais { e.favori(it) } }
+        if (page == PageMusiqueTel.Ecouter) Row {
+            val ctx = LocalContext.current
+            Nu(Traits205.ecoute, "Reconnaître une musique") { AskActivity.reconnait(ctx) }
+            Nu(Traits205.loupe, "Rechercher", onClick = onCherche)
+        }
+        else if (page == PageMusiqueTel.Lecture && e.lecture?.titre != null) Nu(Traits205.chevronBas, "Ranger le lecteur") { x.p.range(e) }
     }
 }
 
 // ── Lecture ──
 
 @Composable
-private fun Lecture(x: Partout) {
-    val e = x.e; val m = LocalMargesSocle.current; val etat = rememberLazyListState()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val haut = maxHeight
-        PochetteFondue(e.pochette, 500.c, etat)
-        Liste(etat, m.bas - 46.u + 8.c, 0.dp) { item {
-            Column(Modifier.fillMaxWidth().heightIn(min = haut - m.bas + 46.u - 32.c).padding(start = 28.c, end = 28.c, top = m.haut + 40.c), Arrangement.spacedBy(21.c, Alignment.Bottom)) {
-                if (e.pochette == null) Box(Modifier.fillMaxWidth().height(200.c), contentAlignment = Alignment.Center) { Picto(Traits205.note, Tons.eteint, 90.c) }
-                Commandes239(x, 39f)
+private fun Lecture(x: Partout) = PageLecture({ x.p.range(x.e) }, x.g) { Commandes239(x, 33f, coeur = true) }
+
+/** La vignette de ce qui joue et ses commandes, sur la couleur de la pochette ; glissée vers le bas, la page se range ([onRange]). */
+@Composable
+internal fun PageLecture(onRange: () -> Unit, g: Gestes, dessous: (LazyListScope.() -> Unit)? = null, commandes: @Composable () -> Unit) {
+    val m = LocalMargesSocle.current; val etat = rememberLazyListState(); val r = remember { Rangement() }
+    BoxWithConstraints(Modifier.fillMaxSize().suitLeRangement(r)) {
+        val haut = maxHeight - m.bas + 46.u - 32.c
+        // Tout tient sans défiler : la vignette prend ce que les commandes lui laissent.
+        val cote = minOf(maxWidth - 64.c, haut - m.haut - COMMANDES.c).coerceAtLeast(170.c)
+        Liste(etat, m.bas - 46.u + 8.c, 0.dp) {
+            item {
+                Column(Modifier.fillMaxWidth().heightIn(min = haut).padding(start = 28.c, end = 28.c, top = m.haut + 6.c), Arrangement.spacedBy(20.c, Alignment.Bottom), Alignment.CenterHorizontally) {
+                    Box(Modifier.padding(bottom = 12.c)) { Vignette(g, cote, r, onRange) { etat.firstVisibleItemIndex == 0 && etat.firstVisibleItemScrollOffset == 0 } }
+                    commandes()
+                }
             }
-        } }
+            dessous?.invoke(this)
+        }
     }
 }
+
+/** La place des commandes sous la vignette, un titre sur deux lignes compris. */
+private const val COMMANDES = 412
 
 /** Le titre, l'avancée, les boutons ; dessous, où elle joue, les paroles, la suite. */
 @Composable

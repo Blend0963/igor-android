@@ -32,7 +32,7 @@ interface PiecesMusique {
  * focus, l'envoi au site. Dans tous les cas : la phrase dite musique baissée, puis le focus rendu et la lecture relancée.
  * Sans Android : les pièces sont données par l'écran (MusiqueAutoradioTest). Lancé par la liste fixe
  * (`DemandeMusique`) ou par Igor quand il a compris qu'il faut écouter (la puce `musique`, `MusiqueParIgor`).
- * Rend le numéro Deezer du morceau reconnu (« Ouvrir dans Deezer »), ou null.
+ * Rend le numéro Deezer du morceau reconnu (« Ouvrir avec Igor »), ou null.
  */
 class MusiqueAutoradio(private val p: PiecesMusique) {
     suspend fun deroule(avant: MusiqueVue?): String? {
@@ -69,7 +69,7 @@ class MusiqueAutoradio(private val p: PiecesMusique) {
         const val PANNE = "Je n'ai pas pu écouter la musique."
         /** Le temps que l'écran reste après la phrase dite, avant de se retirer. */
         const val FIN_MS = 2_500L
-        /** Avec « Ouvrir dans Deezer » : le temps de le toucher. */
+        /** Avec « Ouvrir avec Igor » : le temps de le toucher. */
         const val FIN_DEEZER_MS = 10_000L
 
         fun attenteFin(deezer: String?): Long = if (deezer != null) FIN_DEEZER_MS else FIN_MS

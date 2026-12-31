@@ -103,11 +103,11 @@ private fun CarteCote(nom: String, sous: String, image: ImageBitmap?, type: Type
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { GrosBouton("Lire", Trait.Lecture, fort = true, Modifier.weight(1f), onLit); suites() }
 }
 
-/** Le meilleur résultat est un titre : l'écouter après, en faire un mix. */
+/** Le meilleur résultat est un titre : l'écouter après, et son menu. */
 @Composable
 private fun Suite(x: ElementMusique, g: GestesMusique) {
     if (ReglesMusique.apres(x)) Rond("Écouter après : ${x.nom}", Trait.Ensuite, 60.dp, 27.dp) { g.ensuite(x) }
-    if (ReglesMusique.mixable(x)) Rond("Mix : ${x.nom}", Trait.Mix, 60.dp, 27.dp) { g.mix(x) }
+    if (ReglesMusique.mixable(x)) Rond("Autres actions : ${x.nom}", Trait.Points, 60.dp, 27.dp) { g.menu(x) }
 }
 
 /** À droite : ce qui défile, effacé en haut et en bas seulement s'il y a une suite. */

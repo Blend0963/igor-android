@@ -15,9 +15,9 @@ import work.igor.voiture.ecrans.Planche
 fun ZoneParlerSeule(
     etat: EtatParler, heure: String, onArreter: () -> Unit, mouvementsReduits: Boolean = false,
     fermeture: Boolean = false, onFermeture: () -> Unit = {}, modifier: Modifier = Modifier,
-    onDeezer: (String) -> Unit = {}, onPiece: (GesteRoulant) -> Unit = {}, onEnvoyer: () -> Unit = {},
+    onOuvrir: (String) -> Unit = {}, onPiece: (GesteRoulant) -> Unit = {}, onEnvoyer: () -> Unit = {},
     musiqueJouait: Boolean = false, onMusique: () -> Unit = {},
 ) {
-    val zone = @Composable { ZoneParler(etat, heure, onArreter, mouvementsReduits, fermeture, onFermeture, modifier, onDeezer, onPiece, onEnvoyer, musiqueJouait, onMusique) }
+    val zone = @Composable { ZoneParler(etat, heure, onArreter, mouvementsReduits, fermeture, onFermeture, modifier, onOuvrir, onPiece, onEnvoyer, musiqueJouait, onMusique) }
     if (LocalDensiteAncienne.current != null) zone() else Planche(zone)
 }

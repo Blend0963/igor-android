@@ -79,6 +79,7 @@ internal object MusiqueEssai {
     @Composable fun Vue(m: MusiqueTelephone) = MaquetteEssai.Avec { EcranEssai.Vue("musique", SuiteEssai.env.copy(musique = m), board = SuiteEssai.board) }
     @Composable fun Seule(m: MusiqueTelephone) = MaquetteEssai.Avec { work.igor.telephone.page205.musique.MusiqueSeule(m) { SuiteEssai.env.now().toInstant().toEpochMilli() } }
     @Composable fun Feuille(m: MusiqueTelephone) = MaquetteEssai.Avec { BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF272727))) { AuxMesures(maxWidth, maxHeight) { FeuilleEnceintes(m, {}) {} } } }
+    @Composable fun Menu(m: MusiqueTelephone) = MaquetteEssai.Avec { BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF272727))) { AuxMesures(maxWidth, maxHeight) { work.igor.telephone.page205.musique.MenuTelephone(work.igor.telephone.page205.musique.Gestes(m, 0) {}) } } }
 }
 
 class MusiqueMaisonShots {

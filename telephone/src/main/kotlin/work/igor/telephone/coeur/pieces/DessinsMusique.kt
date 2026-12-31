@@ -37,10 +37,10 @@ fun PieceMorceau(p: PieceIgor, c: ContenuPiece.Morceau, g: GestesEcran) {
     Text(c.titre ?: "Morceau", style = txt.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis)
     val sous = listOfNotNull(c.artiste, c.album).joinToString(" · ")
     if (sous.isNotEmpty()) Text(sous, style = txt.copy(fontSize = 13.sp, color = IgorColors.pale), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    // Le morceau dans l'application Deezer du téléphone (local, rien ne part au site), si le cœur ne l'offre pas déjà.
+    // Le morceau dans la page Musique d'Igor, si le cœur ne l'offre pas déjà.
     val deezer = c.deezer
     if (deezer != null && p.boutons.none { it.genre == GenreBouton.OUVRIR }) {
-        Pilule("Ouvrir dans Deezer", IgorColors.carte2, IgorColors.texte) { g.ouvrir(mapOf("ecran" to "deezer", "deezer" to deezer), p) }
+        Pilule("Ouvrir avec Igor", IgorColors.carte2, IgorColors.texte) { g.ouvrir(mapOf("ecran" to "deezer", "deezer" to deezer), p) }
     }
 }
 

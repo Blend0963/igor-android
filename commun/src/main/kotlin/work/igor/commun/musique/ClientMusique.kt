@@ -11,7 +11,7 @@ import java.util.Base64
 
 /**
  * Ce que le site a répondu : [ok] : un morceau reconnu ; [phrase] : à dire, toujours (succès ou non) ; [deezer] : le
- * numéro du morceau chez Deezer, pour « Ouvrir dans Deezer » (seulement reconnu, revalidé : [MusiqueParIgor.numeroDeezer]) ;
+ * numéro du morceau chez Deezer, pour « Ouvrir avec Igor » (seulement reconnu, revalidé : [MusiqueParIgor.numeroDeezer]) ;
  * [reconnue] : l'identifiant de la ligne rangée dans « Reconnues » (`reconnue: {id}`, conception du 11 décembre 2026),
  * seulement reconnu et bien formé : l'autoradio montre alors « Enregistrée dans Reconnues », le téléphone met la ligne en avant.
  */

@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Les pictogrammes de l'autoradio (croquis 201) : au trait, sur une grille de 24, bouts ronds. */
-enum class Trait(trace: String) {
+enum class Trait(trace: String, val plein: Boolean = false) {
     Tel("M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"),
     Nav("M21 3 3 10.5l7.5 3L13.5 21z"),
     Note("M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0zM9 18V6l11-2v12"),
@@ -58,9 +58,13 @@ enum class Trait(trace: String) {
     Repete("M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"),
     RepeteUn("M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3M10.500 10.800 12 9.800v4.800"),
     Coeur("M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7.300A4.300 4.300 0 0 1 20 9.500C20 15 12 20 12 20z"),
+    /** Aimé. */
+    CoeurPlein("M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7.300A4.300 4.300 0 0 1 20 9.500C20 15 12 20 12 20z", plein = true),
     Ensuite("M4 6h13M4 11h13M4 16h6M17.500 13v7M14 16.500h7"),
     /** Un mix inspiré d'un titre. */
     Mix("M7 8.5c-2 0-3.5 1.6-3.5 3.5s1.5 3.5 3.5 3.5c3.5 0 6.5-7 10-7 2 0 3.5 1.6 3.5 3.5s-1.5 3.5-3.5 3.5c-3.5 0-6.5-7-10-7Z"),
+    /** Le menu d'un titre. */
+    Points("M4.100 12a.900.900 0 1 0 1.800 0a.900.900 0 1 0-1.800 0zM11.100 12a.900.900 0 1 0 1.800 0a.900.900 0 1 0-1.800 0zM18.100 12a.900.900 0 1 0 1.800 0a.900.900 0 1 0-1.800 0z"),
     Moins("M5 12h14"), Ajoute("M5 12h14M12 5v14"),
     /** Les enceintes d'Igor. */
     Mobile("M7 3h10v18H7zM11 18h2"), Voiture("M4 16v-4l2-5h12l2 5v4zM4 12h16M6 16v2.500M18 16v2.500"),
@@ -104,7 +108,7 @@ enum class Trait(trace: String) {
 
 /** Dessine [t] dans un carré de [taille] pixels posé en [coin] ; [epais] : le trait, sur la grille de 24. */
 fun DrawScope.dessineTrait(t: Trait, couleur: Color, coin: Offset, taille: Float, epais: Float = 1.8f) {
-    translate(coin.x, coin.y) { scale(taille / 24f, pivot = Offset.Zero) { drawPath(t.chemin, couleur, style = Stroke(epais, cap = StrokeCap.Round, join = StrokeJoin.Round)) } }
+    translate(coin.x, coin.y) { scale(taille / 24f, pivot = Offset.Zero) { if (t.plein) drawPath(t.chemin, couleur); drawPath(t.chemin, couleur, style = Stroke(epais, cap = StrokeCap.Round, join = StrokeJoin.Round)) } }
 }
 
 @Composable

@@ -10,14 +10,14 @@ import kotlinx.serialization.json.JsonPrimitive
  * s'il comprend qu'il faut écouter, il appelle son outil `ecouter_musique` et la réponse de `/site/app/igor/ask` porte
  * une puce de sorte `musique` : l'appareil lance alors le même déroulé que la liste fixe. Le cœur n'écoute rien.
  *
- * Et « Ouvrir dans Deezer » : le numéro du morceau, rendu par le site après une reconnaissance réussie, revalidé ici
+ * Et « Ouvrir avec Igor » : le numéro du morceau, rendu par le site après une reconnaissance réussie, revalidé ici
  * (chiffres seulement, 20 au plus) avant d'en faire une adresse ; rien ne s'ouvre sans un appui.
  */
 object MusiqueParIgor {
     /** La sorte de la puce d'action qui demande l'écoute (`ActionChip.kind` côté site). */
     const val SORTE = "musique"
 
-    const val OUVRIR_DEEZER = "Ouvrir dans Deezer"
+    const val OUVRIR = "Ouvrir avec Igor"
 
     private val NUMERO = Regex("^[0-9]{1,20}$")
 

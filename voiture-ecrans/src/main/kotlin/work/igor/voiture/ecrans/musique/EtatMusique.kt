@@ -145,6 +145,11 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     /** Les pages ouvertes l'une depuis l'autre : une liste ([ContenuOuvert]) ou un artiste ([EtatArtiste]). Le retour rend la précédente. */
     private val pile = mutableStateListOf<Any>()
     val dessus: Any? get() = pile.lastOrNull()
+    val menu = EtatMenu()
+    /** Les podcasts qu'on vient de suivre ou de quitter, en attendant qu'Igor le redise. */
+    internal val suivis = mutableStateMapOf<String, Boolean>()
+    /** Les titres aimés d'ici : Music Assistant met un moment à le redire. */
+    private val aimes = mutableStateMapOf<String, Boolean>()
     /** Ce qui distingue la page du dessus : une liste qui se remplit reste la même page. */
     val dessusDe: Any? get() = dessus.let { (it as? ContenuOuvert)?.element ?: it }
     /** La liste ouverte devant ; null la ferme. */
@@ -238,7 +243,18 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     /** Un geste a changé l'écran : une lecture partie avant lui ne le défait pas. */
     private var gestes = 0
 
-    fun montre(v: VueMusique) { enceintes = false; vue = v; libre = false; pile.clear(); fermeRecherche() }
+    /** Ce qui était ouvert quand le lecteur a pris la page. */
+    private class Souvenir(val vue: VueMusique, val pile: List<Any>, val recherche: Boolean, val texte: String, val groupe: GroupeMusique?, val source: SourceRadio, val groupes: ResultatsMusique?, val groupesDe: String?, val resultats: ListeMusique, val defile: LazyListState)
+    private var souvenir: Souvenir? = null
+
+    /** Le lecteur se range : ce qui était ouvert avant lui revient, une playlist ou une recherche comprises. */
+    fun range() {
+        val s = souvenir ?: return montre(VueMusique.Bibliotheque)
+        souvenir = null; montre(s.vue)
+        pile.addAll(s.pile); recherche = s.recherche; texte = s.texte; groupe = s.groupe; source = s.source; groupes = s.groupes; groupesDe = s.groupesDe; resultats = s.resultats; defileGroupes = s.defile
+    }
+
+    fun montre(v: VueMusique) { if (v == VueMusique.Lecture && (vue != v || dessus != null || recherche)) souvenir = Souvenir(vue, pile.toList(), recherche, texte, groupe, source, groupes, groupesDe, resultats, defileGroupes); enceintes = false; vue = v; libre = false; pile.clear(); fermeRecherche() }
     fun choisit(r: Rayon) { rayon = r; source = SourceRadio.Mes; libre = false; relance++ }
     fun ouvre(e: ElementMusique) { libre = false; clavierOuvert = false; pile.add(if (e.type == TypeMusique.Artiste) EtatArtiste(e) else ContenuOuvert(e)) }
     /** [clavier] : celui de l'autoradio, qu'Igor dessine dans la page ; au téléphone, le champ demande le sien. */
@@ -270,6 +286,7 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
 
     /** Un pas en arrière : le clavier, la page ouverte, le groupe seul, la recherche ; faux : la page elle-même se ferme. */
     fun retour(): Boolean = when {
+        menu.retour() -> true
         clavierOuvert && texte.isNotEmpty() -> { clavierOuvert = false; true }
         dessus != null -> { fermeDessus(); true }
         groupe != null -> { groupe = null; true }
@@ -375,9 +392,9 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     private var stationsEnCours = 0
     private var listePerdue = false
     private val stationsUneAUne = Mutex()
-    /** Ce qui joue est une station gardée : le cœur la retire. */
-    val gardee: Boolean get() = lecture?.courant?.let { it.type == TypeMusique.Radio && estFavorite(it) } == true
-    val motCoeur: String get() = if (gardee) "Retirer de mes stations" else "Ajouter aux favoris"
+    /** Ce qui joue est aimé, ou une station gardée : le cœur est plein. */
+    val gardee: Boolean get() = lecture?.courant?.let { if (it.type == TypeMusique.Radio) estFavorite(it) else it.favori || it.uri in aimes } == true
+    val motCoeur: String get() = if (!gardee) "Ajouter aux favoris" else if (lecture?.courant?.type == TypeMusique.Radio) "Retirer de mes stations" else "Dans les favoris"
     fun estFavorite(x: ElementMusique): Boolean = garde(x) != null
     /** La station gardée ; Music Assistant peut redonner la même sous l'adresse de sa bibliothèque. */
     private fun garde(x: ElementMusique): ElementMusique? =
@@ -396,7 +413,18 @@ class EtatMusique(vue: VueMusique? = null, rayon: Rayon = Rayon.Playlists) {
     /** Ce qui joue : une radio va dans les stations, le reste dans les favoris de Music Assistant. */
     suspend fun favori(c: ClientMusique) {
         lecture?.courant?.takeIf { it.type == TypeMusique.Radio }?.let { return station(c, it) }
-        avis = when (val r = c.favori()) { is ReponseMusique.Refus -> r.phrase; is ReponseMusique.Ok -> "Ajouté aux favoris" }
+        // Music Assistant ne sait pas retirer un titre aimé d'ici : le redemander ne ferait rien.
+        if (gardee) { avis = "Déjà dans les favoris"; return }
+        val x = lecture?.courant
+        avis = when (val r = c.favori()) { is ReponseMusique.Refus -> r.phrase; is ReponseMusique.Ok -> { x?.let { aimes[it.uri] = true }; "Ajouté aux favoris" } }
+    }
+
+    /** Un rayon qu'un geste vient de changer. */
+    internal suspend fun relitRayon(c: ClientMusique, r: Rayon) { (c.bibliotheque(r.type, r.favoris) as? ReponseMusique.Ok)?.let { rayons[r] = ListeMusique.Elements(it.valeur) } }
+    /** Un titre retiré de la playlist ouverte. */
+    internal fun sansTitre(playlist: ElementMusique, x: ElementMusique) {
+        val o = ouvert?.takeIf { it.element.uri == playlist.uri } ?: return; val l = (o.liste as? ListeMusique.Elements)?.elements ?: return
+        ouvert = o.copy(liste = ListeMusique.Elements(l.filter { it.uri != x.uri }), recus = (o.recus - 1).coerceAtLeast(0), total = (o.total - 1).coerceAtLeast(0))
     }
 
     /** Le rayon choisi ; celui déjà lu reste montré pendant qu'il se relit. */

@@ -182,10 +182,12 @@ fun SanteOnglet(c: CarnetMontre, visible: Boolean) {
     // Le téléphone (croquis 205) : la page du socle, et le cœur ou la nuit en entier par-dessus.
     if (work.igor.telephone.page205.dansLeSocle) {
         work.igor.telephone.page205.PageSante(d, ongletSante, work.igor.telephone.page205.GestesSante({ ongletSante = it }, { coeur = true }, { nuitId = it }, { detailNuit = true }), System.currentTimeMillis(), zone, nuitId)
-        if (coeur || nuit != null) work.igor.telephone.page205.ParDessus(plein = true) {
+        // Ce qui est ouvert est retenu ici : l'écran qui s'efface se redessine encore, quand [coeur] est déjà faux.
+        val leCoeur = coeur
+        if (leCoeur || nuit != null) work.igor.telephone.page205.ParDessus(plein = true) {
             work.igor.telephone.page205.EcranEntier {
-                if (coeur) CoeurVue(d, enPlus = { work.igor.telephone.page205.CoeurEnPlus(d, System.currentTimeMillis()) }) { coeur = false }
-                else NuitVue(nuit!!, d.resume?.jours.orEmpty().flatMap { it.points }, zone, { detailNuit = false })
+                if (leCoeur || nuit == null) CoeurVue(d, enPlus = { work.igor.telephone.page205.CoeurEnPlus(d, System.currentTimeMillis()) }) { coeur = false }
+                else NuitVue(nuit, d.resume?.jours.orEmpty().flatMap { it.points }, zone, { detailNuit = false })
             }
         }
         return

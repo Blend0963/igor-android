@@ -18,7 +18,7 @@ import work.igor.telephone.actions.MediaAbility
  * ([Micro.sourcesMusique]), sans prendre le focus ; sous le seuil, rien ne part ; sinon l'extrait va au site
  * ([ClientMusique]). Rend toujours une phrase à dire. Rien n'est gardé : ni l'extrait (le fichier est effacé par
  * [Recorder.stop]), ni le titre (il n'entre pas dans la conversation). Rend aussi le numéro Deezer du morceau reconnu par
- * le site (« Ouvrir dans Deezer »), jamais pour ce que le téléphone savait déjà.
+ * le site (« Ouvrir avec Igor »), jamais pour ce que le téléphone savait déjà.
  *
  * Non essayé sur un vrai téléphone : le micro brut, son niveau devant une enceinte, la qualité pour ACRCloud.
  */

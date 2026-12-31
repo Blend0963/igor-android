@@ -100,7 +100,14 @@ class EtatPartout(
     private var gestesFile = 0
     private var dernierRang = 0
 
+    /** La page d'où l'on est venu à Lecture. */
+    private var avant = PageMusiqueTel.Ecouter
+
+    /** Le lecteur se range en bas : retour à ce qui était ouvert avant lui. */
+    fun range(e: EtatMusique) { page = avant; e.range() }
+
     fun montre(e: EtatMusique, p: PageMusiqueTel) {
+        if (p == PageMusiqueTel.Lecture && page.onglet && page != p) avant = page
         pagePosee = true; page = p
         if (p == PageMusiqueTel.Lecture) e.montre(VueMusique.Lecture) else if (p.onglet) e.montre(VueMusique.Bibliotheque)
     }

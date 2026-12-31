@@ -21,7 +21,7 @@ import work.igor.telephone.iconPath
  */
 
 /** Un dessin au trait, grille de 24. */
-@Immutable data class Trait205(val chemin: String)
+@Immutable data class Trait205(val chemin: String, val plein: Boolean = false)
 
 object Traits205 {
     const val TRAIT = 1.6f
@@ -83,6 +83,12 @@ object Traits205 {
     val bulle = Trait205("M4 5.5h16v10.5h-9.5l-4 3.5v-3.5h-2.5z")
     val couches = Trait205("M12 3.5l8.5 4.3-8.5 4.3-8.5-4.3zM3.5 12l8.5 4.3 8.5-4.3M3.5 16.2l8.5 4.3 8.5-4.3")
     val coeur = Trait205("M12 20s-7.5-4.8-7.5-10.2a4.2 4.2 0 0 1 7.5-2.6 4.2 4.2 0 0 1 7.5 2.6c0 5.4-7.5 10.2-7.5 10.2z")
+    /** Aimé. */
+    val coeurPlein = Trait205(coeur.chemin, plein = true)
+    val points = Trait205("M4.1 12a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0ZM11.1 12a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0ZM18.1 12a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0Z")
+    val chevronBas = Trait205("M6 9.500l6 6 6-6")
+    /** Écouter ce qui passe autour. */
+    val ecoute = Trait205("M5 10v4M8.500 7v10M12 4v16M15.500 7v10M19 10v4")
     val chrono = Trait205("M5 13.5A7 7 0 1 0 19 13.5A7 7 0 1 0 5 13.5ZM12 13.5v-3.5M10 3h4M12 3v3.5M17.5 7.5l1.2-1.2")
     val journal = Trait205("M5 6h14M5 10h14M5 14h9M5 18h12")
     val depenses = Trait205("M4.5 6.5A7.5 3 0 1 0 19.5 6.5A7.5 3 0 1 0 4.5 6.5ZM4.5 6.5v11c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-11M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3")
@@ -118,6 +124,6 @@ object Traits205 {
 fun Picto(t: Trait205, couleur: Color, taille: Dp, modifier: Modifier = Modifier) {
     val chemin = remember(t) { iconPath(t.chemin) }
     Canvas(modifier.size(taille)) {
-        if (chemin != null) scale(size.minDimension / 24f, pivot = Offset.Zero) { drawPath(chemin, couleur, style = Stroke(Traits205.TRAIT, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        if (chemin != null) scale(size.minDimension / 24f, pivot = Offset.Zero) { if (t.plein) drawPath(chemin, couleur); drawPath(chemin, couleur, style = Stroke(Traits205.TRAIT, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     }
 }
