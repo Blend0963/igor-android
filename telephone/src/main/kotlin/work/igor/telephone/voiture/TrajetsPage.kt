@@ -4,6 +4,10 @@ import work.igor.theme.clavier.auDessusDuClavier
 import work.igor.theme.ListeSansCouper
 import work.igor.theme.fondIgor
 import work.igor.theme.verre
+import work.igor.theme.defileSansCouper
+import work.igor.commun.voiture.ClientDepenses
+import work.igor.commun.voiture.DepensesRoute
+import work.igor.commun.voiture.MoisDepenses
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
 import androidx.activity.compose.BackHandler
@@ -67,27 +71,13 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /*
- * « Trajets en voiture » (croquis 147, C et D) : le carnet des trajets lu sur le site (la part de l'autoradio et celle
+ * « Dépenses de route » (croquis 244 ; « Trajets en voiture » du croquis 147) : le mois, péages et carburant, puis le carnet des trajets lu sur le site (la part de l'autoradio et celle
  * du téléphone réunies), la fiche d'un trajet avec son tracé, l'effacer ; et « Plein fait » : litres, prix au litre,
  * compteur, noté par le script de la maison. Le téléphone du propriétaire seulement.
  */
 
 private val FR = Locale.FRENCH
 private fun eur(v: Double) = String.format(FR, "%.2f €", v)
-private fun quand(ms: Long) = SimpleDateFormat("EEE d MMM · HH:mm", FR).format(Date(ms))
-private fun duree(ms: Long) = work.igor.commun.voiture.ResumeTrajet.duree(ms)
-
-/** Les chiffres d'un trajet sur une ligne : « 312 km · 3 h 05 · éco 84 ». */
-internal fun chiffres(t: TrajetVu): String = listOfNotNull(
-    t.km?.let { "${it.roundToInt()} km" }, duree(t.fin - t.debut), t.eco?.takeIf { it.isFinite() }?.let { "éco ${it.roundToInt()}" },
-).joinToString(" · ")
-
-/** « Péages 24,60 € · gazole ≈ 29,00 € » ; null : aucun montant. */
-internal fun argent(t: TrajetVu): String? = listOfNotNull(
-    t.peagesEur?.let { "Péages ${if (t.peagesEstime) "≈ " else ""}${eur(it)}" },
-    t.carburantEur?.let { "gazole ≈ ${eur(it)}" },
-    t.totalEur?.takeIf { t.peagesEur != null && t.carburantEur != null }?.let { "total ≈ ${eur(it)}" },
-).joinToString(" · ").ifEmpty { null }
 
 /** Un nombre tapé à la française (« 42,57 ») ; null : illisible. */
 internal fun decimal(s: String): Double? = s.trim().replace(',', '.').replace(" ", "").toDoubleOrNull()?.takeIf { it.isFinite() }
@@ -119,6 +109,9 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
         }, { erreur = it.enMots() })
     }
     LaunchedEffect(Unit) { lis(null) }
+    // Ce que coûte la route chaque mois ; un site d'avant la 0.138 n'en dit rien : la liste seule.
+    var mois by remember { mutableStateOf<List<MoisDepenses>?>(null) }
+    LaunchedEffect(Unit) { TrajetsTelephone.envoyes.collect { appelCoeur(ctx) { c -> ClientDepenses(c.porte()).mois() }.getOrNull()?.let { mois = it } } }
     // « Fin de trajet » (croquis 154) : la fiche du trajet tout juste fini, dès qu'il est au carnet (la part part
     // au site quelques secondes après le geste ; le carnet se relit à chaque envoi reçu, 2 min au plus).
     if (finA != null) LaunchedEffect(finA) {
@@ -133,7 +126,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
 
     Box(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().auDessusDuClavier()) {
         Column(Modifier.fillMaxSize().widthIn(max = READING).align(Alignment.TopCenter)) {
-            EnteteCoeur("Trajets en voiture", onRetour) {
+            EnteteCoeur("Dépenses de route", onRetour) {
                 Text("Plein fait", style = txt.copy(fontSize = 14.sp, color = IgorColors.vert), maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { plein = true }.padding(horizontal = 14.dp, vertical = 7.dp))
             }
@@ -155,24 +148,14 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
                     "Aucun trajet dans le carnet. Chaque trajet de la voiture y entre ; avec un guidage sur ce téléphone, il a aussi son tracé et ses péages.",
                     style = txt.copy(color = IgorColors.pale), modifier = Modifier.padding(16.dp),
                 )
-                else -> ListeSansCouper(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                else -> ListeSansCouper(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    mois?.let { m -> item(key = "mois") { CarteMois(DepensesRoute.derniers(m, System.currentTimeMillis(), java.time.ZoneId.systemDefault()), Modifier.padding(horizontal = 16.dp)) } }
                     erreur?.let { e -> item { Text(e, style = txt.copy(color = IgorColors.ambre, fontSize = 14.sp), modifier = Modifier.padding(horizontal = 16.dp)) } }
-                    items(trajets!!, key = { it.id }) { t -> LigneTrajet(t) { fiche = t } }
+                    items(trajets!!, key = { it.id }) { t -> Box(Modifier.padding(horizontal = 16.dp)) { LigneTrajet(t, System.currentTimeMillis(), java.time.ZoneId.systemDefault()) { fiche = t } } }
                     suite?.let { s -> item { Bouton("Plus anciens", { scope.launch { lis(s) } }, Modifier.padding(16.dp).fillMaxWidth()) } }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun LigneTrajet(t: TrajetVu, onClick: () -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().verre(14.dp)
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp)) {
-        Text(quand(t.debut), style = txt.copy(color = IgorColors.sourd, fontSize = 13.sp))
-        Text(listOfNotNull(t.depart, t.arrivee).joinToString(" → ").ifEmpty { "Trajet" }, style = txt.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-        Text(chiffres(t), style = txt.copy(color = IgorColors.pale, fontSize = 14.sp))
-        argent(t)?.let { Text(it, style = txt.copy(color = IgorColors.vert, fontSize = 14.sp)) }
     }
 }
 
@@ -182,16 +165,14 @@ private fun FicheTrajet(t: TrajetVu, onEfface: (String) -> Unit) {
     var detail by remember(t.id) { mutableStateOf<TrajetDetail?>(null) }
     var confirme by remember(t.id) { mutableStateOf(false) }
     LaunchedEffect(t.id) { if (t.trace) detail = appelCoeur(ctx) { c -> ClientTrajets(c.porte()).detail(t.id) }.getOrNull() }
-    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
-        Text(quand(t.debut), style = txt.copy(color = IgorColors.sourd, fontSize = 13.sp))
-        Text(listOfNotNull(t.depart, t.arrivee).joinToString(" → ").ifEmpty { "Trajet" }, style = txt.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium))
-        Text(chiffres(t), style = txt.copy(color = IgorColors.pale))
-        t.litres?.let { Text("Gazole ≈ ${String.format(FR, "%.1f", it)} L", style = txt.copy(color = IgorColors.pale)) }
-        argent(t)?.let { Text(it, style = txt.copy(color = IgorColors.vert)) }
-        Spacer(Modifier.height(12.dp))
-        val pts = detail?.points.orEmpty()
-        if (pts.size >= 2) Trace(pts, Modifier.fillMaxWidth().height(240.dp).verre(14.dp))
-        else if (!t.trace) Text("Sans tracé : le téléphone ne guidait pas ce trajet.", style = txt.copy(color = IgorColors.sourd, fontSize = 13.sp))
+    val pts = detail?.points.orEmpty()
+    var sans by remember(t.id) { mutableStateOf<work.igor.commun.voiture.SansPeage?>(null) }
+    LaunchedEffect(t.id, pts.size) { if (pts.size >= 2) sans = runCatching { work.igor.telephone.Site.client(ctx)?.geo() }.getOrNull()?.let { DepensesRoute.sansPeage(it, t, pts) } }
+    Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        DetailDepenses(t, sans, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+        Spacer(Modifier.height(14.dp))
+        if (pts.size >= 2) Trace(pts, Modifier.fillMaxWidth().height(240.dp).verre(22.dp))
+        else if (!t.trace) Text("Sans tracé : aucun relevé du téléphone pour ce trajet", style = txt.copy(color = IgorColors.sourd, fontSize = 13.sp))
         Spacer(Modifier.height(18.dp))
         if (!confirme) Bouton("Effacer ce trajet", { confirme = true }, Modifier.fillMaxWidth())
         else Bouton("Effacer pour de bon", { onEfface(t.id) }, Modifier.fillMaxWidth(), SorteBouton.DANGER)

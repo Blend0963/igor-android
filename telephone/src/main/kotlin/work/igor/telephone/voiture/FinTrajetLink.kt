@@ -106,6 +106,7 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
                 if (dans != avant) fais { it.voiture(dans, maintenant()) }
                 fais { it.tic(maintenant()) }
                 cherche(c)
+                launch(Dispatchers.IO) { peages(c) }
                 launch(Dispatchers.IO) { runCatching { PleinStation.veille(c) } }
                 delay(10_000)
             }
@@ -203,6 +204,32 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
         }
     }
 
+    // --- les péages (croquis 244) ---
+    private val tourPeages = kotlinx.coroutines.sync.Mutex()
+    private var coutDonne: Pair<Long, List<work.igor.commun.voiture.Peage>>? = null
+    private var coutA = 0L
+
+    /** Le prix du chemin roulé, demandé à igor-geo quand il le faut ; puis le coût du trajet, donné au site pour l'autoradio. */
+    private suspend fun peages(c: Context) {
+        if (!tourPeages.tryLock()) return
+        try {
+            val t = maintenant()
+            val (suivi, d) = synchronized(this) { fin?.suiviPeages?.let { it to it.demande(t) } } ?: return
+            if (d != null) {
+                val r = runCatching { Site.client(c)?.geo() }.getOrNull()?.let { work.igor.commun.voiture.Peages.demande(it, d.points) }
+                synchronized(this) { suivi.recoit(d, r) }
+            }
+            val cout = synchronized(this) { fin?.cout } ?: return
+            if (t - coutA < (if (cout == coutDonne) COUT_MS else ESSAI_MS)) return
+            coutA = t
+            val porte = runCatching { Site.client(c)?.porte() }.getOrNull() ?: return
+            if (work.igor.commun.voiture.ClientDepenses(porte).donne(cout.first, cout.second)) coutDonne = cout
+        } finally { tourPeages.unlock() }
+    }
+
+    /** Une somme payée au badge, pour le trajet en cours. */
+    fun paye(p: work.igor.commun.voiture.PaiementAuBadge) = synchronized(this) { fin?.takeIf { it.enTrajet }?.suiviPeages?.paye(p.eur, p.a); Unit }
+
     // --- la station-service et la maison ---
     /** La voiture quittée : une station connue à 50 m ? (igor-geo `car_fuel`, 1 km autour). Sans réponse : rien. */
     private fun cherche(c: Context) {
@@ -237,6 +264,9 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
     const val REPARS = "work.igor.telephone.trajet.REPARS"
     const val REPRENDRE = "work.igor.telephone.trajet.REPRENDRE"
     private const val PRECISION_MAX_M = 50f
+    /** Le site garde le coût en cours 15 min ; un changement part au tour suivant. */
+    private const val COUT_MS = 10 * 60_000L
+    private const val ESSAI_MS = 9_000L
     private const val MAISON_MS = 30 * 60_000L
 }
 

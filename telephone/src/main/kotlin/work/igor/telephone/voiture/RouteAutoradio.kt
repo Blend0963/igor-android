@@ -89,6 +89,8 @@ interface HoteRoute {
     fun echeances(): List<EcheanceIgor>
     /** Le prix du litre du dernier plein du carnet, s'il est connu. */
     fun prixLitre(): Double?
+    /** Les péages du trajet en cours, comptés par le téléphone. */
+    fun peages(): List<work.igor.commun.voiture.Peage> = emptyList()
     /** Déposer le geste « reprendre » dans la file du carnet (la reprise du trajet). */
     fun reprendre()
     /** Un appel est en cours (rien n'est dit par-dessus). */
@@ -240,7 +242,7 @@ object RouteAutoradio {
             EntreeRoute(
                 maintenant = a, voiture = e, lien = lien, telephonePresent = hote.telephonePresent(), releve = releve, vitesseGpsKmh = vitesseGps, limiteHorsTrajet = limiteSeule,
                 voix = modeVoix(), wazeInstalle = r.wazeInstalle, maison = RepriseAutoradio.favoriMaison(maison), largeurPx = app.resources.displayMetrics.widthPixels,
-                relaisPermis = releve != null, prixLitre = hote.prixLitre(), moteur = r.moteur, reprise = pas, horsLigneDepuis = horsLigneDepuis,
+                relaisPermis = releve != null, prixLitre = hote.prixLitre(), peages = hote.peages(), moteur = r.moteur, reprise = pas, horsLigneDepuis = horsLigneDepuis,
                 echeances = hote.echeances(), stations = stations, consigneEnCours = consigne,
                 croquisCarrefours = Interrupteur.SansCroquisCarrefours !in r.allumes,
             ),

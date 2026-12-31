@@ -28,6 +28,7 @@ import work.igor.commun.explorer.PointGeo
 data class TrajetVu(
     val id: String, val debut: Long, val fin: Long, val km: Double?, val depart: String?, val arrivee: String?,
     val peagesEur: Double?, val peagesEstime: Boolean, val litres: Double?, val carburantEur: Double?, val eco: Double?, val trace: Boolean,
+    val peages: List<Peage> = emptyList(),
 ) {
     /** Péages + carburant, s'il y a au moins l'un des deux. */
     val totalEur: Double? get() = if (peagesEur == null && carburantEur == null) null else (peagesEur ?: 0.0) + (carburantEur ?: 0.0)
@@ -48,8 +49,15 @@ data class PartTelephone(
     val id: String, val debut: Long, val fin: Long, val distanceM: Double, val trace: List<PointGeo>,
     val depart: String? = null, val arrivee: String? = null,
     val peagesEur: Double? = null, val peagesEstime: Boolean? = null, val carburantEur: Double? = null,
+    /** Les péages un à un (croquis 244), estimés ou payés. */
+    val peages: List<Peage> = emptyList(),
+    /** Roulé sur voie rapide depuis le dernier prix reçu ([Peages.complete]). Ne part pas au site. */
+    val peagesADemander: Boolean = false,
 ) {
     companion object {
+        private const val PEAGES = ",\"peages\":["
+        /** Le même corps sans le détail des péages, pour un site d'avant la 0.138 ; null : il n'y en a pas. */
+        fun sansPeages(corps: String): String? = corps.indexOf(PEAGES).takeIf { it > 0 }?.let { corps.substring(0, it) + "}" }
         const val TRACE_MAX = 2_000
         const val DUREE_MAX_MS = 2 * 86_400_000L
         const val DISTANCE_MAX_M = 5_000_000.0
@@ -76,6 +84,17 @@ data class PartTelephone(
         montant(peagesEur)?.let { b.append(",\"peagesEur\":").append(nombre(it, 2)) }
         if (montant(peagesEur) != null) peagesEstime?.let { b.append(",\"peagesEstime\":").append(it) }
         montant(carburantEur)?.let { b.append(",\"carburantEur\":").append(nombre(it, 2)) }
+        val l = peages.filter { it.eur > 0 && it.eur <= 1000 && it.a >= 0 }.takeLast(50)
+        if (l.isNotEmpty()) {
+            b.append(PEAGES)
+            l.forEachIndexed { i, p ->
+                if (i > 0) b.append(',')
+                b.append("{\"eur\":").append(nombre(p.eur, 2)).append(",\"a\":").append(p.a)
+                lieu(p.nom)?.let { b.append(",\"nom\":").append(JsonPrimitive(it)) }
+                b.append('}')
+            }
+            b.append(']')
+        }
         return b.append('}').toString()
     }
 
@@ -132,6 +151,7 @@ object LecturesTrajets {
         return TrajetVu(
             id, debut, fin, pos("km"), x.texte("depart")?.take(60), x.texte("arrivee")?.take(60), pos("peagesEur"),
             x.bool("peagesEstime") == true, pos("litres"), pos("carburantEur"), x.reel("eco"), x.bool("trace") == true,
+            ClientDepenses.litPeages(x["peages"]),
         )
     }
 
@@ -158,7 +178,11 @@ class ClientTrajets(private val porte: Porte) {
     }
 
     /** Une part déjà mise en forme ([PartTelephone.json]), gardée dans la [FileTrajets]. */
-    suspend fun envoieCorps(corps: String): Envoi = envoi(porte.appel("POST", CHEMIN, corps.encodeToByteArray()))
+    suspend fun envoieCorps(corps: String): Envoi {
+        val r = porte.appel("POST", CHEMIN, corps.encodeToByteArray())
+        val court = if (r.status == 400 && motErreur(r.body) != "non réglé") PartTelephone.sansPeages(corps) else null
+        return envoi(if (court == null) r else porte.appel("POST", CHEMIN, court.encodeToByteArray()))
+    }
 
     suspend fun page(avant: Long? = null, n: Int = 20): PageTrajets {
         val q = (avant?.takeIf { it >= 0 }?.let { "avant=$it&" } ?: "") + "n=${n.coerceIn(1, 100)}"

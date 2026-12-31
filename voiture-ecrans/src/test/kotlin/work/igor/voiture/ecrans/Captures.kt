@@ -139,6 +139,25 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         val base = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE)
         return capture(object : PortesAutoradio by base { override val pleinPropose = kotlinx.coroutines.flow.MutableStateFlow<PleinVoiture?>(p) })
     }
+    // ── Les péages et le coût du trajet (croquis 244) ──
+    private fun peage(c: work.igor.commun.voiture.CartePeage, route: RouteVue = RouteVue()): Releve {
+        val base = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, route = route)
+        return capture(object : PortesAutoradio by base { override val peage = kotlinx.coroutines.flow.MutableStateFlow<work.igor.commun.voiture.CartePeage?>(c) })
+    }
+    @Test fun peageApproche() {
+        val r = peage(work.igor.commun.voiture.CartePeage.Approche("Péage de Val-Songe", 12.4, false, 1_980))
+        assertTrue("${r.textes}", r.textes.containsAll(listOf("Péage de Val-Songe", "dans 2 km", "12,40 €")))
+    }
+    @Test fun peageApprocheGuidee() { peage(work.igor.commun.voiture.CartePeage.Approche("Péage de Val-Songe", 12.4, true, 1_340), JeuRoute.route(JeuRoute.GUIDEE)) }
+    @Test fun peagePasse() {
+        val r = peage(work.igor.commun.voiture.CartePeage.Passe("Péage de Val-Songe", 12.4, true, 18.7))
+        assertTrue("${r.textes}", r.textes.containsAll(listOf("18,70 € de péages depuis le départ", "12,40 €")))
+    }
+    @Test fun coutTrajet() {
+        val c = work.igor.voiture.ecrans.route.CroisiereVue("trajet en cours", "", 212.0, 13.15, 84, "", emptyList(), null, 5.9, 7.8, 0, 18.7, 134, 1)
+        val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, route = RouteVue(croisiere = c)))
+        assertTrue("${r.textes}", r.textes.any { it.startsWith("Trajet en cours · 212 km · 2 h 14") } && r.textes.any { "31,85" in it } && r.textes.any { "18,70" in it })
+    }
     private val tilleuls = PleinVoiture("station des Tilleuls", "Gazole", 1.689, 84_512, 46.0)
     @Test fun pleinPropose() {
         val r = plein(tilleuls)

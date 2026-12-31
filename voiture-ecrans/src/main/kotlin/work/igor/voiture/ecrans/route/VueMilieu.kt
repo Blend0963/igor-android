@@ -32,7 +32,15 @@ data class CroisiereVue(
     val moyenne: Double?,
     val litres: Double,
     val accelerations: Int,
-)
+    /** Les péages passés depuis le départ (croquis 244), en euros. */
+    val peagesEur: Double = 0.0,
+    val dureeMin: Int = 0,
+    /** Le départ du trajet affiché. */
+    val debut: Long = 0,
+) {
+    /** Carburant et péages ; null : aucun prix connu. */
+    val total: Double? get() = if (eur == null && peagesEur <= 0) null else (eur ?: 0.0) + peagesEur
+}
 
 /** Ce que la vue moteur montre en plus de [VueMoteur] : le conseil de la conduite, la puissance et le couple estimés. */
 data class MoteurEnPlus(val conseil: Conseil? = null, val puissanceCh: Double? = null, val coupleNm: Double? = null)
@@ -50,7 +58,7 @@ object VueMilieuRegles {
             droite = if (t.paused) "en pause" else "parti à ${Textes.heure(t.startMs, zone)} · ${Textes.entier(minutes)} min",
             distanceKm = t.distanceKm, eur = prixLitre?.takeIf { it > 0 }?.let { it * t.fuelLitres }, eco = t.ecoScore,
             titreConso = milieu.titreConso(), courbe = milieu.courbeConso, maintenant = conso, moyenne = moyenne,
-            litres = t.fuelLitres, accelerations = t.harshAccelerations,
+            litres = t.fuelLitres, accelerations = t.harshAccelerations, dureeMin = minutes, debut = t.startMs,
         )
     }
 

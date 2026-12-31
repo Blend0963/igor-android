@@ -193,6 +193,8 @@ object Autoradio {
             connecte = { reglages.autoradio && appaire() && enceinte.allumee && Connection.status.value == LinkStatus.Connected },
             visible = { ecran != null && MessagesAutoradio.etape.value == null && RouteAutoradio.route.value.encartReprise == null })
     }
+    /** Le prix des péages et le coût du trajet (croquis 244). */
+    private val peages by lazy { PeagesAutoradio(portee) { kotlinx.coroutines.withContext(Dispatchers.IO) { porte()?.let { work.igor.commun.voiture.ClientDepenses(it).cout() } } } }
     /** Le plein proposé après un arrêt dans une station (croquis 242). */
     private val pleinArret by lazy {
         PleinAutoradio(
@@ -345,6 +347,7 @@ object Autoradio {
         runCatching { interphone.oublie() }
         runCatching { kmVivant.oublie() }
         runCatching { pleinArret.oublie() }
+        runCatching { peages.oublie() }
         // Un message en train d'être lu s'arrête : il venait du téléphone de l'ancien propriétaire.
         runCatching { MessagesAutoradio.arrete() }
         // L'appel, la musique et les messages du téléphone de l'ancien propriétaire.
@@ -453,6 +456,7 @@ object Autoradio {
         override val arrivee get() = continuer.carte
         override fun reponseArrivee(ici: Boolean) = continuer.reponse(ici)
         override val pleinPropose get() = pleinArret.carte
+        override val peage get() = peages.carte
         override fun reponsePlein(r: work.igor.voiture.ecrans.ReponsePlein) = pleinArret.reponse(r)
         override val appels: LigneIgor by lazy { LigneIgor(app, portee) }
     }
@@ -487,7 +491,8 @@ object Autoradio {
         override fun telephonePresent(): Boolean = _telephone.value?.present == true
         override fun proposeReprise(): Boolean = memoire.lit(CLE_REPRENDRE) != "0"
         override fun echeances(): List<EcheanceIgor> = Conversions.echeancesIgor(_carnet.value)
-        override fun prixLitre(): Double? = Conversions.prixLitre(_carnet.value)
+        override fun prixLitre(): Double? = Conversions.prixLitre(_carnet.value) ?: peages.cout?.prixLitre
+        override fun peages(): List<work.igor.commun.voiture.Peage> = this@Autoradio.peages.cout?.peages.orEmpty()
         override fun reprendre() { envoyeur.geste(Geste.Reprendre); envoieFile() }
         override fun appelEnCours(): Boolean = work.igor.telephone.voiture.appelEnCours(app, RemotePhone.state.value)
         override fun signale(texte: String) = Voiture.signale(texte)
@@ -530,6 +535,15 @@ object Autoradio {
         portee.launch { Voiture.etat.collect { majKm() } }
         pleinArret.reprend()
         portee.launch { while (true) { pleinArret.tic(Voiture.etat.value); delay(1_000) } }
+        portee.launch {
+            while (true) {
+                if (appaire()) RouteAutoradio.route.value.let { r ->
+                    val guidee = r.guidage.trame?.takeIf { r.guidage.etat == work.igor.voiture.guidage.EtatColonne.Guide }
+                    peages.tic(System.currentTimeMillis(), r.croisiere?.debut, guidee?.devant)
+                }
+                delay(1_000)
+            }
+        }
         portee.launch { House.me.collect { rafraichit() } }
         Connection.register(object : ConnectionListener {
             override fun onStatus(status: LinkStatus) {

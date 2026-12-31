@@ -103,6 +103,7 @@ fun HoteAutoradio(
     val trajets by portes.trajets.collectAsState()
     val arrivee by portes.arrivee.collectAsState()
     val pleinPropose by portes.pleinPropose.collectAsState()
+    val peage by portes.peage.collectAsState()
 
     var maintenant by remember { mutableLongStateOf(horloge()) }
     LaunchedEffect(Unit) {
@@ -156,6 +157,7 @@ fun HoteAutoradio(
     val auDepart = remember { etat.fenetresOuvertes() }
     val arriveeAuDepart = remember { arrivee != null }
     val pleinAuDepart = remember { pleinPropose != null }
+    val peageAuDepart = remember { peage != null }
     val leve: @Composable (Any) -> Modifier = { f -> fenetreQuiSeLeve(posee = reduits || auDepart.any { it === f }) }
     val horsLigne = route.horsLigne != null || lien != EtatLien.EnDirect
     val lanceurs = remember(reglages.lanceurs) { (reglages.lanceurs ?: BarreLanceurs.DEPART).visibles() }
@@ -256,6 +258,9 @@ fun HoteAutoradio(
                 }
             }
         }
+        // Le prix du péage (croquis 244) : sur l'écran Route seulement, jamais par-dessus une carte, une question ou la voix.
+        val passage = peage?.takeIf { barre && etat.onglet == Onglet.Route && arrivante == null && plein == null && message == null && route.encartReprise == null && !recouvert && etat.confirmation == null && etat.refus == null && etat.portails == null && etat.fenetresOuvertes().isEmpty() }
+        if (passage != null) Box(Modifier.fillMaxSize()) { CartePeagePasse(passage, fenetreQuiSeLeve(posee = reduits || peageAuDepart), guidee = enGuidage) }
         etat.confirmation?.takeIf { it.geste is GesteAutoradio.OuvrirPortail }?.let { c ->
             Voile("Annuler") { etat.annule() }
             Box(Modifier.fillMaxSize(), Alignment.Center) { work.igor.voiture.ecrans.portails.ConfirmePortail(c, onNon = { etat.annule() }) { etat.confirme(voiture, horloge())?.let(portes::geste) } }
