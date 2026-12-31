@@ -31,6 +31,8 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
     private val tensions = ArrayDeque<Pair<Long, Double>>()
     /** Les dernières valeurs lues, toutes mesures confondues. */
     private val valeurs = mutableMapOf<Int, Double>()
+    /** Et leur heure : une valeur ancienne ne prouve rien sur maintenant. */
+    private val luesA = mutableMapOf<Int, Long>()
     private val aRendre = ArrayDeque<Trajet>()
     private var gardeA: Long? = null
 
@@ -82,6 +84,7 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         if (courant != null && m.a - derniereMesureMs > PAUSE_MS) ferme(derniereMesureMs)
         derniereMesureMs = m.a
         valeurs[m.pid] = m.valeur
+        luesA[m.pid] = m.a
 
         if (m.pid == PidRegistry.ADAPTER_VOLTAGE) {
             tensions.addLast(m.a to m.valeur)
@@ -98,7 +101,7 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
             }
         }
         courant?.let { c ->
-            c.recoit(m.pid, m.valeur, m.a, valeurs)
+            c.recoit(m.pid, m.valeur, m.a, valeurs, luesA)
             if (m.pid == VITESSE) retientMeilleurs(c)
         }
         garde(m.a)
@@ -193,7 +196,7 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         /** La vitesse d'il y a une seconde ou plus, pour mesurer les accélérations sur une fenêtre stable. */
         private val fenetre = ArrayDeque<Pair<Long, Double>>()
 
-        fun recoit(pid: Int, valeur: Double, t: Long, valeurs: Map<Int, Double>) {
+        fun recoit(pid: Int, valeur: Double, t: Long, valeurs: Map<Int, Double>, luesA: Map<Int, Long>) {
             when (pid) {
                 VITESSE -> vitesse(valeur, t, valeurs)
                 REGIME -> {
@@ -207,7 +210,7 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
                     else if (valeur < SURREGIME_A_FROID - 300) enSurregimeAFroid = false
                 }
                 EAU -> eauMax = max(eauMax ?: valeur, valeur)
-                DEBIT_AIR -> debitAir(valeur, t, valeurs)
+                DEBIT_AIR -> debitAir(valeur, t, valeurs, injectionCoupee(t, valeurs, luesA))
             }
         }
 
@@ -273,17 +276,23 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
             }
         }
 
+        /** Pied levé, moteur entraîné par la voiture : le calculateur coupe l'injection. Seulement sur des mesures de l'instant. */
+        private fun injectionCoupee(t: Long, valeurs: Map<Int, Double>, luesA: Map<Int, Long>): Boolean {
+            fun frais(pid: Int) = valeurs[pid]?.takeIf { t - (luesA[pid] ?: return null) in 0..COUPURE_FRAIS_MS }
+            return (frais(CHARGE) ?: return false) <= COUPURE_CHARGE && (frais(REGIME) ?: return false) > COUPURE_REGIME && (frais(VITESSE) ?: return false) > COUPURE_KMH
+        }
+
         /**
          * Le gazole d'après le débit d'air : carburant = air / rapport air-carburant. La sonde lambda à large bande
          * donne le rapport quand elle n'est pas saturée (λ < 1,95) ; sinon il est estimé d'après la charge (très
          * pauvre au ralenti, environ 20:1 à pleine charge). À ±15 % près ; le carnet corrige d'après les pleins.
          */
-        private fun debitAir(grammesParSeconde: Double, t: Long, valeurs: Map<Int, Double>) {
+        private fun debitAir(grammesParSeconde: Double, t: Long, valeurs: Map<Int, Double>, coupee: Boolean) {
             val lambda = valeurs[PidRegistry.LAMBDA]
             val charge = valeurs[CHARGE] ?: 30.0
             val rapport = if (lambda != null && lambda in 0.7..1.95) STOECHIOMETRIE_GAZOLE * lambda
             else max(18.0, 75 - 0.55 * charge)
-            val carburant = if ((valeurs[REGIME] ?: 0.0) >= REGIME_TOURNANT) grammesParSeconde / rapport else 0.0
+            val carburant = if (!coupee && (valeurs[REGIME] ?: 0.0) >= REGIME_TOURNANT) grammesParSeconde / rapport else 0.0
             debitLh = carburant * 3600 / GAZOLE_G_PAR_L
             dernierDebitMs?.let { avant ->
                 val dt = (t - avant) / 1000.0
@@ -396,6 +405,12 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         const val SURREGIME_A_FROID = 2_500.0
         const val MOTEUR_FROID_C = 60.0
         private const val ARRET_KMH = 3.0
+
+        /** L'injection coupée (croquis 245) : charge nulle ou presque, au-dessus du ralenti, en roulant. */
+        const val COUPURE_CHARGE = 2.0
+        const val COUPURE_REGIME = 1_100.0
+        const val COUPURE_KMH = 15.0
+        private const val COUPURE_FRAIS_MS = 3_000L
 
         private const val STOECHIOMETRIE_GAZOLE = 14.5
         private const val GAZOLE_G_PAR_L = 832.0

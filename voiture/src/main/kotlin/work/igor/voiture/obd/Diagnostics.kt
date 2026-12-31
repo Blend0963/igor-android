@@ -50,7 +50,7 @@ object DtcParser {
 
     private val ERREURS = listOf("UNABLE", "ERROR", "BUFFER FULL", "STOPPED")
 
-    private fun messages(response: String): List<List<Int>> {
+    internal fun messages(response: String): List<List<Int>> {
         val messages = mutableListOf<MutableList<Int>>()
         response.uppercase().split('\r', '\n').map { it.trim() }.forEach { ligne ->
             val trame = RANG_DE_TRAME.find(ligne)

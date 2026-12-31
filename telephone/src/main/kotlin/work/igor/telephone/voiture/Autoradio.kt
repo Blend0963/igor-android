@@ -153,6 +153,8 @@ object Autoradio {
     private val reglages: Reglages get() = memoire.reglages
     /** La file est dans le stockage lisible avant le déverrouillage, comme les réglages : la lecture démarre avec l'autoradio. */
     private val file by lazy { FileEnvoi(File(app.createDeviceProtectedStorageContext().filesDir, "voiture-file"), HorlogeAndroid) }
+    /** Les relevés des trajets, à côté de la file et dans le même stockage. */
+    private val releves by lazy { RelevesAutoradio(File(app.createDeviceProtectedStorageContext().filesDir, "voiture-releves"), memoire, HorlogeAndroid) { porte() } }
     private val envoyeur by lazy { EnvoyeurIgor({ porte() }, file, { reglages.nomVoiture }, HorlogeAndroid) }
     private val gps by lazy { GpsUsb(app, memoire, Voiture.journal) }
     private val portail by lazy { PortailUsb(app, Voiture.journal) { gps.priseLibre() } }
@@ -262,9 +264,9 @@ object Autoradio {
         Voiture.porte = { porte() }
         Voiture.branchements = { _ ->
             Branchements(
-                moteur = FabriqueMoteur { liaison -> MoteurElm(liaison, Voiture.journal, memoire, reglages, HorlogeAndroid) },
+                moteur = FabriqueMoteur { liaison -> MoteurElm(liaison, Voiture.journal, memoire, reglages, HorlogeAndroid, releves.questions) },
                 trajets = TrajetsRegles(Trajets(SuiviTrajet(memoire, HorlogeAndroid), kmVivant)) { memoire.lit(CLE_TRAJETS) != "0" },
-                envoyeur = envoyeur,
+                envoyeur = envoyeur, releves = releves,
                 // Le portail d'abord : il dit au GPS quels appareils ne sont pas les siens.
                 gpsUsb = { actif -> if (reglages.autoradio) portail.demarre(); gps.suit(actif) },
             )
@@ -337,6 +339,13 @@ object Autoradio {
         Voiture.ordre(ordre)
     }
 
+    /** L'ordre `moment` du site : seulement montré ; son texte n'entre pas au journal. */
+    fun moment(o: DeviceOrder.Moment) {
+        Voiture.journal.note("Un moment noté")
+        // L'enregistreur peut être en train d'écrire : pas sur le fil principal.
+        portee.launch(Dispatchers.IO) { releves.moment(o.texte) }
+    }
+
     /**
      * L'appareil est oublié : le carnet gardé s'en va, et avec lui tout ce qui attendait de partir (la file d'envoi, le
      * trajet en cours gardé, le dernier trajet) : rien de cette voiture n'ira au site auquel l'appareil sera appairé
@@ -361,6 +370,7 @@ object Autoradio {
         runCatching { continuer.arrete(); enceinte.arrete(); tunnel.oublie() }
         runCatching { envoyeur.oublie() }
         runCatching { Voiture.oublieTrajets(app) }
+        runCatching { releves.oublie() }
         runCatching { Voiture.file(file.etat()) }
         _carnet.value = null
         _trajets.value = null
@@ -457,6 +467,8 @@ object Autoradio {
         override fun reponseArrivee(ici: Boolean) = continuer.reponse(ici)
         override val pleinPropose get() = pleinArret.carte
         override val peage get() = peages.carte
+        override val carteNotee get() = releves.carte
+        override fun noteeMontree(cle: String) = releves.montree(cle)
         override fun reponsePlein(r: work.igor.voiture.ecrans.ReponsePlein) = pleinArret.reponse(r)
         override val appels: LigneIgor by lazy { LigneIgor(app, portee) }
     }
@@ -544,6 +556,8 @@ object Autoradio {
                 delay(1_000)
             }
         }
+        // Sans lecture de la voiture, un moment noté doit s'effacer aussi.
+        portee.launch { while (true) { releves.tic(); delay(1_000) } }
         portee.launch { House.me.collect { rafraichit() } }
         Connection.register(object : ConnectionListener {
             override fun onStatus(status: LinkStatus) {
@@ -616,6 +630,7 @@ object Autoradio {
     /** Le carnet aux écrans, et ce qu'il porte pour le bandeau et les réglages (la météo, le véhicule). */
     private fun montreCarnet(c: Carnet, recu: Long) {
         dernierCarnet = c to recu
+        RouteAutoradio.carnet(c)
         runCatching { kmVivant.carnet(c.km, c.a) }
         dernierKm = runCatching { kmVivant.vu() }.getOrNull()
         _carnet.value = Conversions.carnet(c, recu, dernierKm)
@@ -790,7 +805,7 @@ object Autoradio {
             Suite.Arreter -> Voiture.arrete(app, parLUtilisateur = true)
             Suite.Effacer -> Voiture.effaceDefauts()
             Suite.Relire -> Voiture.relitDefauts()
-            Suite.Rescanner -> Voiture.rescanne()
+            Suite.Rescanner -> { releves.rescanne(); Voiture.rescanne() }
             Suite.Chercher -> avecPermissions(Permissions.recherche(Build.VERSION.SDK_INT), "La recherche Bluetooth n'est pas autorisée.") {
                 if (!recherche.disponible) Voiture.signale("Bluetooth indisponible sur cet appareil.")
                 else if (!recherche.allume) recherche.demandeAllumage()
@@ -839,6 +854,7 @@ object Autoradio {
             is Suite.Plein -> {
                 if (envoyeur.plein(s.litres, s.prixLitre, s.km) == null) Voiture.signale("La file d'envoi est pleine : le plein n'a pas été noté.")
                 else {
+                    RouteAutoradio.plein(s.km)
                     s.prixLitre?.let { p -> memoire.ecrit(CLE_DERNIER_PRIX, p.toString()); _reglages.update { it.copy(dernierPrixLitre = p) } }
                     envoieFile()
                 }

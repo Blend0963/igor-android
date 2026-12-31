@@ -21,7 +21,7 @@ import work.igor.theme.creux
 /** Le bleu des péages et le vert du carburant (croquis 244), les mêmes que sur le téléphone. */
 internal val BLEU_PEAGE = Color(0xFF6FB2E4)
 internal val VERT_CARBURANT = Color(0xFF7FC79A)
-private val FOND_PEAGE = degradeCss(160f, listOf(Color(0xF74A4947), Color(0xFA333332)))
+internal val FOND_PEAGE = degradeCss(160f, listOf(Color(0xF74A4947), Color(0xFA333332)))
 
 object ReglesPeage {
     /** Le même arrondi des distances que le guidage, sans fausse précision. */

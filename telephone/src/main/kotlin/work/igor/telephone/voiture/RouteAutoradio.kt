@@ -43,6 +43,8 @@ import work.igor.voiture.Memoire
 import work.igor.voiture.SourceGps
 import work.igor.voiture.conduite.Boite
 import work.igor.voiture.conduite.Consommation
+import work.igor.voiture.conduite.PleinFait
+import work.igor.voiture.envoi.Carnet
 import work.igor.voiture.conduite.RapportAppris
 import work.igor.voiture.ecrans.EtatLien
 import work.igor.voiture.ecrans.GesteAutoradio
@@ -157,6 +159,7 @@ object RouteAutoradio {
         hote = h
         val igor = IgorRoute(ReglagesIgor.lit(m.lit(CLE_IGOR)), MemoireIgor.lit(m.lit(CLE_IGOR_MEMOIRE)))
         pilote = PiloteRoute(igor, RapportAppris(m, manuels = m.lit(CLE_RAPPORTS)?.let(Boite::lit)), Consommation(m))
+        carnet?.let(::applique)
         lieux = lieuxProteges
         // Une ancienne copie dans le stockage lisible avant déverrouillage s'en va.
         runCatching { m.ecrit(CLE_RECENTS, null) }
@@ -187,6 +190,22 @@ object RouteAutoradio {
         }
     }
 
+    @Volatile private var carnet: Carnet? = null
+
+    /** Le carnet (reçu ou gardé) : la correction de la consommation, et les pleins notés ailleurs. */
+    fun carnet(c: Carnet) {
+        carnet = c
+        if (demarre) portee.launch { applique(c) }
+    }
+
+    private fun applique(c: Carnet) {
+        pilote.consommation.correction = c.correction ?: 1.0
+        pilote.consommation.pleinsDuCarnet(c.carburant?.pleins.orEmpty().map { it.date }, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+    }
+
+    /** Un plein vient d'être noté à l'autoradio. */
+    fun plein(km: Int) { if (demarre) portee.launch { pilote.consommation.plein(PleinFait(System.currentTimeMillis(), km.toDouble())) } }
+
     /** Un message d'Igor pour l'autoradio (`event: igor`). */
     fun igor(o: JsonObject) {
         if (!demarre) return
@@ -210,7 +229,7 @@ object RouteAutoradio {
             // La reprise voit aussi le trajet fermé au lancement (l'application tuée avec le contact pendant l'arrêt) :
             // elle ignore d'elle-même un trajet déjà vu.
             if (reprise.trajetFini(d)) hote.reprendre()
-            if (dernierFini != null) pilote.consommation.trajetFini(d)
+            pilote.consommation.trajetFini(d)
             dernierFini = d.id
         }
     }
@@ -354,7 +373,10 @@ object RouteAutoradio {
 
     /** L'appareil est oublié : les derniers lieux, la mémoire d'Igor et la reprise s'en vont. */
     fun oublie() {
+        carnet = null
         if (!demarre) return
+        // La correction venait des pleins de cette maison.
+        pilote.consommation.correction = 1.0
         pilote.recents = emptyList()
         runCatching { lieux.ecrit(CLE_RECENTS, null) }
         pilote.igorRoute.oublieMemoire()

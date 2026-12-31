@@ -23,7 +23,7 @@ import work.igor.voiture.Liaison
 /** La machine d'états de la lecture, sur la JVM : fausse liaison, faux moteur, temps simulé. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CollecteTest {
-    private class Banc(scope: TestScope, envoi: Boolean = true, trajets: Boolean = true, heureFigee: Boolean = false, val secours: FauxSecours? = null) {
+    private class Banc(scope: TestScope, envoi: Boolean = true, trajets: Boolean = true, heureFigee: Boolean = false, val secours: FauxSecours? = null, val releves: FauxReleves? = null) {
         /** Le temps passé endormi : l'horloge a avancé, pas les attentes. */
         var sommeil = 0L
         val temps = { scope.testScheduler.currentTime + sommeil }
@@ -42,8 +42,41 @@ class CollecteTest {
         var panneLiaison: String? = null
         var fabrique: suspend (Adaptateur) -> Liaison = { FausseLiaison(panneLiaison).also { liaisons += it } }
         val dits = ArrayList<String>()
-        val collecte = Collecte(reglages, { a, _ -> fabrique(a) }, { moteur }, suivi, envoyeur, horloge, journal, etat, { dits += it }, secours)
+        val collecte = Collecte(reglages, { a, _ -> fabrique(a) }, { moteur }, suivi, envoyeur, horloge, journal, etat, { dits += it }, secours, releves = releves)
         val liaison get() = etat.value.liaison
+    }
+
+    @Test fun `un code qui apparait entre au releve, puis avec sa trame figee, jamais ceux de la premiere lecture`() = runTest {
+        val b = Banc(this, releves = FauxReleves())
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(1_000)
+        assertEquals(emptyList<Any>(), b.releves!!.codes)
+        assertFalse(b.moteur.appels.any { it == "serie" })
+        b.moteur.codes = listOf(work.igor.voiture.CodeDefaut("P0000", "Code inventé"), work.igor.voiture.CodeDefaut("P0299", "Turbo"))
+        b.moteur.figee = mapOf("0C" to 2310.0)
+        advanceTimeBy(Collecte.DEFAUTS_MS + 1_000)
+        assertEquals(listOf("P0299" to 0, "P0299" to 1), b.releves.codes.map { it.code to it.figee.size })
+        assertTrue("serie" in b.moteur.appels)
+        advanceTimeBy(Collecte.DEFAUTS_MS)
+        assertEquals(1, b.moteur.appels.count { it.startsWith("figee") })
+        assertEquals(EtatLiaison.Lecture, b.liaison)
+    }
+
+    @Test fun `un releve fini part aussitot, sinon au rythme de l'envoi, et une panne n'arrete pas la lecture`() = runTest {
+        val r = FauxReleves()
+        val b = Banc(this, releves = r); r.temps = b.temps
+        backgroundScope.launch { b.collecte.tourne() }
+        advanceTimeBy(10_000)
+        assertEquals(1, r.envois.size)
+        assertTrue("${r.secondes}", r.secondes in 19..21)
+        r.fini = true; r.attente = 15_000
+        advanceTimeBy(1_000); assertEquals(2, r.envois.size)
+        advanceTimeBy(15_000); assertEquals(3, r.envois.size)
+        r.enPanne = true
+        b.moteur.codes = listOf(work.igor.voiture.CodeDefaut("P0299", "Turbo"))
+        advanceTimeBy(120_000)
+        assertEquals(EtatLiaison.Lecture, b.liaison)
+        assertEquals(1, b.liaisons.size)
     }
 
     @Test fun `it connects, finds the ECU, scans and reads`() = runTest {

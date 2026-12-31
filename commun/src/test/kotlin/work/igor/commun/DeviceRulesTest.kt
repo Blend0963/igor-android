@@ -43,6 +43,17 @@ class RolesEcransTest {
         assertEquals(DeviceOrder.OBD_VALUES, setOf("effacer", "relire"))
     }
 
+    @Test fun `un moment note, sur une ligne, borne, jamais vide`() {
+        fun texte(v: String?) = ((ordre("moment", v) as? Event.Order)?.order as? DeviceOrder.Moment)?.texte
+        assertEquals("vibre en accélérant", texte("vibre en accélérant"))
+        assertEquals("bruit à droite", texte("  bruit\\n\\t à \\u0007 droite "))
+        assertEquals(160, texte("a".repeat(400))!!.length)
+        assertEquals(160, texte("é😀".repeat(200))!!.let { it.codePointCount(0, it.length) })
+        for (v in listOf(null, "", "   ", "\\n\\n")) assertEquals(Event.Ignored(id), ordre("moment", v))
+        // Ce qui s'écrit dans un journal ne dit pas le texte noté.
+        assertFalse(DeviceOrder.Moment("vibre").label.contains("vibre"))
+    }
+
     @Test fun `the obd order is said in words`() {
         assertEquals("Effacer les défauts de la voiture", DeviceOrder.Obd("effacer").label)
         assertEquals("Relire les défauts de la voiture", DeviceOrder.Obd("relire").label)

@@ -2,6 +2,9 @@ package work.igor.voiture.conduite
 
 import work.igor.voiture.Memoire
 import work.igor.voiture.Trajet
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 /*
@@ -36,7 +39,7 @@ class Consommation(private val memoire: Memoire? = null, var correction: Double 
 
     init { memoire?.lit(CLE)?.let(::relit) }
 
-    private val k: Double get() = correction.takeIf { it.isFinite() && it > 0.3 && it < 3 } ?: 1.0
+    private val k: Double get() = correction.takeIf { it.isFinite() && it in CORRECTION } ?: 1.0
 
     /** L/100 en roulant (5 km/h et plus), L/h à l'arrêt ; null sans débit connu. */
     fun instant(enCours: Trajet?, vitesseKmh: Double?): ConsoInstant? {
@@ -48,6 +51,24 @@ class Consommation(private val memoire: Memoire? = null, var correction: Double 
 
     /** La moyenne du trajet, en L/100, après un kilomètre ; null avant. */
     fun moyenneTrajet(t: Trajet?): Double? = t?.litresPer100Km?.let { it * k }
+
+    /** Le trajet [t] tel qu'il se montre : ses litres corrigés. Le trajet envoyé à la maison reste brut, elle en apprend la correction. */
+    fun corrige(t: Trajet?): Trajet? = t?.copy(fuelLitres = t.fuelLitres * k, fuelRateLh = t.fuelRateLh?.times(k), fuelL100 = t.fuelL100?.times(k))
+
+    /** Le facteur appliqué à cet instant. */
+    val facteur: Double get() = k
+
+    /**
+     * Le carnet donne ses pleins, au jour près ([dates] : « 2026-12-28 ») : un jour plus récent que le dernier plein connu en
+     * est un nouveau. Compté à midi, ou maintenant si midi n'est pas passé.
+     */
+    fun pleinsDuCarnet(dates: List<String?>, maintenant: Long, zone: ZoneId) {
+        fun jour(a: Long) = Instant.ofEpochMilli(a).atZone(zone).toLocalDate()
+        val aujourdhui = jour(maintenant)
+        val j = dates.mapNotNull { d -> d?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }.filter { it <= aujourdhui }.maxOrNull() ?: return
+        if (dernierPlein.let { it != null && jour(it.a) >= j }) return
+        plein(PleinFait(minOf(maintenant, j.atTime(12, 0).atZone(zone).toInstant().toEpochMilli())))
+    }
 
     /** Un plein vient d'être fait (ou le carnet l'apprend en retard) : les trajets d'avant ne comptent plus. */
     fun plein(p: PleinFait) {
@@ -119,6 +140,8 @@ class Consommation(private val memoire: Memoire? = null, var correction: Double 
 
     companion object {
         const val CLE = "conduite.conso"
+        /** Les bornes du site ; au-delà, la correction ne vaut rien. */
+        val CORRECTION = 0.3..3.0
         const val VITESSE_MIN = 5.0
         /** Au lever de pied à basse vitesse, les L/100 s'envolent : bornés pour l'affichage. */
         const val L100_MAX = 99.9

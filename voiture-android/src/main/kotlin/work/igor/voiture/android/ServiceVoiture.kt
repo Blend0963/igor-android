@@ -83,6 +83,7 @@ class ServiceVoiture : Service() {
             moteurs = b.moteur, trajets = b.trajets, envoyeur = b.envoyeur,
             horloge = HorlogeAndroid, journal = Voiture.journal, etat = Voiture.etatVivant, dit = ::notifie,
             secours = RelanceBluetooth(applicationContext, Voiture.journal), gene = ::ancienneApplication,
+            releves = b.releves, disque = Dispatchers.IO,
         )
         Voiture.collecte = collecte
         runCatching { b.gpsUsb?.invoke(reglages.gpsUsb) }

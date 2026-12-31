@@ -83,6 +83,8 @@ class IgorApp : Application() {
         // Un enregistrement de la voix laissé par un processus tué en route : au démarrage, aucune écoute n'est en cours,
         // tout ce qui reste est effacé (rien n'est gardé).
         runCatching { ctx.cacheDir.listFiles { f -> f.name.startsWith("voix") && (f.name.endsWith(".wav") || f.name.endsWith(".m4a")) }?.forEach { it.delete() } }
+        // Le dossier garage prêté à une autre application (il peut contenir le numéro de série).
+        runCatching { work.igor.telephone.voiture.PartageDossier.menage(ctx.cacheDir) }
         // La voiture (plan 7) : de quoi lire l'OBD, suivre les trajets et envoyer à Igor, posé avant que le service démarre
         // (il peut renaître sans écran). Rien n'est ouvert ici.
         work.igor.telephone.voiture.Autoradio.branche(this)

@@ -2,4 +2,6 @@
 <!-- Les photos prises pour Igor, le temps de les lire (effacées aussitôt). -->
 <paths>
     <cache-path name="photos" path="photos/" />
+    <!-- Le dossier garage à partager (croquis 245) : le dernier export seulement. -->
+    <cache-path name="dossier" path="dossier-garage/" />
 </paths>

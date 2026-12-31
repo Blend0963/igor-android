@@ -86,18 +86,18 @@ class Elm327(private val liaison: Liaison, private val journal: Journal) {
         return ObdResponseParser.extractDataBytes(reponse, 0x00) != null
     }
 
-    /** Envoie [c] et rend la réponse (sans l'invite) ; `IOException` si rien ne vient dans [delaiMs] ou si la liaison est fermée. */
-    suspend fun commande(c: String, delaiMs: Long = DELAI_MS): String = verrou.withLock { brute(c, delaiMs) }
+    /** Envoie [c] et rend la réponse (sans l'invite) ; `IOException` si rien ne vient dans [delaiMs] ou si la liaison est fermée. [discrete] : la réponse n'entre jamais au journal. */
+    suspend fun commande(c: String, delaiMs: Long = DELAI_MS, discrete: Boolean = false): String = verrou.withLock { brute(c, delaiMs, discrete) }
 
     /** La tension de la batterie mesurée par l'adaptateur sur la prise OBD (AT RV) ; ne réveille aucun calculateur. */
     suspend fun tension(): Double? = PidParser.parse(PidRegistry.ADAPTER_VOLTAGE, commande("ATRV"))
 
-    private suspend fun brute(c: String, delaiMs: Long = DELAI_MS): String {
+    private suspend fun brute(c: String, delaiMs: Long = DELAI_MS, discrete: Boolean = false): String {
         val debut = System.nanoTime()
         fun ms() = (System.nanoTime() - debut) / 1_000_000
         try {
             val reponse = echange(c, delaiMs)
-            if (detaille) journal.note("→ $c  ← ${imprimable(reponse).take(80)}  (${ms()} ms)")
+            if (detaille && !discrete) journal.note("→ $c  ← ${imprimable(reponse).take(80)}  (${ms()} ms)")
             return reponse
         } catch (e: CancellationException) {
             throw e

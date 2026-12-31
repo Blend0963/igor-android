@@ -64,6 +64,17 @@ class PiloteRouteTest {
         assertEquals(0, bips(ModeVoix.ALERTES, 5))
     }
 
+    @Test fun `la correction des pleins vaut pour tous les litres montres`() {
+        fun tour(k: Double) = PiloteRoute(zone = Jeu.ZONE, consommation = work.igor.voiture.conduite.Consommation(correction = k)).tour(EntreeRoute(T, Jeu.LECTURE, prixLitre = 1.7)).vue
+        val brut = tour(1.0); val corrige = tour(0.75)
+        assertEquals(brut.croisiere!!.litres * 0.75, corrige.croisiere!!.litres, 1e-9)
+        assertEquals(brut.croisiere!!.eur!! * 0.75, corrige.croisiere!!.eur!!, 1e-9)
+        assertEquals(brut.moyenne!! * 0.75, corrige.moyenne!!, 1e-9)
+        assertEquals(corrige.moyenne!!, corrige.croisiere!!.moyenne!!, 1e-9)
+        val t = work.igor.voiture.ecrans.Regles.trajet(Jeu.LECTURE, null, Jeu.ZONE, corrige.correction)!!
+        assertEquals(corrige.croisiere!!.litres, t.litres!!, 1e-9)
+    }
+
     @Test fun `les itineraires du telephone vont au milieu, le choix part en geste`() {
         val p = PiloteRoute(zone = Jeu.ZONE)
         p.guidage(JeuRoute.ITINERAIRES, T, ModeVoix.TOUT)

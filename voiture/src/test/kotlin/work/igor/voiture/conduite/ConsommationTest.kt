@@ -93,6 +93,33 @@ class ConsommationTest {
         assertEquals(5.0, c.moyenneDepuisPlein(trajet(1, h, 2 * h, 60.0, 3.0, true))!!, 1e-9)
     }
 
+    @Test fun `le trajet corrige, litres, debit et moyenne`() {
+        val c = Consommation(correction = 0.75)
+        val t = c.corrige(trajet(1, 0, 1000, 10.0, 0.8, actif = true, debitLh = 4.0))!!
+        assertEquals(0.6, t.fuelLitres, 1e-9)
+        assertEquals(3.0, t.fuelRateLh!!, 1e-9)
+        assertEquals(6.0, t.litresPer100Km!!, 1e-9)
+        // Hors bornes : aucune correction
+        for (k in listOf(0.0, 0.29, 3.1, Double.NaN)) { c.correction = k; assertEquals(1.0, c.facteur, 0.0) }
+    }
+
+    @Test fun `un plein du carnet plus recent que le dernier connu, au jour pres`() {
+        val z = java.time.ZoneId.of("Europe/Paris")
+        fun a(jour: Int, h: Int) = java.time.LocalDateTime.of(2026, 12, jour, h, 0).atZone(z).toInstant().toEpochMilli()
+        val c = Consommation()
+        c.pleinsDuCarnet(listOf("2026-12-20", null, "abc", "2026-12-28", "2027-05-01"), a(29, 9), z)
+        assertEquals(PleinFait(a(28, 12)), c.dernierPlein)
+        // Noté ici le 30 à 8 h : le carnet, qui le donne au jour près, ne le déplace pas
+        c.plein(PleinFait(a(30, 8), 84_000.0))
+        c.pleinsDuCarnet(listOf("2026-12-30"), a(30, 18), z)
+        c.pleinsDuCarnet(listOf("2026-12-28"), a(30, 18), z)
+        c.pleinsDuCarnet(emptyList(), a(30, 18), z)
+        assertEquals(PleinFait(a(30, 8), 84_000.0), c.dernierPlein)
+        // Appris le matin même : jamais dans l'avenir
+        c.pleinsDuCarnet(listOf("2026-12-31"), a(31, 9), z)
+        assertEquals(PleinFait(a(31, 9)), c.dernierPlein)
+    }
+
     @Test fun `trop tot apres le plein rien`() {
         val c = Consommation()
         c.plein(PleinFait(0))

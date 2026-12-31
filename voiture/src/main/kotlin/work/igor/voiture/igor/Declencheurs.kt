@@ -110,14 +110,16 @@ class Declencheurs(memoire: MemoireIgor = MemoireIgor()) {
             val desc = c.description.ifBlank { DtcDescriptions.describe(c.code) }
             val grave = estGrave(c.code)
             s += MessageIgor(
-                cle = "defaut:${c.code}", urgence = Urgence.Alerte, sorte = SorteIgor.Alerte, forme = Forme.Alerte,
-                titre = coupe("Défaut moteur ${c.code} · " + if (grave) "arrêtez-vous dès que possible" else "vous pouvez continuer"),
+                cle = "defaut:${c.code}", urgence = Urgence.Alerte, sorte = SorteIgor.Alerte,
+                // Sans gravité connue : la carte du bas montre le code (croquis 245), Igor le dit et ne prend pas le milieu.
+                forme = if (grave) Forme.Alerte else Forme.Bulle,
+                titre = coupe("Défaut moteur ${c.code}" + if (grave) " · arrêtez-vous dès que possible" else ""),
                 lignes = listOf(
                     LigneIgor(PictoIgor.Moteur, Ton.Alerte, "${c.code} : $desc"),
                     LigneIgor(PictoIgor.Info, Ton.Neutre, if (grave) "Arrêtez-vous dès que possible, puis faites contrôler la voiture." else "À faire voir par un garage."),
                 ),
                 phrase = if (grave) "Attention, défaut moteur grave : ${Mots.minuscule(desc)}. Arrêtez-vous dès que possible."
-                else "Défaut moteur : ${Mots.minuscule(desc)}. Vous pouvez continuer ; à faire voir.",
+                else "Défaut moteur : ${Mots.minuscule(desc)}. À faire voir par un garage.",
                 actions = listOf(ActionIgor.JaiCompris), cree = e.maintenant, expire = e.maintenant + ALERTE_VIE_MS, grave = grave,
                 pied = "voyant moteur",
             )
