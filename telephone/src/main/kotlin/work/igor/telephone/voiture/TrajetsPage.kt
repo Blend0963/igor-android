@@ -104,6 +104,13 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
     LaunchedEffect(Unit) { PleinStation.lit(ctx.applicationContext) }
     var plein by remember { mutableStateOf(pleinDemande) }
     var message by remember { mutableStateOf<String?>(null) }
+    // La fiche de la station ouverte, et le plein noté ailleurs entre-temps : elle se ferme, sans ouvrir une saisie vide.
+    var station by remember { mutableStateOf(false) }
+    LaunchedEffect(plein, attendu?.id) {
+        if (!plein) station = false
+        else if (attendu != null) station = true
+        else if (station) { station = false; plein = false; message = "Ce plein est déjà noté, ou trop ancien" }
+    }
 
     suspend fun lis(avant: Long?) {
         appelCoeur(ctx) { c -> ClientTrajets(c.porte()).page(avant, 30) }.fold({ p ->
@@ -134,6 +141,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
             when {
                 // La voiture était à une station : le montant suffit. Sinon, la saisie complète.
                 plein && attendu != null -> FichePlein(attendu!!, ticket) { m -> plein = false; message = m }
+                plein && station -> Unit
                 plein -> SaisiePlein(onFini = { m -> plein = false; message = m })
                 fiche != null -> FicheTrajet(fiche!!, onEfface = { id ->
                     scope.launch {

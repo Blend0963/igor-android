@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.explorer.guidage.Carburant
 import work.igor.commun.explorer.guidage.StationService
 import work.igor.commun.voiture.ClientPompe
@@ -84,6 +85,8 @@ object PleinStation {
         vuA = t
         garde(c, PleinAttendu(PleinTelephone.nouvelId(), t, StationPlein(s.nom.ifBlank { s.marque }.take(40), s.prix[carburant(c).cle]), p?.km, p?.litres))
         montre(c)
+        // Payé juste avant que l'arrêt soit reconnu : la notification est peut-être encore là.
+        work.igor.telephone.actions.IgorNotificationListener.paiements(c)
     }
 
     /** Toutes les 2 min tant qu'un plein est attendu : noté sur l'autoradio, la notification s'en va. */
@@ -106,7 +109,7 @@ object PleinStation {
         if (attendu.value == null && lu || sbn.packageName == c.packageName) return
         val p = lit(c) ?: return
         val n = sbn.notification
-        if (p.montant != null || sbn.postTime < p.a - 60_000L || n.flags and Notification.FLAG_GROUP_SUMMARY != 0 || sbn.isOngoing) return
+        if (p.montant != null || sbn.postTime !in p.a - MontantPaye.AVANT_MS..p.a + MontantPaye.APRES_MS || n.flags and Notification.FLAG_GROUP_SUMMARY != 0 || sbn.isOngoing) return
         val x = n.extras
         val texte = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
         val eur = MontantPaye.lit(sbn.packageName, n.category, x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(), texte, p.station.prix, p.litresEstimes) ?: return
@@ -130,6 +133,8 @@ object PleinStation {
         if (!envoi.tryLock()) return "Envoi en cours"
         try {
             val porte = Site.client(c)?.porte() ?: return "Ce téléphone n'est pas appairé à Igor"
+            // Noté sur l'autoradio il y a un instant : une fois suffit.
+            if (ClientPompe(porte).lit()?.noteDepuis(System.currentTimeMillis() - p.a) == true) { retire(c); return "Ce plein est déjà noté" }
             return when (val e = runCatching { ClientTrajets(porte).plein(q) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; Envoi.Plustard("Igor hors ligne") }) {
                 Envoi.Fait -> { garde(c, null); montre(c, "Plein noté", resume(p), geste = false); null }
                 is Envoi.Refuse -> e.raison
@@ -190,7 +195,14 @@ class GestesPlein : BroadcastReceiver() {
             PleinStation.ACTION_MONTANT -> PleinStation.saisi(i)?.let { PleinStation.montant(app, id, it) } ?: PleinStation.montre(app, "Montant illisible, par exemple 77,70")
             PleinStation.ACTION_NOTER -> {
                 val attente = goAsync()
-                PleinStation.portee.launch { try { PleinStation.note(app, id)?.let { PleinStation.montre(app, it) } } finally { attente.finish() } }
+                PleinStation.portee.launch {
+                    // Android n'attend un bouton que 10 s ; le même identifiant repart au prochain appui.
+                    try {
+                        var fini = false; var refus: String? = null
+                        withTimeoutOrNull(8_000) { refus = PleinStation.note(app, id); fini = true }
+                        (if (fini) refus else "Igor hors ligne")?.let { PleinStation.montre(app, it) }
+                    } finally { attente.finish() }
+                }
             }
         }
     }

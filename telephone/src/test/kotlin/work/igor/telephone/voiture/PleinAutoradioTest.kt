@@ -44,6 +44,14 @@ class PleinAutoradioTest {
         return objet().also { it.reprend(); it.tic(etat(800.0, 400_000), 400_000); runCurrent() }
     }
 
+    @Test fun `note du telephone pendant les huit secondes, rien ne part`() = runTest {
+        val o = redemarre()
+        o.reponse(ReponsePlein.Noter); runCurrent()
+        pompe = pompe!!.copy(note = PleinNote(46.0, 77.7, 9_990_000))
+        advanceTimeBy(9_000); runCurrent()
+        assertTrue(notes.isEmpty()); assertNull(poche); assertNull(o.carte.value)
+    }
+
     @Test fun `propose puis note apres huit secondes`() = runTest {
         val o = redemarre()
         assertEquals(46.0, o.carte.value!!.litres, 0.0)

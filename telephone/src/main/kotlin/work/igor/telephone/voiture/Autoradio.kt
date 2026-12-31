@@ -196,7 +196,7 @@ object Autoradio {
     /** Le plein proposé après un arrêt dans une station (croquis 242). */
     private val pleinArret by lazy {
         PleinAutoradio(
-            ArretStation({ memoire.lit(CLE_ARRET) }, { memoire.ecrit(CLE_ARRET, it) }), portee,
+            ArretStation({ memoireLieux.lit(CLE_ARRET) }, { memoireLieux.ecrit(CLE_ARRET, it) }), portee,
             pompe = { porte()?.let { ClientPompe(it).lit() } },
             stations = { p -> RouteAutoradio.stationIci(p, _reglages.value.carburant) },
             carburant = { _reglages.value.carburant.nom }, km = { runCatching { kmVivant.vu().km?.toInt() }.getOrNull() }, possible = { reglages.autoradio && appaire() && _carnet.value?.plein == true },

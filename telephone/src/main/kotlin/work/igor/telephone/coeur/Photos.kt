@@ -58,6 +58,8 @@ object Photos {
         return Bitmap.createScaledBitmap(b, (b.width * f).toInt().coerceAtLeast(1), (b.height * f).toInt().coerceAtLeast(1), true).also { if (it !== b) b.recycle() }
     }
 
+    fun vide(ctx: Context) { File(ctx.cacheDir, "photos").listFiles()?.forEach { it.delete() } }
+
     /** Un fichier vide du cache où l'appareil photo écrit, et son adresse pour lui (FileProvider). */
     fun nouvellePhoto(ctx: Context): Pair<File, Uri> {
         val dossier = File(ctx.cacheDir, "photos").apply { mkdirs() }

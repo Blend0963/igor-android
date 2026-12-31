@@ -195,6 +195,12 @@ class IgorNotificationListener : NotificationListenerService() {
             if (instance?.get() != null || !Abilities.listenerGranted(ctx)) return
             runCatching { NotificationListenerService.requestRebind(component(ctx)) }
         }
+
+        /** Un plein vient d'être attendu : le paiement est peut-être déjà affiché. Rien n'est gardé que sa somme. */
+        fun paiements(ctx: Context) {
+            val l = instance?.get()?.takeIf { it.retient() } ?: return
+            runCatching { l.activeNotifications.orEmpty().sortedByDescending { it.postTime }.forEach { work.igor.telephone.voiture.PleinStation.notification(ctx.applicationContext, it) } }
+        }
     }
 }
 

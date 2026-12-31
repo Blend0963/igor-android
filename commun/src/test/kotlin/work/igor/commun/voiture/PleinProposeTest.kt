@@ -16,10 +16,13 @@ class PleinProposeTest {
             assertEquals(s, 77.7, lit("Banque", s))
         assertEquals(77.7, lit("Station des Tilleuls", "77,70 € avec Visa ••1234", paquet = "com.google.android.apps.walletnfcrel"))
         assertEquals(77.7, lit("Paiement", "77,70\u00a0€"))
+        assertEquals("un titre qui finit par un chiffre", 77.7, lit("Paiement Station 24", "77,70 €"))
+        assertEquals(77.7, lit("Banque", "Paiement validé : 77,70 €"))
+        assertNull("les courses d'après : trop pour ce qui a été brûlé", lit("Banque", "Paiement de 60,50 €", estime = 12.0))
     }
 
     @Test fun `tout ce qui n'est pas ce paiement est laissé`() {
-        for (s in listOf("Virement reçu de 77,70 €", "Paiement refusé 77,70 €", "Paiement de 77,70 €, solde 412,10 €", "Achat 12,00 € et 14,00 €", "Bonjour, 77,70 € merci", "Remboursement carte 77,70 €", "Carte : 1 277,70 €", "Achat 2,10 €", "Autorisation carte 77,70 €"))
+        for (s in listOf("Virement reçu de 77,70 €", "Paiement refusé 77,70 €", "Paiement de 77,70 €, solde 412,10 €", "Achat 12,00 € et 14,00 €", "Bonjour, 77,70 € merci", "Remboursement carte 77,70 €", "Carte : 1 277,70 €", "Achat 2,10 €", "Autorisation carte 77,70 €", "Paiement de 77,70 € échoué", "Paiement annulé 77,70 €", "Paiement de 77,70 € à confirmer", "Paiement de 77,70 € n'a pas abouti"))
             assertNull(s, lit("Banque", s))
         assertNull(lit("Léa", "Tu as payé 77,70 € ?", cat = "msg"))
     }
@@ -88,6 +91,18 @@ class PleinProposeTest {
         val a = arret()
         a.tic(true, 0.0, ici, 0); a.tic(false, 0.0, ici, 10_000); a.tic(false, 0.0, ici, 200_000)
         assertTrue(a.tic(true, 0.0, ici, 210_000) != null)
+    }
+
+    @Test fun `l'autoradio endormi avec le contact propose au réveil, sans avoir lu un régime à zéro`() {
+        val a = arret()
+        a.tic(true, 0.0, ici, 0); a.tic(null, null, ici, 5_000); a.tic(null, null, ici, 40_000)
+        assertTrue(a.tic(true, 0.0, ici, 300_000) != null)
+        // Endormi d'un coup : aucun relevé entre les deux.
+        val b = arret(); b.tic(true, 0.0, ici, 400_000)
+        assertTrue(b.tic(true, 0.0, ici, 900_000) != null)
+        // L'adaptateur muet quarante secondes au feu : rien.
+        val c = arret(); m = null; c.oublie(); c.tic(true, 0.0, ici, 1_000_000); c.tic(null, null, ici, 1_035_000)
+        assertNull(c.tic(true, 0.0, ici, 1_040_000))
     }
 
     @Test fun `la plus proche à cinquante mètres`() {

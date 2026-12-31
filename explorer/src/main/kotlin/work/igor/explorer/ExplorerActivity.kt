@@ -154,8 +154,8 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         val aPied by explorer.guidage.horsVoiture.collectAsState()
         val guide = guidage && !aPied
         val allume = socle != null || guide || aLaMain != null
-        // Croquis 144 : pendant tout guidage, la carte se montre par-dessus l'écran verrouillé (sans rallumer l'écran).
-        LaunchedEffect(guide) { montreSurVerrou(guide) }
+        // Croquis 144 : pendant tout guidage, la carte se montre par-dessus l'écran verrouillé (sans rallumer l'écran), pause comprise : elle revient seule en voiture.
+        LaunchedEffect(guidage) { montreSurVerrou(guidage) }
         // L'écran déporté à 60 Hz : la carte y tient 30 images par seconde.
         val deporte by explorer.deporte.collectAsState(false)
         LaunchedEffect(deporte) { window.attributes = window.attributes.apply { preferredRefreshRate = if (deporte) 60f else 0f } }

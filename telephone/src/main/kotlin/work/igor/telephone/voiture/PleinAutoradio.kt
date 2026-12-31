@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.explorer.PointGeo
 import work.igor.commun.voiture.ArretStation
 import work.igor.commun.voiture.PleinPropose
@@ -41,7 +42,7 @@ internal class PleinAutoradio(
     /** Un plein validé juste avant une coupure : il part maintenant. */
     fun reprend() { val g = lis(poche()); enPoche(null); if (g != null) note(g) }
 
-    fun oublie() { travail?.cancel(); envoi?.cancel(); enPoche(null); _carte.value = null }
+    fun oublie() { travail?.cancel(); envoi?.cancel(); enPoche(null); arret.oublie(); _carte.value = null }
 
     /** Chaque seconde. */
     fun tic(e: EtatVoiture, t: Long = System.currentTimeMillis()) {
@@ -89,7 +90,13 @@ internal class PleinAutoradio(
                 travail?.cancel()
                 _carte.value = p.copy(note = true)
                 enPoche(ecris(g))
-                envoi = portee.launch { delay(ANNULE_MS); enPoche(null); _carte.value = null; note(g) }
+                envoi = portee.launch {
+                    delay(ANNULE_MS)
+                    // Noté du téléphone entre-temps : une fois suffit. Sans réponse, la note part (le site écarte le doublon).
+                    val deja = withTimeoutOrNull(3_000) { pompe() }?.noteDepuis(CARTE_MS + 60_000L) == true
+                    enPoche(null); _carte.value = null
+                    if (!deja) note(g)
+                }
             }
         }
     }

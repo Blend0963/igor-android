@@ -78,7 +78,7 @@ internal fun FichePlein(p: PleinAttendu, ticket: Boolean, onFini: (String?) -> U
         if (!ok || f == null) { f?.delete(); return@rememberLauncherForActivityResult }
         enCours = true; dit = "Lecture du ticket"
         scope.launch {
-            val lu = try { TicketPhoto.lit(app, Uri.fromFile(f)) } finally { withContext(Dispatchers.IO) { f.delete() } }
+            val lu = try { TicketPhoto.lit(app, Uri.fromFile(f)) } finally { f.delete() }
             enCours = false
             val m = lu?.montant
             if (m == null) dit = "Montant illisible sur la photo"
@@ -91,6 +91,8 @@ internal fun FichePlein(p: PleinAttendu, ticket: Boolean, onFini: (String?) -> U
     fun prend() {
         runCatching { val (f, uri) = Photos.nouvellePhoto(ctx); photo = f.path; appareil.launch(uri) }.onFailure { dit = "Aucun appareil photo sur ce téléphone" }
     }
+    // Une photo restée d'une fiche quittée pendant la prise de vue.
+    LaunchedEffect(Unit) { if (photo == null) withContext(Dispatchers.IO) { Photos.vide(app) } }
     LaunchedEffect(p.id) { if (ticket && !ouvert) { ouvert = true; prend() } }
     val vu = p.copy(montant = PleinPropose.tape(montant), km = km.filter(Char::isDigit).toIntOrNull(), station = p.station.copy(prix = decimal(prix)?.takeIf { it in 0.3..4.0 }))
     VuePlein(

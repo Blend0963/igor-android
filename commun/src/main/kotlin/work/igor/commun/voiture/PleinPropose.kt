@@ -65,17 +65,25 @@ object MontantPaye {
     val PORTEFEUILLES = setOf("com.google.android.apps.walletnfcrel", "com.google.android.gms", "com.samsung.android.spay")
     private val SOMME = Regex("(?:(?:EUR|€)\\s?(\\d{1,3}(?:[.,]\\d{2})?)(?![\\d.,]*\\d))|(?:(?<![\\d.,\\s])|(?<=^)|(?<=\\D\\s))(\\d{1,3}(?:[.,]\\d{2})?)\\s?(?:€|EUR|euros?)", RegexOption.IGNORE_CASE)
     private val PAIEMENT = Regex("pay[ée]|paiement|achat|d[ée]bit|carte|transaction|purchase|paid|spent", RegexOption.IGNORE_CASE)
-    private val AUTRE = Regex("rembours|re[çc]u de|virement|vous a envoy|refus|solde|autorisation|pr[ée]autorisation|r[ée]serv|bloqu|promo|cr[ée]dit[ée]|offre", RegexOption.IGNORE_CASE)
+    private val AUTRE = Regex("rembours|re[çc]u de|virement|vous a envoy|refus|solde|autorisation|pr[ée]autorisation|r[ée]serv|bloqu|promo|cr[ée]dit[ée]|offre|[ée]chou|[ée]chec|annul|[àa] confirmer|confirmez|[àa] valider|validez|pas abouti|non abouti", RegexOption.IGNORE_CASE)
+    /** Un paiement plus tardif que cela n'est plus celui de la pompe. */
+    const val APRES_MS = 45 * 60_000L
+    /** L'arrêt est parfois reconnu quelques minutes après le paiement. */
+    const val AVANT_MS = 10 * 60_000L
+    private const val ECART_L = 10.0
     private val MESSAGES = setOf("msg", "email", "social", "call", "promo")
 
     fun lit(paquet: String, categorie: String?, titre: String, texte: String, prix: Double?, litresEstimes: Double?): Double? {
         if (categorie in MESSAGES) return null
-        val tout = "$titre\n$texte".take(600).replace(Regex("[\u00a0\u202f]"), " ")
+        val tout = "$titre\n|\n$texte".take(600).replace(Regex("[\u00a0\u202f]"), " ")
         if (AUTRE.containsMatchIn(tout)) return null
         if (paquet !in PORTEFEUILLES && !PAIEMENT.containsMatchIn(tout)) return null
         val sommes = SOMME.findAll(tout).mapNotNull { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }?.replace(',', '.')?.toDoubleOrNull() }.toSet()
         val eur = PleinPropose.montantValable(sommes.singleOrNull()) ?: return null
-        if (prix != null && (PleinPropose.litres(eur, prix) ?: 0.0) < PleinPropose.LITRES_MIN) return null
+        val l = PleinPropose.litres(eur, prix)
+        if (prix != null && (l ?: 0.0) < PleinPropose.LITRES_MIN) return null
+        // Bien plus que ce qui a été brûlé : c'est un autre achat.
+        if (l != null && litresEstimes != null && l > litresEstimes + ECART_L) return null
         return eur.takeIf { vraisemblable(it, prix, litresEstimes) }
     }
 
@@ -150,7 +158,7 @@ data class Pompe(val at: Long, val plein: Boolean, val km: Int?, val litres: Dou
             val m = o["montant"] as? JsonObject; val p = o["note"] as? JsonObject
             Pompe(
                 o.n("at")?.toLong() ?: return null, (o["plein"] as? JsonPrimitive)?.booleanOrNull == true,
-                o.n("km")?.takeIf { it in 0.0..999_999.0 }?.toInt(), o.n("litres")?.takeIf { it in 0.1..100.0 }, PleinPropose.montantValable(m?.n("eur")),
+                o.n("km")?.takeIf { it in 0.0..999_999.0 }?.toInt(), o.n("litres")?.takeIf { it in 0.0..100.0 }, PleinPropose.montantValable(m?.n("eur")),
                 p?.let { x -> x.n("litres")?.let { l -> PleinNote(l, x.n("eur"), x.n("a")?.toLong() ?: return@let null) } },
             )
         }.getOrNull()
@@ -183,13 +191,22 @@ class ArretStation(private val lit: () -> String?, private val garde: (String?) 
     private var tournait = false
     private var arreteA: Long? = null
     private var ecritA = 0L
+    /** La dernière fois que le moteur a été vu tournant. */
+    private var vuA: Long? = null
+
+    /** L'autoradio change de propriétaire. */
+    fun oublie() { arret = null; arreteA = null; vuA = null; tournait = false; garde(null) }
 
     /**
      * À chaque relevé : [moteur] null quand rien n'est lu (adaptateur coupé). Rend l'arrêt à examiner, une seule fois, au
-     * redémarrage du moteur : moins de 3 h, et plus de 90 s quand la durée est connue.
+     * redémarrage du moteur : moins de 3 h, et plus de 90 s quand la durée est connue. Beaucoup d'autoradios s'endorment avec le
+     * contact sans avoir lu un régime à zéro : un silence de 30 s vaut un moteur arrêté.
      */
     fun tic(moteur: Boolean?, vitesseKmh: Double?, ou: PointGeo?, t: Long): Arret? {
+        val vu = vuA
+        if (moteur != false && tournait && vu != null && t - vu > SILENCE_MS) { tournait = false; arreteA = vu }
         if (moteur == true) {
+            vuA = t
             val redemarre = !tournait
             tournait = true
             val depuis = arreteA; arreteA = null
@@ -216,6 +233,7 @@ class ArretStation(private val lit: () -> String?, private val garde: (String?) 
     companion object {
         const val ARRET_MS = 3 * 3_600_000L
         const val COURT_MS = 90_000L
+        const val SILENCE_MS = 30_000L
         internal fun lis(s: String?): Arret? = runCatching {
             val (a, b, t) = s!!.split(';')
             Arret(PointGeo(a.toDouble(), b.toDouble()), t.toLong()).takeIf { it.ou.lat in -90.0..90.0 && it.ou.lon in -180.0..180.0 }
