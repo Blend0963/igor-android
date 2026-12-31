@@ -81,10 +81,13 @@ data class PartTelephone(
         b.append(']')
         lieu(depart)?.let { b.append(",\"depart\":").append(JsonPrimitive(it)) }
         lieu(arrivee)?.let { b.append(",\"arrivee\":").append(JsonPrimitive(it)) }
-        montant(peagesEur)?.let { b.append(",\"peagesEur\":").append(nombre(it, 2)) }
-        if (montant(peagesEur) != null) peagesEstime?.let { b.append(",\"peagesEstime\":").append(it) }
+        // Une somme du badge sans gare n'est pas une estimation : le site la reçoit à part, et la place lui-même.
+        val seules = Peages.total(peages.filter { it.seul })
+        val estime = montant(peagesEur?.minus(seules))?.takeIf { seules == 0.0 || it >= 0.01 }
+        estime?.let { b.append(",\"peagesEur\":").append(nombre(it, 2)) }
+        if (estime != null) peagesEstime?.let { b.append(",\"peagesEstime\":").append(it) }
         montant(carburantEur)?.let { b.append(",\"carburantEur\":").append(nombre(it, 2)) }
-        val l = peages.filter { it.eur > 0 && it.eur <= 1000 && it.a >= 0 }.takeLast(50)
+        val l = peages.filter { !it.seul && it.eur > 0 && it.eur <= 1000 && it.a >= 0 }.takeLast(50)
         if (l.isNotEmpty()) {
             b.append(PEAGES)
             l.forEachIndexed { i, p ->
@@ -200,10 +203,10 @@ class ClientTrajets(private val porte: Porte) {
         return LecturesTrajets.detail(r.body) ?: throw SiteException(200, "La réponse du site est illisible.")
     }
 
-    /** true : effacé ; false : déjà parti. */
-    suspend fun efface(id: String): Boolean {
+    /** true : effacé ; false : déjà parti. [paiements] : ses péages payés aussi (effacé par la personne, pas remplacé). */
+    suspend fun efface(id: String, paiements: Boolean = false): Boolean {
         if (!ID.matches(id)) return false
-        val r = porte.appel("DELETE", "$CHEMIN/$id", null)
+        val r = porte.appel("DELETE", "$CHEMIN/$id" + if (paiements) "?paiements=1" else "", null)
         if (r.status == 404) return false
         if (r.status != 200) throw refus(r)
         return true

@@ -138,7 +138,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
                 plein -> SaisiePlein(onFini = { m -> plein = false; message = m })
                 fiche != null -> FicheTrajet(fiche!!, onEfface = { id ->
                     scope.launch {
-                        appelCoeur(ctx) { c -> ClientTrajets(c.porte()).efface(id) }.fold({
+                        appelCoeur(ctx) { c -> ClientTrajets(c.porte()).efface(id, paiements = true) }.fold({
                             trajets = trajets?.filterNot { it.id == id }; fiche = null; message = "Trajet effacé."
                         }, { message = it.enMots() })
                     }
@@ -159,6 +159,9 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
     }
 }
 
+/** Les comparaisons déjà demandées : rouvrir une fiche ne redemande pas l'itinéraire. */
+private val SANS_PEAGE = java.util.concurrent.ConcurrentHashMap<String, work.igor.commun.voiture.SansPeage>()
+
 @Composable
 private fun FicheTrajet(t: TrajetVu, onEfface: (String) -> Unit) {
     val ctx = LocalContext.current
@@ -167,7 +170,9 @@ private fun FicheTrajet(t: TrajetVu, onEfface: (String) -> Unit) {
     LaunchedEffect(t.id) { if (t.trace) detail = appelCoeur(ctx) { c -> ClientTrajets(c.porte()).detail(t.id) }.getOrNull() }
     val pts = detail?.points.orEmpty()
     var sans by remember(t.id) { mutableStateOf<work.igor.commun.voiture.SansPeage?>(null) }
-    LaunchedEffect(t.id, pts.size) { if (pts.size >= 2) sans = runCatching { work.igor.telephone.Site.client(ctx)?.geo() }.getOrNull()?.let { DepensesRoute.sansPeage(it, t, pts) } }
+    LaunchedEffect(t.id, pts.size) {
+        if (pts.size >= 2) sans = SANS_PEAGE[t.id] ?: runCatching { work.igor.telephone.Site.client(ctx)?.geo() }.getOrNull()?.let { DepensesRoute.sansPeage(it, t, pts) }?.also { SANS_PEAGE[t.id] = it }
+    }
     Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
         DetailDepenses(t, sans, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
         Spacer(Modifier.height(14.dp))

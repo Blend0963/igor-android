@@ -91,7 +91,7 @@ class PartGuidee(
             arrivee = destination?.trim()?.takeIf { arrive && it.isNotEmpty() },
             peagesEur = peages, peagesEstime = peages?.let { this.peages.isEmpty() || this.peages.any { p -> !p.paye } },
             // Un total sans détail (une part d'avant, ou un itinéraire sans gares) reste un total.
-            peages = this.peages.takeIf { peages == null || Math.abs(Peages.total(it) - peages) < 0.01 }.orEmpty(), peagesADemander = suivi.reste,
+            peages = this.peages.takeIf { peages == null || Math.abs(Peages.total(it) - peages) < 0.01 }.orEmpty(), peagesADemander = suivi.reste || a?.peagesADemander == true,
         )
     }
 

@@ -142,8 +142,12 @@ object MusiqueAccueil {
     private fun avance() {
         barre?.cancel(); fin?.cancel()
         val m = _etat.value.musique ?: return
-        if (m.joue) { if (m.dureeS != null && allume()) barre = portee.launch { while (true) { delay(BARRE_MS); if (!pose()) return@launch; bat(); redessine() } } }
-        else if (m.pauseA > 0) fin = portee.launch { delay((m.pauseA + ReglesMusiqueWidget.PAUSE_MS - System.currentTimeMillis()).coerceAtLeast(0) + 500); bat(); redessine() }
+        if (m.joue) { if (m.dureeS != null && allume()) barre = portee.launch { while (true) { delay(BARRE_MS); if (!pose()) return@launch; bat(); portee.launch { redessine() } } } }
+        else if (m.pauseA > 0) {
+            // À part : un dessin rappelle [prepare], qui relance ces attentes et arrêterait le dessin lui-même.
+            val reste = m.pauseA + ReglesMusiqueWidget.PAUSE_MS - System.currentTimeMillis()
+            if (reste > 0) fin = portee.launch { delay(reste + 500); bat(); portee.launch { redessine() } }
+        }
     }
 
     private fun bat() { _pouls.value = System.currentTimeMillis() }
@@ -270,7 +274,7 @@ object MusiqueAccueil {
         // Le widget Igor : seulement si sa carte est là, ou vient de s'en aller.
         val m = ReglesMusiqueWidget.dansIgor(_etat.value.musique, System.currentTimeMillis())
         val vu = m?.let { listOf(it.titre, it.joue, it.lieu, _images.value.containsKey(it.pochette), _pouls.value / BARRE_MS) }
-        if (vu != dansIgor && poses(VivantReceiver::class.java)) { dansIgor = vu; runCatching { VivantWidget().updateAll(app) } }
+        if (vu != dansIgor && poses(VivantReceiver::class.java)) runCatching { VivantWidget().updateAll(app); dansIgor = vu }
     }
 
     // ── Les gestes ──

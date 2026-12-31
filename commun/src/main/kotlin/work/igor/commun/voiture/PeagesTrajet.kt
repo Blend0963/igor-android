@@ -26,8 +26,8 @@ import work.igor.commun.explorer.guidage.Geodesie
  * place de l'estimation. Pur et essayé sans Android, sauf [ClientDepenses].
  */
 
-/** Un péage passé ; [paye] : la somme lue au badge, sinon une estimation. */
-data class Peage(val nom: String?, val eur: Double, val a: Long, val paye: Boolean = false)
+/** Un péage passé ; [paye] : la somme lue au badge, sinon une estimation ; [seul] : une somme du badge, sans gare connue. */
+data class Peage(val nom: String?, val eur: Double, val a: Long, val paye: Boolean = false, val seul: Boolean = false)
 
 object Peages {
     const val PRES_M = 400.0
@@ -75,7 +75,14 @@ object Peages {
     /** Une somme payée prend la place de l'estimation de sa gare (comme le site) ; aucune gare : elle s'ajoute. */
     fun avecPaiement(l: List<Peage>, eur: Double, a: Long): List<Peage> {
         val g = l.filter { !it.paye && a - it.a in -5 * 60_000L..45 * 60_000L && Math.abs(it.eur - eur) <= maxOf(1.0, it.eur * 0.4) }.minByOrNull { Math.abs(a - it.a) }
-        return (if (g == null) l + Peage(null, eur, a, true) else l.map { if (it === g) it.copy(eur = eur, paye = true) else it }).sortedBy { it.a }
+        return (if (g == null) l + Peage(null, eur, a, true, seul = true) else l.map { if (it === g) it.copy(eur = eur, paye = true) else it }).sortedBy { it.a }
+    }
+
+    /** Les sommes déjà payées ([payes]) rendues à leurs gares ; celle d'une gare nommée qui n'y est plus garde son nom. */
+    internal fun reunit(l: List<Peage>, payes: List<Peage>): List<Peage> = payes.fold(l) { r, p ->
+        if (p in r) return@fold r
+        val n = avecPaiement(r, p.eur, p.a)
+        if (n.size > r.size) (r + p).sortedBy { it.a } else n
     }
 
     /** La fin d'un trajet : les péages du chemin entier, sans perdre l'heure ni le paiement de ceux déjà connus. */
@@ -84,7 +91,12 @@ object Peages {
         val cum = DoubleArray(p.trace.size); for (i in 1 until cum.size) cum[i] = cum[i - 1] + Geodesie.distance(p.trace[i - 1], p.trace[i])
         val places = place(r.gares, p.trace, cum.map { p.debut + ((p.fin - p.debut) * (if (cum.last() > 0) it / cum.last() else 0.0)).toLong() })
         val connus = p.peages.toMutableList()
-        val l = places.map { n -> connus.filter { it.nom == n.nom || it.nom == null }.minByOrNull { Math.abs(it.a - n.a) }?.also { connus -= it }?.let { it.copy(nom = n.nom ?: it.nom) } ?: n } + connus.filter { it.paye }
+        var l = places.map { n -> connus.filter { !it.seul && it.nom == n.nom }.minByOrNull { Math.abs(it.a - n.a) }?.also { connus -= it } ?: n }
+        // L'heure d'ici est approchée (les arrêts n'y sont pas) : une somme payée se reconnaît à son prix.
+        for (x in connus.filter { it.paye }) {
+            val g = l.filter { !it.paye && Math.abs(it.eur - x.eur) <= maxOf(1.0, it.eur * 0.4) }.minByOrNull { Math.abs(it.eur - x.eur) }
+            l = if (g == null) l + x else l.map { if (it === g) it.copy(eur = x.eur, paye = true) else it }
+        }
         if (total(l) <= total(p.peages)) return p
         return p.copy(peages = l.sortedBy { it.a }, peagesEur = total(l), peagesEstime = l.any { !it.paye })
     }
@@ -103,11 +115,23 @@ object Peages {
     }
 
     /** igor-geo, pour un chemin ; null : hors ligne, sans clé, site d'avant, ou chemin que HERE ne retrouve pas. */
-    suspend fun demande(geo: Geo, points: List<PointGeo>): Reponse? = try {
-        lit(geo.appel("toll_trace", buildJsonObject {
-            putJsonArray("points") { for (p in echantillon(points)) addJsonArray { add(p.lat); add(p.lon) } }
+    suspend fun demande(geo: Geo, points: List<PointGeo>, finie: Boolean = false): Reponse? = try {
+        val l = sansLesBouts(points, finie)
+        if (l.size < 2) null else lit(geo.appel("toll_trace", buildJsonObject {
+            putJsonArray("points") { for (p in echantillon(l)) addJsonArray { add(p.lat); add(p.lon) } }
         }))
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+
+    /** D'où part et où finit la voiture ne regarde pas le calculateur : le premier kilomètre reste ici, et la fin d'un trajet fini. */
+    internal fun sansLesBouts(l: List<PointGeo>, finie: Boolean): List<PointGeo> {
+        val a = l.firstOrNull() ?: return l; val b = l.last()
+        val i = l.indexOfFirst { Geodesie.distance(a, it) >= DEPART_M }; if (i < 0) return emptyList()
+        val j = if (finie) l.indexOfLast { Geodesie.distance(b, it) >= ARRIVEE_M } else l.lastIndex
+        return if (j > i) l.subList(i, j + 1).toList() else emptyList()
+    }
+
+    private const val DEPART_M = 1_000.0
+    private const val ARRIVEE_M = 500.0
 
     private fun echantillon(l: List<PointGeo>): List<PointGeo> =
         if (l.size <= POINTS_MAX) l else List(POINTS_MAX) { i -> l[((l.size - 1).toLong() * i / (POINTS_MAX - 1)).toInt()] }
@@ -172,9 +196,8 @@ class SuiviPeages {
         val places = Peages.place(r.gares, d.points, d.heures)
         // Une gare que HERE place loin du chemin : ce qui est déjà connu vaut mieux, si le total est le bon.
         val estimes = if (Math.abs(Peages.total(places) - r.eur) > 0.01 && Math.abs(Peages.total(avant) - r.eur) <= 0.01) avant else places
-        var l = estimes
-        for (p in avant.filter { it.paye && it !in estimes }) l = Peages.avecPaiement(l, p.eur, p.a)
-        l = l + apres
+        // Les sommes payées d'avant, et celles arrivées pendant la demande, retrouvent leur gare.
+        val l = Peages.reunit((estimes + apres.filter { !it.paye }).sortedBy { it.a }, peages.filter { it.paye })
         // Rien de neuf : le ralentissement était la bretelle, la gare est peut-être plus loin. Un seul rappel.
         if (barriere && !rappel && Peages.total(l) <= Peages.total(peages)) { rappel = true; viteDepuisDemande = true; lentA = distance + RAPPEL_M } else rappel = false
         if (l == peages) return false
@@ -185,7 +208,10 @@ class SuiviPeages {
     /** Une gare de l'itinéraire guidé, passée à l'instant ; déjà connue : ignorée. */
     fun gare(g: GarePeage, t: Long) {
         val nom = g.nom.trim().ifEmpty { null }
-        if (g.eur > 0 && peages.none { Math.abs(it.a - t) < 10 * 60_000L && it.nom == nom && Math.abs(it.eur - g.eur) < 1.0 }) peages = (peages + Peage(nom, g.eur, t)).sortedBy { it.a }
+        val (seuls, vus) = peages.partition { it.seul }
+        if (g.eur <= 0 || vus.any { Math.abs(it.a - t) < 10 * 60_000L && it.nom == nom && Math.abs(it.eur - g.eur) < 1.0 }) return
+        // Le badge a pu annoncer la somme juste avant.
+        peages = Peages.reunit((vus + Peage(nom, g.eur, t)).sortedBy { it.a }, seuls)
     }
 
     fun paye(eur: Double, a: Long) { peages = Peages.avecPaiement(peages, eur, a) }
@@ -210,14 +236,15 @@ class SuiviPeages {
  */
 object PaiementPeage {
     private val PAQUETS = setOf("com.sii.asf")
-    private val BADGE = Regex("ulys|bip\\s?(&|and|et)\\s?go|fulli|t[ée]l[ée]p[ée]age", RegexOption.IGNORE_CASE)
-    private val AUTRE = Regex("factur|pr[ée]l[èe]v|relev[ée]|[ée]ch[ée]ance|mensu|total|cumul|solde|abonnement|offre|promo|rembours|avoir|parking|stationnement|recharge|refus|[ée]chou|impay|r[ée]gulari|p[ée]nalit|[ée]conomi|gagn", RegexOption.IGNORE_CASE)
+    private val BADGE = Regex("\\bulys\\b|bip\\s?(&|and|et)\\s?go|fulli|t[ée]l[ée]p[ée]age", RegexOption.IGNORE_CASE)
+    private val AUTRE = Regex("factur|pr[ée]l[èe]v|relev[ée]|[ée]ch[ée]ance|mensu|(?:par|/)\\s?mois|total|cumul|solde|abonnement|offre|promo|rembours|avoir|parking|stationnement|recharge|refus|[ée]chou|impay|r[ée]gulari|p[ée]nalit|[ée]conomi|gagn", RegexOption.IGNORE_CASE)
+    private val PASSAGE = Regex("p[ée]age|passage|passé|gare|barri[èe]re|autoroute|trajet|pay[ée]|d[ée]bit|transaction", RegexOption.IGNORE_CASE)
     private val SOMME = Regex("(?<![\\d.,])(\\d{1,3}[.,]\\d{2}|\\d{1,3})\\s?(?:€|EUR\\b|euros?\\b)", RegexOption.IGNORE_CASE)
 
     fun lit(paquet: String, application: String, titre: String, texte: String): Double? {
         if (paquet !in PAQUETS && !BADGE.containsMatchIn(application)) return null
         val tout = "$titre\n$texte".take(600).replace(Regex("[\u00a0\u202f]"), " ")
-        if (AUTRE.containsMatchIn(tout)) return null
+        if (AUTRE.containsMatchIn(tout) || !PASSAGE.containsMatchIn(tout)) return null
         val sommes = SOMME.findAll(tout).mapNotNull { it.groupValues[1].replace(',', '.').toDoubleOrNull() }.toSet()
         return sommes.singleOrNull()?.takeIf { it in 0.2..200.0 }
     }
@@ -226,6 +253,15 @@ object PaiementPeage {
 /** Un péage payé, à donner au site ; [id] : le même à chaque envoi. */
 data class PaiementAuBadge(val id: String, val eur: Double, val a: Long) {
     fun json(): String = "{\"v\":1,\"id\":\"$id\",\"eur\":${"%.2f".format(Locale.ROOT, eur)},\"a\":$a}"
+}
+
+/** Quand redemander après un refus : 30 s, 1, 2, 4… 10 min ; une heure quand le site ne connaît pas la demande (404). */
+class Reessai {
+    private var n = 0
+    private var des = Long.MIN_VALUE
+    fun prete(t: Long): Boolean = t >= des
+    fun reussi() { n = 0; des = Long.MIN_VALUE }
+    fun echec(t: Long, status: Int?) { des = t + if (status == 404) 3_600_000L else minOf(30_000L shl minOf(n++, 5), 600_000L) }
 }
 
 data class MoisDepenses(val mois: String, val peagesEur: Double, val carburantEur: Double) { val total: Double get() = peagesEur + carburantEur }
@@ -258,11 +294,11 @@ class ClientDepenses(private val porte: Porte) {
         }.getOrNull()
     }
 
-    /** Les péages du trajet en cours, pour l'autoradio (le téléphone seulement). */
-    suspend fun donne(debut: Long, l: List<Peage>): Boolean = demande("POST", "cout", buildJsonObject {
+    /** Les péages du trajet en cours, pour l'autoradio (le téléphone seulement) ; la réponse du site, null sans réseau. */
+    suspend fun donne(debut: Long, l: List<Peage>): Int? = demande("POST", "cout", buildJsonObject {
         put("v", 1); put("debut", debut)
         put("peages", buildJsonArray { for (p in l.takeLast(50)) add(buildJsonObject { put("eur", p.eur); put("a", p.a); p.nom?.let { put("nom", it.take(60)) }; put("paye", p.paye) }) })
-    }.toString())?.status == 200
+    }.toString())?.status
 
     /** Vrai : reçu, ou refusé pour de bon ; faux : à renvoyer plus tard. */
     suspend fun paye(p: PaiementAuBadge): Boolean = demande("POST", "peages", p.json())?.let { it.status == 200 || it.status == 400 } == true

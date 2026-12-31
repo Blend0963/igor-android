@@ -95,6 +95,8 @@ object TrajetsTelephone {
         if (!telephone(ctx)) return
         portee.launch {
             val part = nomme(ctx, peages(ctx, part))
+            // L'appareil a pu être oublié pendant l'attente du prix : plus rien à ranger.
+            if (runCatching { Store(ctx).saved }.getOrNull() == null) return@launch
             val gardee = verrou.withLock { file(ctx).ajoute(part, remplace) }
             if (gardee) notifie(ctx, part, question = false, n = n)
             else runCatching { NotificationManagerCompat.from(ctx).cancel(Notices.TRAJET_ID) }
@@ -107,7 +109,7 @@ object TrajetsTelephone {
     private suspend fun peages(ctx: Context, part: PartTelephone): PartTelephone {
         if (!part.peagesADemander) return part
         val geo = runCatching { Site.client(ctx)?.geo() }.getOrNull() ?: return part
-        return work.igor.commun.voiture.Peages.complete(part, withTimeoutOrNull(PEAGES_MS) { work.igor.commun.voiture.Peages.demande(geo, part.trace) })
+        return work.igor.commun.voiture.Peages.complete(part, withTimeoutOrNull(PEAGES_MS) { work.igor.commun.voiture.Peages.demande(geo, part.trace, finie = true) })
     }
 
     fun retireReprise(ctx: Context) { runCatching { NotificationManagerCompat.from(ctx).cancel(Notices.TRAJET_REPRISE_ID) } }

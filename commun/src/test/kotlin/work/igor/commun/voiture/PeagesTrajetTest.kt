@@ -67,6 +67,50 @@ class PeagesTrajetTest {
         assertEquals(listOf(Peage("Belle-Rive", 6.3, T0 + 600_000, true)), s.peages)
     }
 
+    private fun roulant() = SuiviPeages().also { s -> for (i in 0..60) s.position(PointGeo(45.0 + i * 0.008, 2.0), 30.0, 890.0, T0 + i * 30_000L) }
+    private val gare = GarePeage(12.4, PointGeo(45.47, 2.0), "Val-Songe")
+
+    @Test fun `paye pendant que la reponse est en route, un seul peage`() {
+        val s = roulant(); val d = s.demande(T0 + 1_800_000)!!
+        s.paye(12.4, T0 + 1_860_000)
+        s.recoit(d, Peages.Reponse(12.4, listOf(gare)))
+        assertEquals("Val-Songe", s.peages.single().nom); assertTrue(s.peages.single().paye)
+        // La gare de l'itinéraire, dite après le paiement.
+        val g = SuiviPeages(); g.paye(12.4, T0 + 5_000); g.gare(gare, T0)
+        assertEquals(listOf(Peage("Val-Songe", 12.4, T0, true)), g.peages)
+    }
+
+    @Test fun `une somme sans gare ne part pas dans l estimation, le site la place lui-meme`() {
+        val p = PartGuidee(null); p.position(PointGeo(45.0, 2.0), T0); roule(p, 45.0, T0, 10.0, 80.0)
+        p.suivi.paye(12.4, T0 + 60_000)
+        val x = p.termine(T0 + 450_000, false)!!
+        assertEquals(12.4, x.peagesEur!!, 0.0)
+        assertFalse(x.json()!!, "peages" in x.json()!!)
+        val y = x.copy(peagesEur = 18.7, peages = x.peages + Peage("Belle-Rive", 6.3, T0, true)).json()!!
+        assertTrue(y, "\"peagesEur\":6.3," in y && "12.4" !in y)
+    }
+
+    @Test fun `la fin du trajet donne la somme a la bonne gare, et un trajet repris redemande son peage`() {
+        val part = PartTelephone("00000000-0000-4000-8000-000000000001", T0, T0 + 3_600_000, 111_000.0, listOf(PointGeo(45.0, 2.0), PointGeo(45.5, 2.0), PointGeo(46.0, 2.0)), peagesEur = 12.4, peages = listOf(Peage(null, 12.4, T0 + 3_000_000, true, seul = true)), peagesADemander = true)
+        val c = Peages.complete(part, Peages.Reponse(18.5, listOf(GarePeage(6.1, PointGeo(45.2, 2.0), "Belle-Rive"), GarePeage(12.4, PointGeo(45.95, 2.0), "Val-Songe"))))
+        assertEquals(listOf("Belle-Rive" to false, "Val-Songe" to true), c.peages.map { it.nom to it.paye }); assertEquals(18.5, c.peagesEur!!, 0.001)
+        val p = PartGuidee(null); p.reprend(part); p.position(PointGeo(46.0, 2.0), T0 + 3_700_000); roule(p, 46.0, T0 + 3_700_000, 3.0, 45.0)
+        assertTrue(p.termine(T0 + 4_000_000, false)!!.peagesADemander)
+    }
+
+    @Test fun `le premier kilometre et la fin du trajet ne partent pas`() {
+        val l = List(101) { PointGeo(45.0 + it * 0.001, 2.0) }
+        val route = Peages.sansLesBouts(l, finie = false); val tout = Peages.sansLesBouts(l, finie = true)
+        assertTrue(route.first().lat >= 45.0089); assertEquals(l.last(), route.last()); assertTrue(tout.last().lat <= 45.0956)
+        assertTrue(Peages.sansLesBouts(l.take(5), false).isEmpty())
+    }
+
+    @Test fun `un refus espace les envois`() {
+        val r = Reessai(); assertTrue(r.prete(0)); r.echec(0, 502); assertFalse(r.prete(20_000)); assertTrue(r.prete(30_000))
+        r.echec(30_000, null); assertFalse(r.prete(80_000)); assertTrue(r.prete(90_000))
+        r.echec(90_000, 404); assertFalse(r.prete(3_000_000)); assertTrue(r.prete(3_690_000)); r.reussi(); assertTrue(r.prete(0))
+    }
+
     @Test fun `avec guidage, la gare passee compte tout de suite`() {
         val p = PartGuidee("Val-Songe", 12.4, listOf(GarePeage(12.4, PointGeo(45.1, 2.0), "Val-Songe")))
         p.position(PointGeo(45.0, 2.0), T0)
@@ -90,7 +134,7 @@ class PeagesTrajetTest {
 
     @Test fun `le titre d une gare`() {
         assertEquals("Péage de Val-Songe", Peages.titre("Val-Songe")); assertEquals("Péage des Ormes", Peages.titre("Les Ormes"))
-        assertEquals("Péage d'Aubevoie", Peages.titre("Aubevoie")); assertEquals("Péage", Peages.titre(null)); assertEquals("Péage du Tilleul", Peages.titre("Péage du Tilleul"))
+        assertEquals("Péage d'Orbelune", Peages.titre("Orbelune")); assertEquals("Péage", Peages.titre(null)); assertEquals("Péage du Tilleul", Peages.titre("Péage du Tilleul"))
     }
 
     @Test fun `la notification du badge, au moindre doute rien`() {
@@ -100,7 +144,7 @@ class PeagesTrajetTest {
         assertNull(lit("Votre facture", "63,50 € seront prélevés"))
         assertNull(lit("Passage", "12,40 € · déjà 61,20 € ce trajet"))
         assertNull(lit("Passage", "12,40 €", "Messages"))
-        assertNull(lit("Parking", "4,50 €")); assertNull(lit("Passage", "Bonne route")); assertNull(lit("Passage", "1 240,00 €"))
+        assertNull(lit("Passage", "12,40 €", "Ulysse")); assertNull(lit("Ulys", "L'assistance à 2 € par mois sur tous vos trajets")); assertNull(lit("Ulys", "Le café à 2 €")); assertNull(lit("Parking", "4,50 €")); assertNull(lit("Passage", "Bonne route")); assertNull(lit("Passage", "1 240,00 €"))
     }
 
     @Test fun `les reponses du site et d igor-geo`() = runBlocking {
@@ -111,7 +155,7 @@ class PeagesTrajetTest {
         assertEquals(listOf(MoisDepenses("2026-12", 61.2, 127.22)), site(200, """{"ok":true,"mois":[{"mois":"2026-12","peagesEur":61.2,"carburantEur":127.22}]}""").mois())
         assertNull(site(404, "").mois())
         assertEquals(CoutTrajet(listOf(Peage("Belle-Rive", 6.3, 5, true)), 1.6), site(200, """{"trajet":{"debut":1,"peages":[{"nom":"Belle-Rive","eur":6.3,"a":5,"paye":true}]},"prixLitre":1.6}""").cout())
-        assertTrue(site(200, "").donne(1, listOf(Peage(null, 6.3, 5))))
+        assertEquals(200, site(200, "").donne(1, listOf(Peage(null, 6.3, 5))))
         assertEquals("""POST /site/app/voiture/cout {"v":1,"debut":1,"peages":[{"eur":6.3,"a":5,"paye":false}]}""", vus.last())
         assertFalse(site(502, "").paye(PaiementAuBadge("a".repeat(32), 6.3, 5)))
         assertEquals("""POST /site/app/voiture/peages {"v":1,"id":"${"a".repeat(32)}","eur":6.30,"a":5}""", vus.last())

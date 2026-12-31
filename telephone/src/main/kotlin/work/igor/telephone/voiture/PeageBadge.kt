@@ -14,6 +14,7 @@ import work.igor.commun.voiture.ClientDepenses
 import work.igor.commun.voiture.PaiementAuBadge
 import work.igor.commun.voiture.PaiementPeage
 import work.igor.telephone.Site
+import work.igor.telephone.Store
 import work.igor.telephone.actions.IgorNotificationListener
 
 /**
@@ -24,6 +25,8 @@ object PeageBadge {
     private const val PREFS = "igor-peages-badge"
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val envoi = Mutex()
+    /** Un seul pour toutes les [File] : la notification, l'envoi et l'oubli viennent de fils différents. */
+    private val VERROU = Any()
 
     /**
      * La file et la mémoire de ce qui a été lu, en texte (« id;centimes;heure ») ; à part d'Android, pour les essais.
@@ -38,15 +41,15 @@ object PeageBadge {
         val attendent: List<PaiementAuBadge> get() = l("file")
 
         /** null : déjà compté (la même notification, ou la même somme moins de 5 min après : une notification refaite). */
-        @Synchronized fun ajoute(cle: String, eur: Double, a: Long): PaiementAuBadge? {
+        fun ajoute(cle: String, eur: Double, a: Long): PaiementAuBadge? = synchronized(VERROU) {
             val p = PaiementAuBadge(condense("$cle|${Math.round(eur * 100)}|$a"), eur, a)
             val vus = l("vus")
-            if (vus.any { it.id == p.id || Math.abs(it.a - a) < MEME_MS && Math.abs(it.eur - eur) < 0.005 }) return null
+            if (vus.any { it.id == p.id || Math.abs(it.a - a) < MEME_MS && Math.abs(it.eur - eur) < 0.005 }) return@synchronized null
             e("vus", vus + p); e("file", attendent + p)
-            return p
+            p
         }
 
-        @Synchronized private fun retire(id: String) = e("file", attendent.filterNot { it.id == id })
+        private fun retire(id: String) = synchronized(VERROU) { e("file", attendent.filterNot { it.id == id }) }
 
         suspend fun envoie(porte: Porte) { val c = ClientDepenses(porte); for (p in attendent) if (c.paye(p)) retire(p.id) else break }
 
@@ -66,7 +69,7 @@ object PeageBadge {
         val x = n.extras
         val texte = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
         val eur = PaiementPeage.lit(sbn.packageName, IgorNotificationListener.label(c, sbn.packageName, n), x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(), texte) ?: return
-        val p = synchronized(this) { file(c).ajoute(sbn.key, eur, sbn.postTime) } ?: return
+        val p = synchronized(VERROU) { if (runCatching { Store(c).saved }.getOrNull() == null) null else file(c).ajoute(sbn.key, eur, sbn.postTime) } ?: return
         FinTrajetLink.paye(p)
         envoie(c)
     }
@@ -75,5 +78,5 @@ object PeageBadge {
         portee.launch { envoi.withLock { runCatching { if (file(c).attendent.isNotEmpty()) Site.client(c)?.porte()?.let { file(c).envoie(it) } } } }
     }
 
-    fun oublie(c: Context) { runCatching { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() } }
+    fun oublie(c: Context) { synchronized(VERROU) { runCatching { c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() } } }
 }

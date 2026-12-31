@@ -201,7 +201,7 @@ class WidgetsShots {
     }
     private fun titre(n: String, a: String, image: String?) = work.igor.voiture.musique.ElementMusique("deezer://track/$n", work.igor.voiture.musique.TypeMusique.Titre, n, a, image = image, favori = true)
     private val marees = MusiqueAffichee("media_player.auto", work.igor.voiture.musique.GenreEnceinte.Voiture, "Autoradio", false, true, "Les Marées lentes", "Nora Vasseur", 232, 84, 0, "marees",
-        courant = titre("Les Marées lentes", "Nora Vasseur", "marees"), suite = listOf(titre("Vers la digue", "Atelier Six", "digue"), titre("Quatre heures", "Louis Armand", "heures"), titre("Bois flotté", "Nora Vasseur", null)))
+        courant = titre("Les Marées lentes", "Nora Vasseur", "marees"), suite = listOf(titre("Vers la digue", "Atelier Six", "digue"), titre("Quatre heures", "Les Voix du quai", "heures"), titre("Bois flotté", "Nora Vasseur", null)))
     private fun playlist(n: String, image: String?) = RaccourciMusique(n, image, work.igor.voiture.musique.ElementMusique("library://playlist/$n", work.igor.voiture.musique.TypeMusique.Playlist, n, image = image))
     private val raccourcis = listOf(playlist("Trajet du soir", "digue"), playlist("Favoris", "heures"), RaccourciMusique("Mix du jour", cle = "mois"), playlist("Nora Vasseur", "marees"),
         playlist("Dimanche au bord de l'eau", "digue"), playlist("Cuisine", null))

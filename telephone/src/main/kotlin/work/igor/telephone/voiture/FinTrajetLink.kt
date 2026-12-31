@@ -47,8 +47,9 @@ import java.lang.ref.WeakReference
  * Ici seulement Android : le Bluetooth, le GPS (dans la voiture et 3 min après), la station la plus proche (igor-geo
  * `car_fuel`), la maison (`zone.home`), les notifications ([TrajetsTelephone]).
  *
- * Un téléphone seulement, avec une voiture choisie. Les positions restent sur le téléphone ; seule la part finie
- * part au carnet des trajets de la personne (jamais Home Assistant, le mur ni la mémoire). Le trajet en cours n'est
+ * Un téléphone seulement, avec une voiture choisie. La part finie part au carnet des trajets de la
+ * personne (jamais Home Assistant, le mur ni la mémoire) ; sur voie rapide, le chemin roulé, sans son premier kilomètre,
+ * passe par igor-geo vers HERE pour le prix des péages. Le trajet en cours n'est
  * pas gardé si Android arrête l'application (le service au premier plan l'évite d'ordinaire).
  */
 @SuppressLint("StaticFieldLeak")
@@ -208,6 +209,7 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
     private val tourPeages = kotlinx.coroutines.sync.Mutex()
     private var coutDonne: Pair<Long, List<work.igor.commun.voiture.Peage>>? = null
     private var coutA = 0L
+    private val essaiCout = work.igor.commun.voiture.Reessai()
 
     /** Le prix du chemin roulé, demandé à igor-geo quand il le faut ; puis le coût du trajet, donné au site pour l'autoradio. */
     private suspend fun peages(c: Context) {
@@ -220,10 +222,13 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
                 synchronized(this) { suivi.recoit(d, r) }
             }
             val cout = synchronized(this) { fin?.cout } ?: return
-            if (t - coutA < (if (cout == coutDonne) COUT_MS else ESSAI_MS)) return
+            if (t - coutA < (if (cout == coutDonne) COUT_MS else ESSAI_MS) || !essaiCout.prete(t)) return
+            // La voiture quittée : l'autoradio ne montre plus rien, seul un changement part encore.
+            if (cout == coutDonne && synchronized(this) { fin?.dansLaVoiture } != true) return
             coutA = t
             val porte = runCatching { Site.client(c)?.porte() }.getOrNull() ?: return
-            if (work.igor.commun.voiture.ClientDepenses(porte).donne(cout.first, cout.second)) coutDonne = cout
+            val r = work.igor.commun.voiture.ClientDepenses(porte).donne(cout.first, cout.second)
+            if (r == 200) { coutDonne = cout; essaiCout.reussi() } else essaiCout.echec(t, r)
         } finally { tourPeages.unlock() }
     }
 
