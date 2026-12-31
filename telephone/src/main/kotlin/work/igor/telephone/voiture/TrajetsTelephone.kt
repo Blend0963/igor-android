@@ -49,6 +49,7 @@ object TrajetsTelephone {
     /** La proposition de reprise s'efface seule au bout de 10 min. */
     private const val REPRISE_MS = 10 * 60_000L
     private const val CARTE_MS = 12_000L
+    private const val PEAGES_MS = 12_000L
     private const val NOMS_MS = 6_000L
     /** Monte à chaque envoi reçu par le site : le carnet ouvert se relit (et montre la fiche d'un trajet tout juste fini). */
     val envoyes = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -68,6 +69,7 @@ object TrajetsTelephone {
         val app = ctx.applicationContext
         SourceGuidage.finDeTrajet = { part -> recoit(app, part) }
         envoie(app)
+        PeageBadge.envoie(app)
     }
 
     private fun telephone(ctx: Context) = DeviceRules.phoneActions(runCatching { Store(ctx).role }.getOrNull())
@@ -92,12 +94,20 @@ object TrajetsTelephone {
     private fun enregistre(ctx: Context, part: PartTelephone, remplace: String?, n: Int) {
         if (!telephone(ctx)) return
         portee.launch {
-            val part = nomme(ctx, part)
+            val part = nomme(ctx, peages(ctx, part))
             val gardee = verrou.withLock { file(ctx).ajoute(part, remplace) }
             if (gardee) notifie(ctx, part, question = false, n = n)
             else runCatching { NotificationManagerCompat.from(ctx).cancel(Notices.TRAJET_ID) }
             envoie(ctx)
+            PeageBadge.envoie(ctx)
         }
+    }
+
+    /** Un trajet sur voie rapide : les péages du chemin entier, une dernière fois (la sortie a pu suivre de peu). Sans réponse : ceux déjà connus. */
+    private suspend fun peages(ctx: Context, part: PartTelephone): PartTelephone {
+        if (!part.peagesADemander) return part
+        val geo = runCatching { Site.client(ctx)?.geo() }.getOrNull() ?: return part
+        return work.igor.commun.voiture.Peages.complete(part, withTimeoutOrNull(PEAGES_MS) { work.igor.commun.voiture.Peages.demande(geo, part.trace) })
     }
 
     fun retireReprise(ctx: Context) { runCatching { NotificationManagerCompat.from(ctx).cancel(Notices.TRAJET_REPRISE_ID) } }
@@ -116,6 +126,7 @@ object TrajetsTelephone {
     /** L'appareil est oublié : la file (avec ses tracés) est effacée, la notification retirée. */
     fun oublie(ctx: Context) {
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
+        PeageBadge.oublie(ctx)
         runCatching { NotificationManagerCompat.from(ctx).cancel(Notices.TRAJET_ID) }
         retireReprise(ctx)
     }

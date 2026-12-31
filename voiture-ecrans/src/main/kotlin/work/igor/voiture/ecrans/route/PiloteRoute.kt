@@ -78,6 +78,8 @@ data class EntreeRoute(
     val relaisPermis: Boolean = false,
     /** Le prix du litre connu du carnet, pour le coût du trajet. */
     val prixLitre: Double? = null,
+    /** Les péages passés, comptés par le téléphone (croquis 244) ; ceux d'avant le départ affiché sont écartés. */
+    val peages: List<work.igor.commun.voiture.Peage> = emptyList(),
     val moteur: MoteurUsine? = null,
     /** La reprise du trajet ([work.igor.voiture.trajet.SuiviReprise.pas]) ; null : rien à en dire. */
     val reprise: PasReprise? = null,
@@ -229,7 +231,7 @@ class PiloteRoute(
         val pauses = e.reprise?.trajet?.texte.orEmpty()
         val croisiere = montre?.takeIf { it.active }?.let { t ->
             VueMilieuRegles.croisiere(t, milieu, conso, moyenne, e.prixLitre, a, zone).let { c ->
-                if (pauses.isEmpty()) c else c.copy(droite = c.droite + " · " + pauses)
+                c.copy(droite = if (pauses.isEmpty()) c.droite else c.droite + " · " + pauses, peagesEur = work.igor.commun.voiture.Peages.total(e.peages.filter { it.a >= t.startMs - 5 * 60_000L }))
             }
         }
 

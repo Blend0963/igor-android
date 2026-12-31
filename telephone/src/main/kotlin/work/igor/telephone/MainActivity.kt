@@ -171,7 +171,7 @@ class MainActivity : FragmentActivity() {
     private val demandesCoeur = work.igor.telephone.coeur.DemandesCoeur()
     /** Le lieu de l'écran Météo (un widget Météo, le widget vivant, la carte météo du tableau) ; null : la maison. */
     private var meteoLieu by mutableStateOf<String?>(null)
-    /** « Trajets en voiture » ouvert sur la saisie du plein (la notification « Trajet enregistré »). */
+    /** « Dépenses de route » ouvert sur la saisie du plein (la notification « Trajet enregistré »). */
     private var trajetsPlein by mutableStateOf(false)
     private var trajetsTicket by mutableStateOf(false)
     /** « Fin de trajet » (croquis 154) : quand il a été touché ; le carnet ouvre la fiche du trajet fini à ce moment. */

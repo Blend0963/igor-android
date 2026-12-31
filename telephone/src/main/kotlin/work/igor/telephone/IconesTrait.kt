@@ -62,6 +62,7 @@ object IconesTrait {
         "plus" to Trace("M12 5v14M5 12h14", ""),
         "minus" to Trace("M5 12h14", ""),
         // Le plein à la station (croquis 242).
+        "peage" to Trace("M4 20V9h6v11M10 12h10M3 20h18", ""),
         "pompe" to Trace("M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M4 20h11M7.5 8h4M14 11h2a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V9l-3-3", ""),
         "ticket-photo" to Trace("M4 8.500a1.500 1.500 0 0 1 1.500-1.500H8l1.500-2h5L16 7h2.500A1.500 1.500 0 0 1 20 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 17.500zM9 13a3 3 0 1 0 6 0a3 3 0 1 0-6 0z", ""),
         "check" to Trace("M5 12.500l4.500 4.500L19 7.500", ""),

@@ -89,7 +89,7 @@ internal fun CarteTrajetEnCours(c: CroisiereVue, modifier: Modifier = Modifier, 
 @Composable
 private fun TroisChiffres(c: CroisiereVue) {
     ChiffreTrajet("distance", Textes.nombre(c.distanceKm, 1), "km")
-    ChiffreTrajet("coût", c.eur?.let { Textes.nombre(it, 2) } ?: Textes.VIDE, "€")
+    ChiffreTrajet("coût", c.total?.let { Textes.nombre(it, 2) } ?: Textes.VIDE, "€")
     ChiffreTrajet("éco", c.eco?.toString() ?: Textes.VIDE, "/100", Tons.vert)
 }
 
@@ -103,6 +103,28 @@ private fun details(c: CroisiereVue): AnnotatedString {
 private fun Entete(nom: String, droite: String) = Row(Modifier.fillMaxWidth().height(19.dp), verticalAlignment = Alignment.CenterVertically) {
     Cap(nom)
     Mot(droite, 16f, Tons.gris, modifier = Modifier.weight(1f).padding(start = 14.dp).wrapContentWidth(Alignment.End))
+}
+
+/** Ce que coûte le trajet, en direct (croquis 244, B) : le total, les péages passés, le carburant brûlé. */
+@Composable
+internal fun CarteCoutTrajet(c: CroisiereVue, modifier: Modifier = Modifier) {
+    val total = c.total ?: return
+    Bloc(modifier) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 26.dp), Arrangement.spacedBy(26.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Mot(work.igor.voiture.ecrans.habilleNombres("Trajet en cours · ${Textes.nombre(c.distanceKm, if (c.distanceKm < 10) 1 else 0)} km · ${work.igor.commun.voiture.ResumeTrajet.duree(c.dureeMin * 60_000L)}"), 17f, Tons.gris, lignes = 1)
+                Nombre(Textes.nombre(total, 2), 52, "€", interligne = 1.2f)
+            }
+            Part("Péages", c.peagesEur, work.igor.voiture.ecrans.BLEU_PEAGE)
+            if (c.eur != null) Part("Carburant", c.eur, work.igor.voiture.ecrans.VERT_CARBURANT)
+        }
+    }
+}
+
+@Composable
+private fun Part(nom: String, eur: Double, k: Color) = Column {
+    Mot(nom, 17f, k)
+    Nombre(Textes.nombre(eur, 2), 32, "€", interligne = 1.2f)
 }
 
 /** Un chiffre de 44 et son nom au-dessus. */
