@@ -47,11 +47,11 @@ object MotsSante {
         val s = r.resume
         if (s?.eauMax != null || s?.montee != null) {
             val m = s.eauMax
-            add(LigneVoiture("eau", "Eau", listOfNotNull(s.montee?.let { "chaude en ${min(it)}" }, m?.let { "au plus haut ${it.roundToInt()}°" }).joinToString(" · "),
+            add(LigneVoiture("eau", "Eau", listOfNotNull(s.montee?.let { "80° en ${min(it)}" }, m?.let { "au plus haut ${it.roundToInt()}°" }).joinToString(" · "),
                 when { m == null || m < 75 -> ""; m <= 105 -> "normale"; else -> "élevée" }, when { m == null || m < 75 -> Ton.NEUTRE; m <= 105 -> Ton.BON; else -> Ton.ATTENTION }))
         }
         if (r.creux != null || s?.charge != null) {
-            val basse = (r.creux ?: 12.0) < 9.6 || (s?.charge ?: 14.0) < 13.2; val haute = (s?.charge ?: 14.0) > 15.0
+            val basse = (r.creux ?: 12.0) < 9.6 || (s?.charge ?: 14.0) < 13.3; val haute = (s?.charge ?: 14.0) > 15.0
             add(LigneVoiture("batterie", "Batterie", listOfNotNull(r.creux?.let { "${mesure(it, "V", 1)} au démarrage" }, s?.charge?.let { "${mesure(it, "V", 1)} en charge" }).joinToString(" · "),
                 if (basse) "basse" else if (haute) "élevée" else "normale", if (basse || haute) Ton.ATTENTION else Ton.BON))
         }
@@ -59,13 +59,14 @@ object MotsSante {
         s?.fap?.let { add(LigneVoiture("filtre", "Filtre à particules", "${if (it < 1) "moins d'une minute" else min(it)} à plus de 60 km/h, moteur chaud", if (it >= 20) "favorable" else "", if (it >= 20) Ton.BON else Ton.NEUTRE)) }
     }
 
-    class SujetTendance(val nom: String, val unite: String, val decimales: Int, val sujet: String)
+    /** [etendue] : la hauteur minimale de sa petite courbe, pour qu'une mesure stable s'y dessine plate. */
+    class SujetTendance(val nom: String, val unite: String, val decimales: Int, val sujet: String, val etendue: Double)
     private val SUJETS = mapOf(
-        "demarrage" to SujetTendance("Démarrage", "V", 1, "Batterie, plus %s au démarrage"),
-        "charge" to SujetTendance("Charge", "V", 1, "Charge de la batterie, plus %s"),
-        "montee" to SujetTendance("Montée en température", "min", 0, "Montée en température, plus %s"),
-        "turbo" to SujetTendance("Turbo maximal", "bar", 2, "Turbo maximal, plus %s"),
-        "air" to SujetTendance("Débit d'air maximal", "g/s", 0, "Débit d'air maximal, plus %s"),
+        "demarrage" to SujetTendance("Démarrage", "V", 1, "Batterie, plus %s au démarrage", 2.0),
+        "charge" to SujetTendance("Charge", "V", 1, "Charge de la batterie, plus %s", 2.0),
+        "montee" to SujetTendance("Montée en température", "min", 0, "Montée en température, plus %s", 12.0),
+        "turbo" to SujetTendance("Turbo maximal", "bar", 2, "Turbo maximal, plus %s", 1.0),
+        "air" to SujetTendance("Débit d'air maximal", "g/s", 0, "Débit d'air maximal, plus %s", 60.0),
     )
     fun sujet(cle: String): SujetTendance = SUJETS.getValue(cle)
 
@@ -75,14 +76,26 @@ object MotsSante {
         EtatTendance.STABLE -> "stable"
         EtatTendance.SURVEILLER -> {
             val s = sujet(t.cle); val e = t.ecart
-            if (e == null) "à surveiller"
+            if (niveau(t) != null) niveau(t)!!
+            else if (e == null) "à surveiller"
             else "${mesure(abs(e), s.unite, s.decimales)} de ${if (e < 0) "moins" else "plus"}" + t.reference?.let { r ->
                 val d = date(r, zone); " qu'en ${d.month.getDisplayName(TextStyle.FULL, FR)}" + if (ChronoUnit.MONTHS.between(d, date(maintenant, zone)) >= 11) " ${d.year}" else ""
             }.orEmpty()
         }
     }
 
+    /** Une tension trop basse ou trop haute sans avoir bougé : c'est son niveau qui est à dire, pas un écart nul. */
+    private fun niveau(t: Tendance): String? {
+        val v = t.valeurs.last().v; val e = t.ecart ?: 0.0
+        return when {
+            (t.cle == "demarrage" || t.cle == "charge" && v < 14) && e > -0.1 -> "basse"
+            t.cle == "charge" && v >= 14 && e < 0.1 && e > -0.4 -> "élevée"
+            else -> null
+        }
+    }
+
     private fun point(t: Tendance): String {
+        niveau(t)?.let { return if (t.cle == "demarrage") "Tension $it au démarrage" else "Tension de charge $it" }
         val bas = (t.ecart ?: -1.0) < 0
         return sujet(t.cle).sujet.format(when (t.cle) { "demarrage", "charge" -> if (bas) "faible" else "forte"; "montee" -> if (bas) "courte" else "longue"; else -> if (bas) "bas" else "haut" })
     }

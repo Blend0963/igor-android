@@ -151,7 +151,7 @@ class ClientSante(private val porte: Porte) {
     suspend fun etalonne(trajet: String, l100: Double): Double? {
         if (!LecturesSante.ID.matches(trajet) || !l100.isFinite() || l100 !in L100_MIN..L100_MAX) throw SiteException(400, HORS_BORNES)
         val r = porte.appel("POST", ETALONNAGE, "{\"v\":1,\"trajet\":\"$trajet\",\"l100\":${"%.2f".format(Locale.ROOT, l100)}}".encodeToByteArray())
-        if (r.status == 400) throw SiteException(400, HORS_BORNES)
+        if (r.status == 400) throw SiteException(400, if (r.body.contains("trajet trop court")) "Trajet trop court : 10 km au moins" else HORS_BORNES)
         if (r.status != 200) throw refus(r)
         return LecturesSante.correction(r.body)
     }

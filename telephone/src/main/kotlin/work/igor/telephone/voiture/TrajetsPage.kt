@@ -6,6 +6,15 @@ import work.igor.theme.fondIgor
 import work.igor.theme.verre
 import work.igor.theme.defileSansCouper
 import work.igor.commun.voiture.ClientDepenses
+import work.igor.commun.voiture.ClientSante
+import work.igor.commun.voiture.ConsoTrajet
+import work.igor.commun.voiture.CourbesTrajet
+import work.igor.commun.voiture.MotsSante
+import work.igor.commun.voiture.ReleveTrajet
+import work.igor.commun.voiture.SanteVoiture
+import work.igor.telephone.coeur.Feuille
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import work.igor.commun.voiture.DepensesRoute
 import work.igor.commun.voiture.MoisDepenses
 import work.igor.telephone.margeBas
@@ -112,6 +121,15 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
     // Ce que coûte la route chaque mois ; un site d'avant la 0.138 n'en dit rien : la liste seule.
     var mois by remember { mutableStateOf<List<MoisDepenses>?>(null) }
     LaunchedEffect(Unit) { TrajetsTelephone.envoyes.collect { appelCoeur(ctx) { c -> ClientDepenses(c.porte()).mois() }.getOrNull()?.let { mois = it } } }
+    // La santé de la voiture (croquis 245) ; un site plus ancien n'en dit rien : la ligne n'apparaît pas.
+    var sante by remember { mutableStateOf<SanteVoiture?>(null) }
+    var santeOuverte by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { sante = appelCoeur(ctx) { c -> ClientSante(c.porte()).sante() }.getOrNull() }
+    // « Moyenne de la voiture » : la feuille ouverte sur la consommation de la fiche ; [etalonnages] fait relire la fiche.
+    var moyenne by remember { mutableStateOf<ConsoTrajet?>(null) }
+    var moyenneDit by remember { mutableStateOf<String?>(null) }
+    var moyenneEnCours by remember { mutableStateOf(false) }
+    var etalonnages by remember { mutableStateOf(0) }
     // « Fin de trajet » (croquis 154) : la fiche du trajet tout juste fini, dès qu'il est au carnet (la part part
     // au site quelques secondes après le geste ; le carnet se relit à chaque envoi reçu, 2 min au plus).
     if (finA != null) LaunchedEffect(finA) {
@@ -122,8 +140,11 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
             TrajetsTelephone.envoyes.collect { if (!montree) { lis(null); cherche() } }
         }
     }
-    BackHandler { when { plein -> plein = false; fiche != null -> fiche = null; else -> onRetour() } }
+    BackHandler { when { moyenne != null -> moyenne = null; plein -> plein = false; fiche != null -> fiche = null; else -> onRetour() } }
 
+    sante?.takeIf { santeOuverte }?.let { s -> SantePage(s, { sante = it }) { santeOuverte = false }; return }
+
+    Box(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().fondIgor().margeHaut().margeBas().auDessusDuClavier()) {
         Column(Modifier.fillMaxSize().widthIn(max = READING).align(Alignment.TopCenter)) {
             EnteteCoeur("Dépenses de route", onRetour) {
@@ -136,7 +157,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
                 plein && attendu != null -> FichePlein(attendu!!, ticket) { m -> plein = false; message = m }
                 plein && station -> Unit
                 plein -> SaisiePlein(onFini = { m -> plein = false; message = m })
-                fiche != null -> FicheTrajet(fiche!!, onEfface = { id ->
+                fiche != null -> FicheTrajet(fiche!!, etalonnages, onConso = { moyenneDit = null; moyenne = it }, onEfface = { id ->
                     scope.launch {
                         appelCoeur(ctx) { c -> ClientTrajets(c.porte()).efface(id, paiements = true) }.fold({
                             trajets = trajets?.filterNot { it.id == id }; fiche = null; message = "Trajet effacé."
@@ -150,6 +171,7 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
                 )
                 else -> ListeSansCouper(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     mois?.let { m -> item(key = "mois") { CarteMois(DepensesRoute.derniers(m, System.currentTimeMillis(), java.time.ZoneId.systemDefault()), Modifier.padding(horizontal = 16.dp)) } }
+                    sante?.let { s -> item(key = "sante") { LigneSante(s, Modifier.padding(horizontal = 16.dp)) { santeOuverte = true } } }
                     erreur?.let { e -> item { Text(e, style = txt.copy(color = IgorColors.ambre, fontSize = 14.sp), modifier = Modifier.padding(horizontal = 16.dp)) } }
                     items(trajets!!, key = { it.id }) { t -> Box(Modifier.padding(horizontal = 16.dp)) { LigneTrajet(t, System.currentTimeMillis(), java.time.ZoneId.systemDefault()) { fiche = t } } }
                     suite?.let { s -> item { Bouton("Plus anciens", { scope.launch { lis(s) } }, Modifier.padding(16.dp).fillMaxWidth()) } }
@@ -157,13 +179,24 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
             }
         }
     }
+    val t = fiche; val conso = moyenne
+    if (t != null && conso != null) Feuille({ moyenne = null }) {
+        SaisieMoyenne(conso, moyenneDit, moyenneEnCours) { l ->
+            moyenneEnCours = true
+            scope.launch {
+                appelCoeur(ctx) { c -> ClientSante(c.porte()).etalonne(t.id, l) }.fold({ moyenne = null; etalonnages++; message = "Moyenne enregistrée"; lis(null) }, { moyenneDit = it.motVoiture() })
+                moyenneEnCours = false
+            }
+        }
+    }
+    }
 }
 
 /** Les comparaisons déjà demandées : rouvrir une fiche ne redemande pas l'itinéraire. */
 private val SANS_PEAGE = java.util.concurrent.ConcurrentHashMap<String, work.igor.commun.voiture.SansPeage>()
 
 @Composable
-private fun FicheTrajet(t: TrajetVu, onEfface: (String) -> Unit) {
+private fun FicheTrajet(t: TrajetVu, etalonnages: Int, onConso: (ConsoTrajet) -> Unit, onEfface: (String) -> Unit) {
     val ctx = LocalContext.current
     var detail by remember(t.id) { mutableStateOf<TrajetDetail?>(null) }
     var confirme by remember(t.id) { mutableStateOf(false) }
@@ -173,15 +206,35 @@ private fun FicheTrajet(t: TrajetVu, onEfface: (String) -> Unit) {
     LaunchedEffect(t.id, pts.size) {
         if (pts.size >= 2) sans = SANS_PEAGE[t.id] ?: runCatching { work.igor.telephone.Site.client(ctx)?.geo() }.getOrNull()?.let { DepensesRoute.sansPeage(it, t, pts) }?.also { SANS_PEAGE[t.id] = it }
     }
+    // Ce que la voiture a dit du trajet ; sans relevé, ou sur un site plus ancien, ses cartes n'apparaissent pas.
+    var releve by remember(t.id) { mutableStateOf<ReleveTrajet?>(null) }
+    var courbes by remember(t.id) { mutableStateOf<CourbesTrajet?>(null) }
+    LaunchedEffect(t.id, etalonnages) {
+        withContext(Dispatchers.Default) {
+            val r = appelCoeur(ctx) { c -> ClientSante(c.porte()).releve(t.id) }
+                // Des courbes trop lourdes ou coupées en route : les chiffres seuls.
+                .recoverCatching { appelCoeur(ctx) { c -> ClientSante(c.porte()).releve(t.id, courbes = false) }.getOrThrow() }.getOrNull() ?: return@withContext
+            courbes = CourbesTrajet.de(r.parts, r.codes, r.moments); releve = r
+        }
+    }
     Column(Modifier.fillMaxSize().defileSansCouper().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
         DetailDepenses(t, sans, System.currentTimeMillis(), java.time.ZoneId.systemDefault())
         Spacer(Modifier.height(14.dp))
+        releve?.let { r -> CartesDuTrajet(r, courbes, java.time.ZoneId.systemDefault(), onConso) }
         if (pts.size >= 2) Trace(pts, Modifier.fillMaxWidth().height(240.dp).verre(22.dp))
         else if (!t.trace) Text("Sans tracé : aucun relevé du téléphone pour ce trajet", style = txt.copy(color = IgorColors.sourd, fontSize = 13.sp))
         Spacer(Modifier.height(18.dp))
         if (!confirme) Bouton("Effacer ce trajet", { confirme = true }, Modifier.fillMaxWidth())
         else Bouton("Effacer pour de bon", { onEfface(t.id) }, Modifier.fillMaxWidth(), SorteBouton.DANGER)
     }
+}
+
+/** « Voiture » et « Courbes », sous les dépenses ; chacune seulement si la voiture l'a donnée. */
+@Composable
+internal fun CartesDuTrajet(r: ReleveTrajet, courbes: CourbesTrajet?, zone: java.time.ZoneId, onConso: (ConsoTrajet) -> Unit) {
+    val lignes = remember(r) { MotsSante.lignes(r) }
+    if (lignes.isNotEmpty() || r.conso != null) { CarteVoiture(lignes, r.conso) { r.conso?.let(onConso) }; Spacer(Modifier.height(14.dp)) }
+    courbes?.let { CarteCourbes(it, zone); Spacer(Modifier.height(14.dp)) }
 }
 
 /** Le tracé sur un fond uni (pas de fond de carte ici) : le départ en pâle, l'arrivée en vert. */

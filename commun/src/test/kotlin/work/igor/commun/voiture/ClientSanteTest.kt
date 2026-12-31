@@ -55,6 +55,7 @@ class ClientSanteTest {
         assertEquals(0.92, client(200, """{"ok":true,"correction":{"valeur":0.92,"source":"voiture"}}""").etalonne("v-12", 5.9)!!, 1e-9)
         assertEquals(Triple("POST", "/site/app/voiture/etalonnage", """{"v":1,"trajet":"v-12","l100":5.90}"""), appels.single())
         assertEquals(0.92, client(200, """{"ok":true,"correction":0.92}""").etalonne("v-12", 5.9)!!, 1e-9)
+        assertEquals("Trajet trop court : 10 km au moins", runCatching { client(400, """{"ok":false,"error":"trajet trop court"}""").etalonne("v-12", 5.9) }.exceptionOrNull()!!.message)
         val avant = appels.size
         for (faux in listOf(1.9, 30.1, Double.NaN)) assertNotNull(runCatching { client(200).etalonne("v-12", faux) }.exceptionOrNull())
         assertEquals(avant, appels.size)
@@ -76,6 +77,12 @@ class ClientSanteTest {
         assertEquals(listOf("éteint", "aucun", "1", "1 prêt sur 2", ""), l.map { it.valeur })
         assertEquals("Incomplet : filtre à particules\nCodes effacés le 25 déc.", l[3].detail); assertEquals("dans 45 jours", l[4].detail)
         assertNull(MotsSante.effacement(s.copy(efface = t - 90 * 86_400_000L), zone))
+    }
+
+    @Test fun `une tension basse sans derive se dit basse`() {
+        fun d(cle: String, ecart: Double, v: Double) = Tendance(cle, EtatTendance.SURVEILLER, ecart, t, listOf(PointTendance(t, v)))
+        assertEquals("basse", MotsSante.ecart(d("demarrage", 0.2, 9.4), t, zone)); assertEquals("élevée", MotsSante.ecart(d("charge", 0.0, 15.2), t, zone)); assertEquals("basse", MotsSante.ecart(d("charge", 0.0, 13.0), t, zone))
+        assertEquals("0,9\u00a0V de plus qu'en décembre", MotsSante.ecart(d("charge", 0.9, 15.2), t, zone)); assertEquals("0,5\u00a0V de moins qu'en décembre", MotsSante.ecart(d("charge", -0.5, 14.1), t, zone))
     }
 
     @Test fun nombres() {

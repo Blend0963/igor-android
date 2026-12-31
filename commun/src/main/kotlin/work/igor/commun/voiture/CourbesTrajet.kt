@@ -69,7 +69,7 @@ data class CourbesTrajet(val debut: Long, val fin: Long, val series: List<SerieT
         fun air(p: ReleveVoiture): Double {
             val vit = p.colonnes["0D"]; val reg = p.colonnes["0C"]; val col = p.colonnes["0B"] ?: return AIR_KPA
             if (vit == null || reg == null) return AIR_KPA
-            val l = (0 until p.n).mapNotNull { i -> col[i]?.takeIf { vit[i] == 0.0 && (reg[i] ?: 0.0) in 400.0..1_100.0 } }.sorted()
+            val l = (0 until p.n).mapNotNull { i -> col[i]?.takeIf { vit[i] == 0.0 && (reg[i] ?: 0.0) in 500.0..999.9 } }.sorted()
             return l.getOrNull(l.size / 2)?.takeIf { it in 80.0..105.0 } ?: AIR_KPA
         }
 

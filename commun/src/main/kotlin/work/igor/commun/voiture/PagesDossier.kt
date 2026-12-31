@@ -47,7 +47,7 @@ class PagesDossier private constructor(private val d: DossierGarage, private val
         if (d.controles.isNotEmpty()) {
             titre("Contrôles antipollution", 16f)
             val (combien, manque) = MotsSante.controles(d.controles)
-            paragraphe(listOfNotNull(combien, manque.ifEmpty { null }, d.effacement, d.luLe?.let { "Lecture du ${MotsSante.quand(it, d.a, zone)}" }).joinToString(". "))
+            paragraphe(listOfNotNull(combien, manque.ifEmpty { null }, d.effacement, d.luLe?.let { "Lecture du ${MotsSante.quand(it, d.a, zone)}" }).joinToString(" · "))
         }
         d.courbes.forEach(::trajet)
         if (d.tendances.isNotEmpty()) sante()
@@ -143,9 +143,9 @@ class PagesDossier private constructor(private val d: DossierGarage, private val
             val s = MotsSante.sujet(t.cle)
             listOf(s.nom, MotsSante.mesure(t.valeurs.last().v, s.unite, s.decimales), MotsSante.ecart(t, d.a, zone), "")
         }) { i, haut, h ->
-            val v = d.tendances[i].valeurs.takeLast(60).map { it.v }; val e = (v.max() - v.min()).coerceAtLeast(1e-6)
+            val v = d.tendances[i].valeurs.takeLast(60).map { it.v }; val e = (v.max() - v.min()).coerceAtLeast(MotsSante.sujet(d.tendances[i].cle).etendue); val milieu = (v.max() + v.min()) / 2
             val x0 = G + (D - G) * 0.80f
-            if (v.size > 1) met(TracePdf.Courbe(v.mapIndexed { k, q -> x0 + (D - x0) * k / (v.size - 1) to haut + h - 4 - ((q - v.min()) / e).toFloat() * (h - 8) }, BLEU, 1f))
+            if (v.size > 1) met(TracePdf.Courbe(v.mapIndexed { k, q -> x0 + (D - x0) * k / (v.size - 1) to haut + h / 2 - ((q - milieu) / e).toFloat() * (h - 6) }, BLEU, 1f))
         }
     }
 
