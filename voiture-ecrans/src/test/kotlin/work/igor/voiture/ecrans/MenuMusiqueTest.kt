@@ -18,6 +18,7 @@ import work.igor.voiture.ecrans.musique.ReglesMenu
 import work.igor.voiture.ecrans.musique.VueMusique
 import work.igor.voiture.ecrans.musique.agit
 import work.igor.voiture.ecrans.musique.ajoute
+import work.igor.voiture.ecrans.musique.motDe
 import work.igor.voiture.ecrans.musique.suis
 import work.igor.voiture.ecrans.musique.suivi
 import work.igor.voiture.musique.ClientMusique
@@ -61,7 +62,7 @@ class MenuMusiqueTest {
         val s = Site { if (it.startsWith("/bib")) Answer(200, """{"elements":[]}""") else Answer(200, """{"ok":true}""") }; val c = ClientMusique { s }; val e = EtatMusique(VueMusique.Bibliotheque)
         e.ouvre(liste); e.ouvert = ContenuOuvert(liste, ListeMusique.Elements(listOf(titre, titre.copy(uri = "deezer://track/2"))), 2, 2)
         e.menu.ouvre(titre); e.agit(c, ActionMusique.Retirer); assertEquals(listOf("deezer://track/2"), (e.ouvert!!.liste as ListeMusique.Elements).elements.map { it.uri }); assertEquals(1, e.ouvert!!.total)
-        e.menu.ouvre(liste); e.agit(c, ActionMusique.Supprimer); assertNull(e.ouvert); assertEquals("Playlist supprimée", e.avis); assertEquals(ListeMusique.Elements(emptyList()), e.rayons[Rayon.Playlists])
+        e.menu.ouvre(liste); e.agit(c, ActionMusique.Supprimer); assertEquals("un second appui est demandé", "Confirmer", e.motDe(ActionMusique.Supprimer)); assertTrue(s.vu.none { "supprimer" in it }); e.agit(c, ActionMusique.Supprimer); assertNull(e.ouvert); assertEquals("Playlist supprimée", e.avis); assertEquals(ListeMusique.Elements(emptyList()), e.rayons[Rayon.Playlists])
     }
 
     @Test fun `le coeur se remplit apres l'ajout, et n'est pas redemande`() = runBlocking {

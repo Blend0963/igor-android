@@ -181,7 +181,7 @@ internal fun PageLecture(onRange: () -> Unit, g: Gestes, dessous: (LazyListScope
         Liste(etat, m.bas - 46.u + 8.c, 0.dp) {
             item {
                 Column(Modifier.fillMaxWidth().heightIn(min = haut).padding(start = 28.c, end = 28.c, top = m.haut + 6.c), Arrangement.spacedBy(20.c, Alignment.Bottom), Alignment.CenterHorizontally) {
-                    Box(Modifier.padding(bottom = 12.c)) { Vignette(g, cote, r, onRange) }
+                    Box(Modifier.padding(bottom = 12.c)) { Vignette(g, cote, r, onRange) { etat.firstVisibleItemIndex == 0 && etat.firstVisibleItemScrollOffset == 0 } }
                     commandes()
                 }
             }

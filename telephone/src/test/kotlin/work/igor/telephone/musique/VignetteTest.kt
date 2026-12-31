@@ -1,5 +1,6 @@
 package work.igor.telephone.musique
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -24,9 +25,18 @@ class VignetteTest {
         p.montre(e, PageMusiqueTel.Ecouter); p.montre(e, PageMusiqueTel.Lecture); p.range(e); assertEquals(PageMusiqueTel.Ecouter, p.page)
     }
 
+    @Test fun `l'autoradio joue chez lui, sans nommer d'enceinte`() = runBlocking {
+        val vu = mutableListOf<String>(); var code = 200
+        val c = work.igor.voiture.musique.ClientMusique { object : work.igor.commun.Porte { override suspend fun appel(method: String, path: String, body: ByteArray?): work.igor.commun.Answer { vu += path + body?.decodeToString().orEmpty(); return work.igor.commun.Answer(code, "{}") } } }
+        assertNull(OuvrirAvecIgor.joueIci(c, OuvrirAvecIgor.titre("3135556", null, null)!!))
+        assertEquals(1, vu.count { "/jouer" in it }); org.junit.Assert.assertFalse("$vu", vu.any { "\"lecteur\"" in it })
+        code = 502; org.junit.Assert.assertNotNull(OuvrirAvecIgor.joueIci(c, OuvrirAvecIgor.titre("3135556", null, null)!!))
+    }
+
     @Test fun `ouvrir avec Igor - le numero, sinon une recherche, sinon aucun`() {
         assertEquals("deezer://track/3135556", OuvrirAvecIgor.titre("3135556", "Onde", "Camille")!!.uri)
         val x = OuvrirAvecIgor.titre("12a", " Onde ", "Camille")!!; assertEquals("", x.uri); assertEquals("Camille Onde", OuvrirAvecIgor.recherche(x))
+        val d = OuvrirAvecIgor.Demande(x, 1_000); assertEquals(listOf(true, false), listOf(d.fraiche(20_000), d.fraiche(3_600_000)))
         assertNull(OuvrirAvecIgor.titre(null, " ", "Camille"))
     }
 }

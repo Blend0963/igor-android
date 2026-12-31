@@ -405,9 +405,9 @@ object Autoradio {
 
         /** La voix : l'écran plein « Parler à Igor », sur le micro de l'autoradio ; la réponse se dit par la voix de la route. */
         @Composable override fun Parler(onFerme: () -> Unit) {
-            ParlerAutoradio.Ecran(appaire(), _reglages.value.sensibilite, { p, suite -> ecran?.demande(p, suite) ?: suite(false) }, onFerme) {
-                geste(GesteAutoradio.LireMessages)
-            }
+            ParlerAutoradio.Ecran(appaire(), _reglages.value.sensibilite, { p, suite -> ecran?.demande(p, suite) ?: suite(false) }, onFerme,
+                onLireMessages = { geste(GesteAutoradio.LireMessages) },
+                onOuvrir = { n -> work.igor.telephone.musique.OuvrirAvecIgor.ouvreIci(app, enceinte.musique, n) })
         }
 
         override val route: StateFlow<RouteVue> get() = RouteAutoradio.route

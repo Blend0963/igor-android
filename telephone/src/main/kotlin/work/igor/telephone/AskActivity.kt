@@ -127,8 +127,10 @@ class AskActivity : ComponentActivity() {
 
     /** Ouvert par « Reconnaître une musique » : on écoute la musique, pas une phrase. */
     private var reconnait = false
+    /** Demandé pendant que le volet se fermait : il se rouvre, une fois fermé. */
+    private var rouvre = false
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) listen() else state = Micro.repli(autoradio, "Le micro n'est pas autorisé pour Igor.")
+        if (granted) ecoute() else state = Micro.repli(autoradio, "Le micro n'est pas autorisé pour Igor.")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -169,7 +171,7 @@ class AskActivity : ComponentActivity() {
                 onTouch = { closing?.cancel() },
                 onDragDown = ::ferme,
                 fin = fin,
-                onFini = ::finish,
+                onFini = { finish(); if (rouvre) { rouvre = false; reconnait(applicationContext) } },
                 palier = palier,
                 onFlou = { dp -> verre?.floute(Math.round(dp * densite)) },
                 // Un appui seulement : le morceau se joue dans la page Musique d'Igor (le volet se retire en passant derrière).
@@ -207,9 +209,10 @@ class AskActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Déjà en train de se fermer : la fin va à son terme (un nouvel appel rouvrira le volet).
-        if (fin) return
+        val musiqueVoulue = prendReconnaissance()
+        if (fin) { rouvre = musiqueVoulue; return }
         intent.getStringExtra(EXTRA_SHARED)?.let { shared = it }
-        reconnait = prendReconnaissance()
+        reconnait = musiqueVoulue
         attendre = prendAttente()
         // Opened again while shown: listen again, unless Igor is answering.
         if (state !is AskState.Thinking) start()
@@ -238,9 +241,11 @@ class AskActivity : ComponentActivity() {
         shared?.let { state = AskState.Typing(it); shared = null; return }
         // Ouvert par une autre application (AssistActivity) : pas de micro sans un toucher.
         if (attendre) { attendre = false; state = AskState.Failed(null, TOUCHEZ); return }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { if (reconnait) { reconnait = false; musique("") } else listen() }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ecoute()
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
+
+    private fun ecoute() { if (reconnait) { reconnait = false; musique("") } else listen() }
 
     private fun listen() {
         listening?.cancel()
@@ -434,10 +439,10 @@ class AskActivity : ComponentActivity() {
         const val EXTRA_SHARED = "igor.partage"
 
         /** Demandé par la page Musique ; gardé ici, jamais dans l'intention : le micro ne s'ouvre pas sur la demande d'une autre application. */
-        private var aReconnaitre = false
-        private fun prendReconnaissance(): Boolean = aReconnaitre.also { aReconnaitre = false }
+        private var aReconnaitre = 0L
+        private fun prendReconnaissance(): Boolean { val a = aReconnaitre; aReconnaitre = 0L; return a != 0L && android.os.SystemClock.elapsedRealtime() - a < 5_000 }
         /** Écoute la musique qui passe autour, tout de suite. */
-        fun reconnait(ctx: android.content.Context) { aReconnaitre = true; ctx.startActivity(Intent(ctx, AskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        fun reconnait(ctx: android.content.Context) { aReconnaitre = android.os.SystemClock.elapsedRealtime(); ctx.startActivity(Intent(ctx, AskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     override fun onDestroy() {

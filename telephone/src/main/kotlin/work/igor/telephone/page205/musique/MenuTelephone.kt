@@ -32,6 +32,7 @@ import work.igor.voiture.ecrans.musique.actionsDuMenu
 import work.igor.voiture.ecrans.musique.agit
 import work.igor.voiture.ecrans.musique.ajoute
 import work.igor.voiture.ecrans.musique.aUnMenu
+import work.igor.voiture.ecrans.musique.motDe
 import work.igor.voiture.musique.ElementMusique
 
 internal fun traitDe(a: ActionMusique): Trait205 = when (a) {
@@ -69,7 +70,7 @@ internal fun MenuTelephone(g: Gestes) {
             }
             else -> actions.forEach { a ->
                 val aime = a == ActionMusique.Aimer && e.gardee
-                Ligne(if (aime) Traits205.coeurPlein else traitDe(a), if (aime) e.motCoeur else a.nom, violet = aime) { g.fais { e.agit(it, a, g.avantDeJouer) } }
+                Ligne(if (aime) Traits205.coeurPlein else traitDe(a), e.motDe(a), violet = aime) { g.fais { e.agit(it, a, g.avantDeJouer) } }
             }
         }
         Spacer(Modifier.height(4.dp))

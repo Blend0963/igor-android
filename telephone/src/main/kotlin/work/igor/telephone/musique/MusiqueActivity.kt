@@ -50,7 +50,7 @@ class MusiqueActivity : FragmentActivity() {
     /** « Ouvrir avec Igor », une fois le verrou passé. */
     @Composable private fun Reconnu() {
         val x by OuvrirAvecIgor.demande.collectAsState()
-        LaunchedEffect(x) { x?.let { val e = musique.etat; OuvrirAvecIgor.demande.value = null; musique.montreLecture(); e.avis = null; lifecycleScope.launch { OuvrirAvecIgor.joue(musique, it) } } }
+        LaunchedEffect(x) { x?.let { d -> val e = musique.etat; OuvrirAvecIgor.demande.value = null; if (!d.fraiche(android.os.SystemClock.elapsedRealtime())) return@let; musique.montreLecture(); e.avis = null; lifecycleScope.launch { OuvrirAvecIgor.joue(musique, d.titre) } } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); recoit(intent) }

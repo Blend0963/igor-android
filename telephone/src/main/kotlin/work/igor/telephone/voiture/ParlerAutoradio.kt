@@ -31,7 +31,6 @@ import work.igor.commun.musique.SonClasse
 import work.igor.voiture.ecrans.parler.DetectionMusique
 import work.igor.telephone.House
 import work.igor.telephone.Micro
-import work.igor.telephone.musique.OuvrirAvecIgor
 import work.igor.telephone.Recorder
 import work.igor.telephone.Site
 import work.igor.commun.musique.ClientMusique
@@ -71,6 +70,8 @@ internal object ParlerAutoradio {
         appaire: Boolean, sensibilite: Sensibilite, demande: (List<String>, (Boolean) -> Unit) -> Unit, onFerme: () -> Unit,
         /** « Lis mes messages » : la phrase ne part pas à Igor, le déroulé des messages commence. */
         onLireMessages: () -> Unit = {},
+        /** « Ouvrir avec Igor » : le morceau (son numéro chez Deezer) part sur l'autoradio. */
+        onOuvrir: (String) -> Unit = {},
     ) {
         val ctx = LocalContext.current.applicationContext
         // La voix selon le réglage « Micro de Parler à Igor » ; son `media` écoute aussi les morceaux.
@@ -205,7 +206,7 @@ internal object ParlerAutoradio {
             etat, heure, onArreter = { actif.set(false); enregistreur.stopQuietly(); annuleDirect(); RouteAutoradio.tais(); rends(); onFerme() },
             mouvementsReduits = reduits, fermeture = fin, onFermeture = onFerme,
             // Un appui seulement : le morceau part sur l'autoradio, par Igor.
-            onOuvrir = { n -> OuvrirAvecIgor.ouvre(ctx, n); onFerme() },
+            onOuvrir = { n -> onOuvrir(n); onFerme() },
             onPiece = { g -> if (geste == null && !fin) geste = g },
             onEnvoyer = { boutons.envoyer.set(true) },
             musiqueJouait = releve.vue?.joue == true,

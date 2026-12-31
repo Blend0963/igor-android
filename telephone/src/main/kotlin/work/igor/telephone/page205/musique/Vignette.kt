@@ -61,10 +61,10 @@ internal class Rangement { val y = Animatable(0f); var cote = 1f; val part: Floa
 
 /**
  * La pochette de ce qui joue, en vignette. Glissée à gauche ou à droite : le morceau suivant ou le précédent, dont la
- * pochette arrive à côté ; vers le bas : [onRange], le lecteur se range (null : il n'a pas où).
+ * pochette arrive à côté ; vers le bas : [onRange], le lecteur se range (null : il n'a pas où). [enHaut] : la page n'est pas défilée ; sinon le geste la remonte.
  */
 @Composable
-internal fun Vignette(g: Gestes, cote: Dp, rangement: Rangement, onRange: (() -> Unit)?) {
+internal fun Vignette(g: Gestes, cote: Dp, rangement: Rangement, onRange: (() -> Unit)?, enHaut: () -> Boolean = { true }) {
     val e = g.e; val portee = rememberCoroutineScope(); val reduites = animationsReduites()
     val x = remember { Animatable(0f) }
     // La pochette du morceau d'avant : elle revient d'elle-même à côté quand on glisse à droite.
@@ -98,12 +98,12 @@ internal fun Vignette(g: Gestes, cote: Dp, rangement: Rangement, onRange: (() ->
                 CustomAccessibilityAction("Morceau suivant") { g.commande(CommandeLecteur.Suivant); true }, CustomAccessibilityAction("Morceau précédent") { g.commande(CommandeLecteur.Precedent); true },
                 onRange?.let { f -> CustomAccessibilityAction("Ranger le lecteur") { f(); true } },
             )
-        }.pointerInput(Unit) {
+        }.pointerInput(cote, onRange != null) {
             val l = size.width.toFloat(); val saut = l + ecart.toPx(); rangement.cote = l
             awaitEachGesture {
                 val d = awaitFirstDown(requireUnconsumed = false); var deCote = false
                 // Vers le haut, le geste n'est pas pour la vignette : la page défile.
-                val pris = awaitTouchSlopOrCancellation(d.id) { c, o -> if (abs(o.x) > abs(o.y)) { deCote = true; c.consume() } else if (o.y > 0) c.consume() } ?: return@awaitEachGesture
+                val pris = awaitTouchSlopOrCancellation(d.id) { c, o -> if (abs(o.x) > abs(o.y)) { deCote = true; c.consume() } else if (o.y > 0 && onRange != null && enHaut()) c.consume() } ?: return@awaitEachGesture
                 val v = VelocityTracker(); v.addPointerInputChange(pris); var dx = 0f; var dy = 0f
                 val fini = drag(pris.id) { c ->
                     v.addPointerInputChange(c); val p = c.positionChange(); c.consume()

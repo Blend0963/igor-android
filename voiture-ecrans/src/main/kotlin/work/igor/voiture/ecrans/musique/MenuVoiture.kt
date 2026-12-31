@@ -60,7 +60,7 @@ internal fun BoxScope.MenuVoiture(e: EtatMusique, client: ClientMusique?, onActi
                 Column(Modifier.weight(1f)) { Mot(if (choix) "Ajouter à une playlist" else vu.nom, 27f); Mot(if (choix) vu.nom else vu.artiste ?: ReglesMusique.genre(vu.type), 20f, Tons.gris) }
                 Rond("Fermer", Trait.Croix, 66.dp, 28.dp, nu = true) { e.menu.ferme() }
             }
-            if (!choix) actions.forEach { a -> Ligne(traitDe(a), if (a == ActionMusique.Aimer && e.gardee) e.motCoeur else a.nom, plein = a == ActionMusique.Aimer && e.gardee) { onAction(a) } }
+            if (!choix) actions.forEach { a -> Ligne(traitDe(a), e.motDe(a), plein = a == ActionMusique.Aimer && e.gardee) { onAction(a) } }
             else Playlists(e, onPlaylist)
         }
     }

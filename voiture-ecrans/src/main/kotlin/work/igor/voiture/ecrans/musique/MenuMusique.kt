@@ -32,11 +32,14 @@ class EtatMenu {
         internal set
     /** Le nom de la nouvelle playlist en cours de saisie ; null : aucune. */
     var nom by mutableStateOf<String?>(null)
+    /** « Supprimer la playlist » touché une fois : le second appui supprime. */
+    var confirme by mutableStateOf(false)
+        internal set
 
     fun ouvre(x: ElementMusique) { ferme(); element = x }
     /** Pour une capture. */
     fun playlistsPourEssai(l: List<ElementMusique>) { playlists = l }
-    fun ferme() { element = null; choix = false; playlists = null; refus = null; nom = null }
+    fun ferme() { element = null; choix = false; playlists = null; refus = null; nom = null; confirme = false }
     /** Un pas en arrière ; faux : il était déjà fermé. */
     fun retour(): Boolean { if (element == null) return false; if (nom != null) nom = null else if (choix) choix = false else ferme(); return true }
 }
@@ -61,10 +64,14 @@ object ReglesMenu {
 fun EtatMusique.aUnMenu(x: ElementMusique): Boolean = ReglesMenu.actions(x, ouvert?.element, lecture?.courant).isNotEmpty()
 val EtatMusique.actionsDuMenu: List<ActionMusique> get() = menu.element?.let { ReglesMenu.actions(it, ouvert?.element, lecture?.courant) }.orEmpty()
 
+/** Le mot d'une action, dans l'état où elle est. */
+fun EtatMusique.motDe(a: ActionMusique): String = if (a == ActionMusique.Aimer && gardee) motCoeur else if (a == ActionMusique.Supprimer && menu.confirme) "Confirmer" else a.nom
+
 /** Une action du menu. [avantDeJouer] : où jouer ; faux arrête le geste. */
 suspend fun EtatMusique.agit(c: ClientMusique, a: ActionMusique, avantDeJouer: suspend () -> Boolean = { true }) {
     val x = menu.element ?: return
     if (a == ActionMusique.Playlist) { menu.choix = true; litPlaylists(c); return }
+    if (a == ActionMusique.Supprimer && !menu.confirme) { menu.confirme = true; return }
     menu.ferme()
     when (a) {
         ActionMusique.Apres -> if (avantDeJouer()) joue(c, x, ModeJouer.Ensuite)
