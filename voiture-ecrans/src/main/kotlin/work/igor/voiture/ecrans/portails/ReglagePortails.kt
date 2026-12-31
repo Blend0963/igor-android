@@ -76,7 +76,7 @@ internal fun ReglagePortails(
             Groupe {
                 Ligne("Nom", detail = p.nom ?: SANS_NOM, hauteur = CIBLE + 16.dp) { Action("Renommer") { etat.renomme(p) } }
                 Filet()
-                Ligne("Position", detail = p.lieu?.let { it.adresse ?: "Position enregistrée" } ?: "Aucune", hauteur = CIBLE + 16.dp) {
+                Ligne("Position", detail = p.lieu?.let { if (!it.valide) "Position illisible" else it.adresse ?: "Position enregistrée" } ?: "Aucune", hauteur = CIBLE + 16.dp) {
                     Action("Adresse") { etat.adresse(p) }
                     Action("Position actuelle", ici != null) { ici?.let { onGeste(GesteAutoradio.PlacerPortail(p.numero, LieuPortail(it.lat, it.lon))); etat.ferme() } }
                 }

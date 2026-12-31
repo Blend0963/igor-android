@@ -23,7 +23,8 @@ class EnceinteVoitureTest {
         override fun remplace(id: String, lance: Boolean) { ids = listOf(id); this.lance = lance; finie = false }
         override fun enfile(id: String) { ids = listOf(ids.first(), id) }
         override fun lance() { lance = true; panne = false }
-        override fun pause() { lance = false }
+        var pauses = 0
+        override fun pause() { lance = false; pauses++ }
         override fun vide() { ids = emptyList(); lance = false }
         override fun volume(v: Float) { this.v = v }
     }
@@ -45,6 +46,21 @@ class EnceinteVoitureTest {
         e.ordre(Jouer("a-2", true, true)); assertEquals(listOf("a-1", "a-2"), p.ids)
         e.debute("a-2"); p.ids = listOf("a-2"); e.fini()
         assertEquals(listOf("a-1 joue 0", "a-1 charge", "a-2 joue 0", "a-2 fin"), dits)
+    }
+
+    @Test fun `contact coupe - la relance apres Parler ne fait rien, un geste relance`() {
+        e.ordre(Jouer("a-1", true, false)); e.endort(); e.relance(); assertEquals(false, p.lance)
+        e.lecture(); assertTrue(p.lance); e.pause(); e.relance(); assertTrue(p.lance)
+    }
+
+    @Test fun `contact coupe pendant une panne - la platine est mise en pause quand meme`() {
+        e.ordre(Jouer("a-1", true, false)); p.lance = false; p.panne = true; e.endort(); assertEquals(1, p.pauses)
+    }
+
+    @Test fun `une suite demandee ne vaut plus apres une pause ou un nouveau morceau`() {
+        e.ordre(Jouer("a-1", true, false)); val t = e.tour
+        e.pause(); assertTrue(e.tour != t); val u = e.tour
+        e.ordre(Jouer("a-2", true, false)); assertTrue(e.tour != u)
     }
 
     @Test fun `un morceau qui attend dit pret et part a l'ordre`() {

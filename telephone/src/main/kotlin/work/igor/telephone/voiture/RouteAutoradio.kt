@@ -247,7 +247,7 @@ object RouteAutoradio {
         )
         _route.value = t.vue
         for (p in t.aDire) voix?.dit(p.texte, "relais:$a:${p.texte.hashCode()}")
-        if (t.bip) voix?.bip()
+        if (t.bip && !runCatching { hote.appelEnCours() }.getOrDefault(true)) voix?.bip()
         t.igorADire?.let { voix?.dit(it.texte, "igor:${it.cle}") }
         if (t.relais.demandes.isNotEmpty()) portee.launch { runCatching { pilote.degrade.sert(t.relais, relais, System::currentTimeMillis) } }
         if (t.relais.arrive) hote.change()

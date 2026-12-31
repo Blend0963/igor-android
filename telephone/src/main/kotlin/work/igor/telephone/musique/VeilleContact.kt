@@ -12,8 +12,9 @@ import android.provider.Settings
  * s'endorment sans rien annoncer). Un autoradio qui redémarre, ou qui relance Igor longtemps après, revient lui aussi d'une coupure.
  * Tout s'appelle sur le fil principal.
  */
-internal class VeilleContact(private val ctx: Context, private val coupe: () -> Unit, private val revient: () -> Unit) {
-    private val prefs = ctx.getSharedPreferences("musique-contact", Context.MODE_PRIVATE)
+internal class VeilleContact(private val ctx: Context, private val roule: () -> Boolean, private val coupe: () -> Unit, private val revient: () -> Unit) {
+    // Lisible avant le premier déverrouillage : l'autoradio démarre Igor avant. Rien de privé ici, seulement une heure.
+    private val prefs by lazy { ctx.createDeviceProtectedStorageContext().getSharedPreferences("musique-contact", Context.MODE_PRIVATE) }
     private var branche = false
     private var ecrit = 0L
     private var sommeil = endormi()
@@ -21,25 +22,32 @@ internal class VeilleContact(private val ctx: Context, private val coupe: () -> 
     fun branche() {
         if (branche) return
         branche = true
-        if (!recent(prefs.getString(CLE, null), demarrages(), SystemClock.elapsedRealtime())) coupe()
+        if (!recent(runCatching { prefs.getString(CLE, null) }.getOrNull(), demarrages(), SystemClock.elapsedRealtime())) coupe()
         runCatching {
             ctx.registerReceiver(object : BroadcastReceiver() {
-                override fun onReceive(c: Context, i: Intent) = if (i.action == Intent.ACTION_SCREEN_ON) retour() else arret()
+                override fun onReceive(c: Context, i: Intent) = when {
+                    i.action == Intent.ACTION_SCREEN_ON -> retour()
+                    // Un écran éteint en roulant (veille, bouton de l'autoradio) n'est pas le contact.
+                    i.action == Intent.ACTION_SCREEN_OFF && roule() -> Unit
+                    else -> arret()
+                }
             }, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SHUTDOWN) })
         }
     }
 
     /** Toutes les quelques secondes ; [joue] : le son sort, ou va sortir. */
     fun tic(joue: Boolean) {
-        val s = endormi()
-        if (s - sommeil > SOMMEIL_MS) { arret(); retour() }
+        verifie()
         val a = SystemClock.elapsedRealtime()
-        if (joue && a - ecrit >= ECRIT_MS) { ecrit = a; prefs.edit().putString(CLE, "${demarrages()};$a").apply() }
+        if (joue && a - ecrit >= ECRIT_MS) { ecrit = a; runCatching { prefs.edit().putString(CLE, "${demarrages()};$a").apply() } }
     }
+
+    /** Un sommeil sans annonce, vu avant tout geste : sinon il couperait juste après la musique que ce geste relance. */
+    fun verifie() { if (endormi() - sommeil > SOMMEIL_MS) { arret(); retour() } }
 
     private fun arret() {
         ecrit = 0
-        prefs.edit().remove(CLE).apply()
+        runCatching { prefs.edit().remove(CLE).apply() }
         coupe()
     }
 

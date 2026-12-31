@@ -33,7 +33,8 @@ data class PortailVu(val numero: Int, val nom: String?, val etat: EtatPortail,
         /** Les noms choisis sur l'autoradio passent avant ceux du boîtier et d'Igor. */
         fun nommes(l: List<PortailVu>, noms: Map<Int, String>): List<PortailVu> = l.map { p -> noms[p.numero]?.let { p.copy(nom = it) } ?: p }
 
-        fun places(l: List<PortailVu>, lieux: Map<Int, LieuPortail>): List<PortailVu> = l.map { it.copy(lieu = lieux[it.numero]) }
+        /** [lieux] null : pas encore lus. */
+        fun places(l: List<PortailVu>, lieux: Map<Int, LieuPortail>?): List<PortailVu> = l.map { it.copy(lieu = if (lieux == null) LieuPortail.ILLISIBLE else lieux[it.numero]) }
 
         // Gardés en une ligne : « numéro=nom », séparés par une tabulation (aucun nom n'en contient).
         fun ecritNoms(noms: Map<Int, String>): String? = noms.entries.joinToString("\t") { "${it.key}=${it.value}" }.ifEmpty { null }

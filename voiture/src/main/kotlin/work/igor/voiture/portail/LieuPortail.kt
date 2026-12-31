@@ -9,6 +9,8 @@ data class LieuPortail(val lat: Double, val lon: Double, val adresse: String? = 
     val valide: Boolean get() = lat in -90.0..90.0 && lon in -180.0..180.0
 
     companion object {
+        /** Une position existe peut-être, mais n'a pas pu être lue : jamais prise pour « aucune ». */
+        val ILLISIBLE = LieuPortail(Double.NaN, Double.NaN)
         const val ADRESSE_MAX = 80
         private fun propre(t: String) = t.map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(ADRESSE_MAX).trim().ifEmpty { null }
 
@@ -17,8 +19,8 @@ data class LieuPortail(val lat: Double, val lon: Double, val adresse: String? = 
         fun lit(t: String?): Map<Int, LieuPortail> = t.orEmpty().lines().mapNotNull { x ->
             val c = x.split('\t')
             val n = c[0].toIntOrNull() ?: return@mapNotNull null
-            val p = LieuPortail(c.getOrNull(1)?.toDoubleOrNull() ?: return@mapNotNull null, c.getOrNull(2)?.toDoubleOrNull() ?: return@mapNotNull null, c.getOrNull(3)?.let(::propre))
-            if (p.valide) n to p else null
+            val p = LieuPortail(c.getOrNull(1)?.toDoubleOrNull() ?: Double.NaN, c.getOrNull(2)?.toDoubleOrNull() ?: Double.NaN, c.getOrNull(3)?.let(::propre))
+            n to if (p.valide) p else ILLISIBLE
         }.toMap()
     }
 }
@@ -45,7 +47,7 @@ sealed interface Eloignement {
 
         fun de(lieu: LieuPortail?, voiture: PositionVoiture?, maintenant: Long): Eloignement = when {
             lieu == null -> SansLieu
-            voiture == null || maintenant - voiture.a !in -5_000L..RECENTE_MS -> Inconnu
+            !lieu.valide || voiture == null || maintenant - voiture.a !in -5_000L..RECENTE_MS -> Inconnu
             else -> Geo.distanceM(lieu.lat, lieu.lon, voiture.lat, voiture.lon).let { if (it.isNaN()) Inconnu else A(it) }
         }
 

@@ -99,6 +99,9 @@ class EnceinteVoiture(
     var endormie = false
         private set
     private var oubliee = false
+    /** Change à chaque geste, ordre ou nouveau morceau : une suite demandée avant ne vaut plus. */
+    var tour = 0
+        private set
 
     fun ordre(o: OrdreEnceinte) {
         when (o) {
@@ -114,6 +117,7 @@ class EnceinteVoiture(
     }
 
     private fun neuf(id: String, auto: Boolean) {
+        tour++
         if (auto) eveille()
         oubliee = false
         charges.clear()
@@ -124,14 +128,17 @@ class EnceinteVoiture(
     /** Un autre appareil a pris la place de celui-ci : la musique ne joue pas à deux endroits. */
     fun perdue() = vide()
 
-    private fun vide() { attendu = null; oubliee = false; charges.clear(); platine.vide() }
+    private fun vide() { tour++; attendu = null; oubliee = false; charges.clear(); platine.vide() }
 
-    fun endort() { pause(); endormie = true }
+    fun endort() { endormie = true; pause() }
     private fun eveille() { if (endormie) { endormie = false; platine.renoue() } }
 
     /** Un ordre, ou le doigt : l'effet est immédiat, sans attendre la maison. */
-    fun pause() { if (platine.lance) platine.pause() }
-    fun lecture() { eveille(); attendu = null; if (platine.ids.isNotEmpty() && !platine.lance) platine.lance() }
+    // Même arrêtée (une erreur, un morceau fini) : la platine garderait sinon l'envie de repartir au morceau suivant.
+    fun pause() { tour++; platine.pause() }
+    /** La musique remise après « Parler à Igor » ou un message : pas un geste, donc jamais après une coupure du contact. */
+    fun relance() { if (!endormie) lecture() }
+    fun lecture() { tour++; eveille(); attendu = null; if (platine.ids.isNotEmpty() && !platine.lance) platine.lance() }
 
     private fun reprise(o: OrdreEnceinte.Reprise) {
         relie = o.relie

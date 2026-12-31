@@ -23,15 +23,21 @@ class LieuPortailTest {
         for (v in listOf(null, voiture(0.0, 61_000), voiture(0.0, -10_000))) Eloignement.de(lieu, v, t).let { assertEquals(Eloignement.Inconnu, it); assertTrue(it.aConfirmer) }
     }
     @Test fun `sans position enregistree, pas de controle`() { assertFalse(Eloignement.de(null, null, t).aConfirmer) }
+    @Test fun `positions pas encore lues, ou illisibles - a confirmer`() {
+        val l = listOf(PortailVu(1, "a", EtatPortail.Pret))
+        assertTrue(Eloignement.de(PortailVu.places(l, null)[0].lieu, voiture(0.0), t).aConfirmer)
+        assertTrue(Eloignement.de(LieuPortail.lit("1\tx\t")[1], voiture(0.0), t).aConfirmer)
+        assertFalse(Eloignement.de(PortailVu.places(l, emptyMap())[0].lieu, voiture(0.0), t).aConfirmer)
+    }
     @Test fun `le plus proche en premier, sans position a la fin`() {
         val l = listOf(PortailVu(1, "a", EtatPortail.Pret), PortailVu(2, "b", EtatPortail.Pret, LieuPortail(48.1, 2.0)), PortailVu(0, "c", EtatPortail.Pret, lieu))
         assertEquals(listOf(0, 2, 1), Eloignement.range(l, voiture(0.0), t).map { it.numero })
         assertEquals(listOf(1, 2, 0), Eloignement.range(l, null, t).map { it.numero })
     }
-    @Test fun `garde et relu, une ligne abimee est ecartee`() {
+    @Test fun `garde et relu, une ligne abimee reste a confirmer`() {
         val m = mapOf(0 to LieuPortail(47.5, 0.8, "1 rue de l'Essai, Ville"), 1 to lieu)
         assertEquals(m, LieuPortail.lit(LieuPortail.ecrit(m)))
-        assertEquals(mapOf(1 to LieuPortail(1.0, 2.0)), LieuPortail.lit("1\t1.0\t2.0\t\nx\t1\t2\t\n2\t91\t0\t\n3\tNaN\t0\t\n4"))
+        val i = LieuPortail.ILLISIBLE; assertEquals(mapOf(1 to LieuPortail(1.0, 2.0), 2 to i, 3 to i, 4 to i), LieuPortail.lit("1\t1.0\t2.0\t\nx\t1\t2\t\n2\t91\t0\t\n3\tNaN\t0\t\n4"))
         assertEquals("a b", LieuPortail.lit(LieuPortail.ecrit(mapOf(1 to LieuPortail(1.0, 2.0, "a\nb"))))[1]?.adresse)
         assertEquals(null, LieuPortail.ecrit(emptyMap())); assertTrue(LieuPortail.lit(null).isEmpty())
     }

@@ -76,6 +76,8 @@ internal class EnceinteAppareil(
     private val ecouteurs: Boolean = false,
     /** L'autoradio s'éteint avec le contact : la musique se met en pause, et attend un geste au retour. */
     private val contact: Boolean = false,
+    /** La voiture roule : un écran éteint n'est alors pas le contact. */
+    private val roule: () -> Boolean = { false },
     /** null : ce que dit le lecteur par défaut du site. */
     private val titres: SourceTitre? = null,
     /** Où mène la carte de lecture du système ; null : nulle part (l'autoradio, plein écran). */
@@ -136,6 +138,7 @@ internal class EnceinteAppareil(
     fun arrete() {
         travaux?.cancel()
         travaux = null
+        suites?.cancel()
         prendreAvant = 0; occupee = false
         platine?.vide()
         while (dits.tryReceive().isSuccess) Unit // ce qui n'est pas parti ne vaut plus rien
@@ -155,7 +158,8 @@ internal class EnceinteAppareil(
         return MusiqueVue("Igor", t?.titre, t?.artiste, p.lance && !p.finie)
     }
 
-    override fun lecture() { enceinte?.lecture() }
+    override fun relance() { veille?.verifie(); enceinte?.relance() }
+    fun lecture() { veille?.verifie(); enceinte?.lecture() }
     fun pause() { enceinte?.pause() }
 
     /** Une autre place dans le titre : dite à Music Assistant, qui renvoie le son à partir de là. */
@@ -171,7 +175,8 @@ internal class EnceinteAppareil(
     /** La même, avec la raison d'un refus. Rien en main ici : c'est Music Assistant qui reprend sa file. */
     suspend fun demande(c: CommandeMusique): String? {
         val p = platine?.takeIf { it.ids.isNotEmpty() && !it.finie }
-        if (c == CommandeMusique.LecturePause && p != null) { if (p.lance) enceinte?.pause() else enceinte?.lecture(); return null }
+        if (c == CommandeMusique.LecturePause && p != null) { if (p.lance) enceinte?.pause() else lecture(); return null }
+        suites?.cancel()
         // Sans le nom de cette enceinte, la commande irait à une autre de la maison.
         if (titres != null && titre?.lecteur == null) titre = titres.titre()?.takeIf { it.lecteur != null } ?: return "Igor est hors ligne."
         val r = when (c) {
@@ -183,7 +188,8 @@ internal class EnceinteAppareil(
     }
 
     /** Le contact, vu par l'écran et l'horloge ; null : cet appareil n'en a pas. */
-    private val veille: VeilleContact? = if (contact) VeilleContact(ctx, coupe = { enceinte?.endort() }, revient = ::rouvre) else null
+    private val veille: VeilleContact? = if (contact) VeilleContact(ctx, roule, coupe = { enceinte?.endort() }, revient = ::rouvre) else null
+    private var suites: Job? = null
     @Volatile private var ouvert: work.igor.commun.StreamAnswer? = null
 
     /** Au réveil, la liaison d'avant est morte sans le dire : elle se rouvre tout de suite. */
@@ -194,12 +200,16 @@ internal class EnceinteAppareil(
 
     /** Le cœur ne connaît plus ce morceau : Music Assistant reprend sa file, le temps qu'il retrouve cette enceinte. */
     private fun suite(fini: Boolean) {
-        val id = platine?.ids?.firstOrNull()
-        portee.launch {
+        val e = enceinte ?: return
+        val tour = e.tour
+        suites?.cancel()
+        suites = portee.launch {
+            // Un « oui » du site ne prouve rien : seul un nouveau morceau arrête les essais. « Suivant » ne part qu'une fois.
+            var demande = !fini
             for (attente in SUITE_MS) {
                 delay(attente)
-                if (platine?.ids?.firstOrNull() != id || enceinte?.endormie == true) return@launch
-                if (enceinte?.relie == true && musique.commande(if (fini) "suivant" else "lecture") is ReponseMusique.Ok) return@launch
+                if (e.tour != tour || e.endormie) return@launch
+                if (e.relie && musique.commande(if (demande) "lecture" else "suivant") is ReponseMusique.Ok) demande = true
             }
         }
     }
@@ -217,7 +227,7 @@ internal class EnceinteAppareil(
             MediaSession(ctx, "Igor").apply {
                 ouvre()?.let(::setSessionActivity)
                 setCallback(object : MediaSession.Callback() {
-                    override fun onPlay() { enceinte?.lecture() }
+                    override fun onPlay() = lecture()
                     override fun onPause() { enceinte?.pause() }
                     override fun onStop() { enceinte?.pause() }
                     override fun onSeekTo(pos: Long) = va(pos)
@@ -260,7 +270,7 @@ internal class EnceinteAppareil(
                 null
             }
             echecs = if (android.os.SystemClock.elapsedRealtime() - debut > TENU_MS) 0 else echecs + 1
-            withTimeoutOrNull(attente ?: minOf(1_000L shl minOf(echecs, 6), ATTENTE_MAX_MS)) { reveil.receive() }
+            withTimeoutOrNull(attente ?: minOf(1_000L shl minOf(echecs, 6), ATTENTE_MAX_MS)) { reveil.receive() }?.let { echecs = 0 }
         }
     }
 

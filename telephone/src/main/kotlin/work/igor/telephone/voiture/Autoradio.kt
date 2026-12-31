@@ -176,7 +176,13 @@ object Autoradio {
     /** La musique qui joue sur l'autoradio même (accès aux notifications d'Igor sur l'autoradio). */
     private val musique by lazy { MusiqueLocale(app, enceinte) { v -> _reglages.update { it.copy(musiqueLocale = v) } } }
     /** L'enceinte « Autoradio » de Music Assistant : le son vient du site, sans application de musique. */
-    private val enceinte: EnceinteAppareil by lazy { EnceinteAppareil(app, { client() }, portee, contact = true) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
+    private val enceinte: EnceinteAppareil by lazy { EnceinteAppareil(app, { client() }, portee, contact = true, roule = ::roule) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
+    /** La voiture roule, d'après une mesure ou une position de moins de dix secondes. */
+    private fun roule(): Boolean {
+        val e = Voiture.etat.value
+        val gps = e.position?.takeIf { System.currentTimeMillis() - it.a in 0..10_000L }?.vitesse?.let { it * 3.6 }
+        return (work.igor.voiture.ecrans.Regles.valeur(e, work.igor.voiture.ecrans.Pids.VITESSE) ?: gps ?: 0.0) > 8.0
+    }
     /** La musique retrouvée en montant dans la voiture (croquis 239). */
     private val continuer by lazy {
         ContinuerAutoradio(app, work.igor.voiture.musique.ClientPartout { client()?.porte() }, portee, { enceinte },
@@ -489,7 +495,7 @@ object Autoradio {
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         if (reglages.autoradio) runCatching { portail.demarre() }
-        portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, nomsPortails, lieuxPortails) { b, i, noms, lieux -> PortailVu.places(PortailVu.nommes(PortailVu.ensemble(b, i), noms), lieux.orEmpty()) }.collect { l -> _reglages.update { it.copy(portails = l) } } }
+        portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, nomsPortails, lieuxPortails) { b, i, noms, lieux -> PortailVu.places(PortailVu.nommes(PortailVu.ensemble(b, i), noms), lieux) }.collect { l -> _reglages.update { it.copy(portails = l) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
         portee.launch { tunnel.vu.collect { t -> _reglages.update { it.copy(tunnel = t) } } }
         // Le téléphone, relu à chaque état reçu, à chaque changement du flux et toutes les 10 s (pour le dire absent
@@ -833,9 +839,13 @@ object Autoradio {
             }
             is Suite.PlacePortail -> {
                 litLieuxPortails()
-                val l = lieuxPortails.value.orEmpty().let { m -> s.lieu?.let { m + (s.numero to it) } ?: (m - s.numero) }
-                lieuxPortails.value = l
-                runCatching { memoireLieux.ecrit(CLE_LIEUX_PORTAILS, work.igor.voiture.portail.LieuPortail.ecrit(l)) }
+                val m = lieuxPortails.value
+                // Non lues, les positions des autres portails seraient effacées par celle-ci.
+                if (m == null) Voiture.signale("Position non enregistrée.") else {
+                    val l = s.lieu?.let { m + (s.numero to it) } ?: (m - s.numero)
+                    lieuxPortails.value = l
+                    runCatching { memoireLieux.ecrit(CLE_LIEUX_PORTAILS, work.igor.voiture.portail.LieuPortail.ecrit(l)) }
+                }
             }
             is Suite.Lanceurs -> RouteAutoradio.lanceurs(s.barre)
             is Suite.Sensibilite -> RouteAutoradio.sensibilite(s.sensibilite)
