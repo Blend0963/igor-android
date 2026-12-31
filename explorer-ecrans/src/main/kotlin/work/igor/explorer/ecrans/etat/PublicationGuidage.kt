@@ -193,7 +193,7 @@ object ConversionGuidage {
     fun radar(g: GuidageVu, tenu: String?): Pair<RadarTrame, String>? {
         g.alerte?.let { al -> return RadarTrame(metres(al.distance), nom(al.radar.quoi, "Radar"), al.limite?.takeIf { it in 5..150 }, al.radar.sansVitesse) to al.radar.id }
         val r = g.radars.firstOrNull { it.id == tenu } ?: return null
-        val d = (g.parcours.aLongDe(r.position, 25.0) ?: return null) - g.a
+        val d = (g.parcours.aLongDe(r.position, 25.0, g.a) ?: return null) - g.a
         if (d <= 0 || d > 1000) return null
         return RadarTrame(metres(d), nom(r.quoi, "Radar"), g.limitesRadars.de(g.parcours, r, g.a + d), r.sansVitesse) to r.id
     }
@@ -279,12 +279,12 @@ object ConversionGuidage {
         fun long(de: Double, a: Double) = metres(a - max(de, ici))
         g.radars.forEach { r ->
             if (Geodesie.distance(g.point, r.position) > pres) return@forEach
-            val d = (p.aLongDe(r.position, 25.0) ?: return@forEach) - ici
+            val d = (p.aLongDe(r.position, 25.0, ici) ?: return@forEach) - ici
             if (d > 0 && d <= reste) out += PointDevant(SortePoint.Radar, d.roundToInt(), nom(g.limitesRadars.nom(p, r, ici + d), "radar"))
         }
         g.stations.mapNotNull { s ->
             if (!s.gazole.isFinite() || s.gazole <= 0 || s.gazole > 10 || Geodesie.distance(g.point, s.position) > pres) return@mapNotNull null
-            val d = (p.aLongDe(s.position, 250.0) ?: return@mapNotNull null) - ici
+            val d = (p.aLongDe(s.position, 250.0, ici) ?: return@mapNotNull null) - ici
             if (d > 0 && d <= reste) s to d else null
         }.sortedBy { it.first.gazole }.take(2).forEach { (s, d) ->
             out += PointDevant(SortePoint.Station, d.roundToInt(), nom(s.marque, "station"), prix = s.gazole, lat = s.position.lat, lon = s.position.lon)
@@ -306,7 +306,8 @@ object ConversionGuidage {
             out += PointDevant(SortePoint.Meteo, max(0.0, z.a - ici).roundToInt(), nom(z.nom, "météo"), long = long(z.a, z.b),
                 sorte = z.sorte.takeIf { it in TrameGuidageWire.METEOS }, conseil = z.conseil.trim().ifEmpty { null })
         }
-        g.destination.etapes.forEach { e -> p.aLongDe(e.position)?.minus(ici)?.takeIf { it > 0 }?.let { out += PointDevant(SortePoint.Etape, it.roundToInt(), nom(e.nom, "étape")) } }
+        val ou = p.etapesALong(g.destination.etapes.map { it.position })
+        g.destination.etapes.forEachIndexed { i, e -> (ou[i] - ici).takeIf { it > 0 }?.let { out += PointDevant(SortePoint.Etape, it.roundToInt(), nom(e.nom, "étape")) } }
         if (entier) return out.filter { it.m <= reste }.sortedBy { it.m }.take(MAX_TRAJET)
         return out.filter { it.m <= PORTEE_M && it.m <= reste }.sortedBy { it.m }.take(TrameGuidageWire.MAX_DEVANT)
     }
@@ -462,6 +463,9 @@ class PublicationGuidage(
 
     /** Un autoradio écoute (après l'hystérésis). */
     val ecoute: Boolean get() = repli.ecoute
+
+    /** Un autoradio écoute et reçoit la trame : c'est lui qui parle et qui sonne. */
+    val parleAilleurs: Boolean get() = repli.ecoute && publie()
 
     /** L'écran déporté : sur le socle, tant qu'un autoradio écoute. */
     val deporte: Boolean get() = repli.ecoute && etat.trajetEnCours.debut.value != null

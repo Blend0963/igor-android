@@ -103,6 +103,8 @@ data class TourRoute(
     val igorADire: PhraseIgor? = null,
     /** Le pas du mode dégradé : ses demandes à servir ([ModeDegrade.sert]). */
     val relais: PasRelais = PasRelais(EtatRelais.Inactif),
+    /** Un radar arrive, on roule trop vite pour lui, et la voix est coupée : le bip discret, une fois. */
+    val bip: Boolean = false,
 )
 
 /** Ce qu'un geste de l'écran Route demande à l'hôte, en plus de ce que le pilote a déjà fait. */
@@ -141,6 +143,7 @@ class PiloteRoute(
      */
     var coupeDepuis: Long? = null
     private val conseils = ConseilRapport()
+    private val bipRadar = work.igor.commun.explorer.guidage.BipRadar()
 
     private var engage: Engage = Engage.Inconnu
     private var conseil: work.igor.voiture.conduite.Conseil? = null
@@ -249,7 +252,9 @@ class PiloteRoute(
             meteoArrivee = g.meteoArrivee?.let { "${it.texte} à l'arrivée · ${it.temperature} °C" },
             etapes = guidage.destination()?.etapes.orEmpty(), croquis = e.croquisCarrefours,
         )
-        return TourRoute(vue, aDire, s.aDire, pas)
+        val r = g.trame?.radar
+        val bip = bipRadar.avance(r?.m?.toDouble(), r?.limite, r?.sansVitesse == true, allure, e.voix, a)
+        return TourRoute(vue, aDire, s.aDire, pas, bip)
     }
 
     /** La voix d'Igor est finie (ou coupée). */

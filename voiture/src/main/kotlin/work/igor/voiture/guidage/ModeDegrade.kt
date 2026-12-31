@@ -137,7 +137,7 @@ class ModeDegrade {
         // Où est la voiture le long de la route, prolongée avec la vitesse entre deux relevés (10 s au plus).
         if (releve != null && releve.instant != releveVu) {
             releveVu = releve.instant
-            p.place(releve.point, segment)?.let { pl ->
+            p.place(releve.point, segment, releve.cap?.takeIf { v > 2.0 }, releveALong)?.let { pl ->
                 segment = pl.segment; releveALong = pl.a; releveA = maintenant
                 horsRoute = if (pl.ecart > max(60.0, (releve.precision ?: 0.0) * 1.5)) horsRoute + 1 else 0
             } ?: run { horsRoute = 0 }

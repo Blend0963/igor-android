@@ -687,6 +687,58 @@ class NavigationTest {
         assertTrue(b.dit.toString(), b.dit.any { d -> d.contains("adar") })
     }
 
+    /** La voix coupée (31 décembre 2026) : un bip au radar en excès de vitesse, une fois ; aucun à la bonne vitesse, ni quand la voix parle. */
+    @Test fun `voix coupee - un bip au radar en exces de vitesse`() = runTest {
+        for ((mode, kmh, attendu) in listOf(Triple(ModeVoix.MUET, 70.0, 1), Triple(ModeVoix.MUET, 50.0, 0), Triple(ModeVoix.TOUT, 70.0, 0))) {
+            var bips = 0
+            val dit = mutableListOf<String>()
+            val b = banc(parleur = object : Parleur { override fun dis(texte: String) { dit += texte }; override fun bip() { bips++ } })
+            b.etat.voix.choisis(mode)
+            versPontoise(b)
+            b.etat.itineraires.partir(); runCurrent()
+            advanceTimeBy(1_500); runCurrent()
+            for (i in 0..3) { va(b, 16.0 + i, kmh = kmh); advanceTimeBy(1_000); runCurrent() }
+            assertEquals("$mode à $kmh", attendu, bips)
+            if (mode == ModeVoix.MUET) assertTrue(dit.toString(), dit.isEmpty())
+        }
+    }
+
+    /**
+     * Une étape au bout de la route que l'on reprend pour finir (31 décembre 2026) : le chemin vers l'étape reste violet
+     * par-dessus la suite, son drapeau devant celui de la destination, et rien ne se recalcule en passant la destination.
+     */
+    @Test fun `la route de l'etape reprise dans l'autre sens - l'etape reste visible, sans recalcul`() = runTest {
+        val b = banc()
+        val pts = ((0..30) + (29 downTo 10)).joinToString(",") { "[${GeoFacticeGuidage.LON},${GeoFacticeGuidage.LAT0 + it * GeoFacticeGuidage.PAS}]" }
+        b.geo.routeRepond = """{"enabled":true,"ok":true,"source":"tomtom","routes":[{"coords":[$pts],"distance":5000,"duration":500,"mode":"car","steps":[],"legs":[{"distance":3000,"duration":300},{"distance":2000,"duration":200}]}]}"""
+        va(b, 0.0)
+        b.etat.itineraires.allerVers(point(10.0), "La Halle"); runCurrent()
+        b.etat.itineraires.ajouteEtape(point(30.0), "Le Moulin"); runCurrent()
+        val violet = work.igor.commun.explorer.guidage.CouleursTrajet.Teintes.SOMBRES.etape
+        b.etat.itineraires.partir(); runCurrent()
+        advanceTimeBy(1_500); runCurrent()
+        val haut = b.carte.lignes[Couche.ITINERAIRE]!!.single()
+        assertEquals(31, haut.points.size, 1)
+        assertEquals(violet, haut.couleur)
+        val dessous = b.carte.lignes[Couche.ITINERAIRES_AUTRES]!!
+        assertEquals(listOf("parcouru", "route-suite"), dessous.map { it.id })
+        assertEquals("#8BEBFA", dessous.last().couleur)
+        val drapeaux = b.carte.points[Couche.DESTINATION]!!.associateBy { it.id }
+        assertTrue(drapeaux.getValue("etape0").priorite!! > drapeaux.getValue("destination").priorite!!)
+        val avant = b.geo.nombre("route")
+        for (i in 1..28) { advanceTimeBy(5_000); va(b, i.toDouble()) }
+        assertNull(b.etat.guidage.arrivee.value)
+        assertEquals(1, b.etat.itineraires.destination.value!!.etapes.size)
+        assertEquals(avant, b.geo.nombre("route"))
+        // L'étape atteinte : une seule fois, un seul nouvel itinéraire, vers la destination.
+        advanceTimeBy(5_000); va(b, 30.0)
+        assertTrue(b.etat.itineraires.destination.value!!.etapes.isEmpty())
+        assertEquals(avant + 1, b.geo.nombre("route"))
+        assertEquals(1, b.dit.count { it.contains("étape") })
+    }
+
+    private fun assertEquals(attendu: Int, vu: Int, pres: Int) = assertTrue("$vu au lieu de $attendu", kotlin.math.abs(attendu - vu) <= pres)
+
     @Test fun `during guidance the map comes back behind the car 8 s after the last finger move`() = runTest {
         val b = banc()
         versPontoise(b)

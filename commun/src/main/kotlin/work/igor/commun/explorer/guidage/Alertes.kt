@@ -116,7 +116,7 @@ class LimitesRadars {
         demandeA = maintenant
         val (r, cap) = radars.mapNotNull { r ->
             if (r.sansVitesse || r.position in connues || (essais[r.position] ?: 0) >= ESSAIS) return@mapNotNull null
-            val s = Geodesie.surLigne(r.position, p.trace)?.takeIf { it.distance <= Radars.LARGEUR_M } ?: return@mapNotNull null
+            val s = Geodesie.passages(r.position, p.trace, max = Radars.LARGEUR_M).let { l -> l.firstOrNull { p.aLong(it) > a } ?: l.lastOrNull() } ?: return@mapNotNull null
             val ra = p.aLong(s)
             if (ra <= a || ra - a > AVANCE_M || p.limiteA(ra) != null) null else Triple(ra, r, s.cap)
         }.minByOrNull { it.first }?.let { it.second to it.third } ?: return null
@@ -151,7 +151,7 @@ object Radars {
         val kmh = vitesse * 3.6
         var meilleur: Pair<Radar, Double>? = null
         for (r in radars) {
-            val ra = p.aLongDe(r.position, LARGEUR_M) ?: continue
+            val ra = p.aLongDe(r.position, LARGEUR_M, a) ?: continue
             val d = ra - a
             if (d <= 0 || d > 5000) continue
             if (meilleur == null || d < meilleur.second) meilleur = r to d
