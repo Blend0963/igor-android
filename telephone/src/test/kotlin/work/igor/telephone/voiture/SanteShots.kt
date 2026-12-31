@@ -49,7 +49,7 @@ class SanteShots {
     private val releve = ReleveTrajet(dep, dep + 8_040_000, 86.0, 1, 4.0, 10.4, ResumeVoiture(9.0, 93.0, 14.1, 1.32, 2_410.0, 118.0, 110.0), ConsoTrajet(212.0, 6.4, 5.9), listOf(defaut), listOf(moment),
         listOf(part(dep, 2_900, 0.0, .43), part(dep + 3_600_000, 4_440, .45, 1.0)))
     private fun tendance(cle: String, etat: EtatTendance, ecart: Double?, vararg v: Double) = Tendance(cle, etat, ecart, a(10, 1, 0, 0), v.mapIndexed { i, x -> PointTendance(a(10, 1 + i, 8, 0), x) })
-    private val sante = SanteVoiture(t, 47, a(9, 28, 8, 0), 214_380.0, "Peugeot 407 2.2 HDi", "VF36DRHTM21234567",
+    private val sante = SanteVoiture(t, 47, a(9, 28, 8, 0), 214_380.0, "Peugeot 407 2.2 HDi", "VF3ABC12345678901",
         listOf(tendance("demarrage", EtatTendance.SURVEILLER, -0.8, 10.5, 10.4, 10.4, 10.3, 10.1, 10.2, 9.9, 9.8, 9.6), tendance("charge", EtatTendance.STABLE, 0.0, 14.1, 14.2, 14.1, 14.1, 14.0, 14.1, 14.1, 14.2, 14.1),
             tendance("montee", EtatTendance.STABLE, 0.0, 8.0, 9.0, 8.0, 9.0, 10.0, 9.0, 9.0, 8.0, 9.0), tendance("turbo", EtatTendance.PEU, null, 1.3, 1.34, 1.32), tendance("air", EtatTendance.STABLE, 0.0, 119.0, 117.0, 120.0, 118.0)),
         DiagVoiture(a(12, 31, 16, 50), true, listOf(CodePresent("P0299", "Pression de suralimentation trop basse", false)),

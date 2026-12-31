@@ -21,20 +21,22 @@ object CodesApparus {
 
 /**
  * Ce qu'une voiture ne sait pas toujours dire, demandé le moins possible : la trame figée d'un code (mode 02) et le numéro
- * de série (mode 09). Vit avec le processus ; un refus n'est pas redemandé. Chaque question passe entre deux lectures de la
+ * de série (mode 09). Vit avec le processus ; trois refus à la suite, et la trame n'est plus demandée. Chaque question passe entre deux lectures de la
  * boucle ([Elm327] les met en file) et ne retient jamais la ligne plus de [DELAI_MS].
  */
 class QuestionsRares(private val memoire: Memoire) {
-    @Volatile private var sansFigee = false
+    /** Refus à la suite ; un seul peut être passager (liaison coupée, code encore sans trame). */
+    @Volatile private var refusFigee = 0
     @Volatile private var serieDemandee = false
 
     /** Les mesures gardées par le calculateur à l'instant du [code] ; vide : il n'en a pas, ou elles sont d'un autre code. */
     suspend fun figee(elm: Elm327, code: String): Map<String, Double> {
-        if (sansFigee) return emptyMap()
+        if (refusFigee >= ESSAIS_MAX) return emptyMap()
         return try {
             // Le calculateur ne garde souvent qu'une trame : 02 02 dit de quel code elle est.
             val de = octets(elm, 0x02)
-            if (de == null || de.size < 2) { sansFigee = true; return emptyMap() }
+            if (de == null || de.size < 2) { refusFigee++; return emptyMap() }
+            refusFigee = 0
             if (DtcParser.decode(de[0], de[1]) != code) return emptyMap()
             buildMap {
                 for (pid in FIGEES) {
@@ -43,7 +45,7 @@ class QuestionsRares(private val memoire: Memoire) {
                     put("%02X".format(pid), Math.round(v * 10) / 10.0)
                 }
             }
-        } catch (_: IOException) { sansFigee = true; emptyMap() }
+        } catch (_: IOException) { refusFigee++; emptyMap() }
     }
 
     /** Les octets de « 42 pid 00 … » ; null : pas de réponse, ou négative. */
@@ -67,7 +69,7 @@ class QuestionsRares(private val memoire: Memoire) {
     }
 
     /** Une autre voiture (« Rescanner »), ou l'appareil oublié. */
-    fun oublie() { memoire.ecrit(CLE_SERIE, null); memoire.ecrit(CLE_ESSAIS, null); serieDemandee = false; sansFigee = false }
+    fun oublie() { memoire.ecrit(CLE_SERIE, null); memoire.ecrit(CLE_ESSAIS, null); serieDemandee = false; refusFigee = 0 }
 
     companion object {
         /** Régime, vitesse, charge, collecteur, débit d'air, eau. */

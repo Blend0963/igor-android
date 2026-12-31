@@ -64,6 +64,12 @@ internal object PartageDossier {
     /** Le même chemin que `res/xml/photos.xml`. */
     const val DOSSIER = "dossier-garage"
 
+    /** Au démarrage de l'application : l'export de plus d'une heure a été lu ou abandonné. */
+    fun menage(cache: File, maintenant: Long = System.currentTimeMillis()) {
+        val d = File(cache, DOSSIER)
+        if (d.listFiles().orEmpty().none { maintenant - it.lastModified() < 3_600_000 }) d.deleteRecursively()
+    }
+
     /** Le dossier vidé de l'export d'avant, puis le nouveau. */
     fun ecrit(cache: File, d: DossierGarage, sortie: SortieDossier, pdf: (OutputStream) -> Unit): File {
         val dossier = File(cache, DOSSIER).apply { deleteRecursively(); mkdirs() }

@@ -21,6 +21,9 @@ class PartageDossierTest {
         PartageDossier.ecrit(cache.root, d, SortieDossier.PDF) { it.write(1) }
         assertEquals(listOf("dossier-garage-2026-12-31.pdf"), reste())
         for (s in listOf(SortieDossier.EXCEL, SortieDossier.CSV)) { assertTrue(PartageDossier.ecrit(cache.root, d, s) {}.length() > 10); assertEquals(listOf("mesures-voiture-2026-12-31.${s.extension}"), reste()) }
+        val t = File(cache.root, PartageDossier.DOSSIER).listFiles()!!.single().lastModified()
+        PartageDossier.menage(cache.root, t + 60_000); assertEquals(1, reste().size)
+        PartageDossier.menage(cache.root, t + 2 * 3_600_000); assertTrue(!File(cache.root, PartageDossier.DOSSIER).exists())
         assertTrue(File("src/main/res/xml/photos.xml").readText().contains("path=\"${PartageDossier.DOSSIER}/\""))
     }
 }

@@ -17,7 +17,7 @@ class DossierGarageTest {
     private val a = ZonedDateTime.of(2026, 12, 31, 17, 0, 0, 0, zone).toInstant().toEpochMilli()
     private val dep = ZonedDateTime.of(2026, 12, 28, 16, 36, 0, 0, zone).toInstant().toEpochMilli()
     private val code = dep + 600_000
-    private val serie = "VF36DRHTM21234567"
+    private val serie = "VF3ABC12345678901"
     private fun trajet(id: String, debut: Long) = TrajetVu(id, debut, debut + 1_800_000, 21.0, "Belle-Rive", "Val-Songe", 6.3, false, 1.2, 2.1, 86.0, true)
     private fun part(debut: Long, n: Int = 1_800) = ReleveVoiture(debut, debut, n, mapOf(
         "0C" to List(n) { 800.0 + it % 900 }, "0D" to List(n) { (it / 10.0).coerceAtMost(112.0) }, "0B" to List(n) { 100.0 + it % 60 }, "05" to List(n) { if (it % 10 == 0) 20.0 + it / 30 else null }, "100" to List(n) { 14.1 }, "FF" to List(n) { 1.0 }),

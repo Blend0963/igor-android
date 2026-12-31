@@ -87,13 +87,13 @@ internal class RelevesDossier(val derniers: List<String>, val tous: Map<String, 
 
 /** Les trois derniers trajets relevés, et ceux où un code est apparu. */
 private suspend fun lisReleves(ctx: Context, s: SanteVoiture): RelevesDossier = withContext(Dispatchers.Default) {
-    val tous = LinkedHashMap<String, ReleveTrajet>(); var manque = false
-    suspend fun releve(id: String): ReleveTrajet? = tous[id] ?: appelCoeur(ctx) { c -> ClientSante(c.porte()).releve(id) }.onFailure { manque = true }.getOrNull()?.takeIf { it.parts.isNotEmpty() }?.also { tous[id] = it }
-    val page = appelCoeur(ctx) { c -> ClientTrajets(c.porte()).page(null, 12) }.onFailure { manque = true }.getOrNull()?.trajets.orEmpty()
+    val tous = LinkedHashMap<String, ReleveTrajet>(); var manques = 0
+    suspend fun releve(id: String): ReleveTrajet? = tous[id] ?: appelCoeur(ctx) { c -> ClientSante(c.porte()).releve(id) }.onFailure { manques++ }.getOrNull()?.takeIf { it.parts.isNotEmpty() }?.also { tous[id] = it }
+    val page = appelCoeur(ctx) { c -> ClientTrajets(c.porte()).page(null, 12) }.onFailure { manques++ }.getOrNull()?.trajets.orEmpty()
     val derniers = ArrayList<String>()
-    for (t in page) { if (derniers.size == DossierGarage.TRAJETS || manque) break; if (releve(t.id) != null) derniers.add(t.id) }
+    for (t in page) { if (derniers.size == DossierGarage.TRAJETS || manques >= 2) break; if (releve(t.id) != null) derniers.add(t.id) }
     for (id in DossierGarage.trajetsDesCodes(s)) releve(id)
-    RelevesDossier(derniers, tous, manque)
+    RelevesDossier(derniers, tous, manques > 0)
 }
 
 @Composable
@@ -242,13 +242,14 @@ internal fun VueDossier(
         val codes = listOfNotNull(if (enregistres > 0) "$enregistres enregistré${if (enregistres > 1) "s" else ""}" else null, if (attente > 0) "$attente en attente" else null,
             if (presents.isEmpty()) if (s.codes.isEmpty()) "aucun code" else "${s.codes.distinctBy { it.vu.code }.size} déjà vu${if (s.codes.distinctBy { it.vu.code }.size > 1) "s" else ""}" else null, if (s.codes.isEmpty()) null else "avec les mesures du moment")
         if (s.diag != null || s.codes.isNotEmpty()) Option("Codes défaut", codes.joinToString(" · "), o.codes, premiere = true) { onOptions(o.copy(codes = it)) }
-        s.moments.firstOrNull()?.let { m -> Option("Moments notés", "« ${m.texte} », ${MotsSante.jour(m.a, maintenant, zone)}" + if (s.moments.size > 1) " · et ${s.moments.size - 1} ${if (s.moments.size > 2) "autres" else "autre"}" else "", o.moments) { onOptions(o.copy(moments = it)) } }
+        // Tous, pas seulement le premier : ces mots partent tels quels chez le garagiste.
+        if (s.moments.isNotEmpty()) Option("Moments notés", s.moments.joinToString("\n") { m -> "« ${m.texte} », ${MotsSante.jour(m.a, maintenant, zone)}" }, o.moments) { onOptions(o.copy(moments = it)) }
         if (traces != 0) Option("Courbes", if (traces == null) "lecture des relevés" else if (traces == 1) "dernier trajet" else "$traces derniers trajets", o.courbes) { onOptions(o.copy(courbes = it)) }
         if (s.tendances.isNotEmpty()) Option("Santé de la voiture", MotsSante.periode(s, zone).orEmpty(), o.sante) { onOptions(o.copy(sante = it)) }
         if (s.echeances.isNotEmpty()) Option("Entretiens", s.echeances.joinToString(", ") { it.nom.lowercase(java.util.Locale.FRENCH) }, o.entretiens) { onOptions(o.copy(entretiens = it)) }
         if (s.serie != null) Option("Numéro de série", "", o.serie) { onOptions(o.copy(serie = it)) }
     }
-    Text("Sans adresse, position ni nom", style = sousVoiture, modifier = Modifier.padding(horizontal = 6.dp))
+    Text(if (o.moments && s.moments.isNotEmpty()) "Sans adresse ni position · moments notés repris mot pour mot" else "Sans adresse, position ni nom", style = sousVoiture, modifier = Modifier.padding(horizontal = 6.dp))
     Avis(dit)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         Bouton("Excel ou CSV", onTableur, Modifier.weight(1f), actif = pret, picto = "mdi:tableur")

@@ -32,16 +32,25 @@ class QuestionsRaresTest {
         assertEquals(listOf("020200"), l.envoyees)
     }
 
-    @Test fun `NO DATA, reponse negative ou silence, plus jamais redemande`() = runTest {
+    @Test fun `NO DATA, reponse negative ou silence, trois fois puis plus jamais`() = runTest {
         for (r in listOf("NO DATA", "7F 02 12", null)) {
             val l = FausseLiaison(repond = { r })
             val q = QuestionsRares(memoire); val elm = Elm327(l, journal)
             val t = currentTime
             assertTrue(q.figee(elm, "P0299").isEmpty())
             assertTrue("${currentTime - t}", currentTime - t <= QuestionsRares.DELAI_MS)
-            assertTrue(q.figee(elm, "P0401").isEmpty())
-            assertEquals("$r", 1, l.envoyees.size)
+            repeat(4) { assertTrue(q.figee(elm, "P0401").isEmpty()) }
+            assertEquals("$r", 3, l.envoyees.size)
         }
+    }
+
+    @Test fun `un refus passager ne prive pas du code suivant`() = runTest {
+        var muet = true
+        val l = FausseLiaison(repond = { if (muet) "NO DATA" else figee[it] ?: "NO DATA" })
+        val q = QuestionsRares(memoire); val elm = Elm327(l, journal)
+        assertTrue(q.figee(elm, "P0299").isEmpty())
+        muet = false
+        assertEquals(2310.0, q.figee(elm, "P0299")["0C"])
     }
 
     private val can = "014\r0: 49 02 01 56 46 33\r1: 41 42 43 31 32 33 34\r2: 35 36 37 38 39 30 31"

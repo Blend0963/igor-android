@@ -415,9 +415,14 @@ class Collecte(
 
     /** Une ligne par seconde (regardé deux fois : aucune seconde sautée). */
     private suspend fun boucleReleve(r: Releves) {
-        while (true) {
-            if (essaie { r.seconde(etat.value) } == true) signalReleves.trySend(Unit)
-            delay(RELEVE_MS)
+        try {
+            while (true) {
+                if (essaie { r.seconde(etat.value) } == true) signalReleves.trySend(Unit)
+                delay(RELEVE_MS)
+            }
+        } finally {
+            // L'arrêt demandé : le trajet vient d'être fermé (`termineTrajet`), le relevé se ferme ici, loin de l'affichage.
+            essaie { r.seconde(etat.value) }
         }
     }
 
@@ -446,7 +451,6 @@ class Collecte(
         val t = trajets ?: return
         val fini = essaie { synchronized(verrouTrajets) { t.termine() } }
         publieTrajets()
-        essaie { releves?.seconde(etat.value) }
         if (fini != null) depose { it.trajet(fini) }
     }
 

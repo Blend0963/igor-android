@@ -7,8 +7,8 @@ import work.igor.voiture.Horloge
 
 /**
  * L'envoi des relevés finis (`POST /site/app/voiture/releves`), à part de la file (12 Ko) : un relevé en fait davantage.
- * Reçu ou refusé pour sa forme, il est effacé ; un site trop ancien n'est redemandé qu'au démarrage suivant (ou un jour
- * après) ; sinon, le délai grandit. Une seule coroutine l'appelle.
+ * Reçu ou refusé pour sa forme, il est effacé ; un site trop ancien (404, ou 413 : sa borne est plus basse) ou qui ne
+ * reconnaît pas cet autoradio (403) n'est redemandé qu'au démarrage suivant (ou un jour après) ; sinon, le délai grandit. Une seule coroutine l'appelle.
  */
 class EnvoiReleves(private val releves: EnregistreurReleve, private val horloge: Horloge, private val serie: () -> String? = { null }) {
     private var echecs = 0
@@ -32,8 +32,8 @@ class EnvoiReleves(private val releves: EnregistreurReleve, private val horloge:
                 return recule()
             }
             when (statut) {
-                200, 400, 403, 413 -> { releves.efface(id); echecs = 0 }
-                404 -> return JOUR_MS.also { pasAvant = horloge.ecoule() + it }
+                200, 400 -> { releves.efface(id); echecs = 0 }
+                403, 404, 413 -> return JOUR_MS.also { pasAvant = horloge.ecoule() + it }
                 else -> return recule().also { pasAvant = horloge.ecoule() + it }
             }
         }

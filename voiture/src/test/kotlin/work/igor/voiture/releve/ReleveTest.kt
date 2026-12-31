@@ -202,9 +202,16 @@ class ReleveTest {
     }
 
     @Test fun `refuse pour sa forme, efface`() = runTest {
-        for (st in listOf(400, 403, 413)) {
-            val e = neuf(); pret(e, t0)
-            assertNull(EnvoiReleves(e, horloge).envoie(Site(st).porte)); assertTrue("$st", e.finis().isEmpty())
+        val e = neuf(); pret(e, t0)
+        assertNull(EnvoiReleves(e, horloge).envoie(Site(400).porte)); assertTrue(e.finis().isEmpty())
+    }
+
+    @Test fun `autoradio non reconnu, ou borne d'un site ancien, garde`() = runTest {
+        for (st in listOf(403, 413)) {
+            val e = neuf(); pret(e, t0, t0 + 10_000); val s = Site(st)
+            assertEquals(EnvoiReleves.JOUR_MS, EnvoiReleves(e, horloge).envoie(s.porte))
+            assertEquals("$st", 2, e.finis().size); assertEquals(1, s.corps.size)
+            e.finis().forEach(e::efface)
         }
     }
 
