@@ -55,7 +55,10 @@ class MusiqueActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); recoit(intent) }
 
-    private fun recoit(i: Intent?) { if (i?.getBooleanExtra(EXTRA_LECTURE, false) == true) musique.montreLecture() }
+    private fun recoit(i: Intent?) {
+        if (i?.getBooleanExtra(EXTRA_LECTURE, false) == true) musique.montreLecture()
+        if (i?.getBooleanExtra(EXTRA_RECHERCHE, false) == true) musique.montreRecherche()
+    }
 
     override fun onStart() {
         super.onStart()
@@ -81,14 +84,23 @@ class MusiqueActivity : FragmentActivity() {
 
     companion object {
         private const val EXTRA_LECTURE = "igor.musique.lecture"
+        private const val EXTRA_RECHERCHE = "igor.musique.recherche"
         fun intention(ctx: Context): Intent = Intent(ctx, MusiqueActivity::class.java).putExtra(EXTRA_LECTURE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /** Ouvre « Musique » sur ce qui joue, fermée ou déjà ouverte. */
         fun ouvre(ctx: Context): PendingIntent = PendingIntent.getActivity(
             ctx, 27, intention(ctx), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+
+        /** Ouvre « Musique » sur sa recherche (le widget Musique). */
+        fun cherche(ctx: Context): PendingIntent = PendingIntent.getActivity(
+            ctx, 28, Intent(ctx, MusiqueActivity::class.java).putExtra(EXTRA_RECHERCHE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 }
 
 /** La page de ce qui joue, quel que soit l'âge d'Igor. */
 internal fun MusiqueTelephone.montreLecture() { val p = partout; if (p != null) p.montre(etat, PageMusiqueTel.Lecture) else etat.montre(VueMusique.Lecture) }
+
+/** La recherche, prête à écrire, depuis la bibliothèque. */
+internal fun MusiqueTelephone.montreRecherche() { val p = partout; if (p != null) p.montre(etat, PageMusiqueTel.Bibliotheque) else etat.montre(VueMusique.Bibliotheque); etat.ouvreRecherche(clavier = false) }

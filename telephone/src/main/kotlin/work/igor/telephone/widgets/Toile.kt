@@ -41,7 +41,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Un endroit du widget qu'on peut toucher, en dp ; [description] : ce que lit TalkBack. */
-class ZoneTouche(val x: Float, val y: Float, val l: Float, val h: Float, val description: String, val action: Action)
+class ZoneTouche(val x: Float, val y: Float, val l: Float, val h: Float, val description: String, val action: Action?, /** À la place de [action] : immuable. */ val intention: android.app.PendingIntent? = null)
 
 /**
  * Le widget entier, dessiné en UNE image au pixel de l'écran (croquis 186 ; retour du 23 décembre 2026 : « toujours flou »).
@@ -70,6 +70,8 @@ class Toile(ctx: Context, val largeur: Float, val hauteur: Float, val densite: F
     }
 
     fun touche(x: Float, y: Float, l: Float, h: Float, description: String, action: Action) { zones += ZoneTouche(x, y, l, h, description, action) }
+    /** La même, par une intention immuable (la musique) ; null : rien à toucher. */
+    fun touche(x: Float, y: Float, l: Float, h: Float, description: String, intention: android.app.PendingIntent?) { if (intention != null) zones += ZoneTouche(x, y, l, h, description, null, intention) }
 
     // — Le texte —
 
@@ -89,10 +91,10 @@ class Toile(ctx: Context, val largeur: Float, val hauteur: Float, val densite: F
     fun texteAu(t: String, x: Float, milieu: Float, taille: Float, couleur: Int = TEXTE, g: Graisse = Graisse.NORMALE, max: Float = Float.MAX_VALUE, ancre: Float = 0f): Float =
         texte(t, x, milieu + taille * CAPITALE / 2, taille, couleur, g, max, ancre)
 
-    private fun paragraphe(t: CharSequence, l: Float, taille: Float, couleur: Int, g: Graisse, lignes: Int): StaticLayout {
+    private fun paragraphe(t: CharSequence, l: Float, taille: Float, couleur: Int, g: Graisse, lignes: Int, centre: Boolean = false): StaticLayout {
         val p = pinceau(taille, couleur, g)
         val fm = p.fontMetrics
-        return StaticLayout.Builder.obtain(t, 0, t.length, p, px(l).toInt().coerceAtLeast(1)).setAlignment(Layout.Alignment.ALIGN_NORMAL)
+        return StaticLayout.Builder.obtain(t, 0, t.length, p, px(l).toInt().coerceAtLeast(1)).setAlignment(if (centre) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
             .setLineSpacing(px(taille * CompositionVivant.INTERLIGNE) - (fm.descent - fm.ascent), 1f).setIncludePad(false)
             .setMaxLines(lignes).setEllipsize(TextUtils.TruncateAt.END).build()
     }
@@ -100,11 +102,11 @@ class Toile(ctx: Context, val largeur: Float, val hauteur: Float, val densite: F
     fun lignes(t: String, l: Float, taille: Float, g: Graisse = Graisse.NORMALE): Int = paragraphe(t, l, taille, 0, g, Int.MAX_VALUE).lineCount
 
     /** Un paragraphe de [lignes] lignes au plus, son haut en [y] ; [mot] à la couleur [accent]. */
-    fun phrase(t: String, x: Float, y: Float, l: Float, taille: Float, lignes: Int, mot: String? = null, accent: Int = TEXTE, couleur: Int = TEXTE, g: Graisse = Graisse.NORMALE) {
+    fun phrase(t: String, x: Float, y: Float, l: Float, taille: Float, lignes: Int, mot: String? = null, accent: Int = TEXTE, couleur: Int = TEXTE, g: Graisse = Graisse.NORMALE, centre: Boolean = false) {
         val s = SpannableString(t)
         val i = if (mot.isNullOrEmpty()) -1 else t.indexOf(mot)
         if (i >= 0) s.setSpan(ForegroundColorSpan(accent), i, i + mot!!.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        c.save(); c.translate(px(x), px(y)); paragraphe(s, l, taille, couleur, g, lignes).draw(c); c.restore()
+        c.save(); c.translate(px(x), px(y)); paragraphe(s, l, taille, couleur, g, lignes, centre).draw(c); c.restore()
     }
 
     // — Les formes —
@@ -159,6 +161,40 @@ class Toile(ctx: Context, val largeur: Float, val hauteur: Float, val densite: F
         val d = ResourcesCompat.getDrawable(ctx.resources, id, null)?.mutate() ?: return
         d.setTint(couleur)
         d.setBounds(px(x).toInt(), px(y).toInt(), px(x + taille).toInt(), px(y + taille).toInt()); d.draw(c)
+    }
+
+    /** Une image aux coins ronds, recadrée au centre. */
+    fun image(b: Bitmap, x: Float, y: Float, l: Float, h: Float, r: Float) {
+        val o = boite(x, y, l, h); val k = max(o.width() / b.width, o.height() / b.height)
+        c.drawRoundRect(o, px(r), px(r), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            shader = android.graphics.BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(android.graphics.Matrix().apply { setScale(k, k); postTranslate(o.centerX() - b.width * k / 2, o.centerY() - b.height * k / 2) })
+            }
+        })
+    }
+
+    /** Un aplat en dégradé, du coin haut gauche au coin bas droit. */
+    fun degrade(x: Float, y: Float, l: Float, h: Float, r: Float, haut: Int, bas: Int) {
+        val o = boite(x, y, l, h)
+        c.drawRoundRect(o, px(r), px(r), Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true; shader = LinearGradient(o.left, o.top, o.right, o.bottom, haut, bas, Shader.TileMode.CLAMP) })
+    }
+
+    /** L'ombre du bas d'une pochette, pour y lire ; [part] : la part de la hauteur qu'elle prend. */
+    fun voileBas(x: Float, y: Float, l: Float, h: Float, r: Float, part: Float) {
+        val o = boite(x, y, l, h); val p = part.coerceIn(0f, 1f)
+        c.drawRoundRect(o, px(r), px(r), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            isDither = true; shader = LinearGradient(0f, o.bottom - o.height() * p, 0f, o.bottom, intArrayOf(0, 0x99000000.toInt(), 0xD9000000.toInt()), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
+        })
+    }
+
+    /** Un trait des croquis (24 × 24), à la taille voulue ; [plein] : rempli aussi. */
+    fun trace(d: String, x: Float, y: Float, taille: Float, couleur: Int, plein: Boolean = false, trait: Float = 1.8f) {
+        val p = androidx.core.graphics.PathParser.createPathFromPathData(d)
+        c.save(); c.translate(px(x), px(y)); c.scale(px(taille) / 24f, px(taille) / 24f)
+        c.drawPath(p, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = couleur; style = if (plein) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE; strokeWidth = trait; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
+        })
+        c.restore()
     }
 
     fun courbe(points: List<Double>, x: Float, y: Float, l: Float, h: Float, couleur: Int) {
@@ -252,7 +288,10 @@ internal fun ToileWidget(t: Toile) {
             Box(GlanceModifier.fillMaxSize()) {
                 paquet.forEach { z ->
                     Box(GlanceModifier.padding(start = z.x.dp, top = z.y.dp)) {
-                        Box(GlanceModifier.width(z.l.dp).height(z.h.dp).cornerRadius(min(Toile.RAYON, z.h / 2).dp).clickable(z.action)
+                        if (z.intention != null) androidx.glance.appwidget.AndroidRemoteViews(android.widget.RemoteViews(ctx.packageName, R.layout.widget_zone).apply {
+                            setOnClickPendingIntent(R.id.zone, z.intention); setContentDescription(R.id.zone, z.description)
+                        }, GlanceModifier.width(z.l.dp).height(z.h.dp))
+                        else if (z.action != null) Box(GlanceModifier.width(z.l.dp).height(z.h.dp).cornerRadius(min(Toile.RAYON, z.h / 2).dp).clickable(z.action)
                             .semantics { contentDescription = z.description }) {}
                     }
                 }

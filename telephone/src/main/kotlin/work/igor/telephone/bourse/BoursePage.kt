@@ -141,7 +141,7 @@ fun BoursePage(onRetour: () -> Unit) {
 
     fun redessineWidget() {
         work.igor.telephone.widgets.DonneesBourse.oublie(ctx)
-        scope.launch { runCatching { work.igor.telephone.widgets.VivantWidget().updateAll(ctx) } }
+        scope.launch { runCatching { work.igor.telephone.widgets.VivantWidget.relis(ctx) } }
     }
 
     LaunchedEffect(Unit) { relis() }
@@ -286,7 +286,7 @@ fun BoursePage(onRetour: () -> Unit) {
                                 edition = null; dit("Valeurs enregistrées : le mur et le widget suivent."); relis()
                                 // Le widget relit tout de suite la nouvelle liste.
                                 work.igor.telephone.widgets.DonneesBourse.oublie(ctx)
-                                runCatching { work.igor.telephone.widgets.VivantWidget().updateAll(ctx) }
+                                runCatching { work.igor.telephone.widgets.VivantWidget.relis(ctx) }
                             },
                             { x -> edition = edition?.copy(enregistre = false, erreur = x.enMots()) },
                         )

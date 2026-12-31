@@ -160,7 +160,7 @@ object ProchesFavoris {
     /** Un favori ou un réglage changé. */
     fun change(ctx: Context) { stationVue = null; redessine(ctx.applicationContext) }
 
-    private fun redessine(app: Context) { portee.launch { runCatching { VivantWidget().updateAll(app) } } }
+    private fun redessine(app: Context) { portee.launch { runCatching { VivantWidget.relis(app) } } }
 
     private fun cle(p: PointGeo) = "%.4f,%.4f".format(Locale.ROOT, p.lat, p.lon)
 
@@ -234,7 +234,7 @@ class RafraichitFavoris : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val r = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
-            try { runCatching { VivantWidget().updateAll(context.applicationContext) } } finally { r.finish() }
+            try { runCatching { VivantWidget.relis(context.applicationContext) } } finally { r.finish() }
         }
     }
 }

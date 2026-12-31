@@ -66,8 +66,8 @@ internal fun CarteWidget(modifier: GlanceModifier = GlanceModifier, content: @Co
 
 /** La plaque seule, bord à bord : la toile ([ToileWidget]) porte ses marges elle-même. */
 @Composable
-internal fun PlaqueWidget(content: @Composable () -> Unit) {
-    Box(GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_fond_verre)).cornerRadius(28.dp)) { content() }
+internal fun PlaqueWidget(fond: Int = R.drawable.widget_fond_verre, content: @Composable () -> Unit) {
+    Box(GlanceModifier.fillMaxSize().background(ImageProvider(fond)).cornerRadius(28.dp)) { content() }
 }
 
 /** L'étiquette d'un widget : le point rouge d'Igor et le nom, petit et pâle. */

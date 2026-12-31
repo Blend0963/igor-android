@@ -42,6 +42,8 @@ data class EntreeVivant(
     val tete: Moment?, val phrase: String, val autres: List<Moment>, val meteo: MeteoMoment?, val cases: List<CaseMoment>,
     val bourse: List<PageBande>, val transports: BandeFavoris.Bande?, val heure: Int, val travail: Boolean,
     val comptes: ComptesAffiches? = null,
+    /** Ce qui joue, ou vient d'être mis en pause (croquis 243) : sa carte sous la phrase. */
+    val musique: MusiqueAffichee? = null,
 )
 
 /** Un morceau du widget. */
@@ -55,6 +57,9 @@ sealed interface BlocVivant {
     data object MeteoMince : BlocVivant
     /** Le 4 × 2 : la météo sans carte, la phrase à côté ; [heures] : la frise dessous. */
     data class MeteoNue(val heures: Boolean, val taille: Float, val lignes: Int) : BlocVivant
+    data class Musique(val m: MusiqueAffichee) : BlocVivant
+    /** Le 4 × 2 : la musique sans carte, à la place du reste. */
+    data class MusiqueNue(val m: MusiqueAffichee) : BlocVivant
     data class TransportsGrand(val lignes: List<BandeFavoris.LigneFavori>, val reste: Int) : BlocVivant
     data class Transports(val lignes: List<BandeFavoris.LigneFavori>) : BlocVivant
     /** Les comptes courants (croquis 189 A) : une ligne, ou [detail], les deux côte à côte avec leur écart et leur total. */
@@ -114,11 +119,13 @@ object CompositionVivant {
         val meteo = if (e.tete?.id == VIGILANCE && TonVivant.alerte(e.tete.niveau)) e.meteo?.copy(vigilance = null) else e.meteo
         val ditMeteo = e.meteo?.vigilance != null
         val cases = if (ditMeteo) e.cases.filter { it.type != TypeCase.VIGILANCE } else e.cases
+        // Ce que dit déjà la carte Musique ne se redit pas dans une case.
+        val sansMusique = if (e.musique == null) cases else cases.filter { it.type != TypeCase.MEDIA || it.titre != e.musique.titre }
         val ids = cases.map { it.id }.toSet()
         val autres = e.autres.filter {
             it.niveau <= NiveauMoment.SAVOIR && it.id !in ids && !(ditMeteo && it.id == VIGILANCE) && it.sujet != "agenda"
         }
-        return e.copy(meteo = meteo, cases = cases.filter { it.id != e.tete?.id || !TonVivant.alerte(e.tete.niveau) }, autres = autres)
+        return e.copy(meteo = meteo, cases = sansMusique.filter { it.id != e.tete?.id || !TonVivant.alerte(e.tete.niveau) }, autres = autres)
     }
 
     private const val VIGILANCE = "vigilance"
@@ -155,6 +162,8 @@ object CompositionVivant {
             else Mesure(BlocVivant.TransportsGrand(transports.take(n), transports.size - n + (e.transports?.autres ?: 0)), 70f + 38f * (n - 1), 88f + 42f * (n - 1), 130f + 56f * (n - 1))
         fun cases(l: List<CaseMoment>) = if (l.isEmpty()) null else Mesure(BlocVivant.Cases(l), 50f, 58f, 84f)
 
+        val musique = e.musique?.let { Mesure(BlocVivant.Musique(it), 84f, 84f, 96f) }
+
         fun urgence(m: Moment, l: Float, place: Float): Mesure {
             val maison = m.sujet == "maison" || m.sujet == "homelab"
             val boutons = ((if (maison) listOf(ActionMoment(VOIR_MAISON, OuvreMoment.Conversation)) else emptyList()) + m.actions).take(2)
@@ -178,6 +187,7 @@ object CompositionVivant {
         /** Le 4 × 2, sans cartes : l'urgence, les transports du matin, sinon la météo et la phrase à côté. */
         fun serre(z: Zone): List<Pose<BlocVivant>> {
             if (moment == MomentWidget.URGENCE) return range(listOf(urgence(e.tete!!, z.l, z.h)), z)
+            e.musique?.let { return range(listOf(Mesure(BlocVivant.MusiqueNue(it), z.h, z.h, z.h)), z) }
             if (moment == MomentWidget.MATIN) for (n in transports.size downTo 1) grandDepart(n)?.takeIf { it.min <= z.h }?.let { return range(listOf(it), z) }
             if (e.meteo == null) return range(listOf(phraseSeule(z)), z)
             val heures = z.h >= 110f && e.meteo.heures.size >= 4
@@ -203,19 +213,28 @@ object CompositionVivant {
                 MomentWidget.URGENCE -> null
                 MomentWidget.MATIN -> grandDepart(1)
                 MomentWidget.SOIR -> if (tout) mince else grande
-                MomentWidget.CALME -> grande
+                // La musique prend la place de la grande météo, qui tient alors en une ligne (croquis 243).
+                MomentWidget.CALME -> if (musique != null && tout) mince else grande
             }
             // Le bloc du moment garde sa place ; s'il ne tient pas avec la phrase, la météo passe en une ligne.
+            val m = if (moment == MomentWidget.URGENCE) null else musique
+            val dessous = if (m == null) 0f else m.min + ECART
             val choix = listOf(principal, if (principal === grande) mince else null).filterNotNull()
             if (moment == MomentWidget.URGENCE) s.ajoute(urgence(e.tete!!, z.l, z.h))
             else {
-                val possible = choix.firstNotNullOfOrNull { p -> TAILLES.map { phrase(z.l, it) }.firstOrNull { it.min + ECART + p.min <= z.h }?.let { it to p } }
-                if (possible != null) { s.ajoute(possible.first); s.ajoute(possible.second) } else s.ajoute(phraseSeule(z))
+                val possible = choix.firstNotNullOfOrNull { p -> TAILLES.map { phrase(z.l, it) }.firstOrNull { it.min + dessous + ECART + p.min <= z.h }?.let { it to p } }
+                if (possible != null) { s.ajoute(possible.first); s.ajoute(m); s.ajoute(possible.second) }
+                else {
+                    val seule = if (m == null) null else TAILLES.map { phrase(z.l, it) }.firstOrNull { it.min + dessous <= z.h }
+                    s.ajoute(seule ?: if (m != null) m else phraseSeule(z)); if (seule != null) s.ajoute(m)
+                }
             }
+            if (moment == MomentWidget.URGENCE) s.ajoute(musique)
             if (tout) options(s, false)
             else {
                 if (moment == MomentWidget.URGENCE) { if (e.meteo?.vigilance != null) s.ajoute(alerte(null)); s.ajoute(mince) }
                 if (moment == MomentWidget.MATIN) s.ajoute(mince)
+                if (m != null && moment != MomentWidget.URGENCE && e.meteo?.vigilance != null && s.blocs.none { it.bloc is BlocVivant.MeteoGrande }) s.ajoute(alerte(null))
                 grandit(s, false)
             }
             // La phrase seule en haut d'un grand widget : elle reprend toute la place qu'elle peut.
@@ -281,7 +300,7 @@ object CompositionVivant {
         private fun ordre(l: List<Mesure>) = l.sortedBy { rang(it.bloc) }
 
         private fun rang(b: BlocVivant): Int = when (b) {
-            BlocVivant.EnTete, is BlocVivant.Phrase, is BlocVivant.Urgence, is BlocVivant.MeteoNue -> 0
+            BlocVivant.EnTete, is BlocVivant.Phrase, is BlocVivant.Urgence, is BlocVivant.MeteoNue, is BlocVivant.Musique, is BlocVivant.MusiqueNue -> 0
             is BlocVivant.Alerte -> if (moment == MomentWidget.SOIR) 8 else 1
             is BlocVivant.TransportsGrand -> 2
             BlocVivant.MeteoGrande, BlocVivant.MeteoMince -> 3

@@ -70,6 +70,16 @@ class ManifestTest {
         assertEquals("false", named("receiver", ".musique.GestesMusique").attr("exported"))
     }
 
+    @Test fun `the music widget and its buttons are private, on the home screen only`() {
+        val r = named("receiver", ".widgets.MusiqueReceiver")
+        assertEquals("false", r.attr("exported")); assertEquals(listOf("android.appwidget.action.APPWIDGET_UPDATE"), r.names("action"))
+        val g = named("receiver", ".widgets.GestesMusiqueAccueil")
+        assertEquals("false", g.attr("exported")); assertTrue(g.names("action").isEmpty())
+        val w = doc("src/main/res/xml/widget_musique.xml").documentElement
+        assertEquals("home_screen", w.attr("widgetCategory")); assertEquals("horizontal|vertical", w.attr("resizeMode"))
+        assertTrue(WidgetData.PREFS_OUBLIEES.contains(work.igor.telephone.widgets.MusiqueAccueil.PREFS))
+    }
+
     @Test fun `one start with the phone, one connection service`() {
         assertEquals(1, elements("receiver").count { r -> r.names("action").contains("android.intent.action.BOOT_COMPLETED") })
         assertEquals(typedServices, elements("service").filter { it.attr("foregroundServiceType").isNotEmpty() }.associate { it.attr("name") to it.attr("foregroundServiceType") })

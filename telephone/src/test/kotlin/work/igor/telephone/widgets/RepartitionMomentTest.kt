@@ -37,8 +37,8 @@ class RepartitionMomentTest {
 
     private fun entree(tete: Moment? = moment(NiveauMoment.JOURNEE), heure: Int = 15, travail: Boolean = true, autres: List<Moment> = emptyList(),
                        meteo: MeteoMoment? = this.meteo, cases: List<CaseMoment> = emptyList(), bourse: List<PageBande> = this.bourse,
-                       transports: BandeFavoris.Bande? = null, comptes: ComptesAffiches? = null) =
-        EntreeVivant(tete, "Une phrase d'Igor.", autres, meteo, cases, bourse, transports, heure, travail, comptes)
+                       transports: BandeFavoris.Bande? = null, comptes: ComptesAffiches? = null, musique: MusiqueAffichee? = null) =
+        EntreeVivant(tete, "Une phrase d'Igor.", autres, meteo, cases, bourse, transports, heure, travail, comptes, musique)
     private fun plan(e: EntreeVivant, l: Float = 346f, h: Float = 428f, lignes: Int = 3) = CompositionVivant.de(e, l, h) { _, _, t -> if (t > 17f) lignes + 1 else lignes }
     private inline fun <reified T : BlocVivant> PlanMoment.un(): Pose<T>? = poses.firstOrNull { it.bloc is T }?.let { @Suppress("UNCHECKED_CAST") (it as Pose<T>) }
 
@@ -191,5 +191,33 @@ class RepartitionMomentTest {
         val d = LigneMeteo.de(soir, 21)
         assertEquals("Demain matin", d.titre); assertEquals(1.0, d.t!!, 1e-9)
         assertEquals("↑ 12° ↓ 1°", LigneMeteo.bornes(soir))
+    }
+
+    // — Croquis 243 : la carte Musique —
+    private val musique = MusiqueAffichee("media_player.auto", work.igor.voiture.musique.GenreEnceinte.Voiture, "Autoradio", false, true, "Les Marées lentes", "Nora Vasseur", 232, 84)
+
+    @Test fun `la musique vient sous la phrase, la meteo en une ligne, la Bourse reste dessous`() {
+        val p = plan(entree(musique = musique), lignes = 2)
+        verifie(p, 346f, 428f)
+        assertEquals(listOf(BlocVivant.EnTete::class, BlocVivant.Phrase::class, BlocVivant.Musique::class, BlocVivant.MeteoMince::class, BlocVivant.Bourse::class), p.poses.map { it.bloc::class })
+        assertTrue(p.un<BlocVivant.Bourse>()!!.bloc.valeurs.size >= 3)
+        val q = plan(entree(musique = musique), h = 276f, lignes = 2)
+        verifie(q, 346f, 276f)
+        assertEquals(listOf(BlocVivant.EnTete::class, BlocVivant.Phrase::class, BlocVivant.Musique::class, BlocVivant.MeteoMince::class), q.poses.map { it.bloc::class })
+    }
+
+    @Test fun `en 4 x 2 la musique prend la place, sauf d une urgence`() {
+        assertEquals(musique, plan(entree(musique = musique), h = 176f).un<BlocVivant.MusiqueNue>()!!.bloc.m)
+        assertEquals(musique, plan(entree(heure = 7, transports = transports(2), musique = musique), h = 176f).un<BlocVivant.MusiqueNue>()!!.bloc.m)
+        val u = plan(entree(moment(NiveauMoment.SECURITE, sujet = "maison"), musique = musique), h = 176f)
+        assertEquals(null, u.un<BlocVivant.MusiqueNue>()); assertTrue(u.un<BlocVivant.Urgence>() != null)
+    }
+
+    @Test fun `la musique tient a toutes les tailles, a tout moment`() {
+        for (l in listOf(250f, 346f, 420f, 570f, 660f)) for (h in 176..620 step 12) for (heure in listOf(7, 15, 21)) for (t in listOf(moment(NiveauMoment.JOURNEE), moment(NiveauMoment.SECURITE, sujet = "maison"))) {
+            val p = plan(entree(t, heure, cases = List(3) { case("c$it") }, transports = transports(2), musique = musique), l, h.toFloat(), 2)
+            verifie(p, l, h.toFloat())
+            if (t.niveau == NiveauMoment.JOURNEE) assertTrue("$l x $h à $heure h", p.un<BlocVivant.Musique>() != null || p.un<BlocVivant.MusiqueNue>() != null)
+        }
     }
 }

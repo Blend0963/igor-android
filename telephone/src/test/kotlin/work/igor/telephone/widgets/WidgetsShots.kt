@@ -76,10 +76,10 @@ class WidgetsShots {
     private fun vivant(maintenant: Long, l: MomentListe, tel: TelephoneLocal, agendaPose: Boolean = false, horsLigne: Boolean = false, h: Float = H, l0: Float = L,
                        bourse: List<work.igor.commun.bourse.LigneBourse> = emptyList(),
                        portefeuille: work.igor.commun.bourse.Portefeuille? = null, masque: Boolean = false,
-                       transports: work.igor.commun.explorer.BandeFavoris.Bande? = null, comptes: ComptesAffiches? = null) =
+                       transports: work.igor.commun.explorer.BandeFavoris.Bande? = null, comptes: ComptesAffiches? = null, musique: MusiqueAffichee? = null) =
         dessine(l0, h) {
             ContenuVivantWidget(EtatVivantWidget.Pret(l, maintenant - 31 * 60_000, horsLigne), false, DpSize(l0.dp, h.dp), maintenant, zone, "jeton",
-                tel, agendaPose, PagesBourse.de(bourse, portefeuille, masque), transports, comptes = comptes)
+                tel, agendaPose, PagesBourse.de(bourse, portefeuille, masque), transports, comptes = comptes, musique = musique, images = pochettes)
         }
 
     private val valeurs = listOf(
@@ -183,6 +183,61 @@ class WidgetsShots {
             case("piles", TypeCase.PILES, TonCase.SAVOIR, "15 %", "Pile capteur cave")), 2)
     }
     private val tel = TelephoneLocal(92, false, false)
+
+    // — Croquis 243 : la musique sur l'écran d'accueil. Titres, artistes et pochettes inventés —
+
+    private val pochettes: Map<String, android.graphics.Bitmap> by lazy {
+        fun art(haut: Long, bas: Long, dessin: android.graphics.Canvas.(android.graphics.Paint) -> Unit) = android.graphics.Bitmap.createBitmap(400, 400, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+            val c = android.graphics.Canvas(b); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            p.shader = android.graphics.LinearGradient(0f, 0f, 400f, 400f, haut.toInt(), bas.toInt(), android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, 400f, 400f, p); p.shader = null
+            c.scale(4f, 4f); c.dessin(p)
+        }
+        fun trace(d: String) = androidx.core.graphics.PathParser.createPathFromPathData(d)
+        mapOf(
+            "marees" to art(0xFF3C2F63, 0xFFD9775B) { p -> p.color = 0xFFF3C98B.toInt(); drawCircle(62f, 40f, 20f, p); p.color = 0xFF241B3F.toInt(); drawPath(trace("M0 74q25 -22 50 -6t50 -10v42H0z"), p) },
+            "digue" to art(0xFF17424A, 0xFF5FB7A6) { p -> p.color = 0xFF0F2A30.toInt(); drawPath(trace("M0 80L30 38l20 24 18 -30 32 48v20H0z"), p) },
+            "heures" to art(0xFF5A2A38, 0xFFE0A15C) { p -> p.color = 0xFF2C131C.toInt(); p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 11f; drawPath(trace("M20 100V30M40 100V50M60 100V20M80 100V44"), p) },
+        )
+    }
+    private fun titre(n: String, a: String, image: String?) = work.igor.voiture.musique.ElementMusique("deezer://track/$n", work.igor.voiture.musique.TypeMusique.Titre, n, a, image = image, favori = true)
+    private val marees = MusiqueAffichee("media_player.auto", work.igor.voiture.musique.GenreEnceinte.Voiture, "Autoradio", false, true, "Les Marées lentes", "Nora Vasseur", 232, 84, 0, "marees",
+        courant = titre("Les Marées lentes", "Nora Vasseur", "marees"), suite = listOf(titre("Vers la digue", "Atelier Six", "digue"), titre("Quatre heures", "Louis Armand", "heures"), titre("Bois flotté", "Nora Vasseur", null)))
+    private fun playlist(n: String, image: String?) = RaccourciMusique(n, image, work.igor.voiture.musique.ElementMusique("library://playlist/$n", work.igor.voiture.musique.TypeMusique.Playlist, n, image = image))
+    private val raccourcis = listOf(playlist("Trajet du soir", "digue"), playlist("Favoris", "heures"), RaccourciMusique("Mix du jour", cle = "mois"), playlist("Nora Vasseur", "marees"),
+        playlist("Dimanche au bord de l'eau", "digue"), playlist("Cuisine", null))
+    private fun musique(l: Float, h: Float, e: EtatMusiqueWidget) = dessine(l, h) { ContenuMusiqueWidget(e, pochettes, DpSize(l.dp, h.dp), 0, IntentionsMusique.AUCUNE) }
+    private fun avec(m: MusiqueAffichee = marees) = EtatMusiqueWidget(musique = m)
+    private val pause = marees.copy(joue = false, ici = true, nom = "Téléphone", genre = work.igor.voiture.musique.GenreEnceinte.Telephone)
+    private val longue = marees.copy(titre = "La très longue traversée des marais salants, deuxième mouvement", artiste = "Orchestre imaginaire de la baie des Trépassés", nom = "Salle à manger et véranda + 2", genre = work.igor.voiture.musique.GenreEnceinte.Maison, pochette = null)
+
+    private fun igorMusique(h: Float, m: MusiqueAffichee = marees, l0: Float = L) { val (t, l) = calme(); vivant(t, l.copy(cases = emptyList()), tel, h = h, l0 = l0, bourse = valeurs, musique = m.copy(recueA = t)) }
+    @Test fun igorMusique43() = igorMusique(276f)
+    @Test fun igorMusique44() = igorMusique(H)
+    @Test fun igorMusique42() = igorMusique(176f)
+    @Test fun igorMusiquePause() = igorMusique(276f, pause)
+    @Test fun igorMusiqueLongue() = igorMusique(H, longue)
+    @Test fun igorMusiqueLarge() = igorMusique(286f, l0 = 570f)
+    @Test fun musique41() = musique(346f, 92f, avec())
+    @Test fun musique22() = musique(166f, 166f, avec())
+    @Test fun musique42() = musique(346f, 176f, avec())
+    @Test fun musique44() = musique(346f, 428f, avec())
+    @Test fun musique43() = musique(346f, 276f, avec())
+    @Test fun musique45() = musique(346f, 540f, avec())
+    @Test fun musique41Pause() = musique(346f, 92f, avec(pause))
+    @Test fun musique21() = musique(166f, 80f, avec())
+    @Test fun musiqueEtroite42() = musique(250f, 130f, avec())
+    @Test fun musiqueLongue41() = musique(346f, 92f, avec(longue))
+    @Test fun musiqueLongue22() = musique(166f, 166f, avec(longue))
+    @Test fun musiqueLongue42() = musique(346f, 176f, avec(longue))
+    @Test fun musiqueLongue44() = musique(300f, 400f, avec(longue))
+    /** Une radio : ni durée, ni cœur, ni mix. */
+    @Test fun musiqueRadio44() = musique(346f, 428f, avec(marees.copy(titre = "Radio des Dunes", artiste = null, dureeS = null, positionS = null, courant = null, suite = emptyList())))
+    @Test fun raccourcis42() = musique(346f, 176f, EtatMusiqueWidget(raccourcis = raccourcis))
+    @Test fun raccourcis44() = musique(346f, 428f, EtatMusiqueWidget(raccourcis = raccourcis))
+    @Test fun raccourcis22() = musique(166f, 166f, EtatMusiqueWidget(raccourcis = raccourcis))
+    @Test fun raccourcis41() = musique(346f, 92f, EtatMusiqueWidget(raccourcis = raccourcis))
+    @Test fun raccourcisVide() = musique(346f, 176f, EtatMusiqueWidget())
+    @Test fun musiqueNonAppaire() = musique(346f, 176f, EtatMusiqueWidget(permis = false))
 
     @Test fun igor42() { val (t, l) = calme(); vivant(t, l, tel, h = 176f, bourse = valeurs) }
     @Test fun igor43() { val (t, l) = calme(); vivant(t, l.copy(cases = emptyList()), tel, h = 276f, bourse = valeurs) }

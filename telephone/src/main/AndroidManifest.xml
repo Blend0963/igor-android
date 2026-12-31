@@ -208,6 +208,12 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_vivant" />
         </receiver>
+        <!-- La musique sur l'écran d'accueil (croquis 243) : son widget, et les boutons des deux widgets (intents explicites seulement). -->
+        <receiver android:name=".widgets.MusiqueReceiver" android:exported="false" android:label="@string/widget_musique">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_musique" />
+        </receiver>
+        <receiver android:name=".widgets.GestesMusiqueAccueil" android:exported="false" />
         <receiver android:name=".widgets.VivantLoisirsReceiver" android:exported="false" android:label="@string/widget_retire">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_retire" />
