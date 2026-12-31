@@ -117,7 +117,7 @@ internal fun CarteMusique(e: EtatMusique, client: ClientMusique?, x: ElementMusi
             if (ReglesMusique.apres(x)) Box(Modifier.align(Alignment.BottomEnd).padding(9.dp).size(56.dp).relief(28.dp).touche("Écouter après : ${x.nom}", onClick = onEnsuite), Alignment.Center) { AuTrait(Trait.Ensuite, Tons.texte, 26.dp) }
             if (onStation != null) {
                 val gardee = e.estFavorite(x)
-                Box(Modifier.align(Alignment.BottomEnd).padding(9.dp).size(56.dp).relief(28.dp).touche((if (gardee) "Retirer de mes stations : " else "Ajouter à mes stations : ") + x.nom, onClick = onStation), Alignment.Center) { AuTrait(Trait.Coeur, if (gardee) VIOLET_CLAIR else Tons.texte, 26.dp) }
+                Box(Modifier.align(Alignment.BottomEnd).padding(9.dp).size(56.dp).relief(28.dp).touche((if (gardee) "Retirer de mes stations : " else "Ajouter à mes stations : ") + x.nom, onClick = onStation), Alignment.Center) { AuTrait(if (gardee) Trait.CoeurPlein else Trait.Coeur, if (gardee) VIOLET_CLAIR else Tons.texte, 26.dp) }
             }
         }
         Mot(x.nom, if (petite) 21f else 24f, modifier = Modifier.fillMaxWidth().padding(top = if (petite) 12.dp else 18.dp))
@@ -125,12 +125,12 @@ internal fun CarteMusique(e: EtatMusique, client: ClientMusique?, x: ElementMusi
     }
 }
 
-/** Les gestes d'un titre, au bout de sa ligne : l'écouter après, en faire un mix. */
+/** Les gestes d'un titre, au bout de sa ligne : l'écouter après, et son menu. */
 @Composable
 internal fun Suites(x: ElementMusique, g: GestesMusique) {
     if (ReglesMusique.apres(x)) Row {
         Rond("Écouter après : ${x.nom}", Trait.Ensuite, 60.dp, 28.dp, nu = true) { g.ensuite(x) }
-        if (ReglesMusique.mixable(x)) Rond("Mix : ${x.nom}", Trait.Mix, 60.dp, 28.dp, nu = true) { g.mix(x) }
+        if (ReglesMusique.mixable(x)) Rond("Autres actions : ${x.nom}", Trait.Points, 60.dp, 28.dp, nu = true) { g.menu(x) }
     }
 }
 

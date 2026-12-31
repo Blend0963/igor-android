@@ -7,7 +7,7 @@ import work.igor.commun.coeur.ClientPieces
 import work.igor.commun.coeur.ResultatAgir
 import work.igor.telephone.Explorer
 import work.igor.telephone.House
-import work.igor.telephone.OuvrirDeezer
+import work.igor.telephone.musique.OuvrirAvecIgor
 
 /**
  * Les boutons des pièces sur le téléphone et la tablette (le même code) : ⚡ et la météo par la porte signée du site
@@ -31,11 +31,11 @@ object PiecesTelephone {
 
     /**
      * `cible.ecran` : `explorer` (la carte, si elle est dans l'application ; elle s'ouvre sur sa vue habituelle, sans
-     * lieu : Explorer ne reçoit pas encore de lieu de dehors) ; `deezer` (le morceau dans l'application Deezer).
+     * lieu : Explorer ne reçoit pas encore de lieu de dehors) ; `deezer` (le morceau, dans la page Musique d'Igor).
      */
     fun ouvre(ctx: Context, cible: Map<String, String>): Boolean = when (cible["ecran"]) {
         "explorer" -> Explorer.present(ctx).also { if (it) Explorer.ouvre(ctx) }
-        "deezer" -> cible["deezer"]?.let { OuvrirDeezer.ouvre(ctx, it) } ?: false
+        "deezer" -> cible["deezer"]?.let { OuvrirAvecIgor.ouvre(ctx, it) } ?: false
         else -> false
     }
 }

@@ -129,7 +129,7 @@ private fun Premier(g: Gestes, x: ElementMusique, modifier: Modifier) = Column(
   }
   if (ReglesMusique.apres(x)) Row(horizontalArrangement = Arrangement.spacedBy(12.c)) {
       Pilule("Écouter après", Traits205.ensuite, x) { g.ensuite(x) }
-      if (ReglesMusique.mixable(x)) Pilule("Mix", Traits205.mix, x) { g.mix(x) }
+      Points(g, x, CLAIR)
   }
 }
 

@@ -133,17 +133,20 @@ abstract class CapturesMusiqueTunnel(config: DeviceConfig) {
     }
     @Test fun musiqueSansEpisodes() { assertTrue("Lire" in capture(musique(VueMusique.Bibliotheque, Rayon.Podcasts) { ouvert = ContenuOuvert(podcast, ListeMusique.Refus(work.igor.voiture.musique.ClientMusique.phrase(404, "sans_episodes"))) }).first) }
     @Test fun musiquePlaylistRefus() { capture(musique(VueMusique.Bibliotheque) { ouvert = ContenuOuvert(listes[1], ListeMusique.Refus("Le détail demande un Igor plus récent.")) }) }
-    @Test fun musiqueLectureMix() { val c = capture(musique(VueMusique.Lecture) { enCours(joue.copy(courant = titres[0])) }).first; assertTrue("$c", "Mix : ${titres[0].nom}" in c && "Enceintes" in c) }
+    /** Le menu à trois points : ses actions, le cœur plein, puis le choix d'une playlist d'Igor. */
+    @Test fun musiqueMenu() { val (c, t) = capture(musique(VueMusique.Lecture) { enCours(joue.copy(courant = titres[0].copy(favori = true))); menu.ouvre(titres[0]) }); assertTrue("$c $t", listOf("Lancer un mix", "Ajouter à une playlist", "Voir l'artiste").all { m -> t.any { m in it } || c.any { m in it } }) }
+    @Test fun musiqueMenuPlaylists() { val (_, t) = capture(musique(VueMusique.Lecture) { enCours(joue.copy(courant = titres[0])); menu.ouvre(titres[0]); menu.choix = true; menu.playlistsPourEssai(listes.take(3)) }); assertTrue("$t", "Nouvelle playlist" in t) }
+    @Test fun musiqueLectureMix() { val c = capture(musique(VueMusique.Lecture) { enCours(joue.copy(courant = titres[0])) }).first; assertTrue("$c", "Autres actions : ${titres[0].nom}" in c && "Enceintes" in c) }
     // La recherche groupée et la page d'artiste (croquis 240).
     private fun cherche(r: work.igor.voiture.musique.ResultatsMusique?, mots: String, clavier: Boolean = false, f: EtatMusique.() -> Unit = {}) = musique(VueMusique.Lecture) { images.putAll(ArtistesEssai.images); enCours(); ouvreRecherche(mots); clavierOuvert = clavier; groupes = r; f() }
     @Test fun musiqueRecherche() { assertTrue(capture(cherche(ArtistesEssai.chezCamille, "camille", clavier = true)).first.contains("Ouvrir : Camille Untel")) }
     @Test fun musiqueRechercheArtiste() {
         val (c, t) = capture(cherche(ArtistesEssai.chezCamille, "camille"))
-        assertTrue(c.containsAll(listOf("Ouvrir : Camille Untel", "Lire", "Écouter : Nationale 12", "Effacer", "Retour"))); assertTrue("Meilleurs titres" in t); assertTrue(c.containsAll(listOf("Écouter après : Nationale 12", "Mix : Nationale 12")))
+        assertTrue(c.containsAll(listOf("Ouvrir : Camille Untel", "Lire", "Écouter : Nationale 12", "Effacer", "Retour"))); assertTrue("Meilleurs titres" in t); assertTrue(c.containsAll(listOf("Écouter après : Nationale 12", "Autres actions : Nationale 12")))
     }
     @Test fun musiqueRechercheTitre() { val (c, t) = capture(cherche(ArtistesEssai.unTitre, "nationale 12")); assertTrue("Titres" in t && "Écouter : Nationale 12" in c) }
     /** Sans sa ligne, les deux gestes restent sur la carte du meilleur résultat. */
-    @Test fun musiqueRechercheTitreSeul() { val c = capture(cherche(ArtistesEssai.unTitre.copy(titres = ArtistesEssai.unTitre.titres.drop(1)), "nationale 12")).first; assertTrue("Mix : Nationale 12" in c && "Écouter après : Nationale 12" in c) }
+    @Test fun musiqueRechercheTitreSeul() { val c = capture(cherche(ArtistesEssai.unTitre.copy(titres = ArtistesEssai.unTitre.titres.drop(1)), "nationale 12")).first; assertTrue("Autres actions : Nationale 12" in c && "Écouter après : Nationale 12" in c) }
     @Test fun musiqueRecherchePodcast() { assertTrue("Ouvrir : Le jazz en dix nuits" in capture(cherche(ArtistesEssai.unPodcast, "jazz")).first) }
     @Test fun musiqueRechercheVide() { assertTrue("Aucun résultat" in capture(cherche(work.igor.voiture.musique.ResultatsMusique(), "zzzz") { resultats = ListeMusique.Elements(emptyList()) }).second) }
     private fun artiste(f: work.igor.voiture.ecrans.musique.EtatArtiste.() -> Unit) = cherche(ArtistesEssai.chezCamille, "camille") { ouvre(ArtistesEssai.camille); artiste!!.f() }

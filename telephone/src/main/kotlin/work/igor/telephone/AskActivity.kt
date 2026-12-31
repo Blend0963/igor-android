@@ -125,6 +125,8 @@ class AskActivity : ComponentActivity() {
         if (carte && Store(applicationContext).saved != null) poseCarte()
     }
 
+    /** Ouvert par « Reconnaître une musique » : on écoute la musique, pas une phrase. */
+    private var reconnait = false
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listen() else state = Micro.repli(autoradio, "Le micro n'est pas autorisé pour Igor.")
     }
@@ -138,6 +140,7 @@ class AskActivity : ComponentActivity() {
         }
         House.client(this)
         shared = intent?.getStringExtra(EXTRA_SHARED)
+        reconnait = prendReconnaissance()
         attendre = prendAttente()
         // No veil: the window is the panel only, at the bottom; the application behind stays as it is,
         // and a touch elsewhere goes to it and closes the panel.
@@ -169,8 +172,8 @@ class AskActivity : ComponentActivity() {
                 onFini = ::finish,
                 palier = palier,
                 onFlou = { dp -> verre?.floute(Math.round(dp * densite)) },
-                // Un appui seulement : le morceau s'ouvre dans Deezer (le volet se retire en passant derrière).
-                onDeezer = { n -> closing?.cancel(); OuvrirDeezer.ouvre(applicationContext, n) },
+                // Un appui seulement : le morceau se joue dans la page Musique d'Igor (le volet se retire en passant derrière).
+                onOuvrir = { n -> work.igor.telephone.musique.OuvrirAvecIgor.ouvre(this, n); ferme() },
                 // Les pièces d'Igor sous la réponse : un toucher garde le volet ouvert ; ✦ et réponses partent comme une question tapée.
                 pieces = remember { work.igor.telephone.coeur.pieces.PiecesTelephone.actions(applicationContext) { t -> closing?.cancel(); ask(t) } },
             )
@@ -206,6 +209,7 @@ class AskActivity : ComponentActivity() {
         // Déjà en train de se fermer : la fin va à son terme (un nouvel appel rouvrira le volet).
         if (fin) return
         intent.getStringExtra(EXTRA_SHARED)?.let { shared = it }
+        reconnait = prendReconnaissance()
         attendre = prendAttente()
         // Opened again while shown: listen again, unless Igor is answering.
         if (state !is AskState.Thinking) start()
@@ -234,7 +238,7 @@ class AskActivity : ComponentActivity() {
         shared?.let { state = AskState.Typing(it); shared = null; return }
         // Ouvert par une autre application (AssistActivity) : pas de micro sans un toucher.
         if (attendre) { attendre = false; state = AskState.Failed(null, TOUCHEZ); return }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { if (reconnait) { reconnait = false; musique("") } else listen() }
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
@@ -410,7 +414,7 @@ class AskActivity : ComponentActivity() {
         // La voix d'Igor, seulement si la question a été dite au micro.
         val dite = voix.dit(parole.aDire(state))
         // The panel withdraws by itself once read (and heard), unless it is touched.
-        // Avec « Ouvrir dans Deezer » : le temps de le toucher.
+        // Avec « Ouvrir avec Igor » : le temps de le toucher.
         val lu = if ((s as? AskState.Answered)?.deezer != null || (s as? AskState.Answered)?.composition?.vide == false) 15_000L else 9_000L
         closing = lifecycleScope.launch { dite?.join(); delay(lu); ferme() }
     }
@@ -428,6 +432,12 @@ class AskActivity : ComponentActivity() {
         }
         /** Le texte partagé par [work.igor.telephone.actions.ShareActivity] (l'activité n'est pas exportée : seule l'application le pose). */
         const val EXTRA_SHARED = "igor.partage"
+
+        /** Demandé par la page Musique ; gardé ici, jamais dans l'intention : le micro ne s'ouvre pas sur la demande d'une autre application. */
+        private var aReconnaitre = false
+        private fun prendReconnaissance(): Boolean = aReconnaitre.also { aReconnaitre = false }
+        /** Écoute la musique qui passe autour, tout de suite. */
+        fun reconnait(ctx: android.content.Context) { aReconnaitre = true; ctx.startActivity(Intent(ctx, AskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     override fun onDestroy() {
@@ -477,7 +487,7 @@ internal fun AskVolet(
     fin: Boolean = false,
     onFini: () -> Unit = {},
     finFige: Long? = null,
-    onDeezer: (String) -> Unit = {},
+    onOuvrir: (String) -> Unit = {},
     pieces: work.igor.telephone.coeur.pieces.ActionsPieces = work.igor.telephone.coeur.pieces.ActionsPieces(),
     /** Ce que l'appareil sait flouter derrière la fenêtre ; [onFlou] : le rayon voulu (dp), à chaque changement. */
     palier: work.igor.commun.theme.PalierVerre = work.igor.commun.theme.PalierVerre.Plein,
@@ -539,13 +549,13 @@ internal fun AskVolet(
             ) {
                 if (ecran != null) work.igor.telephone.page205.AuxMesures(ecran.width, ecran.height) {
                     work.igor.telephone.page205.VoletIgor(
-                        state, onTyped, onSend, onListen, voice, reduit, enFin, { oeil = it }, onKeyboard, onDragDown, onDiscussion, onDeezer, pieces, ::teinte,
+                        state, onTyped, onSend, onListen, voice, reduit, enFin, { oeil = it }, onKeyboard, onDragDown, onDiscussion, onOuvrir, pieces, ::teinte,
                         monte = { if (floute) (1f - lift.value) * work.igor.commun.theme.VerreAssistant.MONTEE_DP else 0f },
                     )
                 } else AskPanel(
                     state, onTyped = onTyped, onSend = onSend, onListen = onListen,
                     voice = voice, pop = true, onKeyboard = onKeyboard, clavier = clavier,
-                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onDeezer = onDeezer, pieces = pieces, onAnnuler = onDragDown, verre = ::teinte,
+                    seuil = seuil, reduit = reduit, fin = enFin, onOeil = { oeil = it }, onOuvrir = onOuvrir, pieces = pieces, onAnnuler = onDragDown, verre = ::teinte,
                     monte = { if (floute) (1f - lift.value) * work.igor.commun.theme.VerreAssistant.MONTEE_DP else 0f },
                 )
             }

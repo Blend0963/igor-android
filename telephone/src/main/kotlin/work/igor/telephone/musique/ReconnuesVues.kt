@@ -141,16 +141,16 @@ fun PochetteReconnue(r: Reconnue, taille: Dp = 48.dp) {
     }
 }
 
-/** Le bouton « Deezer ↗ » d'une ligne : le texte seul, ni logo ni couleurs de Deezer. */
+/** « Ouvrir avec Igor », au bout d'une ligne. */
 @Composable
-private fun BoutonDeezer(onClick: () -> Unit) {
+private fun BoutonOuvrir(onClick: () -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(16.dp)).border(1.dp, IgorColors.trait, RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp)
-            .semantics { contentDescription = "Ouvrir dans Deezer" },
+            .semantics { contentDescription = "Ouvrir avec Igor" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Deezer", style = st.copy(fontSize = 13.sp), maxLines = 1)
+        Text("Ouvrir", style = st.copy(fontSize = 13.sp), maxLines = 1)
         Picto(Pictos.OUVRIR, IgorColors.texte, 13.dp, Modifier.padding(start = 4.dp))
     }
 }
@@ -162,7 +162,7 @@ private fun BoutonDeezer(onClick: () -> Unit) {
 @Composable
 fun CarteReconnuesVue(
     liste: List<Reconnue>?, maintenant: Long, zone: ZoneId, nouvelle: String? = null, horsLigne: Boolean = false,
-    onToutVoir: () -> Unit = {}, onLigne: (Reconnue) -> Unit = {}, onDeezer: (Reconnue) -> Unit = {},
+    onToutVoir: () -> Unit = {}, onLigne: (Reconnue) -> Unit = {}, onOuvrir: (Reconnue) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().verre(18.dp).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -184,7 +184,7 @@ fun CarteReconnuesVue(
             else -> Column(Modifier.padding(top = 8.dp)) {
                 liste.take(LIGNES_CARTE).forEachIndexed { i, r ->
                     if (i > 0 && r.id != nouvelle && liste[i - 1].id != nouvelle) Box(Modifier.fillMaxWidth().height(1.dp).background(IgorColors.trait))
-                    LigneCarte(r, "${VueReconnues.quand(r.a, maintenant, zone)} · ${r.appareil.nom}", r.id == nouvelle, { onLigne(r) }, { onDeezer(r) })
+                    LigneCarte(r, "${VueReconnues.quand(r.a, maintenant, zone)} · ${r.appareil.nom}", r.id == nouvelle, { onLigne(r) }, { onOuvrir(r) })
                 }
             }
         }
@@ -195,7 +195,7 @@ fun CarteReconnuesVue(
 const val LIGNES_CARTE = 3
 
 @Composable
-private fun LigneCarte(r: Reconnue, meta: String, nouvelle: Boolean, onClick: () -> Unit, onDeezer: () -> Unit) {
+private fun LigneCarte(r: Reconnue, meta: String, nouvelle: Boolean, onClick: () -> Unit, onOuvrir: () -> Unit) {
     val bord = if (nouvelle) Modifier.padding(vertical = 4.dp).drawBehind {
         drawRoundRect(VIOLET_MUSIQUE, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))), cornerRadius = CornerRadius(12.dp.toPx()))
     }.padding(horizontal = 8.dp) else Modifier
@@ -214,7 +214,7 @@ private fun LigneCarte(r: Reconnue, meta: String, nouvelle: Boolean, onClick: ()
                 if (r.fois > 1) Text(" · ×${r.fois}", style = st.copy(fontSize = 12.sp, color = IgorColors.sourd), maxLines = 1)
             }
         }
-        BoutonDeezer(onDeezer)
+        BoutonOuvrir(onOuvrir)
     }
 }
 
@@ -379,7 +379,7 @@ private fun LignePage(r: Reconnue, zone: ZoneId, onClick: () -> Unit, onSupprime
 @Composable
 fun FicheReconnueVue(
     r: Reconnue, maintenant: Long, zone: ZoneId, lecteurs: List<LecteurMontre>, choix: Boolean = false,
-    onDeezer: () -> Unit = {}, onJouer: (LecteurMontre) -> Unit = {}, onNote: () -> Unit = {}, onSupprimer: () -> Unit = {},
+    onOuvrir: () -> Unit = {}, onJouer: (LecteurMontre) -> Unit = {}, onNote: () -> Unit = {}, onSupprimer: () -> Unit = {},
     onFavori: (() -> Unit)? = null, onFile: (() -> Unit)? = null,
 ) {
     var deplie by remember(r.id) { mutableStateOf(choix) }
@@ -401,7 +401,7 @@ fun FicheReconnueVue(
             Picto(Pictos.de(r.appareil), IgorColors.pale, 15.dp)
             Text(VueReconnues.reconnueLe(r, maintenant, zone), style = st.copy(fontSize = 14.sp, color = IgorColors.pale), modifier = Modifier.padding(start = 8.dp), maxLines = 2)
         }
-        Action(Pictos.OUVRIR, "Ouvrir dans Deezer", if (r.deezer == null) "recherche « ${r.titre} »" else null, onClick = onDeezer)
+        Action(Pictos.NOTE_MUSIQUE, "Ouvrir avec Igor", if (r.deezer == null) "recherche « ${r.titre} »" else null, onClick = onOuvrir)
         when (lecteurs.size) {
             0 -> Unit
             1 -> Action(Pictos.ENCEINTE, "Jouer à la maison", lecteurs[0].nom) { onJouer(lecteurs[0]) }

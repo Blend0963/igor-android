@@ -66,7 +66,7 @@ import work.igor.voiture.ecrans.parler.SpecEcouteAutoradio as S
 /*
  * « Parler à Igor » (croquis 201) : la barre animée du mur. La pilule rouge s'étire sur toute la barre du bas ; l'œil, ce
  * qu'Igor entend ou répond, et « Annuler » ou « Stop » au bout. Rien d'autre ne bouge à l'écran. La barre garde tout ce
- * que faisait la zone d'avant : Envoyer, Écouter la musique, Ouvrir dans Deezer, les pièces en roulant, oui ou non,
+ * que faisait la zone d'avant : Envoyer, Écouter la musique, Ouvrir avec Igor, les pièces en roulant, oui ou non,
  * « parlez plus fort », le mode dégradé, l'échec. En roulant, une ligne de réponse (trois au plus à l'arrêt : la barre
  * monte d'autant). La toucher pendant l'écoute ou la réflexion annule ; pendant la réponse, seul Stop agit.
  */
@@ -74,7 +74,7 @@ import work.igor.voiture.ecrans.parler.SpecEcouteAutoradio as S
 fun ZoneParler(
     etat: EtatParler, @Suppress("UNUSED_PARAMETER") heure: String, onArreter: () -> Unit, mouvementsReduits: Boolean = false,
     fermeture: Boolean = false, onFermeture: () -> Unit = {}, modifier: Modifier = Modifier,
-    onDeezer: (String) -> Unit = {}, onPiece: (GesteRoulant) -> Unit = {}, onEnvoyer: () -> Unit = {},
+    onOuvrir: (String) -> Unit = {}, onPiece: (GesteRoulant) -> Unit = {}, onEnvoyer: () -> Unit = {},
     musiqueJouait: Boolean = false, onMusique: () -> Unit = {},
 ) {
     val ctx = LocalContexteEcoute.current
@@ -162,7 +162,7 @@ fun ZoneParler(
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (pieces.isNotEmpty()) RangeeEnRoulant(pieces, onPiece, Modifier.weight(1f), hauteur = S.BOUTON.dp)
-                repond.deezer?.let { n -> Geste(OUVRIR_DEEZER, Trait.Note, onClick = { onDeezer(n) }) }
+                repond.deezer?.let { n -> Geste(OUVRIR, Trait.Note, onClick = { onOuvrir(n) }) }
             }
         }
     }

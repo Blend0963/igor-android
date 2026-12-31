@@ -86,6 +86,8 @@ import work.igor.voiture.ecrans.musique.Rayon
 import work.igor.voiture.ecrans.musique.ReglesMusique
 import work.igor.voiture.ecrans.musique.SourceRadio
 import work.igor.voiture.ecrans.musique.VueMusique
+import work.igor.voiture.ecrans.musique.suis
+import work.igor.voiture.ecrans.musique.suivi
 import work.igor.voiture.musique.ClientMusique
 import work.igor.voiture.musique.ElementMusique
 import work.igor.voiture.musique.EtatLecture
@@ -130,12 +132,14 @@ internal fun PageMusiqueMaison(m: MusiqueTelephone, horloge: () -> Long, visible
         if (client != null) portee.launch { f(client); delay(500); p?.litVue(e); e.litLecture(client, horloge) }
     }
     if (!partout && LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = visible && (e.dessus != null || e.recherche)) { e.retour() }
+    if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler(enabled = visible && e.menu.element != null) { e.menu.retour() }
     Box(Modifier.fillMaxSize()) {
         if (p != null && partout) PagesPartout(Partout(g, p, visible, horloge), suite) else if (LocalForme.current.deplie) Deplie(g, suite) else Plie(g, suite)
         // Ce que le dernier geste a donné : sous les vues, sur sa propre pièce, lisible devant toute pochette.
         e.avis?.let { a -> Box(Modifier.align(Alignment.TopCenter).padding(top = LocalMargesSocle.current.haut + 6.c, start = 28.c, end = 28.c).flottant(22.c).padding(horizontal = 22.c, vertical = 11.c)) { Text(a, style = lettres(16f), maxLines = 2, overflow = TextOverflow.Ellipsis) } }
     }
     if (enceintes) FeuilleEnceintes(m, g.fais) { enceintes = false }
+    MenuTelephone(g)
 }
 
 /** Ce que la page d'avant avait en plus : les favoris de la carte, les musiques reconnues, les autres cartes de la vue. */
@@ -187,7 +191,7 @@ private fun Deplie(g: Gestes, suite: @Composable () -> Unit) {
                 // Une fenêtre basse : la pochette cède la place aux commandes.
                 val cote = minOf(maxWidth, (maxHeight - 330.c).coerceAtLeast(120.c))
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Pochette(e.pochette, Traits205.note, Modifier.size(cote), 28.c, 90.c)
+                    Vignette(g, cote, remember { Rangement() }, null)
                     Column(Modifier.fillMaxWidth().padding(top = 22.c), verticalArrangement = Arrangement.spacedBy(16.c)) { Commandes(g, 30f, coeur = true) }
                 }
             }
@@ -215,7 +219,7 @@ private fun BoxScope.Tete(g: Gestes) {
                 }
             }
         }
-        if (e.vue == VueMusique.Lecture && e.lecture?.titre != null) Nu(Traits205.coeur, e.motCoeur, couleur = if (e.gardee) VIOLET else CLAIR) { g.fais { e.favori(it) } }
+        if (e.vue == VueMusique.Lecture && e.lecture?.titre != null) Nu(Traits205.chevronBas, "Ranger le lecteur") { e.range() }
     }
 }
 
@@ -223,25 +227,14 @@ private fun BoxScope.Tete(g: Gestes) {
 
 @Composable
 private fun Lecture(g: Gestes, suite: @Composable () -> Unit) {
-    val e = g.e; val l = e.lecture; val m = LocalMargesSocle.current; val etat = rememberLazyListState()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val haut = maxHeight
-        PochetteFondue(e.pochette, 500.c, etat)
-        Liste(etat, null, 0.dp) {
-            item {
-                Column(Modifier.fillMaxWidth().heightIn(min = haut).padding(start = 28.c, end = 28.c, top = m.haut + 40.c, bottom = m.bas), Arrangement.spacedBy(25.c, Alignment.Bottom)) {
-                    if (e.pochette == null) Box(Modifier.fillMaxWidth().weight(1f, fill = false).height(200.c), contentAlignment = Alignment.Center) { Picto(Traits205.note, Tons.eteint, 90.c) }
-                    Commandes(g, 39f)
-                }
-            }
-            val suivants = l?.suivants.orEmpty()
-            if (suivants.isNotEmpty()) {
-                item { Intitule("À suivre") }
-                itemsIndexed(suivants) { _, x -> LigneTitre(g, x, false, null, null) }
-            }
-            item { Box(Modifier.padding(start = 28.u, end = 28.u, top = 24.c)) { suite() } }
+    val suivants = g.e.lecture?.suivants.orEmpty()
+    PageLecture({ g.e.range() }, g, {
+        if (suivants.isNotEmpty()) {
+            item { Intitule("À suivre") }
+            itemsIndexed(suivants) { _, x -> LigneTitre(g, x, false, null, null) }
         }
-    }
+        item { Box(Modifier.padding(start = 28.u, end = 28.u, top = 24.c)) { suite() } }
+    }) { Commandes(g, 33f, coeur = true) }
 }
 
 /** Le titre, l'avancée, les boutons, l'enceinte. */
@@ -292,8 +285,15 @@ internal fun Bibliotheque(g: Gestes, etat: LazyListState, suite: (@Composable ()
         val l = (e.liste as? ListeMusique.Elements)?.elements
         if (l.isNullOrEmpty()) item { Dit(mot(e.liste, "Aucun élément dans ce rayon")) }
         else if (e.rayon.type == TypeMusique.Titre) itemsIndexed(l) { _, x -> LigneTitre(g, x, ReglesMusique.joue(x, e.lecture), null, null) }
-        else itemsIndexed(l.chunked(2)) { _, deux ->
-            Row(Modifier.fillMaxWidth().padding(start = bord, end = bord, bottom = 24.c), Arrangement.spacedBy(20.c)) { deux.forEach { CarteElement(g, it, Modifier.weight(1f)) }; if (deux.size == 1) Spacer(Modifier.weight(1f)) }
+        else {
+            fun cartes(l: List<ElementMusique>) = itemsIndexed(l.chunked(2)) { _, deux ->
+                Row(Modifier.fillMaxWidth().padding(start = bord, end = bord, bottom = 24.c), Arrangement.spacedBy(20.c)) { deux.forEach { CarteElement(g, it, Modifier.weight(1f)) }; if (deux.size == 1) Spacer(Modifier.weight(1f)) }
+            }
+            // Les podcasts suivis d'abord, puis ceux qu'Igor propose.
+            val (proposes, siens) = l.partition { it.propose && !e.suivi(it) }
+            if (siens.isNotEmpty() && proposes.isNotEmpty()) item(key = "suivis") { Intitule("Podcasts suivis", bord) }
+            cartes(siens)
+            if (proposes.isNotEmpty()) { item(key = "proposes") { Intitule("Podcasts populaires", bord) }; cartes(proposes) }
         }
         if (suite != null) item(key = "suite") { Box(Modifier.padding(top = 16.c)) { suite() } }
     }
@@ -315,8 +315,8 @@ internal fun Contenu(g: Gestes, x: ElementMusique) {
                     Text(x.nom, style = lettres(39f, CLAIR, FontWeight.Light, 1.08f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(x.artiste, ReglesMusique.combien(o)).joinToString(" · "), style = lettres(18f, Color(0xFFBDB6AA)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.c))
                     Row(Modifier.padding(top = 18.c, bottom = 20.c), Arrangement.spacedBy(12.c)) {
-                        if (podcast) Gros("Lire", Traits205.lecture, true) { g.lit(x) }
-                        else { Gros("Écouter", Traits205.lecture, true) { g.ecoute(x, false) }; Gros("Aléatoire", Traits205.aleatoire, false) { g.ecoute(x, true) } }
+                        if (podcast) { Gros("Lire", Traits205.lecture, true) { g.lit(x) }; val s = e.suivi(x); Gros(if (s) "Suivi" else "Suivre", if (s) Traits205.coeurPlein else Traits205.coeur, false) { g.fais { e.suis(it, x) } } }
+                        else { Gros("Écouter", Traits205.lecture, true) { g.ecoute(x, false) }; Gros("Aléatoire", Traits205.aleatoire, false) { g.ecoute(x, true) }; Points(g, x, CLAIR) }
                     }
                 }
             }

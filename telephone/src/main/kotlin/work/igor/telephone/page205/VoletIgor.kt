@@ -81,7 +81,7 @@ import work.igor.commun.reseau.epaisseur
 import work.igor.commun.theme.TextesVolet
 import work.igor.commun.theme.VerreAssistant
 import work.igor.telephone.AskState
-import work.igor.telephone.BoutonDeezer
+import work.igor.telephone.BoutonOuvrir
 import work.igor.telephone.Eye
 import work.igor.telephone.IgorColors
 import work.igor.telephone.MODE_DEGRADE
@@ -118,7 +118,7 @@ class PlaceVolet(val largeur: Float, val bas: Float, val rayon: Float) {
 @Composable
 internal fun VoletIgor(
     state: AskState, onTyped: (String) -> Unit, onSend: () -> Unit, onListen: () -> Unit, voice: VoiceLevel, reduit: Boolean, fin: Boolean, onOeil: (Offset) -> Unit,
-    onKeyboard: () -> Unit, onFermer: () -> Unit, onDiscussion: (() -> Unit)?, onDeezer: (String) -> Unit, pieces: ActionsPieces, verre: () -> Float, monte: () -> Float,
+    onKeyboard: () -> Unit, onFermer: () -> Unit, onDiscussion: (() -> Unit)?, onOuvrir: (String) -> Unit, pieces: ActionsPieces, verre: () -> Float, monte: () -> Float,
 ) {
     val fige = LocalInspectionMode.current
     val rayon = 48.u; val forme = RoundedCornerShape(rayon)
@@ -137,7 +137,7 @@ internal fun VoletIgor(
                 CourbeVoixPleine(voice.level, reduit)
                 state.essai?.let { Text("essai · $it", style = mots(21, Color(TextesVolet.CYAN))) }
             }
-            is AskState.Answered -> Reponse(state, fige, onDeezer, pieces)
+            is AskState.Answered -> Reponse(state, fige, onOuvrir, pieces)
             is AskState.Failed -> Text(LireAVoixHaute.affiche(state.reason), style = mots(28, Color(TextesVolet.AMBRE), ligne = 1.35f), modifier = Modifier.padding(top = 18.u))
             else -> {}
         }
@@ -232,7 +232,7 @@ private fun CourbeVoixPleine(niveau: Float, reduit: Boolean) = BoxWithConstraint
 }
 
 @Composable
-private fun Reponse(state: AskState.Answered, fige: Boolean, onDeezer: (String) -> Unit, pieces: ActionsPieces) {
+private fun Reponse(state: AskState.Answered, fige: Boolean, onOuvrir: (String) -> Unit, pieces: ActionsPieces) {
     val montre = remember(state) { Animatable(if (fige) 1f else 0f) }
     LaunchedEffect(state) { montre.animateTo(1f, tween(260)) }
     // Une longue réponse défile dans la carte : les boutons restent là.
@@ -241,7 +241,7 @@ private fun Reponse(state: AskState.Answered, fige: Boolean, onDeezer: (String) 
         val signe = if (state.degrade) MODE_DEGRADE else Talk.libelleModele(state.modele)
         signe?.let { Text(it, style = mots(20, Color(TextesVolet.SOURD)), modifier = Modifier.padding(top = 10.u)) }
         if (state.done.isNotEmpty()) Row(Modifier.padding(top = 22.u)) { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { state.done.forEach { PuceFaite(it) } } }
-        state.deezer?.let { n -> Spacer(Modifier.height(22.u)); BoutonDeezer { onDeezer(n) } }
+        state.deezer?.let { n -> Spacer(Modifier.height(22.u)); BoutonOuvrir { onOuvrir(n) } }
         state.composition?.let { CompositionIgor(it, actif = true, actions = pieces, modifier = Modifier.padding(top = 18.u)) }
     }
 }

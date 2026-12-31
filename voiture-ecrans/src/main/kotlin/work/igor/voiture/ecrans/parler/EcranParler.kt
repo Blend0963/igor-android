@@ -73,7 +73,7 @@ sealed interface EtatParler {
     data class Reflechit(val texte: String = "") : EtatParler
     /**
      * [ouiNon] : Igor attend « oui » ou « non » (l'hôte réécoute aussitôt). [deezer] : le numéro du morceau reconnu chez
-     * Deezer (déjà revalidé) : le bouton « Ouvrir dans Deezer » s'affiche, rien ne s'ouvre sans un appui. [enregistree] :
+     * Deezer (déjà revalidé) : le bouton « Ouvrir avec Igor » s'affiche, rien ne s'ouvre sans un appui. [enregistree] :
      * le site a rangé le morceau dans les musiques reconnues (croquis 101) : la puce « Enregistrée dans Reconnues » sous
      * la réponse, qui part avec elle ; rien à toucher.
      */
@@ -88,7 +88,7 @@ sealed interface EtatParler {
 }
 
 /** Le bouton après une reconnaissance réussie (le texte seul : ni le logo ni les couleurs de Deezer). */
-const val OUVRIR_DEEZER = "Ouvrir dans Deezer"
+const val OUVRIR = "Ouvrir avec Igor"
 
 /** La puce sous la réponse, quand le morceau est rangé dans les musiques reconnues (croquis 101). */
 const val ENREGISTREE = "Enregistrée dans Reconnues"
@@ -127,8 +127,8 @@ fun EcranParler(
     etat: EtatParler, heure: String, onArreter: () -> Unit, mouvementsReduits: Boolean = false,
     /** La fin : l'œil file en haut à gauche et cligne une fois ; [onFermeture] une fois posé (l'écran se retire). */
     fermeture: Boolean = false, onFermeture: () -> Unit = {}, modifier: Modifier = Modifier,
-    /** « Ouvrir dans Deezer » touché, avec le numéro du morceau ([EtatParler.Repond.deezer]). */
-    onDeezer: (String) -> Unit = {},
+    /** « Ouvrir avec Igor » touché, avec le numéro du morceau ([EtatParler.Repond.deezer]). */
+    onOuvrir: (String) -> Unit = {},
     /** Un grand bouton de pièce touché ([EtatParler.Repond.pieces]). */
     onPiece: (GesteRoulant) -> Unit = {},
     /** Croquis 158 : « Envoyer » pendant l'écoute, ce qui est entendu part tout de suite. */
@@ -164,7 +164,7 @@ fun EcranParler(
         }
         Row(Modifier.fillMaxSize().padding(22.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.End) {
             val forme = RoundedCornerShape(14.dp)
-            // Après une reconnaissance réussie : le morceau dans Deezer, d'un appui (le texte seul, les couleurs d'Igor).
+            // Après une reconnaissance réussie : le morceau joué par Igor, d'un appui (le texte seul, les couleurs d'Igor).
             val deezer = (etat as? EtatParler.Repond)?.deezer
             val boutons = (etat as? EtatParler.Repond)?.pieces?.let { PiecesEnRoulant.boutons(it) }.orEmpty()
             if (boutons.isNotEmpty() && !fermeture) RangeeEnRoulant(boutons, onPiece, Modifier.weight(1f).padding(end = 16.dp))
@@ -190,11 +190,11 @@ fun EcranParler(
             }
             if (deezer != null && !fermeture) Row(
                 Modifier.padding(end = 16.dp).height(72.dp).relief(18.dp)
-                    .cible(OUVRIR_DEEZER, onClick = { onDeezer(deezer) }).padding(horizontal = 26.dp),
+                    .cible(OUVRIR, onClick = { onOuvrir(deezer) }).padding(horizontal = 26.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
                 Picto(Icone.Musique, Couleurs.texte, 24.dp, Modifier.padding(end = 12.dp))
-                Texte(OUVRIR_DEEZER, 21, Couleurs.texte, lignes = 1)
+                Texte(OUVRIR, 21, Couleurs.texte, lignes = 1)
             }
             Row(
                 Modifier.height(72.dp).width(150.dp).verre(18.dp, allume = Couleurs.rouge)

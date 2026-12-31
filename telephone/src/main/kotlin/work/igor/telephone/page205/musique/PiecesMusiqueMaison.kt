@@ -101,7 +101,6 @@ internal class Gestes(
     fun touche(x: ElementMusique) { if (ReglesMusique.sOuvre(x)) e.ouvre(x) else lit(x) }
     fun lit(x: ElementMusique) = fais { if (avantDeJouer()) e.joue(it, x) }
     fun ensuite(x: ElementMusique) = fais { if (avantDeJouer()) e.joue(it, x, ModeJouer.Ensuite) }
-    fun mix(x: ElementMusique) = fais { if (avantDeJouer()) e.mix(it, x) }
     fun ecoute(x: ElementMusique, auHasard: Boolean) = fais { if (avantDeJouer()) e.ecoute(it, x, auHasard) }
 }
 
@@ -257,7 +256,7 @@ internal fun imageDe(g: Gestes, x: ElementMusique): ImageBitmap? {
 }
 
 /** Une ligne ; celle qui joue est en creux, son nom en violet. [genre] : « Album », dans une recherche ; [station] : une radio y porte son cœur ;
- * [dessous] : une autre deuxième ligne. Au bout, « Écouter après » et « Mix » ; la durée leur laisse la place, un nom garde la moitié de la ligne. */
+ * [dessous] : une autre deuxième ligne. Au bout, « Écouter après » et son menu ; la durée leur laisse la place, un nom garde la moitié de la ligne. */
 @Composable
 internal fun LigneTitre(g: Gestes, x: ElementMusique, joue: Boolean, numero: Int?, genre: String?, station: Boolean = false, dessous: String? = null) {
     val touchable = x.uri.isNotEmpty(); val apres = ReglesMusique.apres(x); val mix = ReglesMusique.mixable(x); val episode = x.type == TypeMusique.Episode
@@ -277,15 +276,14 @@ internal fun LigneTitre(g: Gestes, x: ElementMusique, joue: Boolean, numero: Int
             (dessous ?: listOfNotNull(genre, ReglesMusique.jour(x.date) ?: x.artiste, duree.takeIf { episode && !large }).joinToString(" · ")).takeIf { it.isNotEmpty() }?.let { Text(it, style = lettres(14.5f, Tons.pale), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         if (duree != null && large) Text(duree, style = nombres(15f), maxLines = 1)
-        if (apres) Row { Apres(g, x); if (mix) Mix(g, x) }
-        else if (station && x.type == TypeMusique.Radio) { val gardee = g.e.estFavorite(x); Nu(Traits205.coeur, (if (gardee) "Retirer de mes stations : " else "Ajouter à mes stations : ") + x.nom, allume = gardee) { g.fais { g.e.station(it, x) } } }
+        if (apres) Row { Apres(g, x); if (mix) Points(g, x) }
+        else if (station && x.type == TypeMusique.Radio) { val gardee = g.e.estFavorite(x); Nu(if (gardee) Traits205.coeurPlein else Traits205.coeur, (if (gardee) "Retirer de mes stations : " else "Ajouter à mes stations : ") + x.nom, allume = gardee) { g.fais { g.e.station(it, x) } } }
         else Spacer(Modifier.width(8.c))
     }
     }
 }
 
 @Composable internal fun Apres(g: Gestes, x: ElementMusique) = Nu(Traits205.ensuite, "Écouter après : ${x.nom}", couleur = Tons.pale) { g.ensuite(x) }
-@Composable internal fun Mix(g: Gestes, x: ElementMusique, couleur: Color = Tons.pale) = Nu(Traits205.mix, "Mix : ${x.nom}", couleur = couleur) { g.mix(x) }
 
 // ── Pièces ──
 
@@ -321,8 +319,8 @@ internal fun TitreMusique(g: Gestes, taille: Float, coeur: Boolean = false) {
             Text(l?.titre ?: if (l == null && e.panne == null) "" else "Aucune musique", style = lettres(taille, CLAIR, FontWeight.Light, 1.08f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             (e.panne ?: l?.artiste)?.let { Text(it, style = lettres(19f, if (e.panne != null) Tons.ambre else Color(0xFFBDB6AA)), maxLines = if (e.panne != null) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.c)) }
         }
-        e.aMixer?.let { Mix(g, it, CLAIR) }
-        if (coeur && l?.titre != null) Nu(Traits205.coeur, e.motCoeur, couleur = if (e.gardee) VIOLET else CLAIR) { g.fais { e.favori(it) } }
+        if (coeur && l?.titre != null) Nu(if (e.gardee) Traits205.coeurPlein else Traits205.coeur, e.motCoeur, couleur = if (e.gardee) VIOLET else CLAIR) { g.fais { e.favori(it) } }
+        l?.courant?.let { Points(g, it, CLAIR) }
     }
 }
 

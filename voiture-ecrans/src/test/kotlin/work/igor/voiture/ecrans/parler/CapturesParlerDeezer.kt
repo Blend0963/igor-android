@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * « C'est quoi cette chanson ? » reconnue, avec le numéro du morceau chez Deezer : l'écran RÉEL « Parler à Igor »
- * ([EcranParler]) montre « Ouvrir dans Deezer » (72 de haut, le texte seul, la palette d'Igor) à côté d'« Arrêter ».
+ * ([EcranParler]) montre « Ouvrir avec Igor » (72 de haut, le texte seul, la palette d'Igor) à côté d'« Arrêter ».
  * Sans numéro, l'écran reste celui d'avant (CapturesDestinationVoix, Captures).
  */
 abstract class CapturesParlerDeezer(config: DeviceConfig) {

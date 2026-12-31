@@ -5,10 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import work.igor.commun.DeviceRules
 import work.igor.telephone.AppLock
 import work.igor.telephone.Connection
@@ -39,7 +44,13 @@ class MusiqueActivity : FragmentActivity() {
         if (renvoie()) return
         if (savedInstanceState == null) recoit(intent)
         Connection.start(this)
-        poseIgor { if (verrouillee) Unlock { verrouillee = false } else MusiqueSeule(musique) }
+        poseIgor { if (verrouillee) Unlock { verrouillee = false } else { MusiqueSeule(musique); Reconnu() } }
+    }
+
+    /** « Ouvrir avec Igor », une fois le verrou passé. */
+    @Composable private fun Reconnu() {
+        val x by OuvrirAvecIgor.demande.collectAsState()
+        LaunchedEffect(x) { x?.let { val e = musique.etat; OuvrirAvecIgor.demande.value = null; musique.montreLecture(); e.avis = null; lifecycleScope.launch { OuvrirAvecIgor.joue(musique, it) } } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); recoit(intent) }
@@ -70,10 +81,11 @@ class MusiqueActivity : FragmentActivity() {
 
     companion object {
         private const val EXTRA_LECTURE = "igor.musique.lecture"
+        fun intention(ctx: Context): Intent = Intent(ctx, MusiqueActivity::class.java).putExtra(EXTRA_LECTURE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /** Ouvre « Musique » sur ce qui joue, fermée ou déjà ouverte. */
         fun ouvre(ctx: Context): PendingIntent = PendingIntent.getActivity(
-            ctx, 27, Intent(ctx, MusiqueActivity::class.java).putExtra(EXTRA_LECTURE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ctx, 27, intention(ctx), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }
 }

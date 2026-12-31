@@ -11,7 +11,7 @@ import org.junit.Test
 import work.igor.commun.Reply
 import work.igor.commun.Talk
 
-/** « C'est quoi cette chanson ? » comprise par l'IA (la puce `musique`), et le lien « Ouvrir dans Deezer ». */
+/** « C'est quoi cette chanson ? » comprise par l'IA (la puce `musique`), et le lien « Ouvrir avec Igor ». */
 class MusiqueParIgorTest {
     private fun actions(json: String) = Json.parseToJsonElement(json) as JsonArray
 
@@ -32,7 +32,7 @@ class MusiqueParIgorTest {
             assertNull(mauvais, MusiqueParIgor.lienDeezer(mauvais))
         }
         assertEquals("https://www.deezer.com/track/3135556", MusiqueParIgor.lienDeezer("3135556"))
-        assertEquals("Ouvrir dans Deezer", MusiqueParIgor.OUVRIR_DEEZER)
+        assertEquals("Ouvrir avec Igor", MusiqueParIgor.OUVRIR)
     }
 
     @Test fun `la conversation garde que la reponse demande l'ecoute`() = runTest {

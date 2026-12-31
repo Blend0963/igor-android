@@ -3,8 +3,6 @@ package work.igor.telephone.musique
 import work.igor.telephone.margeBas
 import work.igor.telephone.margeHaut
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -56,14 +54,8 @@ private fun maintenant(): Long {
     return t
 }
 
-/** Ouvre le morceau dans Deezer (l'application l'intercepte si elle est là, sinon le navigateur), d'un appui seulement. */
-internal fun ouvreDeezer(ctx: Context, r: Reconnue) {
-    val lien = VueReconnues.lienDeezer(r)
-    if (!lien.startsWith("https://www.deezer.com/")) return
-    runCatching {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lien)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }.onFailure { ReconnuesTel.dit("Rien ne sait ouvrir Deezer ici.") }
-}
+/** Joue le morceau dans la page Musique d'Igor, d'un appui seulement. */
+internal fun ouvreAvecIgor(ctx: Context, r: Reconnue) { if (!OuvrirAvecIgor.ouvre(ctx, r.deezer, r.titre, VueReconnues.artiste(r))) ReconnuesTel.dit("Musique indisponible sur ce téléphone.") }
 
 /**
  * La carte « Reconnues » sous le lecteur, branchée : relue à l'ouverture de l'onglet (la page devient visible), à
@@ -83,7 +75,7 @@ fun CarteReconnues(lecteur: String, onToutVoir: () -> Unit) {
     val enAvant = nouvelle?.takeIf { t - it.second < ReconnuesTel.NOUVELLE_MS }?.first
     CarteReconnuesVue(
         e.liste?.let { e.visibles(it) }, t, ZoneId.systemDefault(), enAvant, e.horsLigne,
-        onToutVoir = onToutVoir, onLigne = ReconnuesTel::ouvre, onDeezer = { ouvreDeezer(ctx, it) },
+        onToutVoir = onToutVoir, onLigne = ReconnuesTel::ouvre, onOuvrir = { ouvreAvecIgor(ctx, it) },
     )
 }
 
@@ -198,7 +190,7 @@ fun BoxScope.HoteReconnues() {
         Box(Modifier.margeBas()) {
             FicheReconnueVue(
                 r, t, ZoneId.systemDefault(), lecteurs,
-                onDeezer = { ouvreDeezer(ctx, r) },
+                onOuvrir = { ouvreAvecIgor(ctx, r) },
                 onJouer = { l -> ReconnuesTel.ferme(); ReconnuesTel.joue(ctx, r, l) },
                 onNote = { ReconnuesTel.ferme(); ReconnuesTel.ajouteALaNote(ctx, r) },
                 onFavori = { ReconnuesTel.ferme(); ReconnuesTel.demandeAIgor(r, work.igor.commun.musique.DemandeReconnue.FAVORI) },
