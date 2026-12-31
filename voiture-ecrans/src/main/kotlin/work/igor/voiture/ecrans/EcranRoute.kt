@@ -359,7 +359,7 @@ private fun Milieu(v: Vue, r: RouteVue, horsLigne: VueHorsLigne?, virage: Virage
                 // Le coût en direct (croquis 244, B) tient la carte sous la voiture dès qu'un prix est connu.
                 if (c?.total != null && !pleine) work.igor.voiture.ecrans.route.CarteCoutTrajet(c, x)
                 else if (c != null) CarteTrajetEnCours(c, x, pleine)
-                else CarteDernierTrajet(Regles.trajet(v.voiture, v.carnet, v.zone), r.pauses, v.carnet, v.reglages.refusCarnet, x)
+                else CarteDernierTrajet(Regles.trajet(v.voiture, v.carnet, v.zone, r.correction), r.pauses, v.carnet, v.reglages.refusCarnet, x)
             }
             if (frise > 0.dp) carte(entre.padding(bottom = rue), true)
             else Box(Modifier.fillMaxSize()) {

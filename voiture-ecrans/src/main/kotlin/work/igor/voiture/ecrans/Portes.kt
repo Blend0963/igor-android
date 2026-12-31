@@ -321,6 +321,10 @@ interface PortesAutoradio {
     fun reponsePlein(r: ReponsePlein) {}
     /** Le prix du péage, à l'approche puis au passage (croquis 244) ; null : aucune carte. */
     val peage: StateFlow<work.igor.commun.voiture.CartePeage?> get() = AUCUN_PEAGE
+    /** Un code apparu ou un moment noté (croquis 245) ; null : aucune carte. */
+    val carteNotee: StateFlow<CarteNotee?> get() = AUCUNE_NOTEE
+    /** La carte [cle] a été montrée assez longtemps. */
+    fun noteeMontree(cle: String) = Unit
     /** Le téléphone du propriétaire, commandé par le site (page Téléphone) ; null : captures, non appairé. */
     val appels: work.igor.voiture.ecrans.telephone.LigneTelephone? get() = null
 }
@@ -329,6 +333,7 @@ interface PortesAutoradio {
 private val ROUTE_IMMOBILE: StateFlow<RouteVue> = MutableStateFlow(RouteVue())
 private val AUCUNS_TRAJETS: StateFlow<TrajetsCarnet?> = MutableStateFlow(null)
 private val AUCUN_PEAGE: StateFlow<work.igor.commun.voiture.CartePeage?> = MutableStateFlow(null)
+private val AUCUNE_NOTEE: StateFlow<CarteNotee?> = MutableStateFlow(null)
 private val AUCUN_PLEIN: StateFlow<PleinVoiture?> = MutableStateFlow(null)
 private val AUCUNE_ARRIVEE: StateFlow<work.igor.voiture.ecrans.musique.ArriveeMusique?> = MutableStateFlow(null)
 private val AUCUN_MESSAGE: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> = MutableStateFlow(null)

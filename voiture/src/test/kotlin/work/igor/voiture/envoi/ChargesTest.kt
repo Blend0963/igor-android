@@ -64,6 +64,18 @@ class ChargesTest {
         assertTrue(cles.size <= 32 && cles.all { Regex("^[a-z][a-z0-9_]{0,23}$").matches(it) })
     }
 
+    @Test fun `les litres envoyes a la maison restent bruts, meme avec une correction`() {
+        val t = work.igor.voiture.Trajet(
+            id = 1_790_000_000_000, active = false, startMs = 1_790_000_000_000, endMs = 1_790_000_600_000, distanceKm = 10.0, drivingSeconds = 600.0, idleSeconds = 0.0,
+            maxSpeedKmh = 90.0, maxRpm = 2500.0, maxCoolantC = 88.0, fuelLitres = 0.8, harshAccelerations = 0, harshBrakings = 0, overRevs = 0, coldOverRevs = 0,
+            crankVoltage = null, zeroTo100Seconds = null, eightyTo120Seconds = null, fuelRateLh = 4.0, fuelL100 = 8.0,
+        )
+        val conso = work.igor.voiture.conduite.Consommation(null, 0.75).apply { trajetFini(t) }
+        assertEquals(0.6, conso.corrige(t)!!.fuelLitres, 1e-9)
+        val envoye = Charges.trajet(t)
+        assertTrue(envoye, "\"fuel_l\":0.8" in envoye && "\"l100\":8" in envoye && "\"fuel_lh\":4" in envoye && "\"fuel_l100_now\":8" in envoye)
+    }
+
     @Test fun `an unreadable number of a trip is null`() {
         assertTrue(Charges.trajet(TRAJET.copy(fuelRateLh = Double.NaN, maxCoolantC = Double.POSITIVE_INFINITY)).contains("\"max_coolant\":null"))
     }

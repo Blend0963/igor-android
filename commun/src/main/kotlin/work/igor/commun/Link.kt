@@ -73,6 +73,8 @@ sealed interface DeviceOrder {
     data class Text(val text: String) : DeviceOrder
     /** La voiture (plan 7) : « effacer » ou « relire » les défauts ([OBD_VALUES]) ; suivi par l'autoradio seulement. */
     data class Obd(val value: String) : DeviceOrder
+    /** Un moment noté (« la voiture vibre en accélérant », croquis 245) : montré par l'autoradio seulement. */
+    data class Moment(val texte: String) : DeviceOrder
     /** « Rentrer » (conception « Finir la montre », § 3) : l'itinéraire vers la maison, envoyé à la montre. */
     data class Rentrer(val mode: work.igor.commun.montre.ModeRentrer) : DeviceOrder
     /** L'essai de pilotage de Deezer sur l'autoradio ([work.igor.commun.musique.PiloteDeezer]) ; [recherche] pour « chercher ». */
@@ -98,6 +100,7 @@ sealed interface DeviceOrder {
         is Link -> "Ouvrir un lien"
         is Text -> "Un texte d'Igor"
         is Obd -> if (value == "effacer") "Effacer les défauts de la voiture" else "Relire les défauts de la voiture"
+        is Moment -> "Un moment noté"
         is Rentrer -> "Rentrer à la maison (${mode.dit})"
         is Deezer -> "Deezer : " + (recherche?.let { "chercher « $it »" } ?: commande.mot)
         is Destination -> work.igor.commun.explorer.TrajetsDemandes.titre(trajet)
@@ -106,6 +109,7 @@ sealed interface DeviceOrder {
     companion object {
         /** Ce que l'ordre `obd` sait demander, et rien d'autre. */
         val OBD_VALUES = setOf("effacer", "relire")
+        const val MOMENT_MAX = 160
 
         /** Older than two minutes (an « allume l'écran » of the evening must not fall in the night), or too far ahead: not followed. */
         fun fresh(at: Long, siteNow: Long): Boolean = siteNow - at <= 120_000 && at - siteNow <= 5 * 60_000
@@ -167,6 +171,10 @@ internal object Inbox {
             "lien" -> DeviceOrder.safeLink(o.str("value"))?.let(DeviceOrder::Link)
             "texte" -> o.str("value")?.takeIf { it.length <= 1_000 }?.let { plain(it, 1_000) }?.takeIf { it.isNotEmpty() }?.let(DeviceOrder::Text)
             "obd" -> o.str("value")?.takeIf { it in DeviceOrder.OBD_VALUES }?.let(DeviceOrder::Obd)
+            // Sur une ligne, sans caractère de commande ; vide : seulement acquitté.
+            "moment" -> o.str("value")?.map { if (it.isWhitespace() || it.isISOControl()) ' ' else it }?.joinToString("")?.replace(Regex(" +"), " ")?.trim()
+                ?.let { if (it.codePointCount(0, it.length) <= DeviceOrder.MOMENT_MAX) it else it.substring(0, it.offsetByCodePoints(0, DeviceOrder.MOMENT_MAX)).trim() }
+                ?.takeIf { it.isNotEmpty() }?.let(DeviceOrder::Moment)
             // Le site envoie toujours « pied » ou « velo » ; toute autre valeur, ou aucune : seulement acquitté.
             "rentrer" -> work.igor.commun.montre.ModeRentrer.lis(o.str("value"))?.let(DeviceOrder::Rentrer)
             "deezer" -> deezer(o)

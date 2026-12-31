@@ -230,7 +230,7 @@ class PiloteRoute(
         val moyenne = consommation.moyenneTrajet(montre)
         val pauses = e.reprise?.trajet?.texte.orEmpty()
         val croisiere = montre?.takeIf { it.active }?.let { t ->
-            VueMilieuRegles.croisiere(t, milieu, conso, moyenne, e.prixLitre, a, zone).let { c ->
+            VueMilieuRegles.croisiere(consommation.corrige(t)!!, milieu, conso, moyenne, e.prixLitre, a, zone).let { c ->
                 c.copy(droite = if (pauses.isEmpty()) c.droite else c.droite + " · " + pauses, peagesEur = work.igor.commun.voiture.Peages.total(e.peages.filter { it.a >= t.startMs - 5 * 60_000L }))
             }
         }
@@ -239,7 +239,7 @@ class PiloteRoute(
         val s: SortieIgor = igorRoute.avance(
             EntreeIgor(
                 a, minute, jour, Regles.moteurTourne(v), vitesse, Regles.valeur(v, Pids.EAU), Regles.tension(v),
-                v.defauts?.let { it.codes + it.enAttente }, v.trajet, autonomieKm = null, stations = e.stations, pluie = pluie(f),
+                v.defauts?.let { it.codes + it.enAttente }, consommation.corrige(v.trajet), autonomieKm = null, stations = e.stations, pluie = pluie(f),
                 echeances = e.echeances, guidage = GuidageIgor(guide, g.trame?.virage?.m?.toDouble(), e.consigneEnCours), appel = e.appel, parleAIgor = e.parleAIgor,
             ),
         )
@@ -249,7 +249,7 @@ class PiloteRoute(
 
         val vue = RouteVue(
             guidage = g, milieu = m, frise = f, vignette = vignette, boutons = boutons, rapport = engage, conseil = conseil, conso = conso,
-            moyenne = moyenne, croisiere = croisiere, moteur = MoteurEnPlus(conseil, Regles.puissance(v, e.moteur), Regles.couple(v, e.moteur)),
+            moyenne = moyenne, correction = consommation.facteur, croisiere = croisiere, moteur = MoteurEnPlus(conseil, Regles.puissance(v, e.moteur), Regles.couple(v, e.moteur)),
             igor = s, reprise = e.reprise?.question, encartReprise = work.igor.voiture.trajet.Reprise.encart(e.reprise), pauses = pauses, horsLigne = horsLigne, recents = recents,
             meteoArrivee = g.meteoArrivee?.let { "${it.texte} à l'arrivée · ${it.temperature} °C" },
             etapes = guidage.destination()?.etapes.orEmpty(), croquis = e.croquisCarrefours,

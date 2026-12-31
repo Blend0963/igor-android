@@ -153,6 +153,34 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         val r = peage(work.igor.commun.voiture.CartePeage.Passe("Péage de Val-Songe", 12.4, true, 18.7))
         assertTrue("${r.textes}", r.textes.containsAll(listOf("18,70 € de péages depuis le départ", "12,40 €")))
     }
+    // ── Un code qui apparaît, un moment noté (croquis 245) ──
+    private fun notee(c: CarteNotee, route: RouteVue = RouteVue()): Releve {
+        val base = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, route = route)
+        return capture(object : PortesAutoradio by base { override val carteNotee = kotlinx.coroutines.flow.MutableStateFlow<CarteNotee?>(c) })
+    }
+    private val turbo = CarteNotee.code(work.igor.commun.voiture.CodeVu(1, "P0299", "Suralimentation insuffisante (turbo)", false), true)
+    @Test fun codeApparu() {
+        val r = notee(turbo)
+        assertTrue("${r.textes}", r.textes.containsAll(listOf("Suralimentation insuffisante (turbo)", "P0299 · mesures enregistrées")))
+    }
+    @Test fun codeApparuGuidee() {
+        // Loin d'un virage : dans la colonne du milieu ; près d'une consigne : elle attend.
+        val loin = JeuRoute.GUIDEE.copy(virage = JeuRoute.GUIDEE.virage!!.copy(m = 4_000))
+        assertTrue(turbo.titre in notee(turbo, JeuRoute.route(loin)).textes)
+    }
+    @Test fun codeAttendLaConsigne() { assertFalse(turbo.titre in notee(turbo, JeuRoute.route(JeuRoute.GUIDEE)).textes) }
+    @Test fun momentNote() {
+        val r = notee(CarteNotee.moment("vibre en accélérant", 1, true))
+        assertTrue("${r.textes}", r.textes.containsAll(listOf("« Vibre en accélérant »", "noté · mesures enregistrées")))
+    }
+    @Test fun codeCedeAuPeage() {
+        val base = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE)
+        val r = capture(object : PortesAutoradio by base {
+            override val carteNotee = kotlinx.coroutines.flow.MutableStateFlow<CarteNotee?>(turbo)
+            override val peage = kotlinx.coroutines.flow.MutableStateFlow<work.igor.commun.voiture.CartePeage?>(work.igor.commun.voiture.CartePeage.Approche("Péage de Val-Songe", 12.4, false, 1_980))
+        })
+        assertTrue("Péage de Val-Songe" in r.textes && turbo.titre !in r.textes)
+    }
     @Test fun coutTrajet() {
         val c = work.igor.voiture.ecrans.route.CroisiereVue("trajet en cours", "", 212.0, 13.15, 84, "", emptyList(), null, 5.9, 7.8, 0, 18.7, 134, 1)
         val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, route = RouteVue(croisiere = c)))

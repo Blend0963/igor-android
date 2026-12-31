@@ -37,6 +37,8 @@ data class RouteVue(
     val conseil: Conseil? = null,
     val conso: ConsoInstant? = null,
     val moyenne: Double? = null,
+    /** Le facteur appris des pleins, pour les litres des trajets de la voiture (bruts). */
+    val correction: Double = 1.0,
     /** Le trajet en cours, pour la vue de croisière ; null : aucun. */
     val croisiere: CroisiereVue? = null,
     val moteur: MoteurEnPlus = MoteurEnPlus(),

@@ -1,6 +1,7 @@
 package work.igor.voiture.android
 
 import kotlinx.coroutines.flow.Flow
+import work.igor.commun.voiture.CodeVu
 import work.igor.voiture.Defauts
 import work.igor.voiture.Effacement
 import work.igor.voiture.EtatFile
@@ -38,6 +39,10 @@ interface MoteurObd {
     suspend fun regime(): Double?
     /** Efface les défauts ; refusé moteur tournant ([regime] : le dernier régime lu, null s'il n'est pas connu). */
     suspend fun effaceDefauts(regime: Double?): Effacement
+    /** Les mesures gardées par le calculateur à l'instant du [code] (`QuestionsRares.figee`) ; vide s'il ne les donne pas. */
+    suspend fun trameFigee(code: String): Map<String, Double> = emptyMap()
+    /** Lit le numéro de série s'il manque encore (`QuestionsRares.litSerie`) ; il est gardé à part, jamais publié. */
+    suspend fun litSerie() = Unit
 }
 
 fun interface FabriqueMoteur { fun cree(liaison: Liaison): MoteurObd }
@@ -75,10 +80,21 @@ interface Envoyeur {
     suspend fun envoieFile(): EtatFile
 }
 
+/** Les relevés des trajets (croquis 245), à côté de la lecture. Adaptateur attendu : `EnregistreurReleve` et `EnvoiReleves`. */
+interface Releves {
+    /** Deux fois par seconde ; vrai : un relevé vient de se finir. */
+    fun seconde(e: EtatVoiture): Boolean
+    /** Un code apparu, puis le même avec sa trame figée. */
+    fun code(c: CodeVu)
+    /** Envoie les relevés finis ; rend le délai avant le prochain essai, null si rien n'attend. */
+    suspend fun envoie(): Long?
+}
+
 /** Tout ce que l'assembleur relie. [gpsUsb] : appelé avec le réglage « GPS USB » quand la lecture démarre, s'arrête ou que le réglage change (lot A4). */
 class Branchements(
     val moteur: FabriqueMoteur,
     val trajets: SuiviTrajets? = null,
     val envoyeur: Envoyeur? = null,
     val gpsUsb: ((actif: Boolean) -> Unit)? = null,
+    val releves: Releves? = null,
 )

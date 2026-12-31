@@ -35,6 +35,7 @@ import work.igor.voiture.obd.LecteurDefauts
 import work.igor.voiture.obd.ObdProtocol
 import work.igor.voiture.obd.PidParser
 import work.igor.voiture.obd.PidRegistry
+import work.igor.voiture.obd.QuestionsRares
 import work.igor.voiture.obd.Scanner
 import java.io.IOException
 
@@ -46,6 +47,7 @@ import java.io.IOException
 /** Une session OBD sur une liaison ouverte : l'ELM327, la découverte, la lecture en boucle, les défauts. */
 class MoteurElm(
     liaison: Liaison, journal: Journal, private val memoire: Memoire, private val reglages: Reglages, private val horloge: Horloge,
+    private val questions: QuestionsRares = QuestionsRares(memoire),
 ) : MoteurObd {
     private val elm = Elm327(liaison, journal)
     private val defauts = LecteurDefauts(elm, horloge)
@@ -77,6 +79,8 @@ class MoteurElm(
     override fun cycleMs(): Long? = lecteur?.cycleMs?.value
 
     override suspend fun litDefauts(): Defauts = defauts.lit()
+    override suspend fun trameFigee(code: String): Map<String, Double> = questions.figee(elm, code)
+    override suspend fun litSerie() = questions.litSerie(elm)
 
     /** 01 0C, demandé maintenant : pour juger un effacement quand la lecture en boucle n'a pas de régime récent. */
     override suspend fun regime(): Double? = PidParser.parse(REGIME, elm.commande(PidRegistry.command(REGIME)))

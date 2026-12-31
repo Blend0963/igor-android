@@ -12,7 +12,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import work.igor.voiture.Defauts
 import work.igor.voiture.Effacement
 import work.igor.voiture.EtatLiaison
 import work.igor.voiture.EtatVoiture
@@ -24,7 +23,11 @@ import work.igor.voiture.Mesure
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.coroutineContext
+import work.igor.commun.voiture.CodeVu
+import work.igor.voiture.obd.CodesApparus
 
 /** La batterie est sous la tension de charge : le moteur est coupé, on laisse le calculateur tranquille. */
 class MoteurCoupe(val tension: Double) : Exception("Moteur arrêté (%.1f V)".format(Locale.FRANCE, tension))
@@ -55,6 +58,9 @@ class Collecte(
     private val secours: Secours? = null,
     /** Ce qui, sur l'appareil, peut tenir l'adaptateur à notre place (l'ancienne application OBD) ; null : rien. */
     private val gene: () -> String? = { null },
+    /** Les relevés des trajets ; écrits et envoyés sur [disque], jamais sur le chemin de la lecture. */
+    private val releves: Releves? = null,
+    private val disque: CoroutineContext = EmptyCoroutineContext,
 ) {
     private sealed interface Demande { data object Relire : Demande; data class Effacer(val a: Long) : Demande }
     private class Relance : Exception()
@@ -69,6 +75,7 @@ class Collecte(
     /** Un réglage a changé (adaptateur, mesures, « Rescanner ») : la session en cours repart. */
     private val relances = Channel<Unit>(Channel.CONFLATED)
     private val signalFile = Channel<Unit>(Channel.CONFLATED)
+    private val signalReleves = Channel<Unit>(Channel.CONFLATED)
     private val rescan = AtomicBoolean(false)
     private val verrouTrajets = Any()
     @Volatile private var calculateurVu = false
@@ -102,7 +109,7 @@ class Collecte(
     fun reveil() { revoir.trySend(Unit) }
 
     /** Le réseau est revenu, ou le lien avec le site est « en direct » : la file part. */
-    fun reseau() { signalFile.trySend(Unit) }
+    fun reseau() { signalFile.trySend(Unit); signalReleves.trySend(Unit) }
 
     // ── La boucle ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -115,6 +122,10 @@ class Collecte(
         if (envoyeur != null) {
             launch { boucleDirect(envoyeur) }
             launch { boucleFile(envoyeur) }
+        }
+        if (releves != null) {
+            launch(disque) { boucleReleve(releves) }
+            launch(disque) { boucleEnvoiReleves(releves) }
         }
         boucle()
     }
@@ -329,21 +340,25 @@ class Collecte(
     /** Relit les défauts toutes les minutes et sert les demandes entre-temps. */
     private suspend fun boucleDefauts(moteur: MoteurObd) {
         suspend fun relit() {
-            try {
+            val apparus: List<CodeVu> = try {
                 val lu = moteur.litDefauts()
                 // Le compte rendu publié (avec son heure à lui) reste celui que les écrans ont vu
                 val d = if (dernierEffacement != null) lu.copy(effacement = dernierEffacement) else lu
                 etat.update { it.copy(defauts = d) }
-                val empreinte = empreinte(d)
-                if (reglages.memoire.lit(Reglages.DEFAUTS) != empreinte) {
+                val empreinte = CodesApparus.empreinte(d)
+                val avant = reglages.memoire.lit(Reglages.DEFAUTS)
+                if (avant != empreinte) {
                     reglages.memoire.ecrit(Reglages.DEFAUTS, empreinte)
                     depose { it.defauts(d) }
                 }
+                CodesApparus.depuis(avant, d)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 journal.note("Lecture des défauts ratée : ${e.javaClass.simpleName}")
+                emptyList()
             }
+            if (releves != null) apparus.forEach { apparait(moteur, it) }
         }
         relit()
         while (true) {
@@ -370,6 +385,8 @@ class Collecte(
                 }
                 effacementEnAttente = false
             }
+            // Loin des premières secondes, où tout se lit à la fois
+            if (demande == null && releves != null) essaieSuspendu { moteur.litSerie() }
             relit()
         }
     }
@@ -389,8 +406,28 @@ class Collecte(
         return e
     }
 
-    private fun empreinte(d: Defauts): String =
-        "${d.voyant}|${d.codes.joinToString(",") { it.code }}|${d.enAttente.joinToString(",") { it.code }}"
+    /** Un code apparu entre au relevé tout de suite (l'autoradio peut s'éteindre), puis encore avec sa trame figée. */
+    private suspend fun apparait(moteur: MoteurObd, c: CodeVu) {
+        withContext(disque) { essaie { releves?.code(c) } }
+        val figee = essaieSuspendu { moteur.trameFigee(c.code) }.orEmpty()
+        if (figee.isNotEmpty()) withContext(disque) { essaie { releves?.code(c.copy(figee = figee)) } }
+    }
+
+    /** Une ligne par seconde (regardé deux fois : aucune seconde sautée). */
+    private suspend fun boucleReleve(r: Releves) {
+        while (true) {
+            if (essaie { r.seconde(etat.value) } == true) signalReleves.trySend(Unit)
+            delay(RELEVE_MS)
+        }
+    }
+
+    /** Les relevés finis partent au démarrage, à la fin d'un trajet, au retour du réseau, puis au rythme que dit l'envoi. */
+    private suspend fun boucleEnvoiReleves(r: Releves) {
+        while (true) {
+            val attente = essaieSuspendu { r.envoie() }
+            if (attente == null) signalReleves.receive() else withTimeoutOrNull(attente) { signalReleves.receive() }
+        }
+    }
 
     // ── Les trajets et l'envoi : à côté de la lecture, jamais sur son chemin ─────────────────────────────────────────
 
@@ -409,6 +446,7 @@ class Collecte(
         val t = trajets ?: return
         val fini = essaie { synchronized(verrouTrajets) { t.termine() } }
         publieTrajets()
+        essaie { releves?.seconde(etat.value) }
         if (fini != null) depose { it.trajet(fini) }
     }
 
@@ -493,5 +531,6 @@ class Collecte(
         const val SOMMEIL_TOUR_MS = 5_000L
         const val SOMMEIL_MS = 15_000L
         const val DIRECT_MS = 1_000L
+        const val RELEVE_MS = 500L
     }
 }
