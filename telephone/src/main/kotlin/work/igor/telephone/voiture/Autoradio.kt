@@ -28,6 +28,9 @@ import work.igor.commun.DeviceRules
 import work.igor.commun.LinkStatus
 import work.igor.commun.PhoneAction
 import work.igor.commun.Porte
+import work.igor.commun.SiteException
+import work.igor.commun.meteo.LieuMeteo
+import work.igor.commun.meteo.ClientMeteo
 import work.igor.commun.Results
 import work.igor.commun.Saved
 import work.igor.commun.SiteClient
@@ -134,6 +137,8 @@ object Autoradio {
     private const val CLE_SANS_CROQUIS = "route.sans.croquis"
     private const val CLE_SON_DEMARRAGE = "demarrage.son"
     private const val CARNET_MS = 5 * 60_000L
+    /** Le rythme auquel la position est regardée pour la météo ; la demande au site, elle, suit [MeteoDirecte]. */
+    private const val METEO_TOUR_MS = 10_000L
     private const val TRAJETS_MS = 30_000L
     private const val APPLICATIONS_MAX = 40
 
@@ -170,7 +175,7 @@ object Autoradio {
     /** La musique qui joue sur l'autoradio même (accès aux notifications d'Igor sur l'autoradio). */
     private val musique by lazy { MusiqueLocale(app, enceinte) { v -> _reglages.update { it.copy(musiqueLocale = v) } } }
     /** L'enceinte « Autoradio » de Music Assistant : le son vient du site, sans application de musique. */
-    private val enceinte: EnceinteAppareil by lazy { EnceinteAppareil(app, { client() }, portee) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
+    private val enceinte: EnceinteAppareil by lazy { EnceinteAppareil(app, { client() }, portee, contact = true) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
     /** La musique retrouvée en montant dans la voiture (croquis 239). */
     private val continuer by lazy {
         ContinuerAutoradio(app, work.igor.voiture.musique.ClientPartout { client()?.porte() }, portee, { enceinte },
@@ -328,6 +333,7 @@ object Autoradio {
         _trajets.value = null
         dernierCarnet = null
         refusCarnet = null
+        meteoDirecte.oublie()
         _meteo.value = null
         _telephone.value = null
         majLien()
@@ -503,6 +509,7 @@ object Autoradio {
                 override fun onAvailable(network: Network) { Voiture.reseau() }
             })
         }
+        portee.launch(Dispatchers.IO) { while (true) { suitMeteo(); delay(METEO_TOUR_MS) } }
         portee.launch {
             while (true) {
                 litCarnet()
@@ -580,8 +587,31 @@ object Autoradio {
         _carnet.value = Conversions.carnet(c, recu, vu)
     }
 
+    /** La météo là où est la voiture ; celle du carnet ne sert que sans position (le serveur ne sait pas toujours où elle est). */
     private fun majMeteo() {
-        _meteo.value = dernierCarnet?.let { (c, recu) -> Conversions.meteo(c.meteo, recu, System.currentTimeMillis()) }
+        val a = System.currentTimeMillis()
+        _meteo.value = if (meteoDirecte.suitLaVoiture(a)) meteoDirecte.texte(a)
+        else dernierCarnet?.let { (c, recu) -> Conversions.meteo(c.meteo, recu, a) }
+    }
+
+    private val meteoDirecte = MeteoDirecte()
+
+    /** Un tour : la météo d'ici, redemandée quand il le faut. */
+    private suspend fun suitMeteo() {
+        val p = porte()
+        val ou = if (p == null || !DeviceRules.car(runCatching { Store(app).role }.getOrNull())) null
+        else meteoDirecte.aDemander(Voiture.etat.value.position, System.currentTimeMillis())
+        if (p != null && ou != null) try {
+            meteoDirecte.recue(ClientMeteo(p).meteo(LieuMeteo.ICI, ou.lat, ou.lon), System.currentTimeMillis())
+        } catch (e: CancellationException) {
+            meteoDirecte.echec()
+            throw e
+        } catch (e: SiteException) {
+            if (e.status == 403 || e.status == 404) meteoDirecte.refusee() else meteoDirecte.echec()
+        } catch (e: Exception) {
+            meteoDirecte.echec()
+        }
+        majMeteo()
     }
 
     // ── Les réglages que les écrans lisent ──────────────────────────────────────────────────────────────────────────

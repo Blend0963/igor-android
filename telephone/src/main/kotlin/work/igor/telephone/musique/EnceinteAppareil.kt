@@ -74,6 +74,8 @@ internal class EnceinteAppareil(
     private val portee: CoroutineScope,
     /** Le débranchement des écouteurs met en pause : le téléphone, jamais l'autoradio. */
     private val ecouteurs: Boolean = false,
+    /** L'autoradio s'éteint avec le contact : la musique se met en pause, et attend un geste au retour. */
+    private val contact: Boolean = false,
     /** null : ce que dit le lecteur par défaut du site. */
     private val titres: SourceTitre? = null,
     /** Où mène la carte de lecture du système ; null : nulle part (l'autoradio, plein écran). */
@@ -124,7 +126,7 @@ internal class EnceinteAppareil(
         val e = enceinte ?: prepare()
         travaux = portee.launch {
             launch { for ((id, quoi, ms) in dits) musique.dit(id, quoi, ms) }
-            launch { while (true) { delay(POSITION_MS); e.ouEnEst() } }
+            launch { while (true) { delay(POSITION_MS); veille?.tic(platine?.lance == true); e.ouEnEst() } }
             launch { while (true) { if (lecture?.isActive != true) litTitre(); delay(TITRE_MS) } }
             ecoute(e)
         }
@@ -180,13 +182,36 @@ internal class EnceinteAppareil(
         return (r as? ReponseMusique.Refus)?.phrase
     }
 
+    /** Le contact, vu par l'écran et l'horloge ; null : cet appareil n'en a pas. */
+    private val veille: VeilleContact? = if (contact) VeilleContact(ctx, coupe = { enceinte?.endort() }, revient = ::rouvre) else null
+    @Volatile private var ouvert: work.igor.commun.StreamAnswer? = null
+
+    /** Au réveil, la liaison d'avant est morte sans le dire : elle se rouvre tout de suite. */
+    private fun rouvre() {
+        ouvert?.let { a -> portee.launch(Dispatchers.IO) { runCatching { a.close() } } }
+        reveil.trySend(Unit)
+    }
+
+    /** Le cœur ne connaît plus ce morceau : Music Assistant reprend sa file, le temps qu'il retrouve cette enceinte. */
+    private fun suite(fini: Boolean) {
+        val id = platine?.ids?.firstOrNull()
+        portee.launch {
+            for (attente in SUITE_MS) {
+                delay(attente)
+                if (platine?.ids?.firstOrNull() != id || enceinte?.endormie == true) return@launch
+                if (enceinte?.relie == true && musique.commande(if (fini) "suivant" else "lecture") is ReponseMusique.Ok) return@launch
+            }
+        }
+    }
+
     private fun prepare(): EnceinteVoiture {
         val p = PlatineExo(ctx, { e, octet -> ouvre(e, octet) }, main, ecouteurs)
-        val e = EnceinteVoiture(p) { id, quoi, ms -> dits.trySend(Triple(id, quoi, ms)) }
+        val e = EnceinteVoiture(p, ::suite) { id, quoi, ms -> dits.trySend(Triple(id, quoi, ms)) }
         p.enceinte = e
         p.change = { montre(); if (demandeDe != p.ids.firstOrNull()) relit() }
         platine = p
         enceinte = e
+        veille?.branche()
         // Les touches du volant et le bandeau d'Android.
         session = runCatching {
             MediaSession(ctx, "Igor").apply {
@@ -211,6 +236,7 @@ internal class EnceinteAppareil(
             val debut = android.os.SystemClock.elapsedRealtime()
             val attente = try {
                 val a = (client() ?: throw SiteException(401, "non appairé")).flux(if (debut < prendreAvant) "$ORDRES?prendre=1" else ORDRES)
+                ouvert = a
                 try {
                     occupe(a.status == 409)
                     // La musique est chez l'autre : elle se tait ici.
@@ -221,6 +247,7 @@ internal class EnceinteAppareil(
                     a.lines.collect { OrdreEnceinte.lit(it)?.let(e::ordre) }
                 } finally {
                     branchee = false
+                    ouvert = null
                     a.close()
                 }
                 null
@@ -324,6 +351,7 @@ internal class EnceinteAppareil(
         const val ORDRES = "/site/app/musique/enceinte/ordres"
         const val FLUX = "/site/app/musique/enceinte/flux"
         const val POSITION_MS = 5_000L
+        val SUITE_MS = listOf(0L, 2_000L, 4_000L, 8_000L, 15_000L)
         const val TITRE_MS = 20_000L
         val RELECTURES = listOf(0L, 1_500L, 3_000L)
         const val POCHETTE = 480
@@ -346,6 +374,7 @@ private class PlatineExo(ctx: Context, private val ouvre: (id: String, octet: Lo
     /** Le morceau dont le son a commencé. */
     private var commence: String? = null
 
+    private val audio = ctx.getSystemService(android.media.AudioManager::class.java)
     private val source = ProgressiveMediaSource.Factory(DataSource.Factory { SourceSon(ouvre) { id -> main.post { enceinte.charge(id) } } })
     private val lecteur = ExoPlayer.Builder(ctx)
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(RESERVE_MS, RESERVE_MS, 1_000, 2_000).setTargetBufferBytes(RESERVE_OCTETS).setPrioritizeTimeOverSizeThresholds(false).build())
@@ -388,6 +417,8 @@ private class PlatineExo(ctx: Context, private val ouvre: (id: String, octet: Lo
         change()
     }
     override fun volume(v: Float) { lecteur.volume = v }
+    // Un autre numéro de session oblige Android à créer une sortie neuve ; ce qui est déjà chargé reste.
+    override fun renoue() { runCatching { audio?.generateAudioSessionId()?.takeIf { it > 0 }?.let { lecteur.audioSessionId = it } } }
 
     private fun morceau(id: String) = source.createMediaSource(MediaItem.Builder().setMediaId(id).setUri(Uri.Builder().scheme("enceinte").authority(id).build()).build())
     private fun ici(): String? = ids.firstOrNull()
