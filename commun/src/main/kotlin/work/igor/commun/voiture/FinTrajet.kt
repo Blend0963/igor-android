@@ -64,6 +64,11 @@ class FinTrajet(private val maison: () -> PointGeo? = { null }) {
     val enTrajet: Boolean get() = part != null
     val dansLaVoiture: Boolean get() = dedans
 
+    /** Le début et les péages du trajet en cours (croquis 244) ; null : aucun trajet. */
+    val cout: Pair<Long, List<Peage>>? get() = part?.let { p -> p.depuis?.let { it to p.peages } }
+    /** Le suivi des péages du trajet en cours : sa réponse lui revient, même si le trajet s'est fini entre-temps. */
+    val suiviPeages: SuiviPeages? get() = part?.suivi
+
     /** Le GPS sert : dans la voiture, et [ECOUTE_APRES_MS] après l'avoir quittée (un Bluetooth perdu en roulant). */
     fun ecoute(t: Long): Boolean = dedans || (part != null && dehorsDepuis.let { it == null || t - it < ECOUTE_APRES_MS })
 

@@ -71,6 +71,8 @@ interface Platine {
     fun pause()
     fun vide()
     fun volume(v: Float)
+    /** Une sortie audio neuve pour la suite : celle d'avant la mise en veille ne donne parfois plus aucun son. */
+    fun renoue() {}
 }
 
 /**
@@ -79,13 +81,27 @@ interface Platine {
  *
  * Une coupure ne s'entend pas : la platine joue sa réserve. Ce qui n'a pas pu être dit pendant ce temps l'est à la
  * réouverture du flux ([OrdreEnceinte.Reprise]).
+ *
+ * Contact coupé ([endort]) : la musique se met en pause et ne repart que sur un geste ([lecture]), ou un nouveau morceau demandé.
  */
-class EnceinteVoiture(private val platine: Platine, private val dit: (id: String, quoi: QuoiEnceinte, ms: Long?) -> Unit) {
+class EnceinteVoiture(
+    private val platine: Platine,
+    /** Le cœur a oublié ce qui joue ici, et le son vient de finir (`true`) ou de s'arrêter (`false`) : à Music Assistant de donner la suite. */
+    private val suite: (fini: Boolean) -> Unit = {},
+    private val dit: (id: String, quoi: QuoiEnceinte, ms: Long?) -> Unit,
+) {
     var relie = false
         private set
     /** Un morceau chargé sans partir seul : le cœur attend « prêt », puis dit « lecture ». */
     private var attendu: String? = null
     private val charges = mutableSetOf<String>()
+    /** Le contact a été coupé depuis la dernière lecture. */
+    var endormie = false
+        private set
+    private var oubliee = false
+    /** Change à chaque geste, ordre ou nouveau morceau : une suite demandée avant ne vaut plus. */
+    var tour = 0
+        private set
 
     fun ordre(o: OrdreEnceinte) {
         when (o) {
@@ -101,6 +117,9 @@ class EnceinteVoiture(private val platine: Platine, private val dit: (id: String
     }
 
     private fun neuf(id: String, auto: Boolean) {
+        tour++
+        if (auto) eveille()
+        oubliee = false
         charges.clear()
         attendu = if (auto) null else id
         platine.remplace(id, auto)
@@ -109,11 +128,17 @@ class EnceinteVoiture(private val platine: Platine, private val dit: (id: String
     /** Un autre appareil a pris la place de celui-ci : la musique ne joue pas à deux endroits. */
     fun perdue() = vide()
 
-    private fun vide() { attendu = null; charges.clear(); platine.vide() }
+    private fun vide() { tour++; attendu = null; oubliee = false; charges.clear(); platine.vide() }
+
+    fun endort() { endormie = true; pause() }
+    private fun eveille() { if (endormie) { endormie = false; platine.renoue() } }
 
     /** Un ordre, ou le doigt : l'effet est immédiat, sans attendre la maison. */
-    fun pause() { if (platine.lance) platine.pause() }
-    fun lecture() { attendu = null; if (platine.ids.isNotEmpty() && !platine.lance) platine.lance() }
+    // Même arrêtée (une erreur, un morceau fini) : la platine garderait sinon l'envie de repartir au morceau suivant.
+    fun pause() { tour++; platine.pause() }
+    /** La musique remise après « Parler à Igor » ou un message : pas un geste, donc jamais après une coupure du contact. */
+    fun relance() { if (!endormie) lecture() }
+    fun lecture() { tour++; eveille(); attendu = null; if (platine.ids.isNotEmpty() && !platine.lance) platine.lance() }
 
     private fun reprise(o: OrdreEnceinte.Reprise) {
         relie = o.relie
@@ -122,10 +147,19 @@ class EnceinteVoiture(private val platine: Platine, private val dit: (id: String
         if (o.ids.isEmpty()) {
             // Le cœur a oublié (redémarré, coupure longue) : le morceau en cours finit, rien n'est arraché. Joint à la
             // maison, il sait : la musique est ailleurs.
-            if (ici != null && (o.relie || !platine.lance || platine.finie)) vide()
+            // Contact coupé : le morceau en pause attend ici le geste qui le relance.
+            val attend = !platine.finie && (if (oubliee) platine.lance || endormie else endormie && !o.relie)
+            if (ici != null && !attend && (o.relie || !platine.lance || platine.finie)) vide() else oubliee = ici != null
             return
         }
-        if (ici == null || ici !in o.ids) { neuf(o.ids.first(), o.lecture); return }
+        oubliee = false
+        if (ici == null || ici !in o.ids) {
+            val id = o.ids.first()
+            neuf(id, o.lecture && !endormie)
+            // En pause, et dit : « prêt » ferait repartir le son sans un geste.
+            if (endormie) { attendu = null; if (o.lecture) dit(id, QuoiEnceinte.Pause, 0) }
+            return
+        }
         // Le morceau suivant a commencé pendant la coupure.
         if (o.ids.indexOf(ici) > 0) dit(ici, QuoiEnceinte.Joue, platine.position())
         for (id in platine.ids) if (id in charges && id in o.ids) dit(id, QuoiEnceinte.Charge, null)
@@ -133,7 +167,7 @@ class EnceinteVoiture(private val platine: Platine, private val dit: (id: String
         when {
             platine.finie && platine.ids.size == 1 -> dit(ici, QuoiEnceinte.Fin, null)
             // Arrêté sur une erreur, et attendu en lecture : préparé de nouveau, une fois par ouverture du flux.
-            platine.panne && o.lecture -> platine.lance()
+            platine.panne && o.lecture && !endormie -> platine.lance()
             platine.lance && !o.lecture -> dit(ici, QuoiEnceinte.Reprise, platine.position())
             !platine.lance && o.lecture && attendu == null -> dit(ici, QuoiEnceinte.Pause, platine.position())
             else -> dit(ici, QuoiEnceinte.Position, platine.position())
@@ -147,7 +181,7 @@ class EnceinteVoiture(private val platine: Platine, private val dit: (id: String
     fun charge(id: String) { if (id in platine.ids && charges.add(id)) dit(id, QuoiEnceinte.Charge, null) }
     fun enPause() { platine.ids.firstOrNull()?.let { if (attendu == null) dit(it, QuoiEnceinte.Pause, platine.position()) } }
     fun repart() { platine.ids.firstOrNull()?.let { dit(it, QuoiEnceinte.Reprise, platine.position()) } }
-    fun fini() { platine.ids.lastOrNull()?.let { dit(it, QuoiEnceinte.Fin, null) } }
-    fun erreur(id: String) = dit(id, QuoiEnceinte.Erreur, null)
+    fun fini() { platine.ids.lastOrNull()?.let { if (oubliee) suite(true) else dit(it, QuoiEnceinte.Fin, null) } }
+    fun erreur(id: String) { if (oubliee) { if (!endormie) suite(false) } else dit(id, QuoiEnceinte.Erreur, null) }
     fun ouEnEst() { platine.ids.firstOrNull()?.let { if (platine.lance && !platine.finie) dit(it, QuoiEnceinte.Position, platine.position()) } }
 }

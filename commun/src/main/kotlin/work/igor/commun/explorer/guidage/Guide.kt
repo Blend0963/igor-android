@@ -87,7 +87,9 @@ class Guide(
     private var arrive = false
     var parkingsDemandes = destination.nom.contains("parking", ignoreCase = true)
     var pauseDite = false
-    private val etapesA: List<Double?> = destination.etapes.map { parcours.aLongDe(it.position) }
+    private val etapesA: List<Double> = parcours.etapesALong(destination.etapes.map { it.position })
+    /** Les étapes déjà atteintes : elles ne se redisent pas en attendant le nouvel itinéraire. */
+    private var faites = 0
     var derniere: Place? = null; private set
 
     /**
@@ -96,7 +98,8 @@ class Guide(
      */
     fun avance(r: Releve, routeCalee: String? = null): Tour {
         val p = parcours
-        val pl = p.place(r.point, segment) ?: return Tour(null, false, null, null)
+        // En roulant, le cap dit le sens ; où l'on était dit le passage, sur une route prise deux fois.
+        val pl = p.place(r.point, segment, r.cap?.takeIf { r.vitesse > 2.0 }, derniere?.a ?: 0.0) ?: return Tour(null, false, null, null)
         segment = pl.segment
         derniere = pl
         val a = pl.a
@@ -117,14 +120,17 @@ class Guide(
         }
         if (p.itineraire.source == "tomtom" && roule && r.instant - calculeA > 180_000) ev += Evenement.RAFRAICHIR
 
-        destination.etapes.firstOrNull()?.let { e ->
-            if (Geodesie.distance(r.point, e.position) < 50) {
+        destination.etapes.getOrNull(faites)?.let { e ->
+            // Au pied de l'étape ; ou, en retrait de la route, à la hauteur où l'itinéraire y passe.
+            if (Geodesie.distance(r.point, e.position) < 50 || (surLaRoute && a - etapesA[faites] in 0.0..ETAPE_PASSEE_M)) {
+                faites++
                 val nom = e.nom.takeIf { it.isNotBlank() && it != "destination" }
                 return Tour(pl, surLaRoute, null, null, listOf(Annonce("Vous êtes arrivé à l'étape" + (nom?.let { " : $it" } ?: ""), SorteAnnonce.VIRAGE)),
                     listOf("Vous êtes arrivé à l'étape" + (nom?.let { " · $it" } ?: "")), setOf(Evenement.ETAPE_ATTEINTE))
             }
         }
-        if (reste < 30 || Geodesie.distance(r.point, destination.position) < 30) {
+        // La destination passée une première fois en allant vers une étape n'est pas l'arrivée.
+        if (reste < 30 || (faites >= destination.etapes.size && Geodesie.distance(r.point, destination.position) < 30)) {
             if (arrive) return Tour(pl, surLaRoute, null, null)
             arrive = true
             val nom = destination.nom.takeIf { it != "destination" }
@@ -180,10 +186,7 @@ class Guide(
 
         val secondes = p.secondesRestantes(a)
         val bouchons = if (p.itineraire.source == "tomtom" && p.itineraire.retardS >= 60) (p.itineraire.retardS / 60).roundToInt() else 0
-        val etape = destination.etapes.firstOrNull()?.let { e ->
-            val ea = etapesA.firstOrNull() ?: return@let null
-            e.nom to (r.instant + (secondesEtape(ea, a) * 1000).toLong())
-        }
+        val etape = destination.etapes.getOrNull(faites)?.let { e -> e.nom to (r.instant + (secondesEtape(etapesA[faites], a) * 1000).toLong()) }
         return Tour(pl, surLaRoute, bandeau, Restant(reste, secondes, r.instant + (secondes * 1000).toLong(), bouchons, etape), annonces, messages, ev,
             p.limite(pl.segment), metresBandeau = prochain?.let { it.a - a } ?: reste, rue = if (surLaRoute) p.rue(a) else "", manoeuvre = if (surLaRoute) prochain?.position else null)
     }
@@ -196,7 +199,7 @@ class Guide(
     private fun secondesEtape(ea: Double, a: Double): Double {
         val p = parcours
         val t = p.itineraire.troncons
-        if (t.size == destination.etapes.size + 1) {
+        if (faites == 0 && t.size == destination.etapes.size + 1) {
             val somme = t.sumOf { it.metres }
             if (somme > 0) {
                 val fin = t[0].metres * p.total / somme // la fin du tronçon, à l'échelle de la trace
@@ -213,13 +216,13 @@ class Guide(
         if (reste <= 0) return emptyList()
         fun part(x: Double) = ((x - a) / reste).takeIf { it in 0.0..1.0 }
         val out = mutableListOf<Repere>()
-        radars.forEach { r -> p.aLongDe(r.position, Radars.LARGEUR_M)?.let(::part)?.let { out += Repere(it, "radar", r.quoi) } }
+        radars.forEach { r -> p.aLongDe(r.position, Radars.LARGEUR_M, a)?.let(::part)?.let { out += Repere(it, "radar", r.quoi) } }
         p.itineraire.peages.forEach { s -> part(p.aIndice(s.debut))?.let { out += Repere(it, "peage", "Péage") } }
         p.itineraire.ferries.forEach { s -> part(p.aIndice(s.debut))?.let { out += Repere(it, "ferry", "Ferry") } }
         p.itineraire.zfe.forEach { s -> part(p.aIndice(s.debut))?.let { out += Repere(it, "zfe", "ZFE") } }
-        stations.sortedBy { it.gazole }.take(2).forEach { s -> (s.aLongM ?: p.aLongDe(s.position, 400.0))?.let(::part)?.let { out += Repere(it, "carburant", s.marque) } }
+        stations.sortedBy { it.gazole }.take(2).forEach { s -> (s.aLongM ?: p.aLongDe(s.position, 400.0, a))?.let(::part)?.let { out += Repere(it, "carburant", s.marque) } }
         meteo?.zones?.forEach { z -> part(max(a, z.a))?.let { out += Repere(it, "meteo", z.nom) } }
-        etapesA.forEachIndexed { i, ea -> ea?.let(::part)?.let { out += Repere(it, "etape", destination.etapes[i].nom) } }
+        etapesA.forEachIndexed { i, ea -> if (i >= faites) part(ea)?.let { out += Repere(it, "etape", destination.etapes[i].nom) } }
         // Les ralentis et les bouchons devant, sur leur longueur (la barre les colore, croquis 106) ; celui où l'on est part d'ici.
         p.itineraire.bouchons.forEach { j ->
             val fin = p.aIndice(j.fin)
@@ -229,5 +232,10 @@ class Guide(
             out += Repere(de, if (bouchon) "bouchon" else "ralenti", if (bouchon) "Bouchon" else "Ralenti", fin = ((fin - a) / reste).coerceAtMost(1.0))
         }
         return out.sortedBy { it.part }
+    }
+
+    private companion object {
+        /** Jusqu'où, après la hauteur d'une étape, elle est dite atteinte (entre deux relevés à 130 km/h) ; plus loin, on l'a rejointe autrement. */
+        const val ETAPE_PASSEE_M = 150.0
     }
 }

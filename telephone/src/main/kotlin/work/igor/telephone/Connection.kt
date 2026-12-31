@@ -234,7 +234,13 @@ class ConnectionService : Service() {
         override fun other(e: Event) {
             when (e) {
                 // Les états servent aussi à l'écran, s'il est ouvert (le magasin de la maison est le même).
-                is Event.State -> House.store.apply(e)
+                is Event.State -> {
+                    House.store.apply(e)
+                    // La musique des widgets : un lecteur de la maison a changé de titre, ou joue, ou s'arrête.
+                    work.igor.telephone.widgets.MusiqueAccueil.etatMaison(e.state)
+                }
+                // Home Assistant est revenu : ce qui jouait a pu changer sans être dit.
+                Event.Reload -> work.igor.telephone.widgets.MusiqueAccueil.connexion()
                 // Une demande d'Igor (contrat téléphone-IA § 2) : vérifiée, exécutée et répondue hors du fil du flux.
                 is Event.Action -> work.igor.telephone.actions.PhoneActions.handle(this@ConnectionService, e.request)
                 // L'autoradio : l'état du téléphone du propriétaire, pour son écran « Téléphone ».
@@ -246,6 +252,7 @@ class ConnectionService : Service() {
                 // Le flux ouvert : le site répond (le mode dégradé ne reste pas collé à une panne passée).
                 Event.Opened -> {
                     House.reussi(); work.igor.telephone.horsligne.ModeDegrade.connexion(this@ConnectionService)
+                    work.igor.telephone.widgets.MusiqueAccueil.connexion()
                     // La sourdine et le mode invité, relus à chaque ouverture du flux (pas sur l'autoradio).
                     if (!DeviceRules.car(Store(applicationContext).role)) work.igor.telephone.maison.MaisonTelephone.relis(this@ConnectionService)
                 }

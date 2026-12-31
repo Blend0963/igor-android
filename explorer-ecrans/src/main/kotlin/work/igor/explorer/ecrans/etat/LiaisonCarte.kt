@@ -67,6 +67,8 @@ class LiaisonCarte(
             }
                 .distinctUntilChanged().collect { carte.randonnee(it) }
         }
+        // L'écran déporté reste allumé tout le trajet : la carte y dessine moins souvent (la batterie).
+        launch { etat.deporte.collect { carte.econome(it) } }
         // Le bouton 3D / 2D : chaque appui va à la carte (sans appui, elle se penche seule selon le zoom).
         launch { ec.demande3d.collect { (rang, oui) -> if (rang > 0) carte.vue3d(oui) } }
         // Les lieux du fond : les familles allumées, plus gros pour la voiture en trajet, les arrêts hors des carrés d'igor-geo.

@@ -208,6 +208,9 @@ private class ParleurAndroid(private val contexte: Context) : Parleur {
     private var numero = 0
     private var ferme = false
 
+    private val son = work.igor.theme.BipDoux(contexte, work.igor.commun.explorer.guidage.BipRadar.son(), work.igor.commun.explorer.guidage.BipRadar.FREQUENCE)
+    override fun bip() { if (!ferme) principal.post { son.joue() } }
+
     init { demarre() }
 
     private fun demarre() {

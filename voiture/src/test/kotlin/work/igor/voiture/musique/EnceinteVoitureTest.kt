@@ -17,17 +17,21 @@ class EnceinteVoitureTest {
         override var finie = false
         override var panne = false
         var v = -1f
+        var renoues = 0
+        override fun renoue() { renoues++ }
         override fun position() = 4_000L
         override fun remplace(id: String, lance: Boolean) { ids = listOf(id); this.lance = lance; finie = false }
         override fun enfile(id: String) { ids = listOf(ids.first(), id) }
         override fun lance() { lance = true; panne = false }
-        override fun pause() { lance = false }
+        var pauses = 0
+        override fun pause() { lance = false; pauses++ }
         override fun vide() { ids = emptyList(); lance = false }
         override fun volume(v: Float) { this.v = v }
     }
     private val p = Fausse()
     private val dits = mutableListOf<String>()
-    private val e = EnceinteVoiture(p) { id, q, ms -> dits += "$id ${q.mot}" + (ms?.let { " $it" } ?: "") }
+    private val suites = mutableListOf<Boolean>()
+    private val e = EnceinteVoiture(p, { suites += it }) { id, q, ms -> dits += "$id ${q.mot}" + (ms?.let { " $it" } ?: "") }
 
     @Test fun `les lignes du flux`() {
         assertEquals(Jouer("abc-1", auto = true, suite = false), OrdreEnceinte.lit("""data: {"t":"jouer","id":"abc-1","auto":true,"suite":false}"""))
@@ -42,6 +46,21 @@ class EnceinteVoitureTest {
         e.ordre(Jouer("a-2", true, true)); assertEquals(listOf("a-1", "a-2"), p.ids)
         e.debute("a-2"); p.ids = listOf("a-2"); e.fini()
         assertEquals(listOf("a-1 joue 0", "a-1 charge", "a-2 joue 0", "a-2 fin"), dits)
+    }
+
+    @Test fun `contact coupe - la relance apres Parler ne fait rien, un geste relance`() {
+        e.ordre(Jouer("a-1", true, false)); e.endort(); e.relance(); assertEquals(false, p.lance)
+        e.lecture(); assertTrue(p.lance); e.pause(); e.relance(); assertTrue(p.lance)
+    }
+
+    @Test fun `contact coupe pendant une panne - la platine est mise en pause quand meme`() {
+        e.ordre(Jouer("a-1", true, false)); p.lance = false; p.panne = true; e.endort(); assertEquals(1, p.pauses)
+    }
+
+    @Test fun `une suite demandee ne vaut plus apres une pause ou un nouveau morceau`() {
+        e.ordre(Jouer("a-1", true, false)); val t = e.tour
+        e.pause(); assertTrue(e.tour != t); val u = e.tour
+        e.ordre(Jouer("a-2", true, false)); assertTrue(e.tour != u)
     }
 
     @Test fun `un morceau qui attend dit pret et part a l'ordre`() {
@@ -93,6 +112,50 @@ class EnceinteVoitureTest {
 
     @Test fun `l'application relancee recharge ce qui jouait`() {
         e.ordre(Reprise(listOf("a-3"), true, 1f, true)); assertEquals(listOf("a-3"), p.ids); assertTrue(p.lance)
+    }
+
+    // ── Contact coupé (31 décembre 2026) ──
+    @Test fun `contact coupe - en pause, et rien ne repart sans un geste`() {
+        e.ordre(Jouer("a-1", true, false)); e.endort(); assertEquals(false, p.lance)
+        // La pause ne s'est pas dite à temps : le cœur croit encore que ça joue.
+        dits.clear(); e.ordre(Reprise(listOf("a-1"), true, 1f, true))
+        assertEquals(false, p.lance); assertEquals(listOf("a-1 pause 4000"), dits)
+        // Sur une erreur non plus.
+        p.panne = true; e.ordre(Reprise(listOf("a-1"), true, 1f, true)); assertEquals(false, p.lance)
+        assertEquals(0, p.renoues)
+        e.lecture(); assertTrue(p.lance); assertEquals("une sortie audio neuve", 1, p.renoues)
+        e.pause(); e.lecture(); assertEquals("une seule fois", 1, p.renoues)
+    }
+
+    @Test fun `l'autoradio rallume a neuf - le morceau est charge en pause, jamais dit pret`() {
+        e.endort(); e.ordre(Reprise(listOf("a-1"), true, 1f, true))
+        assertEquals(listOf("a-1"), p.ids); assertEquals(false, p.lance)
+        e.pret("a-1"); assertEquals(listOf("a-1 pause 0"), dits)
+        e.lecture(); assertTrue(p.lance)
+    }
+
+    @Test fun `apres le contact, une musique choisie part tout de suite, sur une sortie neuve`() {
+        e.endort(); e.ordre(Jouer("b-1", true, false)); assertTrue(p.lance); assertEquals(1, p.renoues); assertEquals(false, e.endormie)
+    }
+
+    @Test fun `longue coupure, le coeur a oublie - la suite est demandee a Music Assistant`() {
+        e.ordre(Jouer("a-1", true, false)); e.ordre(Reprise(emptyList(), false, 1f, false)); dits.clear()
+        e.fini(); assertEquals(listOf(true), suites)
+        e.erreur("a-1"); assertEquals(listOf(true, false), suites); assertEquals(emptyList<String>(), dits)
+        e.ordre(Jouer("b-1", true, false)); e.fini(); assertEquals(2, suites.size); assertEquals("b-1 fin", dits.last())
+    }
+
+    @Test fun `contact coupe une demi-heure - le morceau en pause attend, Lecture le relance, puis la file suit`() {
+        e.ordre(Jouer("a-1", true, false)); e.endort()
+        e.ordre(Reprise(emptyList(), false, 1f, false)); assertEquals(listOf("a-1"), p.ids)
+        // Le flux se rouvre encore, Music Assistant joint entre-temps.
+        e.ordre(Reprise(emptyList(), false, 1f, true)); assertEquals(listOf("a-1"), p.ids)
+        e.erreur("a-1"); assertEquals("rien sans un geste", emptyList<Boolean>(), suites)
+        e.lecture(); assertTrue(p.lance); e.fini(); assertEquals(listOf(true), suites)
+    }
+
+    @Test fun `contact coupe, et la musique est passee ailleurs - rien n'attend ici`() {
+        e.ordre(Jouer("a-1", true, false)); e.endort(); e.ordre(Reprise(emptyList(), false, 1f, true)); assertEquals(emptyList<String>(), p.ids)
     }
 
     @Test fun `le client lit la page et dit les refus`() = runTest {

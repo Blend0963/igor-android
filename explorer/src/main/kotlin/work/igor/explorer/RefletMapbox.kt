@@ -54,6 +54,8 @@ internal class RefletMapbox(private val vue: MapView, private val densite: Float
     private var redemandee = false
     private var programmee = false
     private var fermee = false
+    /** Moins de copies (l'écran déporté) ; fil principal. */
+    var econome = false
     private val plusTard = Runnable { programmee = false; imageDessinee() }
 
     /** Mapbox vient de dessiner une image de la carte (fil principal) : une copie part, ou attend son tour. */
@@ -61,7 +63,7 @@ internal class RefletMapbox(private val vue: MapView, private val densite: Float
         if (fermee) return
         // Une copie dont la réponse ne vient jamais (surface perdue en route) ne bloque pas les suivantes au-delà de 2 s.
         if (enCours && SystemClock.uptimeMillis() - derniere < ATTENTE_MAX_MS) { redemandee = true; return }
-        val reste = derniere + INTERVALLE_MS - SystemClock.uptimeMillis()
+        val reste = derniere + (if (econome) INTERVALLE_ECONOME_MS else INTERVALLE_MS) - SystemClock.uptimeMillis()
         if (reste > 0) {
             if (!programmee) { programmee = true; principal.postDelayed(plusTard, reste) }
             return
@@ -145,6 +147,8 @@ internal class RefletMapbox(private val vue: MapView, private val densite: Float
     private companion object {
         /** Au plus une copie toutes les 120 ms (8 par seconde) pendant que la carte bouge. */
         const val INTERVALLE_MS = 120L
+        /** Sur l'écran déporté, presque aucun verre sur la carte : une copie toutes les 2 s suffit. */
+        const val INTERVALLE_ECONOME_MS = 2_000L
         const val ATTENTE_MAX_MS = 2_000L
     }
 }

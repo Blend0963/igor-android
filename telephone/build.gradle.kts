@@ -73,6 +73,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.litert)
+    implementation(libs.mlkit.texte)
     implementation(libs.wireguard.tunnel)
     implementation(libs.media3.exoplayer)
     coreLibraryDesugaring(libs.desugar.jdk.libs)

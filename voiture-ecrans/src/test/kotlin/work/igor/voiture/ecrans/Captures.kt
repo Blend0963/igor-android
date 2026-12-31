@@ -56,7 +56,7 @@ class Releve(val cibles: List<String>, val tropPetites: List<String>, val textes
 abstract class CapturesAutoradio(config: DeviceConfig) {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
 
-    protected fun capture(portes: FaussesPortes, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false, lueursFigees: Boolean = true, palier: work.igor.commun.theme.PalierVerre? = null): Releve {
+    protected fun capture(portes: PortesAutoradio, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false, lueursFigees: Boolean = true, palier: work.igor.commun.theme.PalierVerre? = null): Releve {
         if (courbes) remplit(etat, portes.voiture.value)
         var releve = Releve(emptyList(), emptyList(), emptyList())
         paparazzi.snapshot {
@@ -134,6 +134,39 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun messagesEnvoyer() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Question(qui, work.igor.voiture.ecrans.messages.QuestionMessage.Envoyer))) }
     @Test fun messagesEnvoye() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Fin(qui, "Réponse envoyée.", true))) }
 
+    // ── Le plein proposé après une station (croquis 242) ──
+    private fun plein(p: PleinVoiture): Releve {
+        val base = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE)
+        return capture(object : PortesAutoradio by base { override val pleinPropose = kotlinx.coroutines.flow.MutableStateFlow<PleinVoiture?>(p) })
+    }
+    // ── Les péages et le coût du trajet (croquis 244) ──
+    private fun peage(c: work.igor.commun.voiture.CartePeage, route: RouteVue = RouteVue()): Releve {
+        val base = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, route = route)
+        return capture(object : PortesAutoradio by base { override val peage = kotlinx.coroutines.flow.MutableStateFlow<work.igor.commun.voiture.CartePeage?>(c) })
+    }
+    @Test fun peageApproche() {
+        val r = peage(work.igor.commun.voiture.CartePeage.Approche("Péage de Val-Songe", 12.4, false, 1_980))
+        assertTrue("${r.textes}", r.textes.containsAll(listOf("Péage de Val-Songe", "dans 2 km", "12,40 €")))
+    }
+    @Test fun peageApprocheGuidee() { peage(work.igor.commun.voiture.CartePeage.Approche("Péage de Val-Songe", 12.4, true, 1_340), JeuRoute.route(JeuRoute.GUIDEE)) }
+    @Test fun peagePasse() {
+        val r = peage(work.igor.commun.voiture.CartePeage.Passe("Péage de Val-Songe", 12.4, true, 18.7))
+        assertTrue("${r.textes}", r.textes.containsAll(listOf("18,70 € de péages depuis le départ", "12,40 €")))
+    }
+    @Test fun coutTrajet() {
+        val c = work.igor.voiture.ecrans.route.CroisiereVue("trajet en cours", "", 212.0, 13.15, 84, "", emptyList(), null, 5.9, 7.8, 0, 18.7, 134, 1)
+        val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, route = RouteVue(croisiere = c)))
+        assertTrue("${r.textes}", r.textes.any { it.startsWith("Trajet en cours · 212 km · 2 h 14") } && r.textes.any { "31,85" in it } && r.textes.any { "18,70" in it })
+    }
+    private val tilleuls = PleinVoiture("station des Tilleuls", "Gazole", 1.689, 84_512, 46.0)
+    @Test fun pleinPropose() {
+        val r = plein(tilleuls)
+        assertTrue("${r.textes}", "46 L" in r.textes && "77,69 € · estimé" in r.textes && "Plein à la station des Tilleuls ?" in r.textes)
+        assertTrue("${r.cibles}", r.cibles.containsAll(listOf("Ignorer", "Montant exact", "Noter", "Un litre de moins", "Un litre de plus")))
+    }
+    @Test fun pleinMontantPaye() { assertTrue("77,70 € payés" in plein(tilleuls.copy(station = "TotalEnergies Access Porte Nord", montant = 77.7)).textes) }
+    @Test fun pleinNote() { val r = plein(tilleuls.copy(montant = 77.7, note = true)); assertTrue("Annuler" in r.cibles && "Noter" !in r.cibles) }
+
     /** Deux portails et les deux pages d'origine : un seul bouton « Portails », cinq boutons de la même taille. */
     @Test fun routeDeuxPortails() { deuxPortails(work.igor.voiture.portail.EtatPortail.Pret) }
     /** La fenêtre des portails : deux cartes identiques, chacune dans un état. */
@@ -141,9 +174,14 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun portailsEnvoi() { deuxPortails(work.igor.voiture.portail.EtatPortail.Envoi, work.igor.voiture.portail.EtatPortail.Emis, true) }
     @Test fun portailsSansReponse() { deuxPortails(work.igor.voiture.portail.EtatPortail.SansReponse, work.igor.voiture.portail.EtatPortail.Deconnecte, true) }
     @Test fun portailSeulOuvert() { capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = listOf(work.igor.voiture.portail.PortailVu(1, null, work.igor.voiture.portail.EtatPortail.Attendre)))), EtatEcrans().apply { basculePortails() }) }
+    @Test fun portailLoin() {
+        val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = portails(work.igor.voiture.portail.EtatPortail.Pret, work.igor.voiture.portail.EtatPortail.Pret))),
+            EtatEcrans().apply { basculePortails(); demande(GesteAutoradio.OuvrirPortail(0), Jeu.LECTURE, Jeu.REGLAGES.copy(portails = portails(work.igor.voiture.portail.EtatPortail.Pret, work.igor.voiture.portail.EtatPortail.Pret)), Jeu.MAINTENANT) })
+        assertTrue("Belle-Rive semble loin" in r.textes); assertTrue("Confirmer" in r.cibles && "Annuler" in r.cibles)
+    }
     @Test fun reglagesPortails() { capture(FaussesPortes(Jeu.LECTURE, reglages = Jeu.REGLAGES.copy(portails = portails(work.igor.voiture.portail.EtatPortail.Pret, work.igor.voiture.portail.EtatPortail.Pret))), page(PageReglages.Portails)) }
     private fun portails(un: work.igor.voiture.portail.EtatPortail, deux: work.igor.voiture.portail.EtatPortail) =
-        listOf(work.igor.voiture.portail.PortailVu(1, "Val-Songe", un), work.igor.voiture.portail.PortailVu(work.igor.voiture.portail.PortailVu.INTERPHONE, "Belle-Rive", deux))
+        listOf(work.igor.voiture.portail.PortailVu(1, "Val-Songe", un, work.igor.voiture.portail.LieuPortail(48.85696, 2.3522)), work.igor.voiture.portail.PortailVu(work.igor.voiture.portail.PortailVu.INTERPHONE, "Belle-Rive", deux, work.igor.voiture.portail.LieuPortail(46.8, 2.1, "Chemin du Lac, Belle-Rive")))
     private fun deuxPortails(un: work.igor.voiture.portail.EtatPortail, deux: work.igor.voiture.portail.EtatPortail = work.igor.voiture.portail.EtatPortail.Pret, fenetre: Boolean = false) {
         val r = capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = portails(un, deux))), EtatEcrans().apply { if (fenetre) basculePortails() })
         assertTrue("Portails" in r.cibles); assertTrue((r.cibles + r.textes).none { it.contains("ouvrir le portail", true) })
@@ -333,6 +371,11 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun carnetPleinSansBouton() {
         val r = capture(FaussesPortes(Jeu.CONTACT, carnet = Jeu.CARNET.copy(gestes = emptyList(), plein = true)), sur(Onglet.Carnet))
         assertTrue(r.cibles.contains(EtatEcrans.nomGeste(GesteCarnet.Plein)))
+    }
+    /** Rien n'est réglé sur le site : le bouton reste là, et dit ce qui manque. */
+    @Test fun carnetPleinARegler() {
+        val r = capture(FaussesPortes(Jeu.CONTACT, carnet = Jeu.CARNET.copy(gestes = emptyList(), plein = false)), sur(Onglet.Carnet).apply { refus = PLEIN_A_REGLER })
+        assertTrue(r.cibles.contains("Plein fait")); assertTrue(PLEIN_A_REGLER in r.textes)
     }
     /** Le pavé du plein : litres tapés, prix de la station, compteur vivant, total. */
     @Test fun carnetPlein() {

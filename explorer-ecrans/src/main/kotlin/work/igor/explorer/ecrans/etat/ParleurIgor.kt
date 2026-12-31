@@ -48,6 +48,8 @@ class ParleurIgor(
     private val surRefus: (RefusVoix?) -> Unit = {},
     private val cache: CacheVoix = CacheVoix(),
 ) : Parleur {
+    override fun bip() = telephone.bip()
+
     private class Phrase(val texte: String, val demandeeA: Long, val suite: ((EssaiVoix) -> Unit)?)
 
     private val travail = SupervisorJob(portee.coroutineContext[Job])

@@ -48,6 +48,7 @@ class IgorNotificationListener : NotificationListenerService() {
         runCatching { work.igor.telephone.montre.MusiqueMontre.reessaie() }
         // Celles déjà là (le processus a pu renaître, l'application être mise à jour) : relues, pas seulement les suivantes.
         relit()
+        if (retient()) runCatching { activeNotifications.orEmpty().forEach { work.igor.telephone.voiture.PeageBadge.notification(applicationContext, it) } }
         // Le résumé des messages du widget vivant (facultatif, éteint au départ) : application, prénom, nombre.
         runCatching { work.igor.telephone.resume.ResumeNotifs.relit(this, activeNotifications) }
     }
@@ -59,6 +60,10 @@ class IgorNotificationListener : NotificationListenerService() {
         // Le résumé des messages du widget vivant : ses propres règles (ResumePrefs), jamais le texte.
         runCatching { work.igor.telephone.resume.ResumeNotifs.postee(this, sbn) }
         if (!retient()) { forgetAll(); return }
+        // Le montant d'un paiement, seulement quand un plein est attendu (croquis 242, C).
+        runCatching { work.igor.telephone.voiture.PleinStation.notification(applicationContext, sbn) }
+        // La somme d'un péage payé au badge (croquis 244).
+        runCatching { work.igor.telephone.voiture.PeageBadge.notification(applicationContext, sbn) }
         // Un résumé de groupe n'est gardé que seul de son groupe : il faut voir les autres, tout est relu.
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) { relit(); return }
         garde(sbn)
@@ -192,6 +197,12 @@ class IgorNotificationListener : NotificationListenerService() {
         fun rebranche(ctx: Context) {
             if (instance?.get() != null || !Abilities.listenerGranted(ctx)) return
             runCatching { NotificationListenerService.requestRebind(component(ctx)) }
+        }
+
+        /** Un plein vient d'être attendu : le paiement est peut-être déjà affiché. Rien n'est gardé que sa somme. */
+        fun paiements(ctx: Context) {
+            val l = instance?.get()?.takeIf { it.retient() } ?: return
+            runCatching { l.activeNotifications.orEmpty().sortedByDescending { it.postTime }.forEach { work.igor.telephone.voiture.PleinStation.notification(ctx.applicationContext, it) } }
         }
     }
 }

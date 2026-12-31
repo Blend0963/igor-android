@@ -224,6 +224,8 @@ sealed interface GesteAutoradio {
     data class OuvrirPortail(val numero: Int) : GesteAutoradio
     /** Le nom d'un portail, choisi et gardé sur l'autoradio ; vide : celui que donne le boîtier ou Igor. */
     data class NommerPortail(val numero: Int, val nom: String) : GesteAutoradio
+    /** Où est un portail, gardé sur l'autoradio ; null : position retirée, la distance ne se vérifie plus. */
+    data class PlacerPortail(val numero: Int, val lieu: work.igor.voiture.portail.LieuPortail?) : GesteAutoradio
     data class OuvrirApplication(val id: String) : GesteAutoradio
     data class Systeme(val ecran: EcranSysteme) : GesteAutoradio
     data object OublierAppareil : GesteAutoradio
@@ -314,6 +316,11 @@ interface PortesAutoradio {
     val arrivee: StateFlow<work.igor.voiture.ecrans.musique.ArriveeMusique?> get() = AUCUNE_ARRIVEE
     /** « Continuer ici », ou « Plus tard ». */
     fun reponseArrivee(ici: Boolean) {}
+    /** Le plein proposé après un arrêt dans une station (croquis 242) ; null : aucune carte. */
+    val pleinPropose: StateFlow<PleinVoiture?> get() = AUCUN_PLEIN
+    fun reponsePlein(r: ReponsePlein) {}
+    /** Le prix du péage, à l'approche puis au passage (croquis 244) ; null : aucune carte. */
+    val peage: StateFlow<work.igor.commun.voiture.CartePeage?> get() = AUCUN_PEAGE
     /** Le téléphone du propriétaire, commandé par le site (page Téléphone) ; null : captures, non appairé. */
     val appels: work.igor.voiture.ecrans.telephone.LigneTelephone? get() = null
 }
@@ -321,5 +328,7 @@ interface PortesAutoradio {
 /** La route d'un hôte qui ne la calcule pas : rien de guidé. */
 private val ROUTE_IMMOBILE: StateFlow<RouteVue> = MutableStateFlow(RouteVue())
 private val AUCUNS_TRAJETS: StateFlow<TrajetsCarnet?> = MutableStateFlow(null)
+private val AUCUN_PEAGE: StateFlow<work.igor.commun.voiture.CartePeage?> = MutableStateFlow(null)
+private val AUCUN_PLEIN: StateFlow<PleinVoiture?> = MutableStateFlow(null)
 private val AUCUNE_ARRIVEE: StateFlow<work.igor.voiture.ecrans.musique.ArriveeMusique?> = MutableStateFlow(null)
 private val AUCUN_MESSAGE: StateFlow<work.igor.voiture.ecrans.messages.EtapeMessage?> = MutableStateFlow(null)

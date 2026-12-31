@@ -65,6 +65,36 @@ object Geodesie {
     }
 
     /**
+     * Les passages d'une ligne près de [p] : son point le plus proche, et les autres endroits où elle repasse à
+     * [tolerance] mètres de plus au plus (une route reprise dans l'autre sens, une boucle), dans l'ordre de la ligne.
+     * Avec un [cap], ceux du même sens seulement s'il y en a. Vide si la ligne est à plus de [max] mètres.
+     */
+    fun passages(
+        p: PointGeo, ligne: List<PointGeo>, de: Int = 1, jusqua: Int = ligne.size, cap: Double? = null,
+        tolerance: Double = PASSAGE_M, max: Double = Double.MAX_VALUE,
+    ): List<SurLigne> {
+        val s = surLigne(p, ligne, de, jusqua)?.takeIf { it.distance <= max } ?: return emptyList()
+        val borne = min(max, s.distance + tolerance)
+        val out = mutableListOf<SurLigne>()
+        // Une suite de segments proches, dans le même sens, est un seul passage : son point le plus proche.
+        var suite: SurLigne? = null
+        for (i in max(1, de) until min(ligne.size, jusqua)) {
+            // surLigne sur un segment, sans rien garder s'il est loin.
+            val q = surLigne(p, ligne, i, i + 1)?.takeIf { it.distance <= borne }
+            val avant = suite
+            if (q == null) { avant?.let { out += it }; suite = null; continue }
+            if (avant != null && ecart(avant.cap, q.cap) > 90) { out += avant; suite = q }
+            else if (avant == null || q.distance < avant.distance) suite = q
+        }
+        suite?.let { out += it }
+        if (cap == null) return out
+        return out.filter { ecart(it.cap, cap) <= 90 }.ifEmpty { out }
+    }
+
+    /** L'écart entre les deux sens d'une même route (la voie d'en face, l'imprécision du GPS), en mètres. */
+    const val PASSAGE_M = 15.0
+
+    /**
      * Jusqu'où la position peut être loin d'une route en étant dessus (gpsTrust) : deux fois ce que le GPS dit de sa
      * précision, plus 5 m, entre [plancher] et [plafond] ; sans précision, [sinon].
      */

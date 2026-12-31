@@ -51,15 +51,15 @@ internal fun EcranCarnet(
     v.etat.saisiePlein?.let { Box(Modifier.corps()) { CotesAnciennes { PavePlein(v, it, chercheur, v.reglages.carburant) } }; return }
     val gestes = (c?.gestes ?: GesteCarnet.entries).filter { it != GesteCarnet.Reprendre }
     Box(Modifier.corps()) {
-        Haut(v, c, plein = GesteCarnet.Plein in gestes || c?.plein == true)
+        Haut(v, c, geste = GesteCarnet.Plein in gestes)
         if (v.etat.carnetTrajets) ListeTrajets(v, trajets, lisTrajets, Modifier.padding(top = 78.dp).fillMaxSize())
         else Entretien(v, c, gestes.filter { it != GesteCarnet.Plein })
     }
 }
 
-/** La rangée du haut : le kilométrage (vivant), « Recaler », le choix entretien ou trajets, et « Plein fait ». */
+/** La rangée du haut : le kilométrage (vivant), « Recaler », le choix entretien ou trajets, et « Plein fait », toujours là. */
 @Composable
-private fun Haut(v: Vue, c: CarnetVu?, plein: Boolean) {
+private fun Haut(v: Vue, c: CarnetVu?, geste: Boolean) {
     Row(Modifier.padding(start = 4.dp).fillMaxWidth().height(64.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (c != null) {
             Nombre(c.km?.let { Textes.entier(it) } ?: Textes.VIDE, 46, "km")
@@ -77,11 +77,14 @@ private fun Haut(v: Vue, c: CarnetVu?, plein: Boolean) {
                 Pilule(nom, Modifier.placeDeChoix(places, if (vus) 1 else 0).height(46.dp).touche(nom) { v.etat.carnetTrajets = vus }, couleur = couleurVivante(if (la) Color.White else Color(0xFFAAA49A)))
             } }
         }
-        if (plein) Pilule("Plein fait", Modifier.height(58.dp).teinte(Tons.vert, 29.dp).touche("Plein fait") {
-            if (c?.plein == true) v.etat.ouvrePlein(v.voiture, c.km, v.reglages.dernierPrixLitre) else v.geste(GesteAutoradio.Carnet(GesteCarnet.Plein))
+        Pilule("Plein fait", Modifier.height(58.dp).teinte(Tons.vert, 29.dp).touche("Plein fait") {
+            if (c?.plein == true) v.etat.ouvrePlein(v.voiture, c.km, v.reglages.dernierPrixLitre) else if (geste) v.geste(GesteAutoradio.Carnet(GesteCarnet.Plein)) else v.etat.refus = PLEIN_A_REGLER
         }, Trait.Pompe, taille = 18f)
     }
 }
+
+/** Le bouton reste visible sans ce réglage : disparu, il semble oublié. */
+internal const val PLEIN_A_REGLER = "Le plein n'est pas activé sur le serveur d'Igor."
 
 /** Une ligne de l'entretien : une échéance du carnet, ou un geste que le site relaie sans échéance à lui. */
 private class LigneEntretien(val nom: String, val reste: String, val ton: Color, val geste: GesteCarnet?, val prochaine: Boolean = false)

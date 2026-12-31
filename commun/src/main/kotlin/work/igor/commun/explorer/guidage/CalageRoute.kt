@@ -78,7 +78,8 @@ object CalageRoute {
 
         val candidats = mutableListOf<Candidat>()
         if (itineraire != null && itineraire.size >= 2) {
-            Geodesie.surLigne(r.point, itineraire)?.let { s ->
+            // Une route prise deux fois (un aller-retour) : le passage du sens où l'on roule, pas la voie d'en face.
+            Geodesie.passages(r.point, itineraire, cap = cap).minByOrNull { it.distance }?.let { s ->
                 if (s.distance <= marge && (cap == null || Geodesie.ecart(cap, s.cap) < CAP_ITINERAIRE)) candidats += Candidat(ITINERAIRE, s, true, autour(itineraire, s))
             }
         }

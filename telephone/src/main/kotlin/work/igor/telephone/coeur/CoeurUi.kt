@@ -190,13 +190,16 @@ internal fun Pastille(t: String, oui: Boolean, couleur: Color = IgorColors.texte
             .let { if (onClick != null) it.clickable(role = Role.Button, onClick = onClick) else it }.padding(horizontal = 10.dp, vertical = 5.dp))
 }
 
-enum class SorteBouton { NORMAL, PRINCIPAL, DANGER }
+enum class SorteBouton { NORMAL, PRINCIPAL, DANGER, VALIDER }
+
+private val degradeVert = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF8FD4A8), Color(0xFF5FAE7E)))
 
 @Composable
 internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, sorte: SorteBouton = SorteBouton.NORMAL, actif: Boolean = true, picto: String? = null, chiffre: Boolean = false) {
     // Croquis 175 : une pilule de 48 en relief ; le bouton principal de l'écran, plein, en dégradé ambre (rouge pour le danger).
     val encre = when (sorte) {
         SorteBouton.PRINCIPAL -> work.igor.theme.Teintes.encre
+        SorteBouton.VALIDER -> Color(0xFF0D2417)
         SorteBouton.DANGER -> Color.White
         SorteBouton.NORMAL -> IgorColors.texte
     }
@@ -206,6 +209,7 @@ internal fun Bouton(texte: String, onClick: () -> Unit, modifier: Modifier = Mod
         .then(when (sorte) {
             SorteBouton.NORMAL -> Modifier.verre(24.dp)
             SorteBouton.PRINCIPAL -> Modifier.plein(24.dp).then(if (actif) Modifier else Modifier.background(work.igor.theme.Matiere.Igor.fond.copy(alpha = 0.5f)))
+            SorteBouton.VALIDER -> Modifier.plein(24.dp, degradeVert, Color(0x555FAE7E)).then(if (actif) Modifier else Modifier.background(work.igor.theme.Matiere.Igor.fond.copy(alpha = 0.5f)))
             SorteBouton.DANGER -> Modifier.plein(24.dp, degradeRouge, Color(0x73E5323B)).then(if (actif) Modifier else Modifier.background(work.igor.theme.Matiere.Igor.fond.copy(alpha = 0.5f)))
         })
         .clickable(enabled = actif, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),

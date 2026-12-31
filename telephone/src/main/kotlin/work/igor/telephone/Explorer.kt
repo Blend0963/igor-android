@@ -89,6 +89,8 @@ class IgorApp : Application() {
         // Le téléphone en enceinte, et la musique qui suit en voiture : rien n'est ouvert ici.
         work.igor.telephone.musique.EnceinteTelephone.branche(this)
         work.igor.telephone.musique.SuiteVoiture.branche(this)
+        // La musique des widgets : elle suit ce qui joue, sans rien ouvrir.
+        work.igor.telephone.widgets.MusiqueAccueil.branche(this)
         // L'écouteur de notifications (messages et musique) : Android l'oublie parfois après une mise à jour.
         work.igor.telephone.actions.IgorNotificationListener.rebranche(ctx)
         // Le jeton de la carte : le site d'abord ; sans lui, la copie gardée chiffrée (décision du 11 décembre 2026).

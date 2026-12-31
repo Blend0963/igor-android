@@ -47,7 +47,7 @@ internal fun PagesOnglets(
             Onglet.Telemetrie -> EcranTelemetrie(v)
             Onglet.Diagnostic -> EcranDiagnostic(v)
             Onglet.Carnet -> EcranCarnet(v, chercheur, trajets, lisTrajets)
-            Onglet.Reglages -> EcranReglages(v)
+            Onglet.Reglages -> EcranReglages(v, chercheur)
         }
     }
 }

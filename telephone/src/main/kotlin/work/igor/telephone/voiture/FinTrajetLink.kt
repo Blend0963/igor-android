@@ -24,12 +24,12 @@ import kotlinx.serialization.json.put
 import work.igor.commun.explorer.GarePeage
 import work.igor.commun.explorer.Maisons
 import work.igor.commun.explorer.PointGeo
-import work.igor.commun.explorer.guidage.Geodesie
 import work.igor.commun.explorer.guidage.LectureGuidage
 import work.igor.commun.explorer.guidage.SourceGuidage
 import work.igor.commun.explorer.guidage.SuiviGuidage
 import work.igor.commun.voiture.FinTrajet
 import work.igor.commun.voiture.LienVoiture
+import work.igor.commun.voiture.PleinPropose
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.ConnectionService
 import work.igor.telephone.House
@@ -47,8 +47,9 @@ import java.lang.ref.WeakReference
  * Ici seulement Android : le Bluetooth, le GPS (dans la voiture et 3 min après), la station la plus proche (igor-geo
  * `car_fuel`), la maison (`zone.home`), les notifications ([TrajetsTelephone]).
  *
- * Un téléphone seulement, avec une voiture choisie. Les positions restent sur le téléphone ; seule la part finie
- * part au carnet des trajets de la personne (jamais Home Assistant, le mur ni la mémoire). Le trajet en cours n'est
+ * Un téléphone seulement, avec une voiture choisie. La part finie part au carnet des trajets de la
+ * personne (jamais Home Assistant, le mur ni la mémoire) ; sur voie rapide, le chemin roulé, sans son premier kilomètre,
+ * passe par igor-geo vers HERE pour le prix des péages. Le trajet en cours n'est
  * pas gardé si Android arrête l'application (le service au premier plan l'évite d'ordinaire).
  */
 @SuppressLint("StaticFieldLeak")
@@ -106,6 +107,8 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
                 if (dans != avant) fais { it.voiture(dans, maintenant()) }
                 fais { it.tic(maintenant()) }
                 cherche(c)
+                launch(Dispatchers.IO) { peages(c) }
+                launch(Dispatchers.IO) { runCatching { PleinStation.veille(c) } }
                 delay(10_000)
             }
         }
@@ -202,17 +205,51 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
         }
     }
 
+    // --- les péages (croquis 244) ---
+    private val tourPeages = kotlinx.coroutines.sync.Mutex()
+    private var coutDonne: Pair<Long, List<work.igor.commun.voiture.Peage>>? = null
+    private var coutA = 0L
+    private val essaiCout = work.igor.commun.voiture.Reessai()
+
+    /** Le prix du chemin roulé, demandé à igor-geo quand il le faut ; puis le coût du trajet, donné au site pour l'autoradio. */
+    private suspend fun peages(c: Context) {
+        if (!tourPeages.tryLock()) return
+        try {
+            val t = maintenant()
+            val (suivi, d) = synchronized(this) { fin?.suiviPeages?.let { it to it.demande(t) } } ?: return
+            if (d != null) {
+                val r = runCatching { Site.client(c)?.geo() }.getOrNull()?.let { work.igor.commun.voiture.Peages.demande(it, d.points) }
+                synchronized(this) { suivi.recoit(d, r) }
+            }
+            val cout = synchronized(this) { fin?.cout } ?: return
+            if (t - coutA < (if (cout == coutDonne) COUT_MS else ESSAI_MS) || !essaiCout.prete(t)) return
+            // La voiture quittée : l'autoradio ne montre plus rien, seul un changement part encore.
+            if (cout == coutDonne && synchronized(this) { fin?.dansLaVoiture } != true) return
+            coutA = t
+            val porte = runCatching { Site.client(c)?.porte() }.getOrNull() ?: return
+            val r = work.igor.commun.voiture.ClientDepenses(porte).donne(cout.first, cout.second)
+            if (r == 200) { coutDonne = cout; essaiCout.reussi() } else essaiCout.echec(t, r)
+        } finally { tourPeages.unlock() }
+    }
+
+    /** Une somme payée au badge, pour le trajet en cours. */
+    fun paye(p: work.igor.commun.voiture.PaiementAuBadge) = synchronized(this) { fin?.takeIf { it.enTrajet }?.suiviPeages?.paye(p.eur, p.a); Unit }
+
     // --- la station-service et la maison ---
     /** La voiture quittée : une station connue à 50 m ? (igor-geo `car_fuel`, 1 km autour). Sans réponse : rien. */
     private fun cherche(c: Context) {
         val ou = synchronized(this) { fin?.stationACherche() } ?: return
         scope?.launch(Dispatchers.IO) {
-            val r = runCatching {
+            suspend fun lit() = runCatching {
                 val geo = Site.client(c)?.geo() ?: return@runCatching null
                 LectureGuidage.stationsPrix(geo.appel("car_fuel", buildJsonObject { put("latitude", ou.lat); put("longitude", ou.lon); put("radius_km", 1) }))
-            }.getOrNull() ?: return@launch
-            val pres = r.any { Geodesie.distance(it.position, ou) <= STATION_M }
-            synchronized(this@FinTrajetLink) { fin?.station(pres) }
+            }.getOrNull()
+            // Un second essai : le réseau passe souvent mal juste après avoir quitté la voiture.
+            val r = lit() ?: run { delay(20_000); lit() } ?: return@launch
+            val pres = PleinPropose.laPlusProche(r, ou) { it.position }
+            synchronized(this@FinTrajetLink) { fin?.station(pres != null) }
+            // Le plein, proposé (croquis 242).
+            if (pres != null) runCatching { PleinStation.arret(c, pres) }
         }
     }
 
@@ -231,8 +268,10 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
     const val TERMINER = "work.igor.telephone.trajet.TERMINER"
     const val REPARS = "work.igor.telephone.trajet.REPARS"
     const val REPRENDRE = "work.igor.telephone.trajet.REPRENDRE"
-    private const val STATION_M = 50.0
     private const val PRECISION_MAX_M = 50f
+    /** Le site garde le coût en cours 15 min ; un changement part au tour suivant. */
+    private const val COUT_MS = 10 * 60_000L
+    private const val ESSAI_MS = 9_000L
     private const val MAISON_MS = 30 * 60_000L
 }
 

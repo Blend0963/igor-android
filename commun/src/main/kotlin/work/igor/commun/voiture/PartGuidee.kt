@@ -39,12 +39,17 @@ class PartGuidee(
     private var derniere: Pair<PointGeo, Long>? = null
     private var distance = 0.0
     private var trace = ArrayList<PointGeo>()
+    /** Les péages du chemin roulé (croquis 244), avec ou sans guidage. */
+    val suivi = SuiviPeages()
+    val depuis: Long? get() = avant?.debut ?: debut
+    /** Tous les péages du trajet, celui d'avant la reprise compris. */
+    val peages: List<Peage> get() = avant?.peages.orEmpty() + suivi.peages
 
     fun position(p: PointGeo, t: Long) {
         if (!p.lat.isFinite() || !p.lon.isFinite() || p.lat !in -90.0..90.0 || p.lon !in -180.0..180.0) return
         val d = derniere
         if (d == null) {
-            debut = t; derniere = p to t; trace += p; passe(p)
+            debut = t; derniere = p to t; trace += p; suivi.position(p, 0.0, 0.0, t); passe(p, t)
             return
         }
         val s = (t - d.second) / 1000.0
@@ -54,13 +59,14 @@ class PartGuidee(
         distance += m
         derniere = p to t
         trace += p
-        passe(p)
+        suivi.position(p, m / s, m, t)
+        passe(p, t)
         // Un très long trajet : un point sur deux, le tracé reste borné en mémoire.
         if (trace.size > TRACE_MEMOIRE_MAX) trace = ArrayList(trace.filterIndexed { i, _ -> i % 2 == 0 || i == trace.lastIndex })
     }
 
-    private fun passe(p: PointGeo) {
-        gares.forEachIndexed { i, g -> if (i !in passees && Geodesie.distance(g.position, p) <= GARE_M) passees += i }
+    private fun passe(p: PointGeo, t: Long) {
+        gares.forEachIndexed { i, g -> if (i !in passees && Geodesie.distance(g.position, p) <= GARE_M) { passees += i; suivi.gare(g, t) } }
     }
 
     /**
@@ -75,13 +81,17 @@ class PartGuidee(
         val traceTout = (a?.trace.orEmpty()) + trace
         val distanceTout = (a?.distanceM ?: 0.0) + distance + (a?.trace?.lastOrNull()?.let { l -> trace.firstOrNull()?.let { Geodesie.distance(l, it) } } ?: 0.0)
         if (distanceTout < DISTANCE_MIN_M || fin - de < DUREE_MIN_MS || traceTout.size < 2) return null
-        val ici = if (gares.isNotEmpty()) passees.sumOf { gares[it].eur }.takeIf { it > 0 }
+        val connus = suivi.peages
+        val ici = if (connus.isNotEmpty()) Peages.total(connus)
+            else if (gares.isNotEmpty()) passees.sumOf { gares[it].eur }.takeIf { it > 0 }
             else peagesEur?.takeIf { arrive && it.isFinite() && it > 0 }
         val peages = listOfNotNull(a?.peagesEur, ici).takeIf { it.isNotEmpty() }?.sum()?.takeIf { it.isFinite() && it > 0 }
         return PartTelephone(
             PartTelephone.nouvelId(), de, fin, distanceTout, traceTout,
             arrivee = destination?.trim()?.takeIf { arrive && it.isNotEmpty() },
-            peagesEur = peages, peagesEstime = peages?.let { true },
+            peagesEur = peages, peagesEstime = peages?.let { this.peages.isEmpty() || this.peages.any { p -> !p.paye } },
+            // Un total sans détail (une part d'avant, ou un itinéraire sans gares) reste un total.
+            peages = this.peages.takeIf { peages == null || Math.abs(Peages.total(it) - peages) < 0.01 }.orEmpty(), peagesADemander = suivi.reste || a?.peagesADemander == true,
         )
     }
 

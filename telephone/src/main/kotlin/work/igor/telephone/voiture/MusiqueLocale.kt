@@ -20,7 +20,8 @@ class MusiqueLocale(private val ctx: Context, private val interne: Interne? = nu
     /** Le lecteur d'Igor lui-même (l'enceinte de Music Assistant) : ses sessions ne passent pas par les notifications. */
     interface Interne {
         fun vue(): MusiqueVue?
-        fun lecture()
+        /** Après « Parler » ou un message ; sans effet si le contact a été coupé entre-temps. */
+        fun relance()
         fun commande(c: CommandeMusique)
     }
 
@@ -93,7 +94,7 @@ class MusiqueLocale(private val ctx: Context, private val interne: Interne? = nu
      * lecture/pause de [commande], qui pourrait remettre en pause. False : aucune session.
      */
     fun lecture(): Boolean {
-        chezIgor()?.let { it.lecture(); return true }
+        chezIgor()?.let { it.relance(); return true }
         val c = choisie() ?: return false
         c.transportControls.play()
         return true

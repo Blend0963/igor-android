@@ -1001,6 +1001,12 @@ class CarteMapbox(
         f.allume()
     }
 
+    /** L'écran déporté, allumé tout le trajet : 30 images par seconde au plus, et presque pas de flou à calculer. */
+    override fun econome(oui: Boolean) {
+        vue.setMaximumFps(if (oui) work.igor.explorer.ecrans.etat.Cadence.IMAGES else 120)
+        refletDeCarte.econome = oui
+    }
+
     override fun positionCalee(p: PositionCarte?) { fournisseur?.cale(p) }
 
     /** L'activité s'arrête (arrière-plan) : le GPS du repère aussi ; il reprend au retour. */

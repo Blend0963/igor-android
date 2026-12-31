@@ -49,6 +49,21 @@ class PiloteRouteTest {
         assertEquals(90, g.tour(EntreeRoute(T, Jeu.LECTURE, limiteHorsTrajet = 30)).vue.guidage.limite)
     }
 
+    /** La voix coupée, en excès de vitesse devant un radar : le bip, une fois ; la voix en marche dit déjà le radar. */
+    @Test fun `voix coupee, le radar sonne une fois en exces de vitesse`() {
+        fun bips(voix: ModeVoix, limite: Int): Int {
+            val p = PiloteRoute(zone = Jeu.ZONE)
+            return (0..3).count { i ->
+                p.guidage(JeuRoute.GUIDEE.copy(seq = 100L + i, a = T + i * 1000, radar = work.igor.commun.guidage.RadarTrame(400 - i * 25, "Radar fixe", limite)), T + i * 1000, voix)
+                p.tour(EntreeRoute(T + i * 1000, Jeu.LECTURE, voix = voix)).bip
+            }
+        }
+        assertEquals(1, bips(ModeVoix.MUET, 5))
+        assertEquals(0, bips(ModeVoix.MUET, 150))
+        assertEquals(0, bips(ModeVoix.TOUT, 5))
+        assertEquals(0, bips(ModeVoix.ALERTES, 5))
+    }
+
     @Test fun `les itineraires du telephone vont au milieu, le choix part en geste`() {
         val p = PiloteRoute(zone = Jeu.ZONE)
         p.guidage(JeuRoute.ITINERAIRES, T, ModeVoix.TOUT)

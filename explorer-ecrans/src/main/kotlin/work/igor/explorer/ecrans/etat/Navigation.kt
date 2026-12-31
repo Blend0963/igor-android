@@ -58,6 +58,7 @@ import work.igor.commun.explorer.guidage.ModeTrajet
 import work.igor.commun.explorer.guidage.ModeVoix
 import work.igor.commun.explorer.guidage.Option
 import work.igor.commun.explorer.guidage.Parcours
+import work.igor.commun.explorer.guidage.TraceSuperpose
 import work.igor.commun.explorer.guidage.ProchainDepart
 import work.igor.commun.explorer.guidage.Radar
 import work.igor.commun.explorer.guidage.Radars
@@ -80,6 +81,9 @@ import kotlin.math.min
 /** Ce qui parle : la voix d'Igor et celle du téléphone dans l'application (ParleurIgor), une liste dans les essais. */
 fun interface Parleur {
     fun dis(texte: String)
+
+    /** Le bip discret d'un radar, la voix coupée ([work.igor.commun.explorer.guidage.BipRadar]) ; la musique baisse le temps du son. */
+    fun bip() {}
 
     /**
      * « Essayer la voix » : dit [texte] et rapporte ce qui se passe par [suite], autant de fois qu'il le faut (la voix se
@@ -169,6 +173,7 @@ class Navigation(
     private var radarsCentre: PointGeo? = null
     private var radarsDemandes = Long.MIN_VALUE / 2
     private var radarDit: String? = null
+    private val bipRadar = work.igor.commun.explorer.guidage.BipRadar()
     private val limiteur = Limiteur()
     private var limiteEnCours = false
     private var prixLocal: Double? = null
@@ -474,7 +479,8 @@ class Navigation(
         val opts = options
         if (opts.isEmpty()) return
         val i = it_.choisi.value.coerceIn(opts.indices)
-        carte.lignes(Couche.ITINERAIRES_AUTRES, opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f, echelle = true) })
+        val autres = opts.filterIndexed { k, _ -> k != i }.mapIndexed { k, o -> LigneCarte("autre$k", o.route.trace, PaletteExplorer.AUTRES_ITINERAIRES, 6f, echelle = true) }
+        carte.lignes(Couche.ITINERAIRES_AUTRES, autres)
         // En transports (igor-geo 0.85) : le choisi aux couleurs de ses lignes, ses stations en épingles (croquis 122).
         // Sans aucun tracé d'étape (HERE sans polyline), le trajet de l'option, comme avant.
         val tr = opts[i].route.transports?.takeIf(ItineraireTransports::dessinable)
@@ -489,7 +495,9 @@ class Navigation(
             return
         }
         transports.efface()
-        carte.lignes(Couche.ITINERAIRE, listOf(ligneTrajet("choisi", opts[i].route, it_.destination.value?.etapes?.firstOrNull()?.let { e -> Parcours(opts[i].route).aLongDe(e.position) })))
+        val (suite, ligne) = tracePar(opts[i].route, etapeSur(Parcours(opts[i].route), it_.destination.value), "choisi")
+        if (suite.isNotEmpty()) carte.lignes(Couche.ITINERAIRES_AUTRES, autres + suite)
+        carte.lignes(Couche.ITINERAIRE, listOf(ligne))
         dessineDestination()
         val l = longsChoix[i]
         // Tous les radars du chemin choisi, dans leur couche (jamais celle des incidents), le premier sur la route par-dessus.
@@ -507,8 +515,8 @@ class Navigation(
             teintes().let { t ->
                 // Les drapeaux dans les couleurs du trajet (croquis 116) : l'arrivée en turquoise, les étapes en violet.
                 listOfNotNull(it_.depart.value?.let { PointCarte("depart", it.position, "#F3EFE7", titre = it.nom) }) +
-                listOf(PointCarte("destination", d.position, t.arrivee, "flag-checkered", d.nom, grand = true)) +
-                    d.etapes.mapIndexed { k, e -> PointCarte("etape$k", e.position, t.etape, "flag-variant", e.nom) }
+                listOf(PointCarte("destination", d.position, t.arrivee, "flag-checkered", d.nom, grand = true, priorite = 1.0)) +
+                    d.etapes.mapIndexed { k, e -> PointCarte("etape$k", e.position, t.etape, "flag-variant", e.nom, priorite = 10.0 - k) }
             })
     }
 
@@ -779,6 +787,8 @@ class Navigation(
             }
             gu.radar.value = alerte
             if (alerte != null && radarDit != alerte.radar.id) { radarDit = alerte.radar.id; dis(Annonce(alerte.voix, SorteAnnonce.ALERTE)) }
+            // La voix coupée : un bip en excès de vitesse. Quand l'autoradio parle, c'est lui qui sonne (PiloteRoute), selon son réglage.
+            if (!publication.parleAilleurs && bipRadar.avance(alerte?.distance, alerte?.limite, alerte?.radar?.sansVitesse == true, vitesse * 3.6, etat.voix.mode.value, maintenant)) parleur.bip()
             if (geo != null && (radarsCentre == null || Geodesie.distance(radarsCentre!!, p.point) > 6000) && maintenant - radarsDemandes > 10_000) {
                 radarsDemandes = maintenant
                 portee.launch {
@@ -846,6 +856,12 @@ class Navigation(
                 val route = r.json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull()
                     ?: return@launch run { if (!quiet) montre("Itinéraire non recalculé : pas de réponse", 4000) }
                 val ancien = guide ?: return@launch
+                // Une étape atteinte pendant la demande : ce tracé y ramènerait. Redemandé avec ce qui reste.
+                if (nouvelle == null && it_.destination.value.let { it != null && it.position == d.position && it.etapes != d.etapes }) {
+                    recalcul = false
+                    recalcule(portee, etat.carte.position.value?.point ?: de, quiet)
+                    return@launch
+                }
                 option = o.copy(route = route)
                 if (nouvelle != null) aEcrire = DestinationTexte.ecris(d.copy(eviter = o.evite.filter { it in setOf("motorways", "tollRoads", "ferries") }))
                 estime.oublie()
@@ -886,8 +902,30 @@ class Navigation(
      */
     private fun dessineRoute(p: Parcours) {
         routeDessinee = p; avancee = null
-        carte.lignes(Couche.ITINERAIRES_AUTRES, listOf(LigneCarte("parcouru", p.trace, BLEU_PALI, 6f, echelle = true)))
-        carte.lignes(Couche.ITINERAIRE, listOf(ligneTrajet("route", p.itineraire, guide?.destination?.etapes?.firstOrNull()?.let { p.aLongDe(it.position) })))
+        val etape = etapeSur(p, guide?.destination)
+        val (suite, ligne) = tracePar(p.itineraire, etape, "route")
+        carte.lignes(Couche.ITINERAIRES_AUTRES, listOf(LigneCarte("parcouru", p.trace, BLEU_PALI, 6f, echelle = true)) + suite)
+        carte.lignes(Couche.ITINERAIRE, listOf(ligne))
+    }
+
+    /** Où la prochaine étape de [d] tombe le long de [p] ; null : aucune étape. */
+    private fun etapeSur(p: Parcours, d: Destination?): Double? =
+        d?.etapes?.takeIf { it.isNotEmpty() }?.let { l -> p.etapesALong(l.map { it.position }).first() }
+
+    /**
+     * Le tracé, et ce qui se dessine dessous : quand la suite reprend la route de l'étape ([TraceSuperpose]), le chemin
+     * vers l'étape seul en haut (violet), la suite en turquoise dessous, avec ses ralentis ; sinon la ligne entière, et rien dessous.
+     */
+    private fun tracePar(r: Itineraire, etapeM: Double?, id: String): Pair<List<LigneCarte>, LigneCarte> {
+        val c = etapeM?.let { TraceSuperpose.coupe(r, it) } ?: return emptyList<LigneCarte>() to ligneTrajet(id, r, etapeM)
+        val t = teintes()
+        val s = c.suite
+        val suite = listOf(LigneCarte("$id-suite", s.trace, t.arrivee, 7f, halo = true, echelle = true, couleurHalo = t.lueur)) +
+            s.bouchons.filter { it.niveau > 0 && it.fin > it.debut }.mapIndexed { k, b ->
+                LigneCarte("$id-suite-trafic$k", s.trace.subList(b.debut, (b.fin + 1).coerceAtMost(s.trace.size)), if (b.niveau >= 2) PaletteExplorer.ROUGE else PaletteExplorer.AMBRE, 7f, echelle = true)
+            }
+        // Vers l'étape de bout en bout : tout violet.
+        return suite to ligneTrajet(id, c.versEtape, Geodesie.cumuls(c.versEtape.trace).last())
     }
 
     /**
@@ -937,7 +975,7 @@ class Navigation(
      */
     private fun dessineStations(p: Parcours, a: Double) {
         long?.stations?.let { stationsTrajet = it }
-        val devant = stationsTrajet.filter { s -> p.aLongDe(s.position, STATION_PRES_M)?.let { it >= a - STATION_PASSEE_M } ?: true }
+        val devant = stationsTrajet.filter { s -> p.aLongDe(s.position, STATION_PRES_M, a - STATION_PASSEE_M)?.let { it >= a - STATION_PASSEE_M } ?: true }
         val vues = devant.sortedBy { it.gazole }.take(2).mapIndexed { k, s -> PointCarte("gazole$k", s.position, PaletteExplorer.VERT, "gas-station", etiquette = Choix.euros(s.gazole), forme = work.igor.commun.explorer.Famille.VOITURE) }
         if (vues == stationsVues) return
         stationsVues = vues
@@ -1126,7 +1164,7 @@ class Navigation(
     private fun surLeTrajet(p: PointGeo): Double? {
         val g = guide ?: return null
         val a = g.derniere?.a ?: 0.0
-        return g.parcours.aLongDe(p, 400.0)?.minus(a)?.takeIf { it > 0 }
+        return g.parcours.aLongDe(p, 400.0, a)?.minus(a)?.takeIf { it > 0 }
     }
 
     /** Une station touchée : y aller, ou l'ajouter comme étape pendant un guidage. */

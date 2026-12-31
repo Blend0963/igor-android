@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La musique (croquis 243, B) : 4 × 2 par défaut, de 2 × 1 à 4 × 4 et plus ; l'écran d'accueil seulement. Les changements lui
+     sont poussés ; toutes les 30 min, une relecture si rien n'a été lu depuis. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp" android:minHeight="110dp"
+    android:minResizeWidth="140dp" android:minResizeHeight="56dp"
+    android:targetCellWidth="4" android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:description="@string/widget_musique_detail" />

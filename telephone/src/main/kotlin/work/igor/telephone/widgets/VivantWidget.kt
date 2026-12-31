@@ -2,6 +2,9 @@ package work.igor.telephone.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.unit.DpSize
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -14,6 +17,7 @@ import androidx.glance.appwidget.updateAll
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
 import androidx.glance.layout.width
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import work.igor.commun.LockMode
 import work.igor.commun.SiteException
@@ -97,7 +101,7 @@ object DonneesMoments {
         val avant = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("liste", null)?.let(Moments::lis)
         if (avant != null && avant.a > borne(l.a, System.currentTimeMillis())) return
         garde(ctx, l)
-        runCatching { VivantWidget().updateAll(ctx) }
+        runCatching { VivantWidget.relis(ctx) }
     }
 }
 
@@ -120,7 +124,12 @@ class VivantWidget internal constructor(
         work.igor.telephone.widgets.ErreurWidget.montre(context, appWidgetId, "Igor", throwable)
     }
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
+    /** Ce que le widget lit avant de se dessiner. */
+    private class Entrees(val d: EtatVivantWidget, val verrou: Boolean, val jeton: String, val tel: TelephoneLocal, val agenda: Boolean, val valeurs: List<PageBande>,
+        val proches: work.igor.commun.explorer.BandeFavoris.Bande?, val demain: CaseMoment?, val soldes: ComptesAffiches?, val revision: Int)
+
+    private suspend fun lis(context: Context): Entrees {
+        val r = revision.value
         val d = donnees ?: DonneesMoments.charge(context)
         val v = verrou ?: (AppLock.mode(context) != LockMode.None)
         val jeton = JetonWidget.de(context)
@@ -136,21 +145,55 @@ class VivantWidget internal constructor(
         val instant = maintenant ?: System.currentTimeMillis()
         val demain = if (d is EtatVivantWidget.Pret && !agenda && donnees == null && Instant.ofEpochMilli(instant).atZone(ZoneId.systemDefault()).hour >= 20)
             runCatching { RdvDemain.lis(context, instant) }.getOrNull() else null
+        return Entrees(d, v, jeton, tel, agenda, valeurs, proches, demain, soldes, r)
+    }
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        // Redessiné pour la musique seule : le reste, lu il y a peu, n'est pas redemandé au réseau.
+        val gardees = dernieres?.takeIf { donnees == null && it.second.revision == revision.value && android.os.SystemClock.elapsedRealtime() - it.first < GARDE_MS }?.second
+        val depart = gardees ?: lis(context).also { garde(it) }
+        if (donnees == null) MusiqueAccueil.prepare(context)
+        val gestes = MusiqueAccueil.intentions(context)
         provideContent {
-            ContenuVivantWidget(d, v, LocalSize.current, maintenant ?: System.currentTimeMillis(), ZoneId.systemDefault(), jeton, tel, agenda, valeurs, proches, demain, soldes)
+            // Une session de Glance encore ouverte ne rappelle pas provideGlance : ce qui change est suivi ici.
+            val r by revision.collectAsState()
+            val e by produceState(depart, r) { if (r != value.revision) value = lis(context).also { garde(it) } }
+            val musique by MusiqueAccueil.etat.collectAsState()
+            val images by MusiqueAccueil.images.collectAsState()
+            val pouls by MusiqueAccueil.pouls.collectAsState()
+            val instant = maintenant ?: maxOf(pouls, System.currentTimeMillis())
+            ContenuVivantWidget(e.d, e.verrou, LocalSize.current, instant, ZoneId.systemDefault(), e.jeton, e.tel, e.agenda, e.valeurs, e.proches, e.demain, e.soldes,
+                if (donnees == null) ReglesMusiqueWidget.dansIgor(musique.musique, instant) else null, images, gestes)
         }
+    }
+
+    private fun garde(e: Entrees) { if (donnees == null) dernieres = android.os.SystemClock.elapsedRealtime() to e }
+
+    companion object {
+        /** Ce qui n'est pas la musique a changé : à relire. */
+        private val revision = kotlinx.coroutines.flow.MutableStateFlow(0)
+        private const val GARDE_MS = 25 * 60_000L
+        @Volatile private var dernieres: Pair<Long, Entrees>? = null
+
+        fun oublie() { dernieres = null; aRelire() }
+        internal fun aRelire() { revision.update { it + 1 } }
+        /** Le widget se redessine en relisant tout. */
+        suspend fun relis(ctx: Context) { aRelire(); VivantWidget().updateAll(ctx) }
     }
 }
 
-class VivantReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = VivantWidget() }
+class VivantReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = VivantWidget()
+    override fun onUpdate(context: Context, appWidgetManager: android.appwidget.AppWidgetManager, appWidgetIds: IntArray) { VivantWidget.aRelire(); super.onUpdate(context, appWidgetManager, appWidgetIds) }
+}
 
 /** Le contenu du widget pour une taille : une fonction de ses données seules (les captures la dessinent telle quelle). */
 @Composable
-fun ContenuVivantWidget(
+internal fun ContenuVivantWidget(
     d: EtatVivantWidget, verrou: Boolean, taille: DpSize, maintenant: Long, zone: ZoneId, jeton: String,
     tel: TelephoneLocal, agendaPose: Boolean, bourse: List<PageBande> = emptyList(),
     transports: work.igor.commun.explorer.BandeFavoris.Bande? = null, rdvDemain: CaseMoment? = null,
-    comptes: ComptesAffiches? = null,
+    comptes: ComptesAffiches? = null, musique: MusiqueAffichee? = null, images: Map<String, android.graphics.Bitmap> = emptyMap(), gestes: IntentionsMusique = IntentionsMusique.AUCUNE,
 ) {
     if (d !is EtatVivantWidget.Pret) { CarteWidget(GlanceModifier.fillMaxSize()) { OuvrezIgorWidget("Igor") }; return }
     val ctx = androidx.glance.LocalContext.current
@@ -162,9 +205,9 @@ fun ContenuVivantWidget(
     val site = CasesVivant.visibles(CasesVivant.affichees(d.liste, verrou)?.cases.orEmpty(), agendaPose)
     val e = EntreeVivant(a.tete, a.tete?.phrase ?: a.vide, a.aussi, d.liste?.meteo,
         if (rdvDemain != null && !agendaPose && site.none { it.type == TypeCase.RDV }) listOf(rdvDemain) + site else site,
-        bourse, transports, quand.hour, quand.dayOfWeek.value <= 5, comptes)
+        bourse, transports, quand.hour, quand.dayOfWeek.value <= 5, comptes, musique)
     val decor = DecorVivant(ctx, PeintureVivant.argb(TonVivant.oeil(a.tete?.niveau, quand.hour)), EnTeteVivant.texte(maintenant, d.horsLigne, d.releve, zone),
-        a.tete?.mot, tel.casque, maintenant, zone, jeton, ouvreExplorer(ctx), OuvreWidget.bourse(ctx))
+        a.tete?.mot, tel.casque, maintenant, zone, jeton, ouvreExplorer(ctx), OuvreWidget.bourse(ctx), images, gestes)
     val toile = Toile(ctx, l, h)
     val plan = CompositionVivant.de(e, l, h) { t, w, s -> toile.lignes(t, w, s, if (TonVivant.alerte(a.tete?.niveau)) Toile.Graisse.MOYENNE else Toile.Graisse.NORMALE) }
     PeintureVivant(toile, e, decor).peins(plan)

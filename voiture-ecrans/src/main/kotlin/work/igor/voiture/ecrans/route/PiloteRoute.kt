@@ -78,6 +78,8 @@ data class EntreeRoute(
     val relaisPermis: Boolean = false,
     /** Le prix du litre connu du carnet, pour le coût du trajet. */
     val prixLitre: Double? = null,
+    /** Les péages passés, comptés par le téléphone (croquis 244) ; ceux d'avant le départ affiché sont écartés. */
+    val peages: List<work.igor.commun.voiture.Peage> = emptyList(),
     val moteur: MoteurUsine? = null,
     /** La reprise du trajet ([work.igor.voiture.trajet.SuiviReprise.pas]) ; null : rien à en dire. */
     val reprise: PasReprise? = null,
@@ -103,6 +105,8 @@ data class TourRoute(
     val igorADire: PhraseIgor? = null,
     /** Le pas du mode dégradé : ses demandes à servir ([ModeDegrade.sert]). */
     val relais: PasRelais = PasRelais(EtatRelais.Inactif),
+    /** Un radar arrive, on roule trop vite pour lui, et la voix est coupée : le bip discret, une fois. */
+    val bip: Boolean = false,
 )
 
 /** Ce qu'un geste de l'écran Route demande à l'hôte, en plus de ce que le pilote a déjà fait. */
@@ -141,6 +145,7 @@ class PiloteRoute(
      */
     var coupeDepuis: Long? = null
     private val conseils = ConseilRapport()
+    private val bipRadar = work.igor.commun.explorer.guidage.BipRadar()
 
     private var engage: Engage = Engage.Inconnu
     private var conseil: work.igor.voiture.conduite.Conseil? = null
@@ -226,7 +231,7 @@ class PiloteRoute(
         val pauses = e.reprise?.trajet?.texte.orEmpty()
         val croisiere = montre?.takeIf { it.active }?.let { t ->
             VueMilieuRegles.croisiere(t, milieu, conso, moyenne, e.prixLitre, a, zone).let { c ->
-                if (pauses.isEmpty()) c else c.copy(droite = c.droite + " · " + pauses)
+                c.copy(droite = if (pauses.isEmpty()) c.droite else c.droite + " · " + pauses, peagesEur = work.igor.commun.voiture.Peages.total(e.peages.filter { it.a >= t.startMs - 5 * 60_000L }))
             }
         }
 
@@ -249,7 +254,9 @@ class PiloteRoute(
             meteoArrivee = g.meteoArrivee?.let { "${it.texte} à l'arrivée · ${it.temperature} °C" },
             etapes = guidage.destination()?.etapes.orEmpty(), croquis = e.croquisCarrefours,
         )
-        return TourRoute(vue, aDire, s.aDire, pas)
+        val r = g.trame?.radar
+        val bip = bipRadar.avance(r?.m?.toDouble(), r?.limite, r?.sansVitesse == true, allure, e.voix, a)
+        return TourRoute(vue, aDire, s.aDire, pas, bip)
     }
 
     /** La voix d'Igor est finie (ou coupée). */

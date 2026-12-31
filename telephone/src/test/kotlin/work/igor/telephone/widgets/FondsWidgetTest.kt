@@ -13,13 +13,18 @@ class FondsWidgetTest {
     private fun hex(c: Long) = "%06X".format(c and 0xFFFFFF)
 
     @Test fun `aucun gris bleuté`() {
-        val fichiers = File("src/main/res/drawable").list()!!.filter { it.startsWith("widget_") }.map { "drawable/$it" } + "values/colors.xml"
+        val fichiers = File("src/main/res/drawable").list()!!.filter { it.startsWith("widget_") && it != MUSIQUE }.map { "drawable/$it" } + "values/colors.xml"
         assertTrue(fichiers.size >= 2)
         for (f in fichiers) for (c in couleurs(f)) assertTrue("$f : #$c", c.substring(0, 2) == c.substring(2, 4) && c.substring(2, 4) == c.substring(4, 6))
     }
+
+    /** Le seul fond coloré : le violet de la musique, tel que validé au croquis 243. */
+    @Test fun `le violet du widget Musique`() = assertEquals(listOf("3A3350", "282533", "262330"), couleurs("drawable/$MUSIQUE"))
 
     @Test fun `les mêmes gris que le thème`() {
         assertEquals(hex(ThemeIgor.MATIERE), couleurs("drawable/widget_fond_verre.xml").single())
         assertEquals(hex(ThemeIgor.MATIERE), couleurs("values/colors.xml").single())
     }
+
+    private companion object { const val MUSIQUE = "widget_fond_musique.xml" }
 }

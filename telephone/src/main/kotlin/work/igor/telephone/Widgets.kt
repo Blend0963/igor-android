@@ -49,7 +49,8 @@ internal object WidgetData {
 
     /** Chaque widget d'Igor se redessine (et relit ce qu'il montre, s'il n'est plus frais). */
     suspend fun refreshAll(context: Context) {
-        runCatching { VivantWidget().updateAll(context) }
+        runCatching { VivantWidget.relis(context) }
+        runCatching { work.igor.telephone.widgets.MusiqueWidget().updateAll(context) }
         runCatching { AgendaWidget().updateAll(context) }
         // Les widgets retirés déjà posés : « posez le widget Igor » ; le cache de l'ancien widget Météo s'efface.
         runCatching { WidgetRetire().updateAll(context) }
@@ -61,12 +62,14 @@ internal object WidgetData {
 
     /** Ce que l'oubli de l'appairage efface : les widgets, et le réglage du résumé du téléphone. */
     val PREFS_OUBLIEES: List<String> = listOf("igor-widgets", work.igor.telephone.widgets.DonneesMoments.PREFS, ANCIENNE_METEO,
-        DonneesAgendaWidget.PREFS, work.igor.telephone.resume.ResumePrefs.PREFS, work.igor.telephone.widgets.DonneesComptes.PREFS)
+        DonneesAgendaWidget.PREFS, work.igor.telephone.resume.ResumePrefs.PREFS, work.igor.telephone.widgets.DonneesComptes.PREFS, work.igor.telephone.widgets.MusiqueAccueil.PREFS)
 
     /** L'oubli de l'appairage : ce que les widgets gardaient s'efface. */
     fun oublie(context: Context) {
         for (p in PREFS_OUBLIEES) context.getSharedPreferences(p, Context.MODE_PRIVATE).edit().clear().apply()
         work.igor.telephone.resume.ResumeNotifs.oublie()
+        VivantWidget.oublie()
+        work.igor.telephone.widgets.MusiqueAccueil.oublie()
         work.igor.telephone.meteo.DernierePosition.oublie(context)
     }
 }

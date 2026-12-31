@@ -64,6 +64,11 @@ class VoixRoute(
     /** Une phrase : dite dès que possible, après celles qui attendent ; [cle] revient par [fini]. */
     fun dit(texte: String, cle: String) = voix.dit(texte, cle, perissable = perissable(cle))
 
+    private val son = work.igor.theme.BipDoux(app, work.igor.commun.explorer.guidage.BipRadar.son(), work.igor.commun.explorer.guidage.BipRadar.FREQUENCE)
+
+    /** Le bip discret d'un radar, la voix coupée ; la musique baisse le temps du son. */
+    fun bip() = son.joue()
+
     /** Tout se tait (l'écran se ferme, Parler à Igor s'ouvre). */
     fun coupe() = voix.coupe()
 

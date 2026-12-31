@@ -20,13 +20,18 @@ import kotlin.math.roundToInt
 internal class DecorVivant(
     val ctx: Context, val ton: Int, val entete: String, val mot: String?, val casque: Boolean, val maintenant: Long, val zone: ZoneId,
     val jeton: String, val explorer: androidx.glance.action.Action, val bourse: androidx.glance.action.Action,
+    val images: Map<String, android.graphics.Bitmap> = emptyMap(), val gestes: IntentionsMusique = IntentionsMusique.AUCUNE,
 )
 
 /** Le dessin du widget Igor (croquis 186 et 187), bloc par bloc, à la place que [CompositionVivant] a donnée. */
 internal class PeintureVivant(private val t: Toile, private val e: EntreeVivant, private val d: DecorVivant) {
     private val m: MeteoMoment? = e.meteo
 
-    fun peins(p: PlanMoment) = p.poses.forEach { q ->
+    private val musique get() = PeintureMusique(t, d.images, d.maintenant, d.gestes)
+    /** Dans le 4 × 2, la musique a pris la place de la météo : elle tient alors en deux mots, en haut à droite. */
+    private var meteoEnTete = false
+
+    fun peins(p: PlanMoment) { meteoEnTete = p.poses.any { it.bloc is BlocVivant.MusiqueNue }; p.poses.forEach { q ->
         when (val b = q.bloc) {
             BlocVivant.EnTete -> entete(q)
             is BlocVivant.Phrase -> {
@@ -43,15 +48,25 @@ internal class PeintureVivant(private val t: Toile, private val e: EntreeVivant,
             is BlocVivant.Comptes -> comptes(q, b)
             is BlocVivant.Bourse -> bourse(q, b)
             is BlocVivant.Cases -> cases(q, b.cases)
+            is BlocVivant.Musique -> musique.carte(q, b.m)
+            is BlocVivant.MusiqueNue -> musique.nue(q, b.m)
         }
-    }
+    } }
 
     private fun entete(q: Pose<*>) {
         t.oeil(q.x, q.y, d.ton)
-        val place = q.l - 28f - if (d.casque) 22f else 0f
+        var place = q.l - 28f - if (d.casque) 22f else 0f
+        if (meteoEnTete && m != null) {
+            val ciel = (m.condition ?: Ciel.texte(m.heures.firstOrNull()?.code, m.heures.firstOrNull()?.jour ?: true))?.lowercase()
+            val droite = q.x + 28f + place
+            val temps = listOfNotNull(BandeMeteo.temperature(m), ciel).joinToString(" · ").takeIf { it.isNotEmpty() && t.large(it, 13f) + t.large(d.entete, 13.5f, MOYENNE) + 16f <= place } ?: BandeMeteo.temperature(m).orEmpty()
+            val l = t.texteAu(temps, droite, q.y + 10f, 13f, Toile.PALE, ancre = 1f)
+            place -= l + 8f
+            t.touche(droite - maxOf(l, 48f), q.y - 12f, maxOf(l, 48f), q.h + 20f, "Météo : $temps", OuvreWidget.meteo(m.lieu.cle, d.jeton))
+        }
         t.texte(d.entete.uppercase(java.util.Locale.FRENCH), q.x + 28f, q.y + 14.4f, 12f, Toile.PALE, MOYENNE, place, ecart = 0.06f)
         if (d.casque) t.picto(d.ctx, work.igor.telephone.R.drawable.ic_casque, q.x + q.l - 14f, q.y + 3f, 14f, Toile.PALE)
-        t.touche(q.x - 8f, q.y - 12f, min(180f, q.l), q.h + 20f, "Demander à Igor", OuvreWidget.demander(null))
+        t.touche(q.x - 8f, q.y - 12f, min(180f, place + 28f), q.h + 20f, "Demander à Igor", OuvreWidget.demander(null))
     }
 
     private fun urgence(q: Pose<*>, b: BlocVivant.Urgence) {

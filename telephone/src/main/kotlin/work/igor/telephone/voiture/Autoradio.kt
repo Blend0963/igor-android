@@ -28,6 +28,11 @@ import work.igor.commun.DeviceRules
 import work.igor.commun.LinkStatus
 import work.igor.commun.PhoneAction
 import work.igor.commun.Porte
+import work.igor.commun.voiture.ArretStation
+import work.igor.commun.voiture.ClientPompe
+import work.igor.commun.SiteException
+import work.igor.commun.meteo.LieuMeteo
+import work.igor.commun.meteo.ClientMeteo
 import work.igor.commun.Results
 import work.igor.commun.Saved
 import work.igor.commun.SiteClient
@@ -127,13 +132,18 @@ object Autoradio {
     private const val CLE_IGNORES = "defauts.ignores"
     /** Le dernier prix au litre tapé dans « Plein fait » (prérempli la fois suivante). */
     private const val CLE_NOMS_PORTAILS = "portails.noms"
+    private const val CLE_LIEUX_PORTAILS = "portails.lieux"
     private const val CLE_DERNIER_PRIX = "plein.dernier_prix"
+    private const val CLE_ARRET = "plein.arret"
+    private const val CLE_PLEIN_A_NOTER = "plein.a_noter"
     /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
     private const val CLE_PILOTER_DEEZER = "deezer.piloter"
     private const val CLE_SANS_CROQUIS = "route.sans.croquis"
     private const val CLE_SON_DEMARRAGE = "demarrage.son"
     private const val CARNET_MS = 5 * 60_000L
+    /** Le rythme auquel la position est regardée pour la météo ; la demande au site, elle, suit [MeteoDirecte]. */
+    private const val METEO_TOUR_MS = 10_000L
     private const val TRAJETS_MS = 30_000L
     private const val APPLICATIONS_MAX = 40
 
@@ -170,12 +180,30 @@ object Autoradio {
     /** La musique qui joue sur l'autoradio même (accès aux notifications d'Igor sur l'autoradio). */
     private val musique by lazy { MusiqueLocale(app, enceinte) { v -> _reglages.update { it.copy(musiqueLocale = v) } } }
     /** L'enceinte « Autoradio » de Music Assistant : le son vient du site, sans application de musique. */
-    private val enceinte: EnceinteAppareil by lazy { EnceinteAppareil(app, { client() }, portee) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
+    private val enceinte: EnceinteAppareil by lazy { EnceinteAppareil(app, { client() }, portee, contact = true, roule = ::roule) { _reglages.update { it.copy(musiqueIgor = enceinte.vue()) }; musique.relit() } }
+    /** La voiture roule, d'après une mesure ou une position de moins de dix secondes. */
+    private fun roule(): Boolean {
+        val e = Voiture.etat.value
+        val gps = e.position?.takeIf { System.currentTimeMillis() - it.a in 0..10_000L }?.vitesse?.let { it * 3.6 }
+        return (work.igor.voiture.ecrans.Regles.valeur(e, work.igor.voiture.ecrans.Pids.VITESSE) ?: gps ?: 0.0) > 8.0
+    }
     /** La musique retrouvée en montant dans la voiture (croquis 239). */
     private val continuer by lazy {
         ContinuerAutoradio(app, work.igor.voiture.musique.ClientPartout { client()?.porte() }, portee, { enceinte },
             connecte = { reglages.autoradio && appaire() && enceinte.allumee && Connection.status.value == LinkStatus.Connected },
             visible = { ecran != null && MessagesAutoradio.etape.value == null && RouteAutoradio.route.value.encartReprise == null })
+    }
+    /** Le prix des péages et le coût du trajet (croquis 244). */
+    private val peages by lazy { PeagesAutoradio(portee) { kotlinx.coroutines.withContext(Dispatchers.IO) { porte()?.let { work.igor.commun.voiture.ClientDepenses(it).cout() } } } }
+    /** Le plein proposé après un arrêt dans une station (croquis 242). */
+    private val pleinArret by lazy {
+        PleinAutoradio(
+            ArretStation({ memoireLieux.lit(CLE_ARRET) }, { memoireLieux.ecrit(CLE_ARRET, it) }), portee,
+            pompe = { porte()?.let { ClientPompe(it).lit() } },
+            stations = { p -> RouteAutoradio.stationIci(p, _reglages.value.carburant) },
+            carburant = { _reglages.value.carburant.nom }, km = { runCatching { kmVivant.vu().km?.toInt() }.getOrNull() }, possible = { reglages.autoradio && appaire() && _carnet.value?.plein == true },
+            note = { g -> geste(g) }, enPoche = { v -> memoire.ecrit(CLE_PLEIN_A_NOTER, v) }, poche = { memoire.lit(CLE_PLEIN_A_NOTER) },
+        )
     }
     /** Le tunnel vers la maison ; quitté, l'enceinte se tait (le site est hors ligne). */
     private val tunnel by lazy { TunnelAutoradio(app, portee, Voiture.journal::note) { portee.launch { ecouteMusique() } } }
@@ -208,6 +236,12 @@ object Autoradio {
     /** Le dernier carnet (reçu ou gardé) et l'heure de l'appareil à son arrivée : la météo et le véhicule en viennent. */
     @Volatile private var dernierCarnet: Pair<Carnet, Long>? = null
     private val _reglages = MutableStateFlow(ReglagesAutoradio())
+    /** Une adresse de la maison : dans le stockage protégé, lisible après le premier déverrouillage ; null : pas encore lue. */
+    private val lieuxPortails = MutableStateFlow<Map<Int, work.igor.voiture.portail.LieuPortail>?>(null)
+    private val memoireLieux by lazy { MemoirePrefs(app, "route-lieux") }
+    @Synchronized private fun litLieuxPortails() {
+        if (lieuxPortails.value == null) runCatching { lieuxPortails.value = work.igor.voiture.portail.LieuPortail.lit(memoireLieux.lit(CLE_LIEUX_PORTAILS)) }
+    }
     private val nomsPortails by lazy { MutableStateFlow(PortailVu.litNoms(memoire.lit(CLE_NOMS_PORTAILS))) }
     private var essai: String? = null
     /** Un « Tester le micro » en cours : un second appui ne lance rien. */
@@ -312,12 +346,16 @@ object Autoradio {
         runCatching { carnetGarde.oublie() }
         runCatching { interphone.oublie() }
         runCatching { kmVivant.oublie() }
+        runCatching { pleinArret.oublie() }
+        runCatching { peages.oublie() }
         // Un message en train d'être lu s'arrête : il venait du téléphone de l'ancien propriétaire.
         runCatching { MessagesAutoradio.arrete() }
         // L'appel, la musique et les messages du téléphone de l'ancien propriétaire.
         RemotePhone.clear()
         // La route : les derniers lieux, la mémoire d'Igor sur la route et la reprise du trajet.
         runCatching { RouteAutoradio.oublie() }
+        // Les adresses des portails sont celles de cette maison.
+        runCatching { memoireLieux.ecrit(CLE_LIEUX_PORTAILS, null); lieuxPortails.value = emptyMap() }
         synchronized(this) { client = null; appairage = null }
         // Le tunnel menait à cette maison : sa clé s'en va avec l'appairage.
         runCatching { continuer.arrete(); enceinte.arrete(); tunnel.oublie() }
@@ -328,6 +366,7 @@ object Autoradio {
         _trajets.value = null
         dernierCarnet = null
         refusCarnet = null
+        meteoDirecte.oublie()
         _meteo.value = null
         _telephone.value = null
         majLien()
@@ -416,6 +455,9 @@ object Autoradio {
         override val partout get() = continuer.partout
         override val arrivee get() = continuer.carte
         override fun reponseArrivee(ici: Boolean) = continuer.reponse(ici)
+        override val pleinPropose get() = pleinArret.carte
+        override val peage get() = peages.carte
+        override fun reponsePlein(r: work.igor.voiture.ecrans.ReponsePlein) = pleinArret.reponse(r)
         override val appels: LigneIgor by lazy { LigneIgor(app, portee) }
     }
 
@@ -449,7 +491,8 @@ object Autoradio {
         override fun telephonePresent(): Boolean = _telephone.value?.present == true
         override fun proposeReprise(): Boolean = memoire.lit(CLE_REPRENDRE) != "0"
         override fun echeances(): List<EcheanceIgor> = Conversions.echeancesIgor(_carnet.value)
-        override fun prixLitre(): Double? = Conversions.prixLitre(_carnet.value)
+        override fun prixLitre(): Double? = Conversions.prixLitre(_carnet.value) ?: peages.cout?.prixLitre
+        override fun peages(): List<work.igor.commun.voiture.Peage> = this@Autoradio.peages.cout?.peages.orEmpty()
         override fun reprendre() { envoyeur.geste(Geste.Reprendre); envoieFile() }
         override fun appelEnCours(): Boolean = work.igor.telephone.voiture.appelEnCours(app, RemotePhone.state.value)
         override fun signale(texte: String) = Voiture.signale(texte)
@@ -465,7 +508,8 @@ object Autoradio {
         runCatching { carnetGarde.lit()?.let { (c, recu) -> montreCarnet(c, recu) } }
         runCatching { Voiture.file(file.etat()) }
         majLien()
-        RouteAutoradio.demarre(app, memoire, MemoirePrefs(app, "route-lieux"), hoteRoute)
+        RouteAutoradio.demarre(app, memoire, memoireLieux, hoteRoute)
+        litLieuxPortails()
         rafraichit()
         suitMusique()
         // La position choisie par l'arbitre (GPS USB, sinon le relais du téléphone), pour l'écran GPS.
@@ -473,7 +517,7 @@ object Autoradio {
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         if (reglages.autoradio) runCatching { portail.demarre() }
-        portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, nomsPortails) { b, i, noms -> PortailVu.nommes(PortailVu.ensemble(b, i), noms) }.collect { l -> _reglages.update { it.copy(portails = l) } } }
+        portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, nomsPortails, lieuxPortails) { b, i, noms, lieux -> PortailVu.places(PortailVu.nommes(PortailVu.ensemble(b, i), noms), lieux) }.collect { l -> _reglages.update { it.copy(portails = l) } } }
         portee.launch { recherche.trouves.collect { rafraichit() } }
         portee.launch { tunnel.vu.collect { t -> _reglages.update { it.copy(tunnel = t) } } }
         // Le téléphone, relu à chaque état reçu, à chaque changement du flux et toutes les 10 s (pour le dire absent
@@ -489,6 +533,17 @@ object Autoradio {
         portee.launch { while (true) { delay(1_000); majLien() } }
         // Le kilométrage vivant suit la lecture de la voiture (et la file, pour un recalage qui part).
         portee.launch { Voiture.etat.collect { majKm() } }
+        pleinArret.reprend()
+        portee.launch { while (true) { pleinArret.tic(Voiture.etat.value); delay(1_000) } }
+        portee.launch {
+            while (true) {
+                if (appaire()) RouteAutoradio.route.value.let { r ->
+                    val guidee = r.guidage.trame?.takeIf { r.guidage.etat == work.igor.voiture.guidage.EtatColonne.Guide }
+                    peages.tic(System.currentTimeMillis(), r.croisiere?.debut, guidee?.devant)
+                }
+                delay(1_000)
+            }
+        }
         portee.launch { House.me.collect { rafraichit() } }
         Connection.register(object : ConnectionListener {
             override fun onStatus(status: LinkStatus) {
@@ -503,6 +558,7 @@ object Autoradio {
                 override fun onAvailable(network: Network) { Voiture.reseau() }
             })
         }
+        portee.launch(Dispatchers.IO) { while (true) { litLieuxPortails(); suitMeteo(); delay(METEO_TOUR_MS) } }
         portee.launch {
             while (true) {
                 litCarnet()
@@ -580,8 +636,31 @@ object Autoradio {
         _carnet.value = Conversions.carnet(c, recu, vu)
     }
 
+    /** La météo là où est la voiture ; celle du carnet ne sert que sans position (le serveur ne sait pas toujours où elle est). */
     private fun majMeteo() {
-        _meteo.value = dernierCarnet?.let { (c, recu) -> Conversions.meteo(c.meteo, recu, System.currentTimeMillis()) }
+        val a = System.currentTimeMillis()
+        _meteo.value = if (meteoDirecte.suitLaVoiture(a)) meteoDirecte.texte(a)
+        else dernierCarnet?.let { (c, recu) -> Conversions.meteo(c.meteo, recu, a) }
+    }
+
+    private val meteoDirecte = MeteoDirecte()
+
+    /** Un tour : la météo d'ici, redemandée quand il le faut. */
+    private suspend fun suitMeteo() {
+        val p = porte()
+        val ou = if (p == null || !DeviceRules.car(runCatching { Store(app).role }.getOrNull())) null
+        else meteoDirecte.aDemander(Voiture.etat.value.position, System.currentTimeMillis())
+        if (p != null && ou != null) try {
+            meteoDirecte.recue(ClientMeteo(p).meteo(LieuMeteo.ICI, ou.lat, ou.lon), System.currentTimeMillis())
+        } catch (e: CancellationException) {
+            meteoDirecte.echec()
+            throw e
+        } catch (e: SiteException) {
+            if (e.status == 403 || e.status == 404) meteoDirecte.refusee() else meteoDirecte.echec()
+        } catch (e: Exception) {
+            meteoDirecte.echec()
+        }
+        majMeteo()
     }
 
     // ── Les réglages que les écrans lisent ──────────────────────────────────────────────────────────────────────────
@@ -790,6 +869,16 @@ object Autoradio {
             is Suite.NomPortail -> {
                 nomsPortails.update { if (s.nom == null) it - s.numero else it + (s.numero to s.nom) }
                 memoire.ecrit(CLE_NOMS_PORTAILS, PortailVu.ecritNoms(nomsPortails.value))
+            }
+            is Suite.PlacePortail -> {
+                litLieuxPortails()
+                val m = lieuxPortails.value
+                // Non lues, les positions des autres portails seraient effacées par celle-ci.
+                if (m == null) Voiture.signale("Position non enregistrée.") else {
+                    val l = s.lieu?.let { m + (s.numero to it) } ?: (m - s.numero)
+                    lieuxPortails.value = l
+                    runCatching { memoireLieux.ecrit(CLE_LIEUX_PORTAILS, work.igor.voiture.portail.LieuPortail.ecrit(l)) }
+                }
             }
             is Suite.Lanceurs -> RouteAutoradio.lanceurs(s.barre)
             is Suite.Sensibilite -> RouteAutoradio.sensibilite(s.sensibilite)
