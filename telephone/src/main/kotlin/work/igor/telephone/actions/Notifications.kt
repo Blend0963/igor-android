@@ -59,6 +59,8 @@ class IgorNotificationListener : NotificationListenerService() {
         // Le résumé des messages du widget vivant : ses propres règles (ResumePrefs), jamais le texte.
         runCatching { work.igor.telephone.resume.ResumeNotifs.postee(this, sbn) }
         if (!retient()) { forgetAll(); return }
+        // Le montant d'un paiement, seulement quand un plein est attendu (croquis 242, C).
+        runCatching { work.igor.telephone.voiture.PleinStation.notification(applicationContext, sbn) }
         // Un résumé de groupe n'est gardé que seul de son groupe : il faut voir les autres, tout est relu.
         if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) { relit(); return }
         garde(sbn)

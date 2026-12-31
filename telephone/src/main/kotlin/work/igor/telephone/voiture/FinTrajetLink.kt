@@ -24,12 +24,12 @@ import kotlinx.serialization.json.put
 import work.igor.commun.explorer.GarePeage
 import work.igor.commun.explorer.Maisons
 import work.igor.commun.explorer.PointGeo
-import work.igor.commun.explorer.guidage.Geodesie
 import work.igor.commun.explorer.guidage.LectureGuidage
 import work.igor.commun.explorer.guidage.SourceGuidage
 import work.igor.commun.explorer.guidage.SuiviGuidage
 import work.igor.commun.voiture.FinTrajet
 import work.igor.commun.voiture.LienVoiture
+import work.igor.commun.voiture.PleinPropose
 import work.igor.telephone.ConnectionListener
 import work.igor.telephone.ConnectionService
 import work.igor.telephone.House
@@ -106,6 +106,7 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
                 if (dans != avant) fais { it.voiture(dans, maintenant()) }
                 fais { it.tic(maintenant()) }
                 cherche(c)
+                launch(Dispatchers.IO) { runCatching { PleinStation.veille(c) } }
                 delay(10_000)
             }
         }
@@ -207,12 +208,16 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
     private fun cherche(c: Context) {
         val ou = synchronized(this) { fin?.stationACherche() } ?: return
         scope?.launch(Dispatchers.IO) {
-            val r = runCatching {
+            suspend fun lit() = runCatching {
                 val geo = Site.client(c)?.geo() ?: return@runCatching null
                 LectureGuidage.stationsPrix(geo.appel("car_fuel", buildJsonObject { put("latitude", ou.lat); put("longitude", ou.lon); put("radius_km", 1) }))
-            }.getOrNull() ?: return@launch
-            val pres = r.any { Geodesie.distance(it.position, ou) <= STATION_M }
-            synchronized(this@FinTrajetLink) { fin?.station(pres) }
+            }.getOrNull()
+            // Un second essai : le réseau passe souvent mal juste après avoir quitté la voiture.
+            val r = lit() ?: run { delay(20_000); lit() } ?: return@launch
+            val pres = PleinPropose.laPlusProche(r, ou) { it.position }
+            synchronized(this@FinTrajetLink) { fin?.station(pres != null) }
+            // Le plein, proposé (croquis 242).
+            if (pres != null) runCatching { PleinStation.arret(c, pres) }
         }
     }
 
@@ -231,7 +236,6 @@ object FinTrajetLink : ConnectionListener, SuiviGuidage {
     const val TERMINER = "work.igor.telephone.trajet.TERMINER"
     const val REPARS = "work.igor.telephone.trajet.REPARS"
     const val REPRENDRE = "work.igor.telephone.trajet.REPRENDRE"
-    private const val STATION_M = 50.0
     private const val PRECISION_MAX_M = 50f
     private const val MAISON_MS = 30 * 60_000L
 }

@@ -109,7 +109,7 @@ internal object RoutesMapbox {
  * est fraîche, sinon la brute.
  *
  * Le repère n'est plus posé une fois par seconde (il avançait par à-coups et coupait les ronds-points : défaut du
- * 11 décembre 2026) : le [Glisseur] le recalcule à chaque image (une sur deux, environ 30 par seconde), le long de la
+ * 11 décembre 2026) : le [Glisseur] le recalcule 30 fois par seconde au plus ([Cadence][work.igor.explorer.ecrans.etat.Cadence]), le long de la
  * route calée, et il est donné au composant de Mapbox sans animation propre.
  */
 internal class FournisseurPosition(
@@ -133,13 +133,16 @@ internal class FournisseurPosition(
     private val glisseur = Glisseur()
     private val principal = android.os.Handler(Looper.getMainLooper())
     private var images = false
-    private var impaire = false
+    private var dernierPas = 0L
     private var dernierMontre: Glisse? = null
     private val image = object : Choreographer.FrameCallback {
         override fun doFrame(nanos: Long) {
             if (!images) return
-            impaire = !impaire
-            if (impaire) glisseur.position(System.currentTimeMillis())?.let { g ->
+            // 30 par seconde quel que soit l'écran : « une image sur deux » en faisait 60 sur un écran à 120 Hz, et la carte
+            // entière redessinée autant de fois (la batterie, 31 décembre 2026).
+            val pas = work.igor.explorer.ecrans.etat.Cadence.passe(dernierPas, nanos)
+            if (pas) dernierPas = nanos
+            if (pas) glisseur.position(System.currentTimeMillis())?.let { g ->
                 // Immobile (voiture garée) : rien n'est renvoyé, la carte n'est pas redessinée pour rien.
                 val m = dernierMontre
                 if (m == null || Geodesie.distance(m.point, g.point) > 0.03 || kotlin.math.abs((g.cap ?: 0.0) - (m.cap ?: 0.0)) > 0.1 || (g.cap == null) != (m.cap == null)) {

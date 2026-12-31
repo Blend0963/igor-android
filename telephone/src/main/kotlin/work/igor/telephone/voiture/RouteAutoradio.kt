@@ -489,6 +489,13 @@ object RouteAutoradio {
         }
     }
 
+    /** La station à 50 m au plus de [ou], avec le prix de [k] (croquis 242) ; un échec se distingue d'« aucune ». */
+    internal suspend fun stationIci(ou: PointGeo, k: Carburant): Result<work.igor.commun.voiture.StationPlein?> =
+        geo("car_fuel", buildJsonObject { put("latitude", ou.lat); put("longitude", ou.lon); put("radius_km", 1) }).map { r ->
+            work.igor.commun.voiture.PleinPropose.laPlusProche(LectureGuidage.stationsPrix(r).orEmpty(), ou) { it.position }
+                ?.let { s -> work.igor.commun.voiture.StationPlein(s.nom.ifBlank { s.marque }.take(40), s.prix[k.code]) }
+        }
+
     private fun chercheStationsIgor(k: Carburant) {
         val ici = ici() ?: return
         portee.launch {

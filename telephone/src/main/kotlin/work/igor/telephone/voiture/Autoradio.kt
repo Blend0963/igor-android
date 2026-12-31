@@ -28,6 +28,8 @@ import work.igor.commun.DeviceRules
 import work.igor.commun.LinkStatus
 import work.igor.commun.PhoneAction
 import work.igor.commun.Porte
+import work.igor.commun.voiture.ArretStation
+import work.igor.commun.voiture.ClientPompe
 import work.igor.commun.SiteException
 import work.igor.commun.meteo.LieuMeteo
 import work.igor.commun.meteo.ClientMeteo
@@ -132,6 +134,8 @@ object Autoradio {
     private const val CLE_NOMS_PORTAILS = "portails.noms"
     private const val CLE_LIEUX_PORTAILS = "portails.lieux"
     private const val CLE_DERNIER_PRIX = "plein.dernier_prix"
+    private const val CLE_ARRET = "plein.arret"
+    private const val CLE_PLEIN_A_NOTER = "plein.a_noter"
     /** « Lire les messages à leur arrivée » : éteint au départ ("1" : allumé). */
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
     private const val CLE_PILOTER_DEEZER = "deezer.piloter"
@@ -188,6 +192,16 @@ object Autoradio {
         ContinuerAutoradio(app, work.igor.voiture.musique.ClientPartout { client()?.porte() }, portee, { enceinte },
             connecte = { reglages.autoradio && appaire() && enceinte.allumee && Connection.status.value == LinkStatus.Connected },
             visible = { ecran != null && MessagesAutoradio.etape.value == null && RouteAutoradio.route.value.encartReprise == null })
+    }
+    /** Le plein proposé après un arrêt dans une station (croquis 242). */
+    private val pleinArret by lazy {
+        PleinAutoradio(
+            ArretStation({ memoire.lit(CLE_ARRET) }, { memoire.ecrit(CLE_ARRET, it) }), portee,
+            pompe = { porte()?.let { ClientPompe(it).lit() } },
+            stations = { p -> RouteAutoradio.stationIci(p, _reglages.value.carburant) },
+            carburant = { _reglages.value.carburant.nom }, km = { runCatching { kmVivant.vu().km?.toInt() }.getOrNull() }, possible = { reglages.autoradio && appaire() && _carnet.value?.plein == true },
+            note = { g -> geste(g) }, enPoche = { v -> memoire.ecrit(CLE_PLEIN_A_NOTER, v) }, poche = { memoire.lit(CLE_PLEIN_A_NOTER) },
+        )
     }
     /** Le tunnel vers la maison ; quitté, l'enceinte se tait (le site est hors ligne). */
     private val tunnel by lazy { TunnelAutoradio(app, portee, Voiture.journal::note) { portee.launch { ecouteMusique() } } }
@@ -330,6 +344,7 @@ object Autoradio {
         runCatching { carnetGarde.oublie() }
         runCatching { interphone.oublie() }
         runCatching { kmVivant.oublie() }
+        runCatching { pleinArret.oublie() }
         // Un message en train d'être lu s'arrête : il venait du téléphone de l'ancien propriétaire.
         runCatching { MessagesAutoradio.arrete() }
         // L'appel, la musique et les messages du téléphone de l'ancien propriétaire.
@@ -437,6 +452,8 @@ object Autoradio {
         override val partout get() = continuer.partout
         override val arrivee get() = continuer.carte
         override fun reponseArrivee(ici: Boolean) = continuer.reponse(ici)
+        override val pleinPropose get() = pleinArret.carte
+        override fun reponsePlein(r: work.igor.voiture.ecrans.ReponsePlein) = pleinArret.reponse(r)
         override val appels: LigneIgor by lazy { LigneIgor(app, portee) }
     }
 
@@ -511,6 +528,8 @@ object Autoradio {
         portee.launch { while (true) { delay(1_000); majLien() } }
         // Le kilométrage vivant suit la lecture de la voiture (et la file, pour un recalage qui part).
         portee.launch { Voiture.etat.collect { majKm() } }
+        pleinArret.reprend()
+        portee.launch { while (true) { pleinArret.tic(Voiture.etat.value); delay(1_000) } }
         portee.launch { House.me.collect { rafraichit() } }
         Connection.register(object : ConnectionListener {
             override fun onStatus(status: LinkStatus) {

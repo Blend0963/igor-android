@@ -30,6 +30,9 @@ interface Carte {
      */
     fun lumiere(eclairage: Eclairage)
 
+    /** La carte reste allumée longtemps (l'écran déporté) : dessiner moins souvent. Rien par défaut. */
+    fun econome(oui: Boolean) {}
+
     /** Le bloc de ville du croquis 200, si cette carte sait le dessiner ; null : la carte plein écran seule. */
     val bloc: work.igor.explorer.ecrans.bloc.MoteurBloc? get() = null
 

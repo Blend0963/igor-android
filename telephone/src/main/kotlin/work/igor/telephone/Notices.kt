@@ -46,6 +46,10 @@ object Notices {
     /** Ce qui joue sur le téléphone (EnceinteTelephone), et « Voiture à proximité » (SuiteVoiture). */
     const val MUSIQUE_ID = 49
     const val MUSIQUE_VOITURE_ID = 50
+    /** Les trajets en voiture (TrajetsTelephone) : la fin, « Reprendre le trajet ? » ; et le plein à la station (PleinStation). */
+    const val TRAJET_ID = 51
+    const val TRAJET_REPRISE_ID = 52
+    const val PLEIN_ID = 53
     /** « La maison répond de nouveau » (lot 2, point 8) : discrète, effacée d'elle-même. */
     const val MAISON_REVENUE_ID = 44
     /** La maison qui écoute (maison/) : Igor en sourdine, le mode invité, l'alarme de la maison. */

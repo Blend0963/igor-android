@@ -102,6 +102,7 @@ fun HoteAutoradio(
     val message by portes.message.collectAsState()
     val trajets by portes.trajets.collectAsState()
     val arrivee by portes.arrivee.collectAsState()
+    val pleinPropose by portes.pleinPropose.collectAsState()
 
     var maintenant by remember { mutableLongStateOf(horloge()) }
     LaunchedEffect(Unit) {
@@ -154,6 +155,7 @@ fun HoteAutoradio(
     // son propre objet), pas « la première composition » : la page se compose plus tard que cet hôte.
     val auDepart = remember { etat.fenetresOuvertes() }
     val arriveeAuDepart = remember { arrivee != null }
+    val pleinAuDepart = remember { pleinPropose != null }
     val leve: @Composable (Any) -> Modifier = { f -> fenetreQuiSeLeve(posee = reduits || auDepart.any { it === f }) }
     val horsLigne = route.horsLigne != null || lien != EtatLien.EnDirect
     val lanceurs = remember(reglages.lanceurs) { (reglages.lanceurs ?: BarreLanceurs.DEPART).visibles() }
@@ -243,6 +245,16 @@ fun HoteAutoradio(
         val arrivante = arrivee?.takeIf { !recouvert && etat.confirmation == null && etat.refus == null }
         if (arrivante != null) CompositionLocalProvider(LocalFondFlou provides fondFlou) {
             Box(Modifier.fillMaxSize()) { CarteContinuer(arrivante, enGuidage || contexte.enRoulant || etat.portails != null, maintenant, fenetreQuiSeLeve(posee = reduits || arriveeAuDepart), { portes.reponseArrivee(true) }, { portes.reponseArrivee(false) }) }
+        }
+        // Le plein à noter (croquis 242) : après la musique, jamais par-dessus une question, une fenêtre ou la voix.
+        val plein = pleinPropose?.takeIf { barre && arrivante == null && !recouvert && etat.confirmation == null && etat.refus == null && etat.portails == null && etat.fenetresOuvertes().isEmpty() }
+        if (plein != null) {
+            Box(Modifier.fillMaxSize()) {
+                CartePlein(plein, fenetreQuiSeLeve(posee = reduits || pleinAuDepart)) { r ->
+                    // « Montant exact » : le pavé du carnet, déjà rempli.
+                    if (r != ReponsePlein.Exact || etat.ouvrePlein(voiture, plein)) portes.reponsePlein(r)
+                }
+            }
         }
         etat.confirmation?.takeIf { it.geste is GesteAutoradio.OuvrirPortail }?.let { c ->
             Voile("Annuler") { etat.annule() }

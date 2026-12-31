@@ -159,9 +159,10 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         private set
 
     /** Le pavé s'ouvre à l'arrêt seulement, prérempli du dernier prix tapé et du compteur vivant ([km]). */
-    fun ouvrePlein(voiture: EtatVoiture, km: Int?, dernierPrix: Double?) {
+    fun ouvrePlein(voiture: EtatVoiture, km: Int?, dernierPrix: Double?, litres: Double? = null) {
         refus = ReglesPlein.blocage(voiture)
         if (refus == null) saisiePlein = SaisiePlein(
+            litres = litres?.let { ReglesPlein.texteDecimal(it, 2).removeSuffix(",00") }.orEmpty(),
             prix = dernierPrix?.takeIf { it in 0.0..4.0 }?.let { ReglesPlein.texteDecimal(it, 3) }.orEmpty(),
             km = km?.takeIf { it in 0..ReglesPlein.KM_MAX }?.toString().orEmpty(),
         )
@@ -182,6 +183,14 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     fun prixStation(prix: Double) {
         val s = saisiePlein ?: return
         if (!s.prixTouche && prix in 0.0..4.0) saisiePlein = s.copy(prix = ReglesPlein.texteDecimal(prix, 3))
+    }
+
+    /** « Montant exact » de la carte du plein : le pavé du carnet, déjà rempli. Faux : la voiture roule. */
+    fun ouvrePlein(voiture: EtatVoiture, p: PleinVoiture): Boolean {
+        ReglesPlein.blocage(voiture)?.let { refus = it; return false }
+        va(Onglet.Carnet)
+        ouvrePlein(voiture, p.km, p.prix, p.litres)
+        return true
     }
 
     fun fermePlein() { saisiePlein = null }

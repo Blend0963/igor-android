@@ -45,17 +45,14 @@ import work.igor.telephone.Store
 object TrajetsTelephone {
     private const val PREFS = "igor-trajets-telephone"
     private const val CLE = "file"
-    private const val CANAL = "trajets"
-    private const val NOTIF_ID = 47
-    /** « Reprendre le trajet ? » (scénario 11), à part : la fin du trajet d'avant reste lisible. */
-    private const val NOTIF_REPRISE = 48
+    internal const val CANAL = "trajets"
     /** La proposition de reprise s'efface seule au bout de 10 min. */
     private const val REPRISE_MS = 10 * 60_000L
     private const val CARTE_MS = 12_000L
     private const val NOMS_MS = 6_000L
     /** Monte à chaque envoi reçu par le site : le carnet ouvert se relit (et montre la fiche d'un trajet tout juste fini). */
     val envoyes = kotlinx.coroutines.flow.MutableStateFlow(0)
-    /** L'écran demandé par la notification : « plein », « liste » ou « fin » (« Fin de trajet », croquis 154). */
+    /** L'écran demandé par la notification : « plein », « ticket », « liste » ou « fin » (« Fin de trajet », croquis 154). */
     const val EXTRA = "igor.trajets"
 
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -87,7 +84,7 @@ object TrajetsTelephone {
         when (s) {
             is FinTrajet.Suite.Enregistre -> enregistre(ctx, s.part, s.remplace, n)
             is FinTrajet.Suite.Demande -> portee.launch { notifie(ctx, nomme(ctx, s.apercu), question = true, n = n) }
-            FinTrajet.Suite.Retire -> runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
+            FinTrajet.Suite.Retire -> runCatching { NotificationManagerCompat.from(ctx).cancel(Notices.TRAJET_ID) }
             FinTrajet.Suite.ProposeReprise -> proposeReprise(ctx)
         }
     }
@@ -98,12 +95,12 @@ object TrajetsTelephone {
             val part = nomme(ctx, part)
             val gardee = verrou.withLock { file(ctx).ajoute(part, remplace) }
             if (gardee) notifie(ctx, part, question = false, n = n)
-            else runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
+            else runCatching { NotificationManagerCompat.from(ctx).cancel(Notices.TRAJET_ID) }
             envoie(ctx)
         }
     }
 
-    fun retireReprise(ctx: Context) { runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_REPRISE) } }
+    fun retireReprise(ctx: Context) { runCatching { NotificationManagerCompat.from(ctx).cancel(Notices.TRAJET_REPRISE_ID) } }
 
     /** Envoie ce qui attend (au démarrage, à chaque fin de trajet). */
     fun envoie(ctx: Context) {
@@ -119,11 +116,11 @@ object TrajetsTelephone {
     /** L'appareil est oublié : la file (avec ses tracés) est effacée, la notification retirée. */
     fun oublie(ctx: Context) {
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() }
-        runCatching { NotificationManagerCompat.from(ctx).cancel(NOTIF_ID) }
+        runCatching { NotificationManagerCompat.from(ctx).cancel(Notices.TRAJET_ID) }
         retireReprise(ctx)
     }
 
-    private fun canal(ctx: Context): NotificationManager {
+    internal fun canal(ctx: Context): NotificationManager {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CANAL, "Trajets", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "La fin d'un trajet en voiture : distance, durée, péages ; « Trajet terminé ? »."
@@ -208,7 +205,7 @@ object TrajetsTelephone {
         } else {
             b.setAutoCancel(true)
         }
-        try { NotificationManagerCompat.from(ctx).notify(NOTIF_ID, b.build()) } catch (_: SecurityException) {}
+        try { NotificationManagerCompat.from(ctx).notify(Notices.TRAJET_ID, b.build()) } catch (_: SecurityException) {}
     }
 
     /** « Reprendre le trajet ? » : remonté en voiture juste après « Terminer » (scénario 11). */
@@ -223,6 +220,6 @@ object TrajetsTelephone {
             .setTimeoutAfter(REPRISE_MS)
             .setAutoCancel(true)
             .build()
-        try { NotificationManagerCompat.from(ctx).notify(NOTIF_REPRISE, n) } catch (_: SecurityException) {}
+        try { NotificationManagerCompat.from(ctx).notify(Notices.TRAJET_REPRISE_ID, n) } catch (_: SecurityException) {}
     }
 }

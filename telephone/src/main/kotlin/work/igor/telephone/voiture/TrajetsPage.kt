@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,13 +93,15 @@ internal fun argent(t: TrajetVu): String? = listOfNotNull(
 internal fun decimal(s: String): Double? = s.trim().replace(',', '.').replace(" ", "").toDoubleOrNull()?.takeIf { it.isFinite() }
 
 @Composable
-fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null) {
+fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null, ticket: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var trajets by remember { mutableStateOf<List<TrajetVu>?>(null) }
     var suite by remember { mutableStateOf<Long?>(null) }
     var erreur by remember { mutableStateOf<String?>(null) }
     var fiche by remember { mutableStateOf<TrajetVu?>(null) }
+    val attendu by PleinStation.attendu.collectAsState()
+    LaunchedEffect(Unit) { PleinStation.lit(ctx.applicationContext) }
     var plein by remember { mutableStateOf(pleinDemande) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -129,6 +132,8 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null)
             }
             message?.let { Text(it, style = txt.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             when {
+                // La voiture était à une station : le montant suffit. Sinon, la saisie complète.
+                plein && attendu != null -> FichePlein(attendu!!, ticket) { m -> plein = false; message = m }
                 plein -> SaisiePlein(onFini = { m -> plein = false; message = m })
                 fiche != null -> FicheTrajet(fiche!!, onEfface = { id ->
                     scope.launch {

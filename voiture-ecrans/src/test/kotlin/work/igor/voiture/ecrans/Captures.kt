@@ -56,7 +56,7 @@ class Releve(val cibles: List<String>, val tropPetites: List<String>, val textes
 abstract class CapturesAutoradio(config: DeviceConfig) {
     @get:Rule val paparazzi = Paparazzi(deviceConfig = config)
 
-    protected fun capture(portes: FaussesPortes, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false, lueursFigees: Boolean = true, palier: work.igor.commun.theme.PalierVerre? = null): Releve {
+    protected fun capture(portes: PortesAutoradio, etat: EtatEcrans = EtatEcrans(), courbes: Boolean = false, lueursFigees: Boolean = true, palier: work.igor.commun.theme.PalierVerre? = null): Releve {
         if (courbes) remplit(etat, portes.voiture.value)
         var releve = Releve(emptyList(), emptyList(), emptyList())
         paparazzi.snapshot {
@@ -133,6 +133,20 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun messagesDictee() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Dictee(qui))) }
     @Test fun messagesEnvoyer() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Question(qui, work.igor.voiture.ecrans.messages.QuestionMessage.Envoyer))) }
     @Test fun messagesEnvoye() { capture(messages(work.igor.voiture.ecrans.messages.EtapeMessage.Fin(qui, "Réponse envoyée.", true))) }
+
+    // ── Le plein proposé après une station (croquis 242) ──
+    private fun plein(p: PleinVoiture): Releve {
+        val base = FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE)
+        return capture(object : PortesAutoradio by base { override val pleinPropose = kotlinx.coroutines.flow.MutableStateFlow<PleinVoiture?>(p) })
+    }
+    private val tilleuls = PleinVoiture("station des Tilleuls", "Gazole", 1.689, 84_512, 46.0)
+    @Test fun pleinPropose() {
+        val r = plein(tilleuls)
+        assertTrue("${r.textes}", "46 L" in r.textes && "77,69 € · estimé" in r.textes && "Plein à la station des Tilleuls ?" in r.textes)
+        assertTrue("${r.cibles}", r.cibles.containsAll(listOf("Ignorer", "Montant exact", "Noter", "Un litre de moins", "Un litre de plus")))
+    }
+    @Test fun pleinMontantPaye() { assertTrue("77,70 € payés" in plein(tilleuls.copy(station = "TotalEnergies Access Porte Nord", montant = 77.7)).textes) }
+    @Test fun pleinNote() { val r = plein(tilleuls.copy(montant = 77.7, note = true)); assertTrue("Annuler" in r.cibles && "Noter" !in r.cibles) }
 
     /** Deux portails et les deux pages d'origine : un seul bouton « Portails », cinq boutons de la même taille. */
     @Test fun routeDeuxPortails() { deuxPortails(work.igor.voiture.portail.EtatPortail.Pret) }
