@@ -166,10 +166,10 @@ class VueMilieuTest {
         val n = VueMilieu(); t = tire(n, t0, 60.0); var changements = 0; var avant = n.vue(entree(t)).milieu::class
         val fin = t + 18_000
         while (t < fin) { t += 500; n.mesure(MesuresMoteur(96.0, regime = if ((t / 1000) % 4 < 2) 3600.0 else 1900.0, charge = if ((t / 1000) % 4 < 2) 95.0 else 15.0, turboBar = 0.4), t); val c = n.vue(entree(t)).milieu::class; if (c != avant) changements++; avant = c }
-        assertEquals(0, changements)
+        assertTrue("ouverte une fois, fermée une fois : $changements", changements <= 1)
     }
 
-    @Test fun `a real pull opens the engine view, held twenty seconds, never while guided`() {
+    @Test fun `a real pull opens the engine view, held while it lasts, then closed`() {
         val m = VueMilieu()
         var t = tire(m, t0, 60.0)
         val v = m.vue(entree(t))
@@ -177,16 +177,16 @@ class VueMilieuTest {
         val vue = (v.milieu as Milieu.Moteur).vue
         assertEquals("accélération · dépassement", vue.titre); assertEquals(3800, vue.regime); assertEquals(ZoneRegime.Ambre, vue.zone)
         assertEquals(listOf("turbo", "charge", "accélération"), vue.barres.map { it.nom }); assertEquals("1,2 bar", vue.barres[0].valeur); assertEquals("95 %", vue.barres[1].valeur)
-        // Le calme revenu : tenue 20 s au moins, fermée après 8 s de calme.
+        // Le calme revenu : tenue 8 s au moins, fermée après 4 s de calme.
         val debut = t
-        while (t < debut + 19_000) { t += 500; m.mesure(MesuresMoteur(96.0, regime = 2000.0, charge = 20.0, turboBar = 0.1), t); m.vue(entree(t)) }
+        while (t < debut + 7_000) { t += 500; m.mesure(MesuresMoteur(96.0, regime = 2000.0, charge = 20.0, turboBar = 0.1), t); m.vue(entree(t)) }
         assertTrue(m.vue(entree(t)).milieu is Milieu.Moteur)
-        while (t < debut + 40_000) { t += 500; m.mesure(MesuresMoteur(96.0, regime = 2000.0, charge = 20.0, turboBar = 0.1), t); m.vue(entree(t)) }
+        while (t < debut + 16_000) { t += 500; m.mesure(MesuresMoteur(96.0, regime = 2000.0, charge = 20.0, turboBar = 0.1), t); m.vue(entree(t)) }
         assertEquals(Milieu.TrajetEnCours, m.vue(entree(t)).milieu)
 
-        val guide = VueMilieu()
-        val tg = tire(guide, t0, 60.0)
-        assertEquals(Milieu.TrajetEnCours, guide.vue(entree(tg, Trames.guidee(1))).milieu)
+        // Fermée, puis une nouvelle accélération : elle revient, sans attendre.
+        t = tire(m, t + 5_000, 60.0)
+        assertTrue(m.vue(entree(t)).milieu is Milieu.Moteur)
     }
 
     @Test fun `why it pulls, a brisk start does not open it`() {
@@ -274,6 +274,38 @@ class VueMilieuTest {
         t += 650; m.mesure(MesuresMoteur(61.0, regime = 2300.0, charge = 98.0), t)
         t += 650; m.mesure(MesuresMoteur(61.5, regime = 2300.0, charge = 45.0), t)
         assertFalse(m.vue(entree(t)).milieu is Milieu.Moteur)
+    }
+
+    // ── Retour du 1er janvier 2027 : « elle s'ouvre toute seule, et jamais quand j'accélère fort en roulant » ──────
+
+    @Test fun `climbing at a steady speed, engine fully loaded, never opens it`() {
+        for (v in listOf(50.0, 90.0, 130.0)) {
+            assertNull("côte à $v", conduit(VueMilieu(), v, listOf(Triple(30.0, 0.0, 98.0)), turbo = true))
+            assertNull("reprise molle à $v", conduit(VueMilieu(), v, listOf(Triple(20.0, 0.25, 96.0)), turbo = true))
+        }
+        // La vitesse lue au km/h près qui hésite entre deux valeurs.
+        val m = VueMilieu(); var t = t0
+        repeat(60) { i -> t += 650; m.mesure(MesuresMoteur(if (i % 3 == 0) 111.0 else 110.0, regime = 2300.0, charge = 97.0, turboBar = 1.1), t); assertFalse(m.vue(entree(t)).milieu is Milieu.Moteur) }
+    }
+
+    @Test fun `already rolling, a hard pull opens it within three seconds at any speed`() {
+        // Ce qu'un diesel de cette taille donne vraiment, pied au fond, à chaque allure.
+        for ((v, acc) in listOf(40.0 to 2.0, 70.0 to 1.5, 90.0 to 1.1, 110.0 to 0.9, 125.0 to 0.8)) for (charge in listOf(98.0, 82.0)) {
+            val m = VueMilieu()
+            val ms = conduit(m, v, listOf(Triple(4.0, 0.0, 35.0), Triple(4.0, acc, charge)))
+            assertNotNull("$v km/h, charge $charge", ms); assertTrue("$v km/h, charge $charge : ${ms!! - 4_000} ms", ms - 4_000 <= 3_300)
+        }
+    }
+
+    @Test fun `a gentle pull at speed does not open it`() {
+        for (v in listOf(50.0, 90.0, 110.0)) assertNull("$v", conduit(VueMilieu(), v, listOf(Triple(4.0, 0.0, 35.0), Triple(10.0, 0.45, 65.0))))
+    }
+
+    @Test fun `while guided too, but never when a turn is near`() {
+        val m = VueMilieu(); val t = tire(m, t0, 60.0)
+        val loin = Trames.guidee(1).let { it.copy(virage = it.virage!!.copy(m = 3_000), jonction = null, radar = null, devant = emptyList()) }
+        assertTrue(m.vue(entree(t, loin)).milieu is Milieu.Moteur)
+        assertFalse(m.vue(entree(t, loin.copy(seq = 2, virage = loin.virage!!.copy(m = 500)))).milieu is Milieu.Moteur)
     }
 
     @Test fun `a hard launch from a standstill opens it`() {
