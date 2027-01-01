@@ -94,6 +94,7 @@ private fun Pages(v: Vue, page: PageReglages, chercheur: work.igor.voiture.ecran
                 PageReglages.Voix -> PageVoix(v)
                 PageReglages.IgorRoute -> PageIgor(v)
                 PageReglages.EssaiMicro -> PageEssaiMicro(v.reglages.essaiMicro) { v.geste(GesteAutoradio.EssayerMicro) }
+                PageReglages.EssaiCan -> work.igor.voiture.ecrans.can.PageEssaiCan(v.reglages.essaiCan, { v.geste(GesteAutoradio.EssayerCan(true)) }) { v.geste(GesteAutoradio.EssayerCan(false)) }
                 PageReglages.Micro -> PageMicro(v.reglages.micro, { v.geste(GesteAutoradio.ReglerMicro(it)) })
                 PageReglages.Lanceurs -> PageLanceurs(v)
                 PageReglages.Portails -> work.igor.voiture.ecrans.portails.ReglagePortails(v.reglages.portails, v.voiture.position, v.maintenant, chercheur = chercheur, onGeste = v.geste)
@@ -283,6 +284,8 @@ private fun Obd(v: Vue) {
         Ligne("Batterie (adaptateur)", Regles.tension(e)?.let { "${Textes.nombre(it, 1)} V" } ?: Textes.VIDE, hauteur = 46.dp)
         Filet()
         Ligne("État", listOfNotNull(Regles.phraseLiaison(e.liaison), e.message?.takeIf { it.isNotBlank() }).joinToString(" · "), hauteur = 46.dp)
+        Filet()
+        Ligne("Tester le boîtier CAN", "›", detail = "l'ordinateur de bord, lu par Igor", onClick = { v.etat.ouvre(PageReglages.EssaiCan) })
     }
     Boutons {
         if (e.liaison == EtatLiaison.Arret) Bouton("Démarrer la lecture", Icone.Demarrage, Couleurs.ambre) { v.geste(GesteAutoradio.DemarrerLecture) }

@@ -90,6 +90,8 @@ data class ReglagesAutoradio(
     val essaiLiaison: String? = null,
     /** Le dernier « Tester le micro » (Réglages → Igor) ; null : pas d'essai depuis le démarrage. */
     val essaiMicro: work.igor.voiture.ecrans.parler.EssaiMicroVu? = null,
+    /** Le dernier « Tester le boîtier CAN » (Réglages → Voiture · OBD) ; null : pas de test depuis le démarrage. */
+    val essaiCan: work.igor.voiture.can.EssaiCanVu? = null,
     /** Le numéro ELM327 du protocole forcé ; null : automatique. */
     val protocole: Int? = null,
     /** Les mesures trouvées par le scan, et leur cadence. */
@@ -202,6 +204,8 @@ sealed interface GesteAutoradio {
     data object EssayerLiaison : GesteAutoradio
     /** Essayer chaque source du micro (Réglages → Igor → Tester le micro) : le tableau revient dans [ReglagesAutoradio.essaiMicro]. */
     data object EssayerMicro : GesteAutoradio
+    /** « Tester le boîtier CAN », et l'arrêter : le résultat revient dans [ReglagesAutoradio.essaiCan]. */
+    data class EssayerCan(val marche: Boolean) : GesteAutoradio
     /** Vider la file vers Igor sans attendre. */
     data object EnvoyerMaintenant : GesteAutoradio
     data class ChoisirAdaptateur(val id: String) : GesteAutoradio

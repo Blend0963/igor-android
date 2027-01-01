@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_vivant">Igor : ce qui se passe, la météo d\'ici et ce qui compte</string>
+    <string name="essai_can">Igor · test du boîtier CAN</string>
+    <string name="essai_can_description">Le temps du test, 3 minutes au plus : lire le texte affiché par les autres applications et noter les touches du volant, pour savoir si Igor peut lire l\'ordinateur de bord. Aucune donnée envoyée ni enregistrée. Igor retire ensuite cette autorisation.</string>
     <string name="widget_retire">Widget retiré : posez le widget Igor</string>
     <string name="widget_agenda">L\'agenda : le prochain rendez-vous, la journée, la semaine, les jours à venir ou le mois</string>
     <string name="widget_musique">Musique</string>

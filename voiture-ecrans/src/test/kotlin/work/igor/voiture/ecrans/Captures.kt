@@ -520,6 +520,16 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     }
     /** Réglages → Igor → « Micro de Parler à Igor » : la source (VC choisi) et la méthode. */
     @Test fun micro() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Micro)) }
+    /** Le test du boîtier CAN : avant, pendant, et un résultat inventé. */
+    @Test fun essaiCanAvant() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.EssaiCan)) }
+    @Test fun essaiCan() {
+        val r = work.igor.voiture.can.ReleveCan("Android SDK 29 · UNISOC", emptySet())
+        r.voit("exemple.lanceur", "Accueil", listOf("Musique"))
+        val t = listOf("Trip1", "Instant fuel", "6,4 L/100KM", "Mileage", "512 KM", "Trip2", "Average fuel", "7,1 L/100KM", "Average speed", "48 KM/H", "Total distance", "1204 KM", "Clear")
+        r.voit("exemple.ordinateur", "exemple.ordinateur.TripActivity", t); r.voit("exemple.ordinateur", "", t.map { it.replace("6,4", "6,1") })
+        r.touche("F7")
+        capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(essaiCan = r.vu(work.igor.voiture.can.EtapeCan.Fini, listOf("service CanService", "message TripReceiver")))), page(PageReglages.EssaiCan))
+    }
     @Test fun essaiMicroAvant() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.EssaiMicro)) }
     @Test fun lanceurs() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Lanceurs)) }
     @Test fun chercher() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination) }) }

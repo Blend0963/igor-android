@@ -73,6 +73,10 @@ class AiguillageTest {
         assertEquals(Suite.EssaiMicro, Aiguillage.suit(GesteAutoradio.EssayerMicro, c.copy(appaire = false)))
     }
 
+    @Test fun `le test du boitier CAN se lance et s'arrete, appaire ou non`() {
+        for (m in listOf(true, false)) assertEquals(Suite.EssaiCan(m), Aiguillage.suit(GesteAutoradio.EssayerCan(m), c.copy(appaire = false)))
+    }
+
     @Test fun `the protocol - automatic, a known number, never an unknown one`() {
         assertEquals(Suite.Protocole(null), Aiguillage.suit(GesteAutoradio.ChoisirProtocole(null), c))
         assertEquals(Suite.Protocole("ISO_14230_KWP_FAST"), Aiguillage.suit(GesteAutoradio.ChoisirProtocole(5), c))
