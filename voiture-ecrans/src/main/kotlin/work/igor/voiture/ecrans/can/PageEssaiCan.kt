@@ -46,7 +46,7 @@ fun PageEssaiCan(essai: EssaiCanVu?, onLance: () -> Unit, onArrete: () -> Unit) 
 private fun Etapes(etape: EtapeCan?) = Groupe(Modifier.padding(bottom = 10.dp)) {
     val ici = when (etape) { EtapeCan.Autorisation -> 0; EtapeCan.Ecoute -> 1; else -> -1 }
     listOf(
-        "Autoriser « Igor · test du boîtier CAN » dans la page Accessibilité d'Android (ouverte par Igor, 12 s au plus)",
+        "Autoriser « Igor · test du boîtier CAN » en haut de la page Accessibilité d'Android, ouverte par Igor",
         "Ouvrir les consommations avec le bouton du volant, pendant 5 s",
         "Revenir dans Igor : résultat ici, autorisation retirée",
     ).forEachIndexed { i, t ->

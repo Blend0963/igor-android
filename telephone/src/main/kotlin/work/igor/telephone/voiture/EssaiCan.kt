@@ -1,7 +1,6 @@
 package work.igor.telephone.voiture
 
 import android.accessibilityservice.AccessibilityService
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -23,61 +22,33 @@ import work.igor.voiture.can.ReleveCan
 import work.igor.voiture.ecrans.parler.EssaiMicro
 
 /**
- * « Tester le boîtier CAN ». Le service d'accessibilité est éteint dans le manifeste : il n'apparaît dans Android que
- * le temps du test, puis se retire lui-même. Tout se passe sur le fil principal.
+ * « Tester le boîtier CAN ». Le service d'accessibilité est déclaré en permanence : Android 10 ne relit sa liste que
+ * lorsqu'une application est installée, mise à jour ou supprimée, jamais quand un service s'allume. Son autorisation ne
+ * vaut que le temps d'un test : le service se retire lui-même à la fin, ou aussitôt si aucun test ne l'attend.
+ * Tout se passe sur le fil principal.
  */
 internal object EssaiCan {
     val vu = MutableStateFlow<EssaiCanVu?>(null)
-    internal var service: EssaiCanService? = null
-    private val fil = Handler(Looper.getMainLooper())
-    private const val ATTENTE_MS = 12_000L
+    internal var service: LectureCanService? = null
 
     fun appareil() = EssaiMicro.appareil(Build.VERSION.SDK_INT, Build.MANUFACTURER.orEmpty(), Build.MODEL.orEmpty())
 
-    private fun permet(ctx: Context, oui: Boolean) = runCatching {
-        ctx.packageManager.setComponentEnabledSetting(
-            ComponentName(ctx, EssaiCanService::class.java),
-            if (oui) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP,
-        )
-    }
-
-    /**
-     * Android n'ajoute le service à sa page que 1 à 10 s après l'avoir allumé, et la page ouverte ne se relit pas : on
-     * attend qu'il y soit. Touché de nouveau pendant l'attente de l'autorisation : la page s'ouvre encore.
-     */
-    fun lance(ctx: Context, absente: () -> Unit) {
+    /** Ouvre la page Accessibilité d'Android ; touché de nouveau pendant l'attente de l'autorisation, l'ouvre encore. */
+    fun lance(ctx: Context, signale: (String) -> Unit) {
         service?.let { it.commence(); return }
-        permet(ctx, true)
+        val connu = runCatching {
+            ctx.getSystemService(AccessibilityManager::class.java).installedAccessibilityServiceList.any { it.resolveInfo.serviceInfo.name == LectureCanService::class.java.name }
+        }.getOrDefault(true)
+        if (!connu) { vu.value = null; signale("Test inconnu d'Android : redémarrer l'autoradio, puis relancer."); return }
         vu.value = EssaiCanVu(EtapeCan.Autorisation, appareil())
-        fil.removeCallbacksAndMessages(null)
-        ouvreQuandPret(ctx, SystemClock.uptimeMillis() + ATTENTE_MS, absente)
-    }
-
-    private fun ouvreQuandPret(ctx: Context, limite: Long, absente: () -> Unit) {
-        val la = runCatching {
-            ctx.getSystemService(AccessibilityManager::class.java).installedAccessibilityServiceList.any { it.resolveInfo.serviceInfo.name == EssaiCanService::class.java.name }
-        }.getOrDefault(false)
-        if (!la && SystemClock.uptimeMillis() < limite) { fil.postDelayed({ ouvreQuandPret(ctx, limite, absente) }, 300); return }
         runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { vu.value = null; permet(ctx, false); absente() }
+            .onFailure { vu.value = null; signale("Page Accessibilité absente de cet autoradio.") }
     }
 
-    /** Au démarrage d'Igor : un test interrompu (contact coupé, Igor arrêté) ne laisse ni service ni autorisation. */
-    fun nettoie(ctx: Context) {
-        if (service != null || vu.value != null) return
-        val etat = runCatching { ctx.packageManager.getComponentEnabledSetting(ComponentName(ctx, EssaiCanService::class.java)) }.getOrNull()
-        if (etat == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) permet(ctx, false)
-    }
-
-    fun arrete(ctx: Context) {
-        fil.removeCallbacksAndMessages(null)
-        service?.finit() ?: run { vu.value = null; permet(ctx, false) }
-    }
-
-    internal fun retire(ctx: Context) { permet(ctx, false) }
+    fun arrete() { service?.finit() ?: run { vu.value = null } }
 }
 
-class EssaiCanService : AccessibilityService() {
+class LectureCanService : AccessibilityService() {
     private val fil = Handler(Looper.getMainLooper())
     private val fin = Runnable { finit() }
     private val lecture = Runnable { lit() }
@@ -93,7 +64,7 @@ class EssaiCanService : AccessibilityService() {
 
     override fun onServiceConnected() {
         // Relié sans qu'un test l'ait demandé (autoradio redémarré pendant un test) : il se retire sans rien lire.
-        if (EssaiCan.vu.value?.etape != EtapeCan.Autorisation) { runCatching { disableSelf() }; EssaiCan.retire(this); return }
+        if (EssaiCan.vu.value?.etape != EtapeCan.Autorisation) { runCatching { disableSelf() }; return }
         EssaiCan.service = this
         commence()
         // Igor revient devant, s'il le peut : la suite s'y lit.
@@ -184,7 +155,6 @@ class EssaiCanService : AccessibilityService() {
         montre(EtapeCan.Fini)
         releve = null; enLecture = false; EssaiCan.service = null
         runCatching { disableSelf() }
-        EssaiCan.retire(this)
     }
 
     override fun onDestroy() {
