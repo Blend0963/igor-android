@@ -21,7 +21,7 @@ import work.igor.commun.home
 /** Ce qu'une page montre ; [titre] : son nom sur le croquis (null : le nom que lui donne la maison). */
 enum class RolePage(val titre: String?) {
     ACCUEIL("Accueil"), MAISON("Maison"), SON("Son"), SANTE("Santé"), SPORT("Sport"), AGENDA("Agenda"), NOTES("Notes"), BOURSE("Bourse"),
-    BANQUE("Banque"), ACTUALITES("Actualités"), SECURITE("Sécurité"), NOTIFICATIONS("Notifications"), MACHINES("Machines"),
+    BANQUE("Banque"), ACTUALITES("Actualités"), VOITURE("Voiture"), SECURITE("Sécurité"), NOTIFICATIONS("Notifications"), MACHINES("Machines"),
     MUSIQUE("Musique"), AUTRE(null);
 }
 
@@ -29,7 +29,7 @@ object OngletsTelephone {
     /** L'ordre du croquis ; ce qui n'y est pas suit, dans l'ordre de la maison. */
     val ORDRE = listOf(
         RolePage.ACCUEIL, RolePage.MAISON, RolePage.SON, RolePage.SANTE, RolePage.AGENDA, RolePage.NOTES, RolePage.BOURSE, RolePage.BANQUE,
-        RolePage.ACTUALITES, RolePage.SECURITE, RolePage.NOTIFICATIONS, RolePage.MACHINES, RolePage.SPORT, RolePage.AUTRE,
+        RolePage.ACTUALITES, RolePage.VOITURE, RolePage.SECURITE, RolePage.NOTIFICATIONS, RolePage.MACHINES, RolePage.SPORT, RolePage.AUTRE,
     )
 
     /** Hors de la rangée : on y va par « Tout », par une tuile ou par une carte. */

@@ -121,6 +121,7 @@ fun BoursePage(onRetour: () -> Unit) {
     var edition by remember { mutableStateOf<Edition?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     // Le portefeuille (croquis 145 E) : null tant qu'il n'est pas lu, ou pour un téléphone qui n'est pas au propriétaire.
+    var portefeuilleLu by remember { mutableStateOf(false) }
     var portefeuille by remember { mutableStateOf<work.igor.commun.bourse.Portefeuille?>(null) }
     var masque by remember { mutableStateOf(work.igor.telephone.widgets.DonneesBourse.masque(ctx)) }
     var saisies by remember { mutableStateOf<Map<String, SaisieLigne>?>(null) }
@@ -137,6 +138,7 @@ fun BoursePage(onRetour: () -> Unit) {
         }, { if (etat !is Etat.Pret) etat = Etat.Erreur(it.enMots()) else dit(it.enMots()) })
         // Un refus (pas le propriétaire) ou une panne : la carte n'apparaît pas, sans message.
         portefeuille = appelCoeur(ctx) { c -> ClientBourse(c.porte()).portefeuille() }.getOrNull()
+        portefeuilleLu = true
     }
 
     fun redessineWidget() {
@@ -157,12 +159,14 @@ fun BoursePage(onRetour: () -> Unit) {
     // Le téléphone (croquis 205) : le portefeuille d'abord, et sa courbe (vos parts, aux cours de chaque instant).
     val socle = work.igor.telephone.page205.dansLeSocle
     var enTout by remember { mutableStateOf(true) }
-    var voirActus by remember { mutableStateOf(false) }
+    val suivi = (etat as? Etat.Pret)?.l?.valeurs?.firstOrNull { it.nom == choisi }
+    var actusDites by remember { mutableStateOf(work.igor.telephone.page205.ActusDeBourse()) }
+    var titre by remember { mutableStateOf<ActuBourse?>(null) }
     var courbeTout by remember { mutableStateOf<Pair<String, List<work.igor.commun.bourse.PointBourse>>?>(null) }
     var courbeToutErreur by remember { mutableStateOf<String?>(null) }
     val surTout = socle && enTout && portefeuille?.total != null
     if (socle) {
-        LaunchedEffect(Unit) { periode = "mois" }
+        LisActusDeBourse(suivi.takeIf { portefeuilleLu && !surTout }, periode, actus) { actusDites = it }
         LaunchedEffect(surTout, periode, portefeuille) {
             val p = portefeuille
             if (!surTout || p == null) return@LaunchedEffect
@@ -173,7 +177,7 @@ fun BoursePage(onRetour: () -> Unit) {
             courbeTout = pts?.let { periode to it }
             if (pts == null) courbeToutErreur = "Touchez une valeur pour voir sa courbe."
         }
-        BackHandler(enabled = voirActus || (!enTout && portefeuille?.total != null && edition == null && saisies == null)) { if (voirActus) voirActus = false else enTout = true }
+        BackHandler(enabled = titre != null || (!enTout && portefeuille?.total != null && edition == null && saisies == null)) { if (titre != null) titre = null else enTout = true }
     }
     // Dans un onglet du tableau, le retour ferme seulement « Mes valeurs » (sinon il revient à l'accueil).
     BackHandler(enabled = edition != null || saisies != null || !work.igor.telephone.coeur.LocalPageTableau.current) {
@@ -189,19 +193,16 @@ fun BoursePage(onRetour: () -> Unit) {
             val valeur = if (surTout) null else choisi
             val points = if (surTout) courbeTout?.takeIf { it.first == periode }?.second else serie?.takeIf { it.nom == choisi && it.periode == periode }?.points
             work.igor.telephone.page205.PageBourse(
-                work.igor.telephone.page205.EtatPageBourse(l, (etat as? Etat.Erreur)?.raison, portefeuille, valeur, periode, points.orEmpty(), if (surTout) courbeToutErreur else serieErreur, bougies, masque, actus.size, message),
+                work.igor.telephone.page205.EtatPageBourse(l, (etat as? Etat.Erreur)?.raison, portefeuille, valeur, periode, points.orEmpty(), if (surTout) courbeToutErreur else serieErreur, bougies, masque, actusDites, message),
                 work.igor.telephone.page205.GestesBourse(
                     onValeur = { if (it == null) enTout = portefeuille?.total != null else { choisi = it; enTout = false } },
                     onPeriode = { periode = it }, onBougies = { bougies = it },
                     onMasque = { masque = it; work.igor.telephone.widgets.DonneesBourse.masque(ctx, it); redessineWidget() },
                     onSuivre = { edition = Edition(l?.favoris.orEmpty()) }, onParts = { saisieErreur = null; saisies = SaisiePortefeuille.depuis(portefeuille) },
-                    onActus = { voirActus = true }, onReessayer = { scope.launch { etat = Etat.Chargement; relis() } },
+                    onTitre = { titre = it }, onReessayer = { scope.launch { etat = Etat.Chargement; relis() } },
                 ),
             )
-            if (voirActus) Feuille({ voirActus = false }) {
-                TitreFeuille("Actualités", choisi)
-                actus.forEach { a -> LigneActu(a) }
-            }
+            titre?.let { a -> work.igor.telephone.page205.ParDessus(plein = true) { Box(Modifier.fillMaxSize().margeHaut().margeBas()) { ArticlePage(a, l?.valeurs.orEmpty()) } } }
         } else Column(Modifier.fillMaxSize()) {
             EnteteCoeur("Bourse", onRetour) {
                 Text("Mes valeurs", style = txt.copy(fontSize = 14.sp, color = IgorColors.texte), maxLines = 1,

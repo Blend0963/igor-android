@@ -14,6 +14,7 @@ import work.igor.telephone.BoardView
 import work.igor.telephone.ExtraPage
 import work.igor.telephone.LocalIcons
 import work.igor.telephone.ONGLET_ACTUALITES
+import work.igor.telephone.ONGLET_VOITURE
 import work.igor.telephone.ONGLET_AGENDA
 import work.igor.telephone.ONGLET_BOURSE
 import work.igor.telephone.ONGLET_MAISON
@@ -60,6 +61,7 @@ internal fun traitDe(r: RolePage): Trait205 = when (r) {
     RolePage.BOURSE -> Traits205.courbe
     RolePage.BANQUE -> Traits205.depenses
     RolePage.ACTUALITES -> Traits205.journal
+    RolePage.VOITURE -> Traits205.voiture
     RolePage.SECURITE -> Traits205.bouclier
     RolePage.NOTIFICATIONS -> Traits205.cloche
     RolePage.MACHINES -> Traits205.serveur
@@ -72,7 +74,7 @@ internal fun lueurDe(r: RolePage) = when (r) {
     RolePage.SANTE, RolePage.SPORT -> androidx.compose.ui.graphics.Color(150, 58, 84)
     RolePage.AGENDA -> androidx.compose.ui.graphics.Color(66, 96, 130)
     RolePage.BOURSE, RolePage.BANQUE -> androidx.compose.ui.graphics.Color(58, 116, 84)
-    RolePage.ACTUALITES -> androidx.compose.ui.graphics.Color(70, 90, 130)
+    RolePage.ACTUALITES, RolePage.VOITURE -> androidx.compose.ui.graphics.Color(70, 90, 130)
     RolePage.MACHINES -> androidx.compose.ui.graphics.Color(52, 110, 84)
     RolePage.MUSIQUE -> androidx.compose.ui.graphics.Color(120, 70, 150)
     else -> null
@@ -80,7 +82,7 @@ internal fun lueurDe(r: RolePage) = when (r) {
 
 private val ROLES_APPLI = mapOf(
     ONGLET_SANTE to RolePage.SANTE, ONGLET_SPORT to RolePage.SPORT, ONGLET_AGENDA to RolePage.AGENDA, ONGLET_NOTES to RolePage.NOTES,
-    ONGLET_BOURSE to RolePage.BOURSE, ONGLET_ACTUALITES to RolePage.ACTUALITES, ONGLET_MAISON to RolePage.ACCUEIL,
+    ONGLET_BOURSE to RolePage.BOURSE, ONGLET_ACTUALITES to RolePage.ACTUALITES, ONGLET_VOITURE to RolePage.VOITURE, ONGLET_MAISON to RolePage.ACCUEIL,
 )
 
 /** Les pages et leur rôle, rangées comme sur le croquis ; celles hors de la rangée ensuite. [soeur] : une sous-vue ouverte. */
@@ -171,7 +173,7 @@ internal fun casesDeTout(pages: List<Pair<RolePage, PageSocle>>, s: SortiesTelep
     return listOfNotNull(sortie("Explorer", Traits205.boussole, s.explorer), sortie("Igor Sport", Traits205.chrono, s.sport)) +
         listOf(RolePage.MAISON, RolePage.SON, RolePage.SANTE, RolePage.SPORT, RolePage.AGENDA, RolePage.NOTES, RolePage.BOURSE).mapNotNull(::role) +
         listOfNotNull(role(RolePage.BANQUE) ?: sortie("Banque", Traits205.depenses, s.banque)) +
-        listOf(RolePage.ACTUALITES, RolePage.SECURITE, RolePage.NOTIFICATIONS, RolePage.MACHINES, RolePage.MUSIQUE).mapNotNull(::role) +
+        listOf(RolePage.ACTUALITES, RolePage.VOITURE, RolePage.SECURITE, RolePage.NOTIFICATIONS, RolePage.MACHINES, RolePage.MUSIQUE).mapNotNull(::role) +
         listOfNotNull(
             sortie("Météo", Traits205.nuage, s.meteo), sortie("Réveil", Traits205.reveil, s.reveil), sortie("Rappels", Traits205.cloche, s.rappels), sortie("Conversations", Traits205.bulle, s.fils),
             sortie("Mémoire", Traits205.couches, s.memoire), sortie("Coûts", Traits205.depenses, s.couts),

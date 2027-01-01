@@ -50,10 +50,12 @@ data class SerieBourse(
 
 data class ValeurTrouvee(val valeur: String, val nom: String, val place: String, val type: String)
 
-data class ActuBourse(val titre: String, val source: String, val quand: String?, val lien: String)
+/** [jour] : AAAA-MM-JJ, quand la source ne donne pas l'heure ; [n] : son numéro sur la courbe (site 0.140.0). */
+data class ActuBourse(val titre: String, val source: String, val quand: String?, val lien: String, val jour: String? = null, val n: Int? = null)
 
 object LectureBourse {
     const val FAVORIS_MAX = 8
+    const val ACTUS_MAX = 8
 
     /** Les périodes du site, si sa réponse n'en donne pas. */
     val PERIODES = listOf(
@@ -132,8 +134,29 @@ object LectureBourse {
         return liste(o["actus"]).mapNotNull { e ->
             val a = e as? JsonObject ?: return@mapNotNull null
             val lien = texte(a["lien"], 600)?.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
-            ActuBourse(texte(a["titre"], 200)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null, texte(a["source"], 40) ?: "", texte(a["quand"], 30), lien)
-        }.take(6)
+            ActuBourse(texte(a["titre"], 200)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null, texte(a["source"], 40) ?: "", texte(a["quand"], 30), lien,
+                texte(a["jour"], 10), nombre(a["n"])?.toInt()?.takeIf { it in 1..9 })
+        }.take(ACTUS_MAX)
+    }
+
+    private fun explication(e: JsonElement?): ExplicationBourse? {
+        val o = e as? JsonObject ?: return null
+        val t = (o["texte"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.split('\n')?.mapNotNull { l -> texte(JsonPrimitive(l), 700)?.takeIf { it.isNotEmpty() } }?.take(4)?.takeIf { it.isNotEmpty() } ?: return null
+        return ExplicationBourse(t, texte(o["quand"], 30)?.let(QuandActu::lis)?.toEpochMilli(), nombre(o["articles"])?.toInt()?.takeIf { it in 1..99 } ?: 0,
+            liste(o["sources"]).mapNotNull { texte(it, 40)?.takeIf { s -> s.isNotEmpty() } }.take(4))
+    }
+
+    fun marches(corps: String): MarchesExpliques? {
+        val o = objet(corps) ?: return null
+        return MarchesExpliques(explication(o["explication"]), (o["mots"] as? JsonObject).orEmpty().entries.take(FAVORIS_MAX).mapNotNull { (k, v) -> texte(v, 90)?.takeIf { it.isNotEmpty() }?.let { k to it } }.toMap())
+    }
+
+    fun valeurExpliquee(corps: String): ValeurExpliquee? = objet(corps)?.let { o -> actus(corps)?.let { ValeurExpliquee(explication(o["explication"]), it) } }
+
+    fun article(corps: String): ArticleExplique? {
+        val o = objet(corps) ?: return null
+        return ArticleExplique(texte(o["essentiel"], 900)?.takeIf { it.isNotEmpty() } ?: return null, texte(o["comprendre"], 600)?.takeIf { it.isNotEmpty() },
+            liste(o["valeurs"]).mapNotNull { texte(it, 60)?.takeIf { s -> s.isNotEmpty() } }.take(FAVORIS_MAX))
     }
 
     fun favoris(corps: String): List<String>? = objet(corps)?.let { o -> liste(o["favoris"]).mapNotNull { texte(it, 40) } }
@@ -163,6 +186,26 @@ class ClientBourse(private val porte: Porte) {
     suspend fun actus(nom: String): List<ActuBourse> {
         if (nom.isBlank() || nom.length > 40) throw SiteException(400, "Demande illisible.")
         return lis("$BASE/actus?nom=${ClientMeteo.encode(nom.trim())}", LectureBourse::actus)
+    }
+
+    /** Les titres des marchés ; null : site d'avant la 0.140.0. */
+    suspend fun marches(): List<ActuBourse>? = lisOuNul("$BASE/marches", LectureBourse::actus)
+
+    /** « Ce qui fait bouger » et un mot par valeur. Igor lit et résume : vingt à trente secondes la première fois. */
+    suspend fun marchesExpliques(): MarchesExpliques? = lisOuNul("$BASE/explique", LectureBourse::marches)
+
+    /** La période d'une valeur expliquée, et ses nouvelles ; [valeur] : son symbole, sinon son nom. */
+    suspend fun explique(valeur: String, periode: String): ValeurExpliquee? {
+        if (valeur.isBlank() || valeur.length > 40 || LectureBourse.PERIODES.none { it.first == periode }) return null
+        return lisOuNul("$BASE/explique?nom=${ClientMeteo.encode(valeur.trim())}&periode=$periode", LectureBourse::valeurExpliquee)
+    }
+
+    /** L'essentiel d'un article ; null : Igor ne peut pas le résumer. */
+    suspend fun article(lien: String): ArticleExplique? = if (lien.length > 600) null else lisOuNul("$BASE/article?lien=${ClientMeteo.encode(lien)}", LectureBourse::article)
+
+    private suspend fun <T> lisOuNul(chemin: String, lecteur: (String) -> T?): T? {
+        val a = porte.appel("GET", chemin, null)
+        return if (a.status == 200) lecteur(a.body) else null
     }
 
     /** Écrit la liste (8 au plus) ; rend celle que le site a gardée. */

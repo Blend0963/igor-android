@@ -97,18 +97,19 @@ private suspend fun lisReleves(ctx: Context, s: SanteVoiture): RelevesDossier = 
 }
 
 @Composable
-internal fun SantePage(depart: SanteVoiture, onChange: (SanteVoiture) -> Unit, onRetour: () -> Unit) {
+internal fun SantePage(depart: SanteVoiture, onChange: (SanteVoiture) -> Unit, dossier: Boolean = false, onRetour: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
-    var vue by rememberSaveable { mutableStateOf(VueSante.SANTE) }
+    val depuis = if (dossier) VueSante.DOSSIER else VueSante.SANTE
+    var vue by rememberSaveable { mutableStateOf(depuis) }
     var dit by remember { mutableStateOf<String?>(null) }
     var options by remember { mutableStateOf(OptionsDossier()) }
     var releves by remember { mutableStateOf<RelevesDossier?>(null) }
     var enCours by remember { mutableStateOf(false) }
     var tableur by remember { mutableStateOf(false) }
     LaunchedEffect(vue) { if (vue == VueSante.DOSSIER && releves?.incomplets != false) { releves = null; releves = lisReleves(ctx.applicationContext, depart) } }
-    fun recule() { dit = null; if (tableur) tableur = false else if (vue == VueSante.SANTE) onRetour() else vue = VueSante.SANTE }
+    fun recule() { dit = null; if (tableur) tableur = false else if (vue == depuis) onRetour() else vue = VueSante.SANTE }
     BackHandler { recule() }
 
     fun partage(sortie: SortieDossier) {
