@@ -67,6 +67,14 @@ object IconesFrise {
                 plein(d("M2.5 8.5L6.5 5l4 3.5V20h-8z")), plein(rect(4.6f, 10f, 3.8f, 3.4f, 0.6f), creux = true), plein(rect(10.5f, 11f, 11f, 3.4f, 1.2f)),
                 trait(d("M13.8 11.2v3M17.6 11.2v3"), 1.6f, creux = true, bout = StrokeCap.Butt), plein(rect(1.5f, 19f, 10f, 2f, 0.8f)),
             ),
+            // Croquis 247 : au trait, comme dessinées sur la planche.
+            IconeFrise.Accident to listOf(trait(d("M4 15l1.5-4.5h6L14 15M4 15h10v3.5H4zM6 18.5V20M12 18.5V20M17 4l-1.5 4M20.5 6.5l-3.5 3M21 11.5h-4"), 1.7f)),
+            IconeFrise.Danger to listOf(trait(d("M12 3.5l9 16H3zM12 10v4.5M12 17v0.3"), 1.7f)),
+            IconeFrise.Panne to listOf(trait(d("M5 16l1.5-5h11L19 16v3H5zM7 19v1.5M17 19v1.5M9 7.5h6M12 4.5v3"), 1.7f)),
+            IconeFrise.Ferme to listOf(trait(d("M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM7.5 12h9"), 1.7f)),
+            IconeFrise.Voie to listOf(trait(d("M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM7.5 12h9"), 1.7f)),
+            IconeFrise.Travaux to listOf(trait(d("M5 20h14M8 20l3-15h2l3 15M9.2 14h5.6"), 1.7f)),
+            IconeFrise.Aire to listOf(trait(d("M7 20V4h6a4.5 4.5 0 0 1 0 9H7"), 2f)),
             IconeFrise.Etape to listOf(trait(d("M6 21V4"), 2.2f), plein(d("M7 4.5h11l-2.5 4 2.5 4H7z"))),
             IconeFrise.Arrivee to listOf(
                 trait(d("M6 21V4"), 2.2f), plein(d("M7 4.5h12v8H7z")),
@@ -146,9 +154,10 @@ fun teinteIgor(t: TeinteFrise): Color = when (t) {
     TeinteFrise.Radar, TeinteFrise.Vent -> CouleursFrise.ambre
     TeinteFrise.Station -> CouleursFrise.vert
     TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> ORANGE
-    TeinteFrise.Bouchon -> CouleursFrise.rouge
-    TeinteFrise.Peage, TeinteFrise.Orage -> CouleursFrise.violet
-    TeinteFrise.Pluie -> CouleursFrise.bleu
+    TeinteFrise.Aire -> CouleursFrise.vert
+    TeinteFrise.Bouchon, TeinteFrise.Alerte -> CouleursFrise.rouge
+    TeinteFrise.Orage -> CouleursFrise.violet
+    TeinteFrise.Pluie, TeinteFrise.Peage -> CouleursFrise.bleu
     TeinteFrise.Neige -> CouleursFrise.texte
     // Les couleurs du trajet (croquis 116) : l'étape en violet, l'arrivée en turquoise, comme la route qui y mène.
     TeinteFrise.Etape -> CouleursFrise.violet

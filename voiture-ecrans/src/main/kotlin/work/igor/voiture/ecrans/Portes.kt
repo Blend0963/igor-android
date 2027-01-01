@@ -249,6 +249,8 @@ sealed interface GesteAutoradio {
     data class PointFrise(val id: String) : GesteAutoradio
     /** La vignette ouverte touchée : elle reste 6 s de plus. */
     data object ToucheVignette : GesteAutoradio
+    /** « Continuer » sur une alerte du milieu (croquis 247) : elle ne revient plus. */
+    data class FermerAlerte(val id: String) : GesteAutoradio
     /** L'itinéraire de rang [n] de l'offre du téléphone. */
     data class Itineraire(val n: Int) : GesteAutoradio
     /** La bulle d'Igor touchée (elle s'ouvre en encart), ou l'œil touché (le dernier message non lu). */

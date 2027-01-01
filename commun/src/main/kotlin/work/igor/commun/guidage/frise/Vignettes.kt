@@ -148,6 +148,19 @@ class Vignettes {
                 if ((e.long ?: 0) > 0) lignes += LigneVignette("map-marker-distance", "Sur", Mots.metres(e.long!!.toDouble()))
                 lignes += LigneVignette("lightbulb-on-outline", "Conseil", e.conseil?.takeIf { it.isNotBlank() } ?: MeteoRoute.de(e.sorte).conseil, Ton.Alerte)
             }
+            SorteFrise.Alerte -> {
+                titre = e!!.nom; sous = listOfNotNull(e.detail, signale(e.a, maintenant)).joinToString(" · ")
+                if ((e.long ?: 0) > 0) lignes += LigneVignette("arrow-expand-horizontal", "Longueur", Mots.metres(e.long!!.toDouble()))
+                if ((e.retardMin ?: 0) > 0) lignes += LigneVignette("clock-alert-outline", "Retard", Frise.retard(e.retardMin), Ton.Mauvais)
+                e.autreMin?.let { lignes += LigneVignette("directions", "Autre route", "+$it min", Ton.Bon) }
+            }
+            SorteFrise.Aire -> {
+                titre = e!!.nom; sous = if (e.autoroute == true) "sans sortir de l'autoroute" else ""
+                e.prix?.let { lignes += LigneVignette("gas-station", "Gazole", Mots.virgule(it, 3) + " €", Ton.Bon) }
+                e.restos?.takeIf { it > 0 }?.let { lignes += LigneVignette("silverware-fork-knife", if (it > 1) "Restaurants" else "Restaurant", "$it") }
+                e.cafe?.let { lignes += LigneVignette("coffee", "Café", if (it == "h24") "24 h/24" else "sur place") }
+                if (e.toilettes == true) lignes += LigneVignette("human-male-female", "Toilettes", "sur place")
+            }
             SorteFrise.Etape -> {
                 titre = e!!.nom.ifBlank { "Étape" }
                 sous = trame.reste?.etape?.takeIf { it.nom == e.nom }?.let { "étape · à " + Mots.heure(it.arrivee, fuseau) } ?: "étape"
@@ -185,6 +198,7 @@ class Vignettes {
             SorteFrise.Bouchon -> (if (p.icone == IconeFrise.Bouchon) "Bouchon" else "Ralentissement") + (e?.nom?.takeIf { it.startsWith("+") }?.let { " · $it" } ?: "")
             SorteFrise.Peage -> "Péage" + if (p.etiquette.isNotEmpty()) " · " + p.etiquette else ""
             SorteFrise.Etape -> e?.nom?.ifBlank { null } ?: "Étape"
+            SorteFrise.Alerte, SorteFrise.Aire -> e?.nom.orEmpty() + if (p.etiquette.isNotEmpty()) " · " + p.etiquette else ""
             SorteFrise.Arrivee -> "Arrivée"
             SorteFrise.Suite -> "La suite"
             SorteFrise.Meteo -> e?.nom ?: "Météo"
@@ -195,16 +209,23 @@ class Vignettes {
         const val DUREE_MS = 6_000L
 
         /**
-         * « Ajouter en étape » (ajout du 5 décembre) : le geste pour la station [id] de la frise, avec sa position et son
+         * « Ajouter en étape » (ajout du 5 décembre) : le geste pour la station ou l'aire [id] de la frise, avec sa position et son
          * nom ; nul pour un autre point, une station sans position ou déjà passée (le bouton ne se montre pas).
          */
         fun etape(frise: VueFrise?, id: String): GesteTrajet.Etape? {
-            val p = frise?.points?.firstOrNull { it.id == id }?.takeIf { it.sorte == SorteFrise.Station && !it.passe } ?: return null
+            val p = frise?.points?.firstOrNull { it.id == id }?.takeIf { (it.sorte == SorteFrise.Station || it.sorte == SorteFrise.Aire) && !it.passe } ?: return null
             val s = p.source ?: return null
             val lat = s.lat ?: return null
             val lon = s.lon ?: return null
             return GesteTrajet.Etape(lat, lon, s.nom.trim().ifEmpty { "Station" }.take(GesteTrajetWire.MAX_NOM).trim())
         }
+
+        /** « signalé il y a 4 min » ; null sans heure, ou au-delà d'une journée (travaux, fermetures de longue durée). */
+        fun signale(a: Long?, maintenant: Long): String? {
+            val min = ((maintenant - (a ?: return null)) / 60_000).coerceAtLeast(0)
+            return when { min < 1 -> "signalé à l'instant"; min < 60 -> "signalé il y a $min min"; min < 1440 -> "signalé il y a ${min / 60} h"; else -> null }
+        }
+
         /** Les carburants, dans l'ordre de l'original : clé d'igor-geo et nom montré. */
         val CARBURANTS: List<Pair<String, String>> = listOf("gazole" to "Gazole", "e10" to "SP95-E10", "sp95" to "SP95", "sp98" to "SP98", "e85" to "Superéthanol", "gplc" to "GPLc")
         val PICTOS_METEO: Map<String, String> = mapOf("sunny" to "weather-sunny", "clear-night" to "weather-night", "partlycloudy" to "weather-partly-cloudy",

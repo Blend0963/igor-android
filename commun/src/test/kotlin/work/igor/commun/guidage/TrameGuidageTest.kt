@@ -361,6 +361,26 @@ class TrameGuidageStricteTest {
         assertFalse(TrameGuidageWire.aPrixPeage(TrameGuidage(seq = 1, a = 1, guide = true, devant = listOf(PointDevant(SortePoint.Peage, 5, "péage")))))
     }
 
+    @Test fun `les alertes et les aires - croquis 247`() {
+        accepte(""""devant":[{"t":"i","m":1800,"nom":"Accident","id":"a1b2","sorte":"accident"}]""")
+        accepte(""""devant":[{"t":"i","m":1800,"nom":"Accident","id":"a1b2","sorte":"accident","long":900,"detail":"voie de droite fermée","retardMin":14,"autreMin":5,"a":1796480000000}]""")
+        accepte(""""devant":[{"t":"a","m":12000,"nom":"Aire des Tilleuls","lat":48.1,"lon":2.1}]""")
+        accepte(""""devant":[{"t":"a","m":12000,"nom":"Aire des Tilleuls","prix":1.789,"restos":2,"cafe":"h24","toilettes":true,"autoroute":true,"lat":48.1,"lon":2.1}]""")
+        for (faux in listOf(
+            """{"t":"i","m":1,"nom":"A","sorte":"accident"}""", """{"t":"i","m":1,"nom":"A","id":"a"}""", """{"t":"i","m":1,"nom":"A","id":"A!","sorte":"accident"}""",
+            """{"t":"i","m":1,"nom":"A","id":"a","sorte":"rain"}""", """{"t":"i","m":1,"nom":"A","id":"a","sorte":"accident","retardMin":1441}""",
+            """{"t":"i","m":1,"nom":"A","id":"a","sorte":"accident","prix":1}""", """{"t":"w","m":1,"nom":"A","sorte":"accident"}""",
+            """{"t":"a","m":1,"nom":"A"}""", """{"t":"a","m":1,"nom":"A","lat":1,"lon":1,"cafe":"oui"}""", """{"t":"a","m":1,"nom":"A","lat":1,"lon":1,"restos":51}""", """{"t":"a","m":1,"nom":"A","lat":1,"lon":1,"id":"a"}""",
+        )) refuse(""""devant":[$faux]""")
+        val t = TrameGuidage(seq = 1, a = 1, guide = true, devant = listOf(
+            PointDevant(SortePoint.Alerte, 1800, "Accident", long = 900, sorte = "accident", id = "a1b2", detail = "voie de droite fermée", a = 1796480000000, retardMin = 14, autreMin = 5),
+            PointDevant(SortePoint.Aire, 12000, "Aire des Tilleuls", prix = 1.789, lat = 48.1, lon = 2.1, restos = 2, cafe = "h24", toilettes = true, autoroute = true),
+            PointDevant(SortePoint.Peage, 31000, "Gare"),
+        ))
+        assertEquals(t.devant, TrameGuidageWire.lire(String(TrameGuidageWire.body(t)!!))!!.devant)
+        assertEquals(listOf(SortePoint.Peage), TrameGuidageWire.sansAlertes(t).devant.map { it.t })
+    }
+
     @Test fun `la meteo a l'arrivee`() {
         accepte(""""meteoArrivee":{"temp":-80,"texte":"A","condition":"clear-night"}""")
         accepte(""""meteoArrivee":{"temp":60,"texte":"A"}""")
@@ -537,6 +557,13 @@ class TrameGuidageEcritureTest {
 
 class GesteTrajetTest {
     private fun args(texte: String) = obj(texte)
+
+    @Test fun `contourner une alerte`() {
+        val g = GesteTrajet.Contourner("a1b2c3")
+        assertEquals("trajet_contourner" to args("""{"id":"a1b2c3"}"""), GesteTrajetWire.ecrire(g))
+        assertEquals(g, GesteTrajetWire.lire("trajet_contourner", args("""{"id":"a1b2c3"}""")))
+        for (faux in listOf("{}", """{"id":""}""", """{"id":"A"}""", """{"id":3}""", """{"id":"a","x":1}""")) assertEquals(faux, null, GesteTrajetWire.lire("trajet_contourner", args(faux)))
+    }
 
     @Test fun `the steps order is written and read strictly (sketch 152)`() {
         val ordre = GesteTrajet.Etapes(3, listOf(2, 0))
@@ -736,6 +763,20 @@ class GuidageEnvoiTest {
         c.sendGuidage(avecPrix)
         assertTrue(t.corps[4]!!.contains("\"prix\":8.4"))
         GuidageAncienSite.sansPrixPeage = false
+    }
+
+    @Test fun `un site d'avant la 0_141 refuse les alertes - la trame repart sans, et garde le prix du peage`() = runTest {
+        GuidageAncienSite.sansPrixPeage = false; GuidageAncienSite.sansAlertes = false
+        val t0 = TrameGuidage(seq = 7, a = 1796480000000, guide = true, devant = listOf(
+            PointDevant(SortePoint.Alerte, 900, "Accident", sorte = "accident", id = "a1"), PointDevant(SortePoint.Peage, 1500, "Gare", prix = 8.4)))
+        val ok = 200 to """{"ok":true,"recu":1}"""
+        val t = Scripte(400 to """{"ok":false}""", ok, ok, ok, ok)
+        val c = client(t)
+        assertEquals(Recu(1, Delivery.Done), c.sendGuidage(t0))
+        assertFalse(t.corps[1]!!.contains("Accident")); assertTrue(t.corps[1]!!.contains("8.4"))
+        c.sendGuidage(t0); assertFalse(t.corps[2]!!.contains("Accident"))
+        c.sendGuidage(BATTEMENT); c.sendGuidage(t0); assertTrue(t.corps[4]!!.contains("Accident"))
+        GuidageAncienSite.sansAlertes = false
     }
 
     @Test fun `tout refus ou reponse illisible compte zero autoradio`() = runTest {

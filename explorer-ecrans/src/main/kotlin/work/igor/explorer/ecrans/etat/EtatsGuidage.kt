@@ -310,6 +310,8 @@ data class ArriveeVue(val nom: String, val position: PointGeo, val metres: Doubl
 
 /** Le guidage (croquis 59, image 2) : ce que le bandeau, les panneaux de vitesse et la barre du bas montrent. */
 class EtatGuidage {
+    /** Où sont les alertes que le guidage dessine lui-même (croquis 247) : les incidents de la carte ne les doublent pas. */
+    @Volatile internal var alertesVues: List<PointGeo> = emptyList()
     val actif = MutableStateFlow(false)
     val bandeau = MutableStateFlow<Bandeau?>(null)
     /** La distance exacte de la manœuvre du bandeau et la vitesse, à chaque position : le bandeau décompte au mètre (croquis 176). */

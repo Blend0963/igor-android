@@ -19,6 +19,7 @@ object LueurAutoradio {
         else -> when (onglet) {
             Onglet.Route -> when {
                 milieu is Milieu.Radar -> Tons.rouge
+                milieu is Milieu.Alerte -> if (milieu.vue.icone.teinte == work.igor.commun.guidage.frise.TeinteFrise.Alerte) Tons.rouge else Tons.or
                 milieu is Milieu.Itineraires -> Tons.bleu
                 milieu is Milieu.Moteur -> Tons.or
                 colonne == EtatColonne.Degrade -> Tons.or

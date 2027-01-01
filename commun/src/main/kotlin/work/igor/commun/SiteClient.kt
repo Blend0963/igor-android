@@ -386,12 +386,15 @@ class SiteClient(
         return null
     }
 
+    /** Ce que cette application sait lire de plus dans le flux : sans cet en-tête, le site retire les alertes et les aires de la trame (croquis 247). */
+    private fun capacites(path: String): Map<String, String> = if (path == "/site/app/evenements") mapOf("x-igor-route" to "alertes") else emptyMap()
+
     /** Un flux signé (`text/event-stream`), tel quel : qui l'ouvre le ferme. L'horloge du site est apprise au besoin. */
     suspend fun flux(path: String): StreamAnswer {
         val s = stream ?: throw SiteException(0, "Pas de flux sur cet appareil.")
         val id = deviceId ?: throw SiteException(0, "Ce téléphone n'est pas appairé.")
         for (attempt in 0..1) {
-            val a = s.open(site.base + path, Protocol.headers(signer, id, "GET", site.host, path, ByteArray(0), clock() + clockOffset))
+            val a = s.open(site.base + path, Protocol.headers(signer, id, "GET", site.host, path, ByteArray(0), clock() + clockOffset) + capacites(path))
             val serverTime = (if (a.status == 401) clockRefusal(a.body) else null) ?: return a
             clockOffset = serverTime - clock()
         }
@@ -627,10 +630,17 @@ class SiteClient(
     suspend fun sendGuidage(t: TrameGuidage): Recu {
         // Croquis 147 : un site d'avant la 0.98 refuse le prix des péages (400) ; la trame repart sans, et le téléphone
         // s'en souvient jusqu'à la fin du guidage (une trame sans guidage remet à zéro).
-        if (!t.guide) GuidageAncienSite.sansPrixPeage = false
-        val envoyee = if (GuidageAncienSite.sansPrixPeage) TrameGuidageWire.sansPrixPeage(t) else t
+        if (!t.guide) { GuidageAncienSite.sansPrixPeage = false; GuidageAncienSite.sansAlertes = false }
+        var envoyee = if (GuidageAncienSite.sansPrixPeage) TrameGuidageWire.sansPrixPeage(t) else t
+        if (GuidageAncienSite.sansAlertes) envoyee = TrameGuidageWire.sansAlertes(envoyee)
         val body = TrameGuidageWire.body(envoyee) ?: return Recu(0, Delivery.Failed("Trame de guidage hors du contrat."))
         var a = signed("POST", "/site/app/guidage", body)
+        // Croquis 247 : un site d'avant la 0.141 refuse les alertes et les aires ; elles partent d'abord.
+        if (a.status == 400 && TrameGuidageWire.aAlertes(envoyee)) {
+            GuidageAncienSite.sansAlertes = true
+            envoyee = TrameGuidageWire.sansAlertes(envoyee)
+            a = signed("POST", "/site/app/guidage", TrameGuidageWire.body(envoyee) ?: return Recu(0, Delivery.Failed("Trame de guidage hors du contrat.")))
+        }
         if (a.status == 400 && TrameGuidageWire.aPrixPeage(envoyee)) {
             GuidageAncienSite.sansPrixPeage = true
             val sans = TrameGuidageWire.body(TrameGuidageWire.sansPrixPeage(envoyee)) ?: return Recu(0, Delivery.Failed("Trame de guidage hors du contrat."))

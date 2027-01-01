@@ -1228,11 +1228,11 @@ class CarteMapbox(
         val forme = p.forme
         // Une épingle (la forme de sa famille), sinon la pastille ronde d'un pictogramme, sinon une pastille seule.
         // Une station d'igor-geo : sa plaque (croquis 159 B), sinon, dessin refusé, sa pastille ronde.
-        val plaque = p.plaque?.let { plaqueImage(s, it) }
+        val plaque = p.plaque?.let { plaqueImage(s, it) } ?: p.jeton?.let { jetonImage(s, it) }
         val image = (plaque ?: if (forme != null) epingle(s, forme, p.picto, p.couleur) else p.picto?.let { image(s, it, p.couleur, p.grand, p.hexagone) }).orEmpty()
         return Feature.fromGeometry(Point.fromLngLat(p.position.lon, p.position.lat)).apply {
             addStringProperty("id", p.id); addStringProperty("couleur", p.couleur); addStringProperty("image", image)
-            addStringProperty("titre", p.titre.orEmpty()); addNumberProperty("rayon", p.rayonDp ?: if (p.grand) 9f else 6f)
+            addStringProperty("titre", if (p.jeton != null) "" else p.titre.orEmpty()); addNumberProperty("rayon", p.rayonDp ?: if (p.grand) 9f else 6f)
             // Sans image d'épingle (dessin refusé) : la pastille ronde, pas rien.
             addStringProperty("forme", if (plaque == null && forme != null && image.isNotEmpty()) forme.cle else "")
             addStringProperty("insigne", p.insigne.orEmpty()); addStringProperty("encre", Gares.encre(p.couleur))
@@ -1250,6 +1250,15 @@ class CarteMapbox(
         val nom = PlaquesArrets.nom(p)
         if (nom in images) return nom
         if (runCatching { s.addImage(nom, DessinPlaque.image(p, densite, policePlaques)) }.isFailure) return null
+        images += nom
+        return nom
+    }
+
+    /** Une pastille de la route et son mot (croquis 247), faite une fois par style. */
+    private fun jetonImage(s: Style, j: work.igor.explorer.ecrans.carte.JetonRoute): String? {
+        val nom = work.igor.explorer.ecrans.ui.DessinJeton.nom(j)
+        if (nom in images) return nom
+        if (runCatching { s.addImage(nom, work.igor.explorer.ecrans.ui.DessinJeton.image(j, densite, policePlaques)) }.isFailure) return null
         images += nom
         return nom
     }

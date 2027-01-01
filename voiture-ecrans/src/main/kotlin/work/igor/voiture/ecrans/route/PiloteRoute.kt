@@ -218,7 +218,7 @@ class PiloteRoute(
         val g = guidage.vue(ambiance()).let { x -> if (x.limite == null && e.limiteHorsTrajet != null) x.copy(limite = e.limiteHorsTrajet) else x }
         val estDegrade = relais is EtatRelais.Guide
         val m = milieu.vue(EntreeMilieu(a, g.trame, g.trameRecueA, estDegrade, Regles.enLecture(v), null, guidage.nomDestination(), e.croquisCarrefours))
-        val f = g.trame?.takeIf { g.frise }?.let { Frise.vue(it, g.trameRecueA, a, allure, fuseau, estDegrade, pisteDp = PlaceFrise.pisteDp(e.largeurPx), groupeDp = PlaceFrise.GROUPE_DP) }
+        val f = g.trame?.takeIf { g.frise }?.let { Frise.vue(it, g.trameRecueA, a, allure, fuseau, estDegrade, pisteDp = PlaceFrise.pisteDp(e.largeurPx), groupeDp = PlaceFrise.GROUPE_DP, distances = true) }
         frise = f
         val vignette = vignettes.vue(f, g.trame, allure, a, fuseau)
         val guide = g.etat == EtatColonne.Guide || estDegrade || g.estimee
@@ -267,7 +267,10 @@ class PiloteRoute(
 
     /** Un geste de l'écran Route : ce que le pilote en fait, et ce qu'il reste à l'hôte. */
     fun geste(g: GesteAutoradio, maintenant: Long): SuiteGeste = when (g) {
-        is GesteAutoradio.PointFrise -> SuiteGeste(prix = vignettes.touchePoint(g.id, frise, maintenant))
+        // Une alerte ou une aire se montre au milieu (croquis 247) ; les autres points, en vignette.
+        is GesteAutoradio.PointFrise -> if (frise?.groupe(g.id)?.seul != false && milieu.alertes.touche(g.id, maintenant)) { vignettes.ferme(); SuiteGeste() }
+            else SuiteGeste(prix = vignettes.touchePoint(g.id, frise, maintenant))
+        is GesteAutoradio.FermerAlerte -> { milieu.alertes.ferme(g.id); SuiteGeste() }
         GesteAutoradio.ToucheVignette -> { vignettes.toucheVignette(maintenant); SuiteGeste() }
         is GesteAutoradio.Itineraire -> SuiteGeste(trajet = milieu.choisit(g.n, guidage.trame, maintenant))
         GesteAutoradio.BulleIgor -> { igorRoute.toucheBulle(maintenant); SuiteGeste() }
@@ -294,7 +297,8 @@ class PiloteRoute(
                 recents = LieuxRecents.ajoute(recents, LieuChoisi(t.nom, t.lat, t.lon))
             }
             // Une étape entre aussi dans l'historique de la fenêtre Chercher.
-            is GesteTrajet.Etape -> recents = LieuxRecents.ajoute(recents, LieuChoisi(t.nom, t.lat, t.lon))
+            is GesteTrajet.Etape -> { milieu.alertes.ferme("a|${t.nom}"); recents = LieuxRecents.ajoute(recents, LieuChoisi(t.nom, t.lat, t.lon)) }
+            is GesteTrajet.Contourner -> milieu.alertes.ferme("i|${t.id}")
             GesteTrajet.Arreter -> guidage.arrete()
             GesteTrajet.Ouvrir -> guidage.rouvre(maintenant)
             else -> Unit

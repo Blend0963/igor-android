@@ -207,6 +207,9 @@ class Navigation(
     private var stationsTrajet: List<StationTrajet> = emptyList()
     private var stationsVues: List<PointCarte>? = null
     /** Les jonctions du guidage : la fenêtre (trame et caméra) et le zoom de la carte (ZoomCarrefour.kt). */
+    /** Les alertes et les aires de la route (croquis 247). */
+    private val alertes = AlertesDuGuidage(geo, horloge)
+    private var alertesVues: List<PointCarte> = emptyList()
     private val jonctions = JonctionsDuGuidage { etat.carte.obstacles.zone() }
     /** Un trajet en transports (croquis 122) : dessiné aux couleurs de ses lignes, suivi arrêt par arrêt, sans bandeau. */
     private val transports = TransportsDuGuidage(carte) {
@@ -222,9 +225,13 @@ class Navigation(
             if (g == null || p == null || pl == null || option?.route?.mode != "car") null
             else GuidageVu(g.parcours, pl.a, p.point, vitesse, g.destination, gu.restant.value, gu.limitation.value?.kmh, gu.radar.value,
                 (long?.radars.orEmpty() + radarsOfficiels).distinctBy { "%.4f,%.4f".format(it.position.lat, it.position.lon) }, long?.stations.orEmpty(), g.meteo,
-                gu.jonction.value, limitesRadars)
+                gu.jonction.value, limitesRadars, alertes.alertes, alertes.aires, alertes.autres)
         }
         publication.auTelephone = ::disIci
+        publication.contourne = { id ->
+            val p = etat.carte.position.value
+            (p != null && alertes.contourne(id)).also { if (it) recalcule(this, p!!.point, quiet = false, nouvelle = it_.destination.value) }
+        }
         // La barre du trajet et ses vignettes (croquis 93) : même horloge que le moteur, les prix par car_fuel (1 km).
         gu.vignettes.horloge = horloge
         gu.vignettes.prix = geo?.let { g -> { d -> prixStations(g, d) } }
@@ -422,7 +429,7 @@ class Navigation(
     /** La réponse du service route, ou pourquoi il n'y en a pas (le mot d'igor-geo, du site, ou l'absence de clé). */
     private class ReponseRoute(val json: JsonObject?, val raison: String?)
 
-    private suspend fun demande(g: Geo, d: Destination, de: PointGeo, mode: ModeTrajet, evite: List<String>, plusCourt: Boolean, variantes: Int): ReponseRoute {
+    private suspend fun demande(g: Geo, d: Destination, de: PointGeo, mode: ModeTrajet, evite: List<String>, plusCourt: Boolean, variantes: Int, boites: List<List<Double>> = emptyList()): ReponseRoute {
         val voiture = mode == ModeTrajet.VOITURE
         val cap = dernier?.cap?.takeIf { voiture && vitesse > 2.8 && it_.depart.value == null }
         val corps = buildJsonObject {
@@ -433,6 +440,7 @@ class Navigation(
             put("route_type", if (plusCourt) "shortest" else "fastest")
             put("mode", mode.cle)
             if (variantes > 0) put("alternatives", variantes)
+            if (voiture && boites.isNotEmpty()) put("avoid", JsonArray(boites.map { b -> JsonArray(b.map(::JsonPrimitive)) }))
             if (cap != null) put("heading", (cap % 360 + 360) % 360)
         }
         return try {
@@ -580,6 +588,7 @@ class Navigation(
         partTelephone = if (voiture && !suiviTenu) work.igor.commun.voiture.PartGuidee(nomPart, o.route.peageEur, o.route.garesPeage) else null
         arriveeVue = false
         estime.oublie()
+        alertes.oublie()
         long = longsChoix[indice]
         meteo = null
         relecture.nouveauParcours()
@@ -682,6 +691,7 @@ class Navigation(
         transports.arrete(); gu.transports.value = null; gu.detailTransports.value = null
         estime.oublie()
         gu.actif.value = false
+        alertes.oublie(); dessineAlertes(emptyList())
         jonctions.oublie(); gu.jonction.value = null; etat.carte.poseZoomJonction(null)
         gu.bandeau.value = null; gu.distance.value = null; gu.restant.value = null; gu.radar.value = null; gu.reperes.value = emptyList(); gu.rue.value = ""; gu.manoeuvre.value = null
         gu.vignettes.trajet.value = null; gu.vignettes.ferme(); trajetA = Long.MIN_VALUE / 2
@@ -786,6 +796,9 @@ class Navigation(
                 }
             }
             gu.radar.value = alerte
+            alertes.suis(g.parcours, a, portee, publication.ecoute && !work.igor.commun.guidage.GuidageAncienSite.sansAlertes) { boite -> detour(p.point, boite) }
+            if (!estimee) alertes.aDire(a, vitesse)?.let { dis(Annonce(it, SorteAnnonce.ALERTE)) }
+            dessineAlertes(alertes.points(g.parcours, a))
             if (alerte != null && radarDit != alerte.radar.id) { radarDit = alerte.radar.id; dis(Annonce(alerte.voix, SorteAnnonce.ALERTE)) }
             // La voix coupée : un bip en excès de vitesse. Quand l'autoradio parle, c'est lui qui sonne (PiloteRoute), selon son réglage.
             if (!publication.parleAilleurs && bipRadar.avance(alerte?.distance, alerte?.limite, alerte?.radar?.sansVitesse == true, vitesse * 3.6, etat.voix.mode.value, maintenant)) parleur.bip()
@@ -808,7 +821,7 @@ class Navigation(
         // Une position estimée ne décide rien : ni recalcul, ni étape, ni arrivée (seul le vrai GPS les dit).
         for (e in tour.evenements) if (!estimee || e == Evenement.PAUSE || e == Evenement.PARKINGS) when (e) {
             Evenement.RECALCUL -> { bandeauGardeJusqua = maintenant + 10_000; recalcule(portee, p.point, quiet = false) }
-            Evenement.RAFRAICHIR -> recalcule(portee, p.point, quiet = true)
+            Evenement.RAFRAICHIR -> recalcule(portee, p.point, quiet = true, discret = true)
             Evenement.ETAPE_ATTEINTE -> {
                 it_.destination.value = it_.destination.value?.let { d -> d.copy(etapes = d.etapes.drop(1)) }
                 aEcrire = it_.destination.value?.let { d -> DestinationTexte.ecris(d.copy(eviter = option?.evite.orEmpty().filter { it in setOf("motorways", "tollRoads", "ferries") })) }
@@ -841,8 +854,26 @@ class Navigation(
         recoit(p, portee, estimee = true)
     }
 
-    /** Un nouvel itinéraire d'ici, avec ce que le trajet évitait (routeTo) ; [quiet] : sans changer le bandeau. */
-    private fun recalcule(portee: CoroutineScope, de: PointGeo, quiet: Boolean, nouvelle: Destination? = null) {
+    /** Une route d'ici qui évite aussi [boite] : ce que « Contourner » ferait ; rien ne change encore. */
+    private suspend fun detour(de: PointGeo, boite: List<Double>): Itineraire? {
+        val g = geo ?: return null; val o = option ?: return null; val d = it_.destination.value ?: return null
+        return demande(g, d, de, ModeTrajet.VOITURE, o.evite, o.plusCourt, 0, (alertes.boites() + listOf(boite)).takeLast(10))
+            .json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull()
+    }
+
+    /** Les pastilles de la route, redessinées seulement si elles changent. */
+    private fun dessineAlertes(l: List<PointCarte>) {
+        if (l == alertesVues) return
+        alertesVues = l
+        gu.alertesVues = if (l.isEmpty()) emptyList() else alertes.positions()
+        carte.points(Couche.ALERTES_TRAJET, l)
+    }
+
+    /**
+     * Un nouvel itinéraire d'ici, avec ce que le trajet évitait (routeTo) ; [quiet] : sans changer le bandeau ;
+     * [discret] : le rafraîchissement de toutes les 3 min, qui laisse à la personne un détour proposé à l'autoradio.
+     */
+    private fun recalcule(portee: CoroutineScope, de: PointGeo, quiet: Boolean, nouvelle: Destination? = null, discret: Boolean = false) {
         val g = geo ?: return
         val o = option ?: return
         val d = nouvelle ?: it_.destination.value ?: return
@@ -851,10 +882,15 @@ class Navigation(
         guide?.calculeA = horloge()
         portee.launch {
             try {
-                val r = demande(g, d, de, ModeTrajet.entries.firstOrNull { it.cle == o.route.mode } ?: ModeTrajet.VOITURE, o.evite, o.plusCourt, 0)
+                val mode = ModeTrajet.entries.firstOrNull { it.cle == o.route.mode } ?: ModeTrajet.VOITURE
+                fun lis(r: ReponseRoute) = r.json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull()
+                if (nouvelle != null && Geodesie.distance(nouvelle.position, guide?.destination?.position ?: nouvelle.position) > 1) alertes.nouvelleArrivee()
+                val boites = alertes.boites()
+                var lue = lis(demande(g, d, de, mode, o.evite, o.plusCourt, 0, boites))
+                // Aucune route ne contourne tout : le guidage passe avant.
+                if (lue == null && boites.isNotEmpty()) { alertes.sansBoites(); lue = lis(demande(g, d, de, mode, o.evite, o.plusCourt, 0)) }
                 // Sans le site (ou sans réponse) : le guidage continue sur l'ancien tracé ; une ligne courte le dit.
-                val route = r.json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull()
-                    ?: return@launch run { if (!quiet) montre("Itinéraire non recalculé : pas de réponse", 4000) }
+                val route = lue ?: return@launch run { if (!quiet) montre("Itinéraire non recalculé : pas de réponse", 4000) }
                 val ancien = guide ?: return@launch
                 // Une étape atteinte pendant la demande : ce tracé y ramènerait. Redemandé avec ce qui reste.
                 if (nouvelle == null && it_.destination.value.let { it != null && it.position == d.position && it.etapes != d.etapes }) {
@@ -862,6 +898,7 @@ class Navigation(
                     recalcule(portee, etat.carte.position.value?.point ?: de, quiet)
                     return@launch
                 }
+                if (discret && alertes.retient(route, ancien.derniere?.a ?: 0.0)) return@launch
                 option = o.copy(route = route)
                 if (nouvelle != null) aEcrire = DestinationTexte.ecris(d.copy(eviter = o.evite.filter { it in setOf("motorways", "tollRoads", "ferries") }))
                 estime.oublie()

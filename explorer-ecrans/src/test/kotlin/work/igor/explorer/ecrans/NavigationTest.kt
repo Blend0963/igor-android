@@ -639,6 +639,24 @@ class NavigationTest {
         assertEquals("", b.geo.appels.last { a -> a.first == "car_set" }.second["value"]!!.jsonPrimitive.content)
     }
 
+    @Test fun `croquis 247 - les alertes et les aires de la route - sur la carte, dites une fois, retirees a la fin`() = runTest {
+        val b = banc()
+        fun lat(i: Double) = GeoFacticeGuidage.LAT0 + i * GeoFacticeGuidage.PAS
+        b.geo.repond["route_alertes"] = """{"ok":true,"alertes":[{"id":"a1","sorte":"accident","texte":"Accident","detail":"voie de droite fermée","m":2000,"long":200,"retard_s":840,"lat":${lat(20.0)},"lon":${GeoFacticeGuidage.LON},"routes":[],"signale_ms":null,"boite":[2.29,48.81,2.31,48.82]},
+            {"id":"a2","sorte":"travaux","texte":"Travaux","detail":null,"m":300,"long":0,"retard_s":0,"lat":${lat(3.0)},"lon":${GeoFacticeGuidage.LON},"routes":[],"signale_ms":null,"boite":[2.29,48.80,2.31,48.81]}]}"""
+        b.geo.repond["route_aires"] = """{"ok":true,"aires":[{"nom":"Aire des Tilleuls","lat":${lat(25.0)},"lon":2.301,"m":2500,"services":true,"restos":2,"cafe":"h24","toilettes":true,"gazole":1.789}]}"""
+        versPontoise(b); b.etat.itineraires.partir(); runCurrent()
+        for (k in 1..3) { advanceTimeBy(1_100); runCurrent(); va(b, k * 0.5) }
+        val jetons = b.carte.points[Couche.ALERTES_TRAJET]!!
+        assertEquals(listOf("Travaux" to "", "Accident" to "+14 min", "Aire des Tilleuls" to "1,789 €"), jetons.map { it.titre to it.jeton!!.mot })
+        assertTrue("rien n'est dit de loin, ni pour des travaux", b.dit.none { "Accident" in it || "Travaux" in it })
+        for (k in 12..18) { advanceTimeBy(1_100); runCurrent(); va(b, k.toDouble()) }
+        assertEquals(1, b.dit.count { it.startsWith("Accident dans") && "voie de droite fermée" in it })
+        assertEquals("une seule lecture en moins de 2 min", 1, b.geo.nombre("route_alertes"))
+        b.etat.itineraires.arreter(); runCurrent()
+        assertTrue(b.carte.points[Couche.ALERTES_TRAJET]!!.isEmpty())
+    }
+
     @Test fun `every radar of the route is on the map in its own layer, the nearest ahead on top, the incidents untouched`() = runTest {
         val b = banc()
         // 80 radars le long du trajet (route_along) : plus que les 30 et 60 d'avant ; et deux autour (car_cameras), un seul sur la route.

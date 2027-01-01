@@ -1,5 +1,7 @@
 package work.igor.voiture.ecrans
 
+import work.igor.commun.guidage.PointDevant
+import work.igor.commun.guidage.SortePoint
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -268,6 +270,14 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     private fun tel(route: RouteVue, voiture: EtatVoiture = Jeu.LECTURE, lien: EtatLien = EtatLien.EnDirect) =
         FaussesPortes(voiture, lien, telephone = Jeu.TELEPHONE, route = route)
     @Test fun routeSansItineraire() { capture(tel(JeuRoute.route())) }
+    /** Croquis 247 : l'accident et son détour ; l'aire touchée dans la frise ; la légende des icônes. */
+    private val enRoute = JeuRoute.LOIN.copy(devant = listOf(
+        PointDevant(SortePoint.Alerte, 1_800, "Accident", long = 900, sorte = "accident", id = "a1", detail = "voie de droite fermée", a = JeuRoute.T - 4 * 60_000, retardMin = 14, autreMin = 5),
+        PointDevant(SortePoint.Aire, 12_000, "Aire des Tilleuls", prix = 1.789, lat = 48.1, lon = 2.1, restos = 2, cafe = "h24", toilettes = true, autoroute = true),
+        PointDevant(SortePoint.Peage, 17_000, "Gare de Saint-Arnoult", prix = 8.4), PointDevant(SortePoint.Alerte, 23_000, "Travaux", sorte = "travaux", id = "a2"),
+    ))
+    @Test fun alerteEnRoute() { capture(tel(JeuRoute.route(enRoute))) }
+    @Test fun aireTouchee() { capture(tel(JeuRoute.route(enRoute, avant = { it.geste(GesteAutoradio.PointFrise("a|Aire des Tilleuls"), JeuRoute.T) }))) }
     @Test fun routeGuidee() { capture(tel(JeuRoute.route(JeuRoute.GUIDEE))) }
 
     // ── Les lueurs du fond (croquis 177, planche D) : une lueur derrière la colonne du guidage, de la couleur de la flèche ──

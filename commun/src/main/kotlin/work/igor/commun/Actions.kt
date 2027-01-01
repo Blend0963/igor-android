@@ -78,6 +78,7 @@ enum class ActionName(val wire: String, val capability: Capability?, val remote:
     TrajetOuvrir(GesteTrajetWire.OUVRIR, Capability.Remote, true),
     TrajetCarte(GesteTrajetWire.CARTE, Capability.Remote, true),
     TrajetEtapes(GesteTrajetWire.ETAPES, Capability.Remote, true),
+    TrajetContourner(GesteTrajetWire.CONTOURNER, Capability.Remote, true),
     /** Un message lu par l'autoradio : y répondre par la réponse rapide, ou le marquer lu ([MessagesWire]). */
     MessageReply("message_repondre", Capability.Notifications, true),
     MessageRead("message_lu", Capability.Notifications, true);
@@ -141,6 +142,7 @@ sealed interface PhoneAction {
             GesteTrajet.Ouvrir -> ActionName.TrajetOuvrir
             is GesteTrajet.Carte -> ActionName.TrajetCarte
             is GesteTrajet.Etapes -> ActionName.TrajetEtapes
+            is GesteTrajet.Contourner -> ActionName.TrajetContourner
         }
     }
 }
@@ -248,7 +250,7 @@ object Actions {
         ActionName.MessageReply -> a.only("id", "texte") { PhoneAction.MessageReply(a.idMessage(), a.text("texte", MessagesWire.TEXTE_MAX)!!) }
         ActionName.MessageRead -> a.only("id") { PhoneAction.MessageRead(a.idMessage()) }
         ActionName.TrajetAller, ActionName.TrajetEtape, ActionName.TrajetChoisir, ActionName.TrajetArreter, ActionName.TrajetOuvrir,
-        ActionName.TrajetCarte, ActionName.TrajetEtapes ->
+        ActionName.TrajetCarte, ActionName.TrajetEtapes, ActionName.TrajetContourner ->
             GesteTrajetWire.lire(n.wire, a.o)?.let(PhoneAction::Trajet)
     }
 

@@ -233,20 +233,20 @@ private fun Etiquette(e: EtiquetteFrise, x: Dp, l: Dp, onPoint: (String) -> Unit
                 Canvas(Modifier.size(15.dp)) { dessinJeton(icone, kk, Color.Transparent, Offset.Zero, size.minDimension, 1.9f) }
                 Mot(e.texte, 13f, kk, modifier = Modifier.padding(start = 5.dp))
             }
-            SorteEtiquette.Prix -> Text(e.texte, Modifier.width(l), maxLines = 1, softWrap = false,
+            SorteEtiquette.Prix, SorteEtiquette.Distance -> Text(e.texte, Modifier.width(l), maxLines = 1, softWrap = false,
                 style = TextStyle(color = Tons.gris, fontSize = 12.5.sp, fontFamily = Lettres.rubik, textAlign = TextAlign.Center))
         }
     }
 }
 
-/** La légende (« ? ») : les treize icônes et leur nom, sur trois rangées. */
+/** La légende (« ? ») : les icônes et leur nom, sur quatre rangées. */
 @Composable
 private fun Legende(modifier: Modifier) {
-    Column(modifier.padding(bottom = 6.dp), Arrangement.SpaceEvenly) {
+    Column(modifier.padding(bottom = 4.dp), Arrangement.SpaceEvenly) {
         for (rangee in IconeFrise.LEGENDE.chunked(5)) Row(Modifier.fillMaxWidth()) {
             for (i in rangee) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(21.dp)) { jeton(i, center, 10.dp.toPx(), 1.5.dp.toPx(), 1f, ombre = false) }
-                Mot(i.nom, 14f, modifier = Modifier.padding(start = 6.dp))
+                Canvas(Modifier.size(17.dp)) { jeton(i, center, 8.dp.toPx(), 1.5.dp.toPx(), 1f, ombre = false) }
+                Mot(i.nom, 12.5f, modifier = Modifier.padding(start = 5.dp))
             }
             repeat(5 - rangee.size) { Box(Modifier.weight(1f)) }
         }
@@ -263,10 +263,10 @@ private val GRIS_JETON = Color(0xFF8D877E)
 /** La couleur d'état d'une teinte de la frise, dans la palette du thème (la sarcelle pour l'arrivée, le violet pour l'étape). */
 private fun couleurJeton(t: TeinteFrise): Color = when (t) {
     TeinteFrise.Radar, TeinteFrise.Vent, TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> Couleurs.ambre
-    TeinteFrise.Station -> Couleurs.vert
-    TeinteFrise.Bouchon -> Couleurs.rouge
-    TeinteFrise.Pluie, TeinteFrise.Verglas -> Couleurs.bleu
-    TeinteFrise.Etape, TeinteFrise.Orage, TeinteFrise.Peage -> Couleurs.violet
+    TeinteFrise.Station, TeinteFrise.Aire -> Couleurs.vert
+    TeinteFrise.Bouchon, TeinteFrise.Alerte -> Couleurs.rouge
+    TeinteFrise.Pluie, TeinteFrise.Verglas, TeinteFrise.Peage -> Couleurs.bleu
+    TeinteFrise.Etape, TeinteFrise.Orage -> Couleurs.violet
     TeinteFrise.Route -> Couleurs.cyan
     TeinteFrise.Arrivee -> Couleurs.texte
     TeinteFrise.Neige -> Couleurs.texte
@@ -276,11 +276,13 @@ private fun couleurJeton(t: TeinteFrise): Color = when (t) {
 /** Les dessins au trait des jetons : ceux du croquis 201 ; une sorte qu'il ne montre pas garde son dessin de la frise. */
 private val TRAITS_JETON = mapOf(
     IconeFrise.Radar to Trait.Radar, IconeFrise.Station to Trait.Pompe, IconeFrise.Bouchon to Trait.Alerte, IconeFrise.Ralenti to Trait.Alerte,
-    IconeFrise.Peage to Trait.Peage, IconeFrise.Etape to Trait.Etape, IconeFrise.Arrivee to Trait.Drap, IconeFrise.Pluie to Trait.Pluie,
+    IconeFrise.Peage to Trait.Peage, IconeFrise.Etape to Trait.Etape, IconeFrise.Arrivee to Trait.Drap,
+    IconeFrise.Accident to Trait.Accident, IconeFrise.Danger to Trait.Alerte, IconeFrise.Panne to Trait.Panne, IconeFrise.Ferme to Trait.Ferme, IconeFrise.Voie to Trait.Ferme,
+    IconeFrise.Travaux to Trait.Travaux, IconeFrise.Aire to Trait.Parking, IconeFrise.Pluie to Trait.Pluie,
 )
 
 /** Le pictogramme d'un jeton dans un carré de [taille] px posé en [coin] : au trait ([epais] sur 24) quand le croquis le donne, sinon le dessin de la frise. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.dessinJeton(i: IconeFrise, k: Color, fond: Color, coin: Offset, taille: Float, epais: Float) {
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.dessinJeton(i: IconeFrise, k: Color, fond: Color, coin: Offset, taille: Float, epais: Float) {
     val trait = TRAITS_JETON[i]
     if (trait == null) { with(IconesFrise) { dessine(i, k, fond, coin, taille) }; return }
     dessineTrait(trait, k, coin, taille, epais)
