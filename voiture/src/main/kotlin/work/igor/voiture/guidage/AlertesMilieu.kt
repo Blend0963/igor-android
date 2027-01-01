@@ -39,7 +39,9 @@ class AlertesMilieu {
     fun ferme(id: String) { if (id.startsWith("i|")) fermees += id; if (touchee?.first == id) touchee = null }
 
     fun vue(trame: TrameGuidage?, recueA: Long, maintenant: Long, vitesseKmh: Double?): Milieu? {
-        if (trame == null || !trame.guide) { fermees.clear(); proposees.clear(); touchee = null; return null }
+        // Une coupure ne fait pas revenir une alerte fermée : seule la fin du guidage remet à zéro.
+        if (trame == null) return null
+        if (!trame.guide) { fermees.clear(); proposees.clear(); touchee = null; return null }
         val kmh = max(0.0, vitesseKmh ?: 0.0)
         // Les distances avancent avec la voiture entre deux trames, 12 s au plus (comme la frise).
         val parcouru = ((maintenant - recueA) / 1000.0).coerceIn(0.0, 12.0) * kmh / 3.6
@@ -47,8 +49,9 @@ class AlertesMilieu {
         val alertes = trame.devant.filter { it.t == SortePoint.Alerte && it.id != null && reste(it) > -50 }
         touchee?.takeIf { maintenant - it.second < TOUCHEE_MS }?.let { (id, _) ->
             alertes.firstOrNull { "i|${it.id}" == id }?.let { return Milieu.Alerte(alerte(it, reste(it), maintenant)) }
-            trame.devant.firstOrNull { it.t == SortePoint.Aire && "a|${it.nom}" == id && it.lat != null && it.lon != null && reste(it) > 0 }
-                ?.let { return Milieu.Aire(aire(it, reste(it))) }
+            // La frise distingue deux aires du même nom par une apostrophe de plus.
+            trame.devant.filter { it.t == SortePoint.Aire && "a|${it.nom}" == id.trimEnd('\'') }.getOrNull(id.length - id.trimEnd('\'').length)
+                ?.takeIf { it.lat != null && it.lon != null && reste(it) > 0 }?.let { return Milieu.Aire(aire(it, reste(it), id)) }
         }
         // Tout près d'un virage, la colonne et la voix suffisent : rien ne vient par-dessus.
         if ((trame.virage?.m?.minus(parcouru) ?: Double.MAX_VALUE) < PRES_VIRAGE_M) return null
@@ -67,8 +70,8 @@ class AlertesMilieu {
         p.retardMin?.takeIf { it > 0 }?.let(Frise::retard), p.autreMin?.let { "+$it min" },
     )
 
-    private fun aire(p: PointDevant, m: Double) = VueAire(
-        "a|${p.nom}", p.nom, "dans ${Mots.metres(m)}" + if (p.autoroute == true) " · sans sortir de l'autoroute" else "",
+    private fun aire(p: PointDevant, m: Double, id: String) = VueAire(
+        id, p.nom, "dans ${Mots.metres(m)}" + if (p.autoroute == true) " · sans sortir de l'autoroute" else "",
         listOfNotNull(
             p.prix?.let { CaseAire(GenreCase.Gazole, PrixPeages.litre(it), "gazole") },
             p.restos?.takeIf { it > 0 }?.let { CaseAire(GenreCase.Restaurants, "$it", if (it > 1) "restaurants" else "restaurant") },

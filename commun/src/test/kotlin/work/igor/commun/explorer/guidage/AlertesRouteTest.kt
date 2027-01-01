@@ -16,6 +16,16 @@ import work.igor.commun.explorer.PointGeo
 import work.igor.commun.explorer.Troncon
 
 class AlertesRouteTest {
+    @Test fun `une route traverse une boite, meme sans point dedans`() {
+        val b = listOf(listOf(2.0, 48.0, 2.1, 48.1))
+        fun l(vararg p: Pair<Double, Double>) = p.map { (lon, lat) -> PointGeo(lat, lon) }
+        assertTrue(AlertesRoute.traverse(l(1.9 to 48.05, 2.2 to 48.05), b))
+        assertTrue(AlertesRoute.traverse(l(1.9 to 47.9, 2.2 to 48.2), b))
+        assertFalse(AlertesRoute.traverse(l(1.9 to 48.15, 2.2 to 48.15), b))
+        assertFalse(AlertesRoute.traverse(l(1.9 to 48.05, 1.95 to 48.2, 2.2 to 48.2), b))
+        assertFalse(AlertesRoute.traverse(l(2.05 to 48.05), emptyList()))
+    }
+
     /** Plein nord, un point tous les 100 m environ. */
     private fun route(km: Int, lon: Double = 2.0, duree: Double = km * 36.0, bouchons: List<Troncon> = emptyList()) =
         Parcours(Itineraire((0..km * 10).map { PointGeo(48.0 + it * 100 / 111_195.0, lon) }, km * 1000.0, duree, 0.0, null, "car", null, emptyList(), bouchons))

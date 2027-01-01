@@ -110,14 +110,27 @@ object AlertesRoute {
     const val GAIN_MIN_S = 120
     /** Plus près, il n'y a souvent plus de sortie avant, et plus le temps de choisir. */
     const val DETOUR_MIN_M = 1_500.0
+    /** Plus loin, l'autoradio ne la montre pas encore (la trame va à 30 km) : rien ne se propose. */
+    const val DETOUR_MAX_M = 28_000.0
     private const val AUTOUR_M = 3_000.0
 
     /** Une alerte qui mérite de chercher une autre route ; une route fermée se contourne toute seule, comme aujourd'hui. */
     fun contournable(x: AlerteRoute, ici: Double): Boolean =
-        x.sorte != "ferme" && x.retardS >= RETARD_MIN_S && x.a - ici > DETOUR_MIN_M && x.boite.size == 4
+        x.sorte != "ferme" && x.retardS >= RETARD_MIN_S && x.a - ici in DETOUR_MIN_M..DETOUR_MAX_M && x.boite.size == 4
 
     /** La route [q] passe ailleurs que par l'alerte. */
     fun evite(q: Parcours, x: AlerteRoute): Boolean = (Geodesie.surLigne(x.position, q.trace)?.distance ?: Double.MAX_VALUE) > 200
+
+    /** [trace] traverse une de ces [boites] (ouest, sud, est, nord). */
+    fun traverse(trace: List<PointGeo>, boites: List<List<Double>>): Boolean = boites.any { b ->
+        b.size == 4 && trace.zipWithNext().any { (p, q) ->
+            // Le segment rogné par les quatre bords (Liang et Barsky) : reste-t-il quelque chose ?
+            var de = 0.0; var a = 1.0
+            fun rogne(d: Double, r: Double): Boolean { if (d == 0.0) return r >= 0; val t = r / d; if (d < 0) de = max(de, t) else a = minOf(a, t); return de <= a }
+            val x = q.lon - p.lon; val y = q.lat - p.lat
+            rogne(-x, p.lon - b[0]) && rogne(x, b[2] - p.lon) && rogne(-y, p.lat - b[1]) && rogne(y, b[3] - p.lat)
+        }
+    }
 
     /**
      * Les minutes de plus de l'autre route ([autreS] secondes d'ici à l'arrivée) par rapport à la route sans l'alerte ;

@@ -29,15 +29,17 @@ class AlertesDuGuidageTest {
         override val base = ""
         var n = 0
         var panne = false
+        var m = 8_000
+        var aires = 0
         override suspend fun get(chemin: String, parametres: Map<String, String>): JsonElement = JsonObject(emptyMap())
         override suspend fun post(chemin: String, corps: JsonElement): JsonElement = JsonObject(emptyMap())
         override suspend fun octets(chemin: String, parametres: Map<String, String>): ByteArray? = null
         override fun entetes(methode: String, url: String): Map<String, String>? = null
         override suspend fun appel(service: String, donnees: JsonObject): JsonObject {
-            if (service != "route_alertes") return Json.parseToJsonElement("""{"ok":true,"aires":[{"nom":"Aire des Tilleuls","lat":${lat(12_000)},"lon":2.001,"m":12000,"restos":2,"cafe":"h24","toilettes":true,"gazole":1.789}]}""").jsonObject
+            if (service != "route_alertes") { aires++; return Json.parseToJsonElement("""{"ok":true,"aires":[{"nom":"Aire des Tilleuls","lat":${lat(12_000)},"lon":2.001,"m":12000,"restos":2,"cafe":"h24","toilettes":true,"gazole":1.789}]}""").jsonObject }
             n++
             if (panne) throw IllegalStateException("panne")
-            return Json.parseToJsonElement("""{"ok":true,"alertes":[{"id":"a1","sorte":"accident","texte":"Accident","m":8000,"long":500,"retard_s":840,"lat":${lat(8_000)},"lon":2.0,"signale_ms":null,"boite":[1.99,48.06,2.01,48.08]}]}""").jsonObject
+            return Json.parseToJsonElement("""{"ok":true,"alertes":[{"id":"a1","sorte":"accident","texte":"Accident","m":$m,"long":500,"retard_s":840,"lat":${lat(m)},"lon":2.0,"signale_ms":null,"boite":[1.99,48.06,2.01,48.08]}]}""").jsonObject
         }
     }
     private var t = 1_796_480_000_000
@@ -65,6 +67,37 @@ class AlertesDuGuidageTest {
         assertEquals(1, a.boites().size); assertTrue(a.autres.isEmpty())
         t += 31 * 60_000L
         assertTrue(a.boites().isEmpty())
+    }
+
+    @Test fun `sans choix, la route bouge de nouveau apres 90 s, apres Continuer elle reste`() = runTest {
+        val a = AlertesDuGuidage(geo) { t }; val p = Parcours(route())
+        tour(a, p, 0.0) { route(2.05, 1_500.0) }
+        assertTrue(a.retient(route(2.05, 1_500.0), 0.0))
+        t += 91_000
+        assertFalse(a.retient(route(2.05, 1_500.0), 0.0))
+        a.gardeRoute("a1")
+        assertTrue(a.autres.isEmpty())
+        assertTrue(a.retient(route(2.05, 1_500.0), 0.0)); assertFalse("la même route, à jour, s'applique", a.retient(route(), 0.0))
+        t += 400_000; var n = 0
+        tour(a, p, 0.0) { n++; route(2.05, 1_500.0) }
+        assertEquals("plus aucun détour cherché pour elle", 0, n)
+    }
+
+    @Test fun `trop loin pour etre montree, une alerte ne propose aucun detour`() = runTest {
+        geo.m = 40_000
+        val a = AlertesDuGuidage(geo) { t }; var n = 0
+        val loin = Itineraire((0..500).map { PointGeo(lat(it * 100), 2.0) }, 50_000.0, 2_000.0, 0.0, null, "car", null, emptyList(), emptyList())
+        tour(a, Parcours(loin), 0.0) { n++; null }
+        assertEquals(1, a.alertes.size); assertEquals(0, n)
+    }
+
+    @Test fun `le meme chemin recalcule ne redemande ni aires ni detour`() = runTest {
+        val a = AlertesDuGuidage(geo) { t }; var n = 0
+        tour(a, Parcours(route()), 0.0) { n++; route(2.05, 1_500.0) }
+        t += 30_000
+        tour(a, Parcours(route()), 300.0) { n++; route(2.05, 1_500.0) }
+        assertEquals(listOf(1, 1), listOf(n, geo.aires)); assertEquals(mapOf("a1" to 5), a.autres)
+        assertEquals(1, a.aires.size)
     }
 
     @Test fun `un detour qui ne gagne rien ne se propose pas, et la meme route non plus`() = runTest {

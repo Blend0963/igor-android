@@ -562,7 +562,11 @@ class GesteTrajetTest {
         val g = GesteTrajet.Contourner("a1b2c3")
         assertEquals("trajet_contourner" to args("""{"id":"a1b2c3"}"""), GesteTrajetWire.ecrire(g))
         assertEquals(g, GesteTrajetWire.lire("trajet_contourner", args("""{"id":"a1b2c3"}""")))
-        for (faux in listOf("{}", """{"id":""}""", """{"id":"A"}""", """{"id":3}""", """{"id":"a","x":1}""")) assertEquals(faux, null, GesteTrajetWire.lire("trajet_contourner", args(faux)))
+        val garde = GesteTrajet.Contourner("a1b2c3", garder = true)
+        assertEquals("trajet_contourner" to args("""{"id":"a1b2c3","garder":true}"""), GesteTrajetWire.ecrire(garde))
+        assertEquals(garde, GesteTrajetWire.lire("trajet_contourner", args("""{"id":"a1b2c3","garder":true}""")))
+        assertEquals(listOf(2, 1, 0), listOf(TrameGuidageWire.recu("""{"ok":true,"recu":2,"alertes":1}"""), TrameGuidageWire.alertesLues("""{"ok":true,"recu":2,"alertes":1}"""), TrameGuidageWire.alertesLues("""{"ok":true,"recu":2}""")))
+        for (faux in listOf("{}", """{"id":"a","garder":false}""", """{"id":""}""", """{"id":"A"}""", """{"id":3}""", """{"id":"a","x":1}""")) assertEquals(faux, null, GesteTrajetWire.lire("trajet_contourner", args(faux)))
     }
 
     @Test fun `the steps order is written and read strictly (sketch 152)`() {

@@ -461,6 +461,10 @@ class PublicationGuidage(
     internal var pret: () -> Boolean = { true }
     /** Éviter l'alerte de cet identifiant ; faux : elle n'est plus là. Posé par Navigation. */
     internal var contourne: (String) -> Boolean = { false }
+    internal var continueRoute: (String) -> Unit = {}
+
+    /** Un autoradio écoute et montre les alertes : il peut proposer « Contourner ». */
+    var proposeDetour = false; private set
 
     init { etat.guidage.prendsAppuiDeporte = { prendsAppui() } }
 
@@ -536,8 +540,9 @@ class PublicationGuidage(
     fun traceRatee(t: Long) = suiviTrace.echec(t)
 
     /** Ce que l'envoi de la dernière trame a donné : le nombre d'autoradios qui l'ont reçue (0 : personne, ou un échec). */
-    fun resultat(recu: Int) {
+    fun resultat(recu: Int, alertes: Int = 0) {
         if (enVol == null) return
+        proposeDetour = alertes > 0
         val phrase = enVolPhrase
         enVol = null; enVolPhrase = null
         val bascule = repli.note(recu)
@@ -639,7 +644,7 @@ class PublicationGuidage(
                 it_.arreter()
                 SuiteGeste.Fait
             }
-            is GesteTrajet.Contourner -> if (etat.guidage.actif.value && contourne(g.id)) SuiteGeste.Fait else SuiteGeste.Refuse("Cette alerte n'est plus sur la route.")
+            is GesteTrajet.Contourner -> if (g.garder) { continueRoute(g.id); SuiteGeste.Fait } else if (etat.guidage.actif.value && contourne(g.id)) SuiteGeste.Fait else SuiteGeste.Refuse("Cette alerte n'est plus sur la route.")
             // Le téléphone ouvre lui-même Explorer (TrajetDistant) : rien à faire ici.
             GesteTrajet.Ouvrir -> SuiteGeste.Fait
             // Un ancien réglage de l'autoradio, retiré : la carte est celle d'Explorer.
@@ -723,9 +728,9 @@ class PublicationGuidage(
                 val t = tic()
                 val f = envoi()
                 if (t != null) launch {
-                    val recu = try { if (f == null) 0 else withTimeoutOrNull(ENVOI_MS) { f(t) }?.autoradios ?: 0 }
-                        catch (x: CancellationException) { throw x } catch (_: Exception) { 0 }
-                    if (enVol === t) resultat(recu)
+                    val recu = try { if (f == null) null else withTimeoutOrNull(ENVOI_MS) { f(t) } }
+                        catch (x: CancellationException) { throw x } catch (_: Exception) { null }
+                    if (enVol === t) resultat(recu?.autoradios ?: 0, recu?.alertes ?: 0)
                 }
                 delay(PAS_MS)
             }

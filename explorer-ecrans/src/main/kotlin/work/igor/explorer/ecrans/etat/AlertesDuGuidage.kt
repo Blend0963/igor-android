@@ -41,6 +41,11 @@ internal class AlertesDuGuidage(private val geo: Geo?, private val horloge: () -
     private var detourEnVol = false
     private val dites = mutableListOf<AlerteRoute>()
     private val cherchees = mutableMapOf<String, Long>()
+    /** Depuis quand chaque détour est proposé. */
+    private val proposeesA = mutableMapOf<String, Long>()
+    /** « Continuer » : la route reste malgré ces alertes. */
+    private val gardees = mutableListOf<AlerteRoute>()
+    private var iciAvant = 0.0
     /** Les boîtes que la personne a choisi d'éviter, et quand. */
     private val evitees = ArrayDeque<Pair<Long, List<Double>>>()
     private var jetons: Pair<List<Any?>, List<Place>>? = null
@@ -49,11 +54,11 @@ internal class AlertesDuGuidage(private val geo: Geo?, private val horloge: () -
 
     fun oublie() {
         parcours = null; alertes = emptyList(); aires = emptyList(); propositions.clear(); luesA = LOIN; airesA = LOIN
-        dites.clear(); cherchees.clear(); evitees.clear(); jetons = null
+        dites.clear(); cherchees.clear(); proposeesA.clear(); gardees.clear(); evitees.clear(); jetons = null; iciAvant = 0.0; airesDe = 0.0
     }
 
     /** Une nouvelle arrivée ne garde pas les détours choisis pour l'ancienne. */
-    fun nouvelleArrivee() = evitees.clear()
+    fun nouvelleArrivee() { evitees.clear(); gardees.clear() }
 
     /** Les boîtes à éviter à chaque calcul : 30 min, 10 au plus (ce qu'accepte igor-geo). */
     fun boites(): List<List<Double>> {
@@ -70,11 +75,15 @@ internal class AlertesDuGuidage(private val geo: Geo?, private val horloge: () -
         val t = horloge()
         if (p !== parcours) {
             // Un autre tracé : ce qui n'y est plus disparaît, le reste est replacé en attendant la relecture.
+            val meme = parcours?.let { memeRoute(it, iciAvant, p, ici) } ?: false
             parcours = p
             alertes = alertes.mapNotNull { x -> p.aLongDe(x.position, MEME_ROUTE_M, ici)?.let { x.copy(a = it) } }.sortedBy { it.a }
             aires = aires.mapNotNull { x -> p.aLongDe(x.position, MEME_AIRE_M, ici)?.let { x.copy(a = it) } }.sortedBy { it.a }
-            propositions.clear(); cherchees.clear(); luesA = minOf(luesA, t - LECTURE_MS + PAUSE_MS); airesA = LOIN
+            luesA = minOf(luesA, t - LECTURE_MS + PAUSE_MS)
+            // Le même chemin recalculé (toutes les 3 min) : ni les aires ni les détours ne sont redemandés.
+            if (meme) airesDe += ici - iciAvant else { propositions.clear(); cherchees.clear(); airesA = LOIN }
         }
+        iciAvant = ici
         if (!propose) propositions.clear()
         propositions.keys.removeAll { id -> alertes.none { it.id == id && it.a - ici > AlertesRoute.DETOUR_MIN_M / 3 } }
         if (!alertesEnVol && t - luesA >= LECTURE_MS) {
@@ -101,7 +110,7 @@ internal class AlertesDuGuidage(private val geo: Geo?, private val horloge: () -
                 }
             }
         }
-        if (propose && !detourEnVol) alertes.firstOrNull { AlertesRoute.contournable(it, ici) && t - (cherchees[it.id] ?: LOIN) >= DETOUR_MS }?.let { x ->
+        if (propose && !detourEnVol) alertes.firstOrNull { AlertesRoute.contournable(it, ici) && !garde(it) && t - (cherchees[it.id] ?: LOIN) >= DETOUR_MS }?.let { x ->
             cherchees[x.id] = t
             detourEnVol = true
             portee.launch {
@@ -115,17 +124,28 @@ internal class AlertesDuGuidage(private val geo: Geo?, private val horloge: () -
 
     private fun pese(p: Parcours, ici: Double, x: AlerteRoute, r: Itineraire?) {
         val plus = r?.takeIf { it.trace.size > 1 }?.let(::Parcours)?.takeIf { AlertesRoute.evite(it, x) }?.let { AlertesRoute.autreMin(p, ici, x, it.duree) }
-        if (plus != null) propositions[x.id] = plus else propositions.remove(x.id)
+        if (plus != null) { propositions[x.id] = plus; proposeesA.getOrPut(x.id, horloge) } else propositions.remove(x.id)
+    }
+
+    private fun garde(x: AlerteRoute) = gardees.any { memeAlerte(it, x) }
+    private fun memeAlerte(x: AlerteRoute, y: AlerteRoute) = x.id == y.id || (x.sorte == y.sorte && Geodesie.distance(x.position, y.position) < MEME_M)
+
+    private fun memeRoute(avant: Parcours, iciAvant: Double, p: Parcours, ici: Double): Boolean = JALONS_M.all { m ->
+        val a = iciAvant + m
+        a >= avant.total || p.aLongDe(Geodesie.pointA(avant.trace, avant.cumuls, a), MEME_ROUTE_M, ici) != null
     }
 
     /**
      * Le recalcul discret vient de trouver [r] : s'il contourne une alerte dont le détour est proposé, c'est à la
-     * personne de choisir ; la proposition est mise à jour et la route reste.
+     * personne de choisir ; la proposition est mise à jour et la route reste. Sans réponse en 90 s, la meilleure route
+     * s'applique, comme avant les alertes ; après « Continuer », la route reste.
      */
     fun retient(r: Itineraire, ici: Double): Boolean {
         val p = parcours ?: return false
+        val q = Parcours(r)
+        if (alertes.any { it.a > ici && garde(it) && AlertesRoute.evite(q, it) }) return true
         val x = alertes.firstOrNull { it.id in propositions } ?: return false
-        if (!AlertesRoute.evite(Parcours(r), x)) return false
+        if (horloge() - (proposeesA[x.id] ?: LOIN) >= REPONSE_MS || !AlertesRoute.evite(q, x)) return false
         pese(p, ici, x, r)
         return x.id in propositions
     }
@@ -138,9 +158,15 @@ internal class AlertesDuGuidage(private val geo: Geo?, private val horloge: () -
         return true
     }
 
+    /** « Continuer » sur un détour proposé. */
+    fun gardeRoute(id: String) {
+        alertes.firstOrNull { it.id == id }?.let { gardees += it }
+        propositions.remove(id)
+    }
+
     /** La phrase due, une fois par alerte (la même peut revenir sous un autre identifiant). */
     fun aDire(ici: Double, vitesse: Double): String? {
-        val x = AlertesRoute.aDire(alertes.filter { a -> dites.none { it.id == a.id || (it.sorte == a.sorte && Geodesie.distance(it.position, a.position) < MEME_M) } }, ici, vitesse, emptySet()) ?: return null
+        val x = AlertesRoute.aDire(alertes.filter { a -> dites.none { memeAlerte(it, a) } }, ici, vitesse, emptySet()) ?: return null
         dites += x
         return AlertesRoute.phrase(x, ici)
     }
@@ -191,6 +217,8 @@ internal class AlertesDuGuidage(private val geo: Geo?, private val horloge: () -
         const val DETOUR_MS = 300_000L
         const val EVITE_MS = 1_800_000L
         const val MAX_BOITES = 10
+        const val REPONSE_MS = 90_000L
+        val JALONS_M = doubleArrayOf(500.0, 2_000.0, 5_000.0, 10_000.0, 20_000.0, 40_000.0)
         const val MEME_ROUTE_M = 60.0
         const val MEME_AIRE_M = 600.0
         const val MEME_M = 400.0

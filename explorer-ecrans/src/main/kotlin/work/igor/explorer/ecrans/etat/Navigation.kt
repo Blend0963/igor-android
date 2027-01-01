@@ -24,6 +24,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import work.igor.commun.explorer.guidage.AlertesRoute
 import work.igor.commun.explorer.Destination
 import work.igor.commun.explorer.Formats
 import work.igor.commun.explorer.Geo
@@ -202,6 +203,7 @@ class Navigation(
     private var calcul: Job? = null
     private var minuteur: Job? = null
     private var recalcul = false
+    private var numeroRecalcul = 0
     private var stationsRecues: Triple<List<StationService>, List<StationService>?, PointGeo>? = null
     /** Pendant le guidage, la seule source de la couche STATIONS : celles du trajet, gardées tant que la réponse suivante n'est pas là. */
     private var stationsTrajet: List<StationTrajet> = emptyList()
@@ -232,6 +234,7 @@ class Navigation(
             val p = etat.carte.position.value
             (p != null && alertes.contourne(id)).also { if (it) recalcule(this, p!!.point, quiet = false, nouvelle = it_.destination.value) }
         }
+        publication.continueRoute = alertes::gardeRoute
         // La barre du trajet et ses vignettes (croquis 93) : même horloge que le moteur, les prix par car_fuel (1 km).
         gu.vignettes.horloge = horloge
         gu.vignettes.prix = geo?.let { g -> { d -> prixStations(g, d) } }
@@ -429,7 +432,7 @@ class Navigation(
     /** La réponse du service route, ou pourquoi il n'y en a pas (le mot d'igor-geo, du site, ou l'absence de clé). */
     private class ReponseRoute(val json: JsonObject?, val raison: String?)
 
-    private suspend fun demande(g: Geo, d: Destination, de: PointGeo, mode: ModeTrajet, evite: List<String>, plusCourt: Boolean, variantes: Int, boites: List<List<Double>> = emptyList()): ReponseRoute {
+    private suspend fun demande(g: Geo, d: Destination, de: PointGeo, mode: ModeTrajet, evite: List<String>, plusCourt: Boolean, variantes: Int, boites: List<List<Double>> = emptyList(), peages: Boolean = true): ReponseRoute {
         val voiture = mode == ModeTrajet.VOITURE
         val cap = dernier?.cap?.takeIf { voiture && vitesse > 2.8 && it_.depart.value == null }
         val corps = buildJsonObject {
@@ -440,6 +443,7 @@ class Navigation(
             put("route_type", if (plusCourt) "shortest" else "fastest")
             put("mode", mode.cle)
             if (variantes > 0) put("alternatives", variantes)
+            if (!peages) put("tolls", false)
             if (voiture && boites.isNotEmpty()) put("avoid", JsonArray(boites.map { b -> JsonArray(b.map(::JsonPrimitive)) }))
             if (cap != null) put("heading", (cap % 360 + 360) % 360)
         }
@@ -796,7 +800,7 @@ class Navigation(
                 }
             }
             gu.radar.value = alerte
-            alertes.suis(g.parcours, a, portee, publication.ecoute && !work.igor.commun.guidage.GuidageAncienSite.sansAlertes) { boite -> detour(p.point, boite) }
+            alertes.suis(g.parcours, a, portee, publication.ecoute && publication.proposeDetour) { boite -> detour(p.point, boite) }
             if (!estimee) alertes.aDire(a, vitesse)?.let { dis(Annonce(it, SorteAnnonce.ALERTE)) }
             dessineAlertes(alertes.points(g.parcours, a))
             if (alerte != null && radarDit != alerte.radar.id) { radarDit = alerte.radar.id; dis(Annonce(alerte.voix, SorteAnnonce.ALERTE)) }
@@ -857,7 +861,7 @@ class Navigation(
     /** Une route d'ici qui évite aussi [boite] : ce que « Contourner » ferait ; rien ne change encore. */
     private suspend fun detour(de: PointGeo, boite: List<Double>): Itineraire? {
         val g = geo ?: return null; val o = option ?: return null; val d = it_.destination.value ?: return null
-        return demande(g, d, de, ModeTrajet.VOITURE, o.evite, o.plusCourt, 0, (alertes.boites() + listOf(boite)).takeLast(10))
+        return demande(g, d, de, ModeTrajet.VOITURE, o.evite, o.plusCourt, 0, (alertes.boites() + listOf(boite)).takeLast(10), peages = false)
             .json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull()
     }
 
@@ -879,6 +883,8 @@ class Navigation(
         val d = nouvelle ?: it_.destination.value ?: return
         if (recalcul && nouvelle == null) return
         recalcul = true
+        // Un choix de la personne passe devant le calcul déjà parti : la réponse de celui-ci ne comptera plus.
+        val numero = ++numeroRecalcul
         guide?.calculeA = horloge()
         portee.launch {
             try {
@@ -886,9 +892,12 @@ class Navigation(
                 fun lis(r: ReponseRoute) = r.json?.let { Lecture.itineraires(it) }?.takeIf { it.ok }?.routes?.firstOrNull()
                 if (nouvelle != null && Geodesie.distance(nouvelle.position, guide?.destination?.position ?: nouvelle.position) > 1) alertes.nouvelleArrivee()
                 val boites = alertes.boites()
-                var lue = lis(demande(g, d, de, mode, o.evite, o.plusCourt, 0, boites))
-                // Aucune route ne contourne tout : le guidage passe avant.
-                if (lue == null && boites.isNotEmpty()) { alertes.sansBoites(); lue = lis(demande(g, d, de, mode, o.evite, o.plusCourt, 0)) }
+                val reponse = demande(g, d, de, mode, o.evite, o.plusCourt, 0, boites)
+                var lue = lis(reponse)
+                // Aucune route ne contourne tout (refus, ou un autre service qui les ignore) : le guidage passe avant. Une
+                // coupure du réseau, elle, garde le choix : le calcul suivant l'appliquera.
+                if (boites.isNotEmpty() && reponse.json != null && (lue == null || AlertesRoute.traverse(lue.trace, boites))) { alertes.sansBoites(); lue = lis(demande(g, d, de, mode, o.evite, o.plusCourt, 0)) }
+                if (numero != numeroRecalcul) return@launch
                 // Sans le site (ou sans réponse) : le guidage continue sur l'ancien tracé ; une ligne courte le dit.
                 val route = lue ?: return@launch run { if (!quiet) montre("Itinéraire non recalculé : pas de réponse", 4000) }
                 val ancien = guide ?: return@launch
@@ -912,7 +921,7 @@ class Navigation(
                 aChercher = true
                 dessineGuidage(0.0, force = true)
                 if (!quiet) montre("Nouvel itinéraire", 4000)
-            } finally { recalcul = false }
+            } finally { if (numero == numeroRecalcul) recalcul = false }
         }
     }
 

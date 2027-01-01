@@ -99,7 +99,7 @@ import work.igor.commun.Delivery
  *   trajet_choisir { a ! ms (la date de l'offre), n ! entier 0 à 4 }
  *   trajet_arreter {}
  *   trajet_ouvrir  {}   (croquis 144 : rouvrir la carte du téléphone ; un site plus ancien le refuse)
- *   trajet_contourner { id ! chaîne ^[a-z0-9]{1,24}$ }   (croquis 247 : éviter cette alerte)
+ *   trajet_contourner { id ! chaîne ^[a-z0-9]{1,24}$, garder ? true }   (croquis 247 : éviter cette alerte, ou garder la route)
  */
 
 /** Un lieu nommé (une étape de la destination). */
@@ -273,7 +273,7 @@ object GuidageAncienSite {
 }
 
 /** Ce que l'envoi d'une trame a donné : combien d'autoradios écoutent (0 : le téléphone garde la voix), et le sort de l'envoi. */
-data class Recu(val autoradios: Int, val envoi: Delivery = Delivery.Done)
+data class Recu(val autoradios: Int, val envoi: Delivery = Delivery.Done, /** Ceux qui montrent les alertes (0 : un site ou un autoradio d'avant). */ val alertes: Int = 0)
 
 /** L'écriture et la lecture stricte de la trame (le schéma est en tête de ce fichier). */
 object TrameGuidageWire {
@@ -392,11 +392,14 @@ object TrameGuidageWire {
     }
 
     /** `{ ok: true, recu: n }` → n ; toute autre réponse vaut 0 (personne n'écoute). */
-    fun recu(corps: String): Int {
+    fun recu(corps: String): Int = compte(corps, "recu")
+    fun alertesLues(corps: String): Int = compte(corps, "alertes")
+
+    private fun compte(corps: String, cle: String): Int {
         val o = runCatching { json.parseToJsonElement(corps) as? JsonObject }.getOrNull() ?: return 0
         return runCatching {
-            val c = Champs(o.filterKeys { it == "ok" || it == "recu" }.let(::JsonObject), "ok", "recu")
-            if (c.bool("ok") != true) 0 else (c.entier("recu", 0, Int.MAX_VALUE.toLong()) ?: 0).toInt()
+            val c = Champs(o.filterKeys { it == "ok" || it == cle }.let(::JsonObject), "ok", cle)
+            if (c.bool("ok") != true) 0 else (c.entier(cle, 0, Int.MAX_VALUE.toLong()) ?: 0).toInt()
         }.getOrDefault(0)
     }
 
@@ -685,7 +688,7 @@ object TrameGuidageWire {
             GesteTrajetWire.CHOISIR -> Champs(a, "a", "n").run { GesteTrajet.Choisir(ms("a").oblige(), petit("n", 0, MAX_CHOIX - 1).oblige()) }
             GesteTrajetWire.ARRETER -> Champs(a).run { GesteTrajet.Arreter }
             GesteTrajetWire.OUVRIR -> Champs(a).run { GesteTrajet.Ouvrir }
-            GesteTrajetWire.CONTOURNER -> Champs(a, "id").run { GesteTrajet.Contourner(chaine("id")?.takeIf(ID_ALERTE::matches).oblige()) }
+            GesteTrajetWire.CONTOURNER -> Champs(a, "id", "garder").run { GesteTrajet.Contourner(chaine("id")?.takeIf(ID_ALERTE::matches).oblige(), bool("garder")?.also { if (!it) throw Refus() } ?: false) }
             GesteTrajetWire.ETAPES -> Champs(a, "n", "ordre", "auto").run {
                 val n = petit("n", 0, GesteTrajetWire.MAX_ETAPES).oblige()
                 val auto = o["auto"]
@@ -734,7 +737,8 @@ sealed interface GesteTrajet {
      */
     data class Etapes(val n: Int, val ordre: List<Int>?) : GesteTrajet
     /** Prendre une autre route que celle de l'alerte [id] de la trame (croquis 247). */
-    data class Contourner(val id: String) : GesteTrajet
+    /** [garder] : « Continuer », la route reste malgré cette alerte. */
+    data class Contourner(val id: String, val garder: Boolean = false) : GesteTrajet
 }
 
 /** Les gestes comme la télécommande les porte : le nom de l'action et ses arguments. */
@@ -773,7 +777,7 @@ object GesteTrajetWire {
             is GesteTrajet.Etape -> lieu(g.lat, g.lon, g.nom)
             is GesteTrajet.Choisir -> JsonObject(linkedMapOf("a" to JsonPrimitive(g.a), "n" to JsonPrimitive(g.n)))
             GesteTrajet.Arreter, GesteTrajet.Ouvrir -> JsonObject(emptyMap())
-            is GesteTrajet.Contourner -> JsonObject(mapOf("id" to JsonPrimitive(g.id)))
+            is GesteTrajet.Contourner -> JsonObject(mapOf("id" to JsonPrimitive(g.id)) + if (g.garder) mapOf("garder" to JsonPrimitive(true)) else emptyMap())
             is GesteTrajet.Carte -> JsonObject(mapOf("theme" to JsonPrimitive(if (g.noire) NOIR else HEURE)))
             is GesteTrajet.Etapes -> JsonObject(linkedMapOf("n" to JsonPrimitive(g.n),
                 if (g.ordre == null) "auto" to JsonPrimitive(true) else "ordre" to kotlinx.serialization.json.JsonArray(g.ordre.map { JsonPrimitive(it) })))

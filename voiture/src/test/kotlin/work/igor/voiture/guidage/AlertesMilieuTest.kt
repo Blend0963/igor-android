@@ -28,6 +28,7 @@ class AlertesMilieuTest {
         assertNull("un virage tout près passe avant", a.vue(trame(alerte(900), virage = 300), t, t, 108.0))
         a.ferme(v.id)
         assertNull("« Continuer » : fermée pour de bon", a.vue(trame(alerte(900)), t, t, 108.0))
+        assertNull(a.vue(null, t, t, 108.0)); assertNull("une coupure ne la fait pas revenir", a.vue(trame(alerte(900)), t, t, 108.0))
     }
 
     @Test fun `un detour propose se montre tout de suite, 45 s, puis a l'approche`() {
@@ -48,6 +49,12 @@ class AlertesMilieuTest {
         assertNull(a.vue(trame(aire), t + 21_000, t + 21_000, 108.0))
         a.touche("a|Aire des Tilleuls", t + 30_000); a.touche("a|Aire des Tilleuls", t + 31_000)
         assertNull("touchée deux fois : fermée", a.vue(trame(aire), t + 31_000, t + 31_000, 108.0))
+    }
+
+    @Test fun `deux aires du meme nom s'ouvrent chacune`() {
+        val a = AlertesMilieu(); val tr = trame(aire, aire.copy(m = 20_000))
+        a.touche("a|Aire des Tilleuls'", t)
+        assertEquals("dans 20 km · sans sortir de l'autoroute", (a.vue(tr, t, t, 108.0) as Milieu.Aire).vue.detail)
     }
 
     @Test fun `le milieu - le radar avant l'alerte, l'alerte laisse la place tout de suite`() {

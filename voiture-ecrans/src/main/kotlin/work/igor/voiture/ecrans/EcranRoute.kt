@@ -355,7 +355,10 @@ private fun Milieu(v: Vue, r: RouteVue, horsLigne: VueHorsLigne?, virage: Virage
         m is Milieu.Itineraires -> ChoixItineraires(m.vue, { n -> v.geste(GesteAutoradio.Itineraire(n)) }, Modifier.fillMaxSize())
         m is Milieu.Radar -> CadreRadar(m.vue, Modifier.fillMaxSize().padding(top = 84.dp, bottom = 126.dp))
         m is Milieu.Alerte -> work.igor.voiture.ecrans.route.CarteAlerte(
-            m.vue, entre, { v.geste(GesteAutoradio.Trajet(work.igor.commun.guidage.GesteTrajet.Contourner(m.vue.id.removePrefix("i|")))) }, { v.geste(GesteAutoradio.FermerAlerte(m.vue.id)) },
+            m.vue, entre, { v.geste(GesteAutoradio.Trajet(work.igor.commun.guidage.GesteTrajet.Contourner(m.vue.id.removePrefix("i|")))) }, {
+                // Un détour était proposé : le téléphone apprend que la route reste.
+                v.geste(if (m.vue.autre == null) GesteAutoradio.FermerAlerte(m.vue.id) else GesteAutoradio.Trajet(work.igor.commun.guidage.GesteTrajet.Contourner(m.vue.id.removePrefix("i|"), garder = true)))
+            },
         )
         m is Milieu.Aire -> work.igor.voiture.ecrans.route.CarteAire(m.vue, entre) { v.geste(GesteAutoradio.Trajet(work.igor.commun.guidage.GesteTrajet.Etape(m.vue.lat, m.vue.lon, m.vue.nom))) }
         m is Milieu.Moteur -> PageAcceleration(m.vue, r.moteur, Regles.valeur(v.voiture, Pids.VITESSE), Modifier.fillMaxSize().padding(bottom = if (frise > 0.dp) frise + ECART else 0.dp))

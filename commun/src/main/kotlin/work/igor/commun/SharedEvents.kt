@@ -114,7 +114,10 @@ class SharedEvents(
      */
     fun relance() {
         gate.reset()
-        synchronized(lock) { current.also { current = null } }?.job?.cancel()
+        val up = synchronized(lock) { current.also { current = null } } ?: return
+        up.job.cancel()
+        // A job cancelled before it began never reaches its own end: its readers are ended here.
+        endReaders(up, null)
     }
 
     private fun join(ch: Channel<Event>): Upstream? {
@@ -170,11 +173,12 @@ class SharedEvents(
             synchronized(lock) {
                 if (tried) gate.ended(error)
                 if (current === up) current = null
-                up.readers.forEach { it.close(error) }
-                up.readers.clear()
             }
+            endReaders(up, error)
         }
     }
+
+    private fun endReaders(up: Upstream, error: Throwable?) = synchronized(lock) { up.readers.forEach { it.close(error) }; up.readers.clear() }
 
     private companion object {
         const val BUFFER = 1_024

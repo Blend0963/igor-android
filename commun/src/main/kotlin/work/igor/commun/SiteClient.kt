@@ -648,7 +648,7 @@ class SiteClient(
         }
         if (a.status == 409) return Recu(0, Delivery.Failed("Un autre téléphone guide déjà."))
         val envoi = delivery(a)
-        return if (envoi == Delivery.Done) Recu(TrameGuidageWire.recu(a.body), envoi) else Recu(0, envoi)
+        return if (envoi == Delivery.Done) Recu(TrameGuidageWire.recu(a.body), envoi, TrameGuidageWire.alertesLues(a.body)) else Recu(0, envoi)
     }
 
     /**
