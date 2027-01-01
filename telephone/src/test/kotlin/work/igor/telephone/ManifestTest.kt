@@ -119,8 +119,9 @@ class ManifestTest {
     }
 
     @Test fun `the CAN test reads the screen only when started, and answers Android only`() {
-        val s = named("service", ".voiture.EssaiCanService")
-        assertEquals("false", s.attr("enabled")); assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", s.attr("permission"))
+        val s = named("service", ".voiture.LectureCanService")
+        // Éteint ici puis allumé par le test, Android 10 ne le verrait jamais : « Aucun service installé » (autoradio, 1er janvier).
+        assertEquals("", s.attr("enabled")); assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", s.attr("permission"))
     }
 
     @Test fun `sharing with Igor takes text or pictures, the rest stays inside the application`() {

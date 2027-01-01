@@ -536,7 +536,6 @@ object Autoradio {
         // La position choisie par l'arbitre (GPS USB, sinon le relais du téléphone), pour l'écran GPS.
         portee.launch { PositionFictive.poste(app).position.collect { Voiture.position(it) } }
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
-        EssaiCan.nettoie(app)
         portee.launch { EssaiCan.vu.collect { e -> _reglages.update { it.copy(essaiCan = e) } } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         if (reglages.autoradio) runCatching { portail.demarre() }
@@ -841,7 +840,7 @@ object Autoradio {
                     }
                 }
             }
-            is Suite.EssaiCan -> if (!s.marche) EssaiCan.arrete(app) else EssaiCan.lance(app) { Voiture.signale("Page Accessibilité absente de cet autoradio.") }
+            is Suite.EssaiCan -> if (!s.marche) EssaiCan.arrete() else EssaiCan.lance(app, Voiture::signale)
             Suite.Envoyer -> envoieFile()
             Suite.Oublier -> ecran?.oublie() ?: Voiture.signale("Ouvrez Igor pour oublier cet appareil.")
             is Suite.Adaptateur -> connus().firstOrNull { it.adresse == s.id }?.let { a ->

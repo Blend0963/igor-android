@@ -282,8 +282,9 @@
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
-        <!-- « Tester le boîtier CAN » (autoradio) : éteint ; allumé par le test, qui l'éteint à la fin (voiture.EssaiCan). -->
-        <service android:name=".voiture.EssaiCanService" android:enabled="false" android:exported="true" android:label="@string/essai_can"
+        <!-- « Tester le boîtier CAN » (autoradio) : toujours déclaré, car Android 10 ne voit pas un service allumé après l'installation ;
+             sans test en cours, il se retire sans rien lire (voiture.EssaiCan). -->
+        <service android:name=".voiture.LectureCanService" android:exported="true" android:label="@string/essai_can"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/essai_can_service" />
