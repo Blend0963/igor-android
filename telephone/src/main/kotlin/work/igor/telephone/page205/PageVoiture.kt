@@ -51,6 +51,8 @@ fun PageVoiture(e: EtatPageVoiture, g: GestesVoiture, maintenant: Long, zone: Zo
         }
     }) {
         if (v == null) return@PageObjet
+        // Ce qui s'affiche date de la dernière lecture réussie : la raison est dite.
+        e.probleme?.let { Text(it, style = mots(22, Tons.ambre), maxLines = 2, overflow = TextOverflow.Ellipsis) }
         v.dernier?.let { t ->
             Carte {
                 EtiquetteEt("Dernier trajet", VoitureEnBref.quand(t, maintenant, zone))

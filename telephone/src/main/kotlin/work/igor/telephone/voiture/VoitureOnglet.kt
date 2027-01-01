@@ -31,10 +31,18 @@ import work.igor.telephone.page205.PageVoiture
 class DemandeVoiture(val quoi: Quoi, val trajet: TrajetVu? = null, val sante: SanteVoiture? = null) { enum class Quoi { LISTE, PLEIN, SANTE, GARAGE } }
 
 /** Les dernières lectures : revenir d'une fiche ne montre pas une page blanche. En mémoire seulement. */
-private object VoitureLue {
+internal object VoitureLue {
+    /** Change à chaque oubli : une lecture partie avant n'écrit plus rien ici. */
+    @Volatile var tour = 0
+        private set
     var trajets: List<TrajetVu>? = null
     var mois: List<MoisDepenses>? = null
     var sante: SanteVoiture? = null
+
+    /** L'appareil n'est plus appairé : le carnet de ce compte s'en va. */
+    fun oublie() { tour++; trajets = null; mois = null; sante = null }
+    /** Un trajet effacé depuis sa fiche : la page ne le montre plus, même avant d'être relue. */
+    fun efface(id: String) { trajets = trajets?.filterNot { it.id == id } }
 }
 
 /** La page Voiture du téléphone (croquis 246), lue sur le site chaque fois qu'on y revient. */
@@ -46,9 +54,11 @@ fun VoitureOnglet(visible: Boolean, onOuvrir: (DemandeVoiture) -> Unit) {
     var sante by remember { mutableStateOf(VoitureLue.sante) }
     var erreur by remember { mutableStateOf<String?>(null) }
     suspend fun lis() = coroutineScope {
-        launch { appelCoeur(ctx) { c -> ClientTrajets(c.porte()).page(null, 100) }.fold({ trajets = it.trajets; VoitureLue.trajets = it.trajets; erreur = null }, { erreur = it.motVoiture() }) }
-        launch { appelCoeur(ctx) { c -> ClientDepenses(c.porte()).mois() }.onSuccess { mois = it; VoitureLue.mois = it } }
-        launch { appelCoeur(ctx) { c -> ClientSante(c.porte()).sante() }.onSuccess { sante = it; VoitureLue.sante = it } }
+        val tour = VoitureLue.tour
+        fun garde(ecrit: () -> Unit) { if (tour == VoitureLue.tour) ecrit() }
+        launch { appelCoeur(ctx) { c -> ClientTrajets(c.porte()).page(null, 100) }.fold({ garde { trajets = it.trajets; VoitureLue.trajets = it.trajets }; erreur = null }, { erreur = it.motVoiture() }) }
+        launch { appelCoeur(ctx) { c -> ClientDepenses(c.porte()).mois() }.onSuccess { garde { mois = it; VoitureLue.mois = it } } }
+        launch { appelCoeur(ctx) { c -> ClientSante(c.porte()).sante() }.onSuccess { garde { sante = it; VoitureLue.sante = it } } }
     }
     LaunchedEffect(visible) { if (visible) vie.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { TrajetsTelephone.envoyes.collect { lis() } } }
     val maintenant = System.currentTimeMillis(); val zone = ZoneId.systemDefault()

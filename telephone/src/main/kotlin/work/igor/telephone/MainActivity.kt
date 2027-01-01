@@ -426,6 +426,7 @@ class MainActivity : FragmentActivity() {
                         work.igor.telephone.montre.Montre.oublieAppareil(this)
                         // Les trajets qui attendaient de partir au carnet (avec leur tracé) s'en vont aussi.
                         work.igor.telephone.voiture.TrajetsTelephone.oublie(this)
+                        work.igor.telephone.voiture.VoitureLue.oublie(); trajetsDemande = null
                         work.igor.telephone.voiture.PleinStation.retire(this)
                         // Les musiques reconnues : la copie hors ligne et tout ce que l'écran en gardait.
                         work.igor.telephone.musique.ReconnuesTel.oublie(this)

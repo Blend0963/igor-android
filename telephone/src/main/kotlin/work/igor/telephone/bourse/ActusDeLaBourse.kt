@@ -37,6 +37,8 @@ import work.igor.telephone.page205.PageArticle
 /** Igor lit plusieurs articles avant de répondre. */
 private const val DELAI_MS = 60_000
 private const val FRAIS_MS = 20 * 60_000L
+/** Igor n'a rien pu dire cette fois : redemandé en revenant sur la page, passé ce délai (le site attend autant). */
+private const val REESSAI_MS = 2 * 60_000L
 /** Les périodes qu'Igor explique ; au-delà, trop de nouvelles pour dire laquelle a compté. */
 private val EXPLIQUEES = setOf("jour", "3jours", "semaine", "mois")
 
@@ -46,28 +48,35 @@ internal fun LisActusDeBourse(valeur: LigneBourse?, periode: String, anciennes: 
     val ctx = LocalContext.current; val vie = LocalLifecycleOwner.current; val vue = LocalCardsShown.current
     var titres by remember { mutableStateOf<List<ActuBourse>?>(null) }
     var marches by remember { mutableStateOf<MarchesExpliques?>(null) }
-    var luA by remember { mutableStateOf(0L) }
+    var lireApres by remember { mutableStateOf(0L) }
     var enLecture by remember { mutableStateOf(false) }
     // Relu en revenant sur la page, toutes les vingt minutes au plus.
     LaunchedEffect(vue) {
         if (vue) vie.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (System.currentTimeMillis() - luA < FRAIS_MS) return@repeatOnLifecycle
+            if (System.currentTimeMillis() < lireApres) return@repeatOnLifecycle
             val t = appelCoeur(ctx) { c -> ClientBourse(c.porte()).marches() }.getOrNull() ?: return@repeatOnLifecycle
             titres = t; enLecture = marches == null
-            try { appelCoeur(ctx, DELAI_MS) { c -> ClientBourse(c.porte()).marchesExpliques() }.getOrNull()?.let { marches = it; luA = System.currentTimeMillis() } } finally { enLecture = false }
+            try { appelCoeur(ctx, DELAI_MS) { c -> ClientBourse(c.porte()).marchesExpliques() }.getOrNull()?.let { marches = it; lireApres = prochain(it.explication != null) } } finally { enLecture = false }
         }
     }
     val qui = valeur?.let { it.symbole.ifEmpty { it.nom } }
     var dite by remember { mutableStateOf<Pair<String, ValeurExpliquee>?>(null) }
+    var diteJusqua by remember { mutableStateOf(0L) }
     var valeurEnLecture by remember { mutableStateOf(false) }
     val cle = "$qui $periode"
-    LaunchedEffect(cle, titres != null) {
+    LaunchedEffect(cle, titres != null, vue) {
         valeurEnLecture = false
-        if (qui == null || titres == null || dite?.first == cle) return@LaunchedEffect
+        if (qui == null || titres == null || !vue) return@LaunchedEffect
         // Le temps de passer d'une période à l'autre : seule celle où l'on s'arrête est demandée.
         delay(700)
-        valeurEnLecture = periode in EXPLIQUEES
-        try { appelCoeur(ctx, DELAI_MS) { c -> ClientBourse(c.porte()).explique(qui, periode) }.getOrNull()?.let { dite = cle to it } } finally { valeurEnLecture = false }
+        vie.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val deja = dite?.first == cle
+            if (deja && System.currentTimeMillis() < diteJusqua) return@repeatOnLifecycle
+            valeurEnLecture = !deja && periode in EXPLIQUEES
+            try {
+                appelCoeur(ctx, DELAI_MS) { c -> ClientBourse(c.porte()).explique(qui, periode) }.getOrNull()?.let { dite = cle to it; diteJusqua = prochain(it.explication != null || periode !in EXPLIQUEES) }
+            } finally { valeurEnLecture = false }
+        }
     }
     val change by rememberUpdatedState(onChange)
     val ici = dite?.takeIf { it.first == cle }?.second
@@ -77,6 +86,8 @@ internal fun LisActusDeBourse(valeur: LigneBourse?, periode: String, anciennes: 
     )
     LaunchedEffect(etat) { change(etat) }
 }
+
+private fun prochain(dit: Boolean): Long = System.currentTimeMillis() + if (dit) FRAIS_MS else REESSAI_MS
 
 /** Un titre ouvert, par-dessus la page. */
 @Composable

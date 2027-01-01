@@ -146,7 +146,11 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
             TrajetsTelephone.envoyes.collect { if (!montree) { lis(null); cherche() } }
         }
     }
-    fun recule() { when { moyenne != null -> moyenne = null; plein && demande?.quoi != DemandeVoiture.Quoi.PLEIN -> plein = false; fiche != null && fiche?.id != demande?.trajet?.id -> fiche = null; else -> onRetour() } }
+    // « Plein fait » ouvert depuis la page Voiture, puis « Annuler » : retour à cette page. Ouvert depuis la liste ou une fiche : il se ferme seul.
+    val pleinSeul = demande?.quoi == DemandeVoiture.Quoi.PLEIN
+    var pleinIci by remember { mutableStateOf(false) }
+    fun pleinFini(m: String?) { plein = false; pleinIci = false; message = m; if (m == null && pleinSeul) onRetour() }
+    fun recule() { when { moyenne != null -> moyenne = null; plein && (pleinIci || !pleinSeul) -> { plein = false; pleinIci = false }; fiche != null && fiche?.id != demande?.trajet?.id -> fiche = null; else -> onRetour() } }
     BackHandler { recule() }
 
     sante?.takeIf { santeOuverte }?.let { s -> SantePage(s, { sante = it }, onRetour = { santeOuverte = false }); return }
@@ -156,18 +160,18 @@ fun TrajetsPage(pleinDemande: Boolean, onRetour: () -> Unit, finA: Long? = null,
         Column(Modifier.fillMaxSize().widthIn(max = READING).align(Alignment.TopCenter)) {
             EnteteCoeur("Dépenses de route", { if (demande == null) onRetour() else recule() }) {
                 Text("Plein fait", style = txt.copy(fontSize = 14.sp, color = IgorColors.vert), maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { plein = true }.padding(horizontal = 14.dp, vertical = 7.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { plein = true; pleinIci = true }.padding(horizontal = 14.dp, vertical = 7.dp))
             }
             message?.let { Text(it, style = txt.copy(color = IgorColors.pale, fontSize = 14.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             when {
                 // La voiture était à une station : le montant suffit. Sinon, la saisie complète.
-                plein && attendu != null -> FichePlein(attendu!!, ticket) { m -> plein = false; message = m }
+                plein && attendu != null -> FichePlein(attendu!!, ticket) { m -> pleinFini(m) }
                 plein && station -> Unit
-                plein -> SaisiePlein(onFini = { m -> plein = false; message = m })
+                plein -> SaisiePlein(onFini = { m -> pleinFini(m) })
                 fiche != null -> FicheTrajet(fiche!!, etalonnages, onConso = { moyenneDit = null; moyenne = it }, onEfface = { id ->
                     scope.launch {
                         appelCoeur(ctx) { c -> ClientTrajets(c.porte()).efface(id, paiements = true) }.fold({
-                            trajets = trajets?.filterNot { it.id == id }; fiche = null; message = "Trajet effacé."
+                            trajets = trajets?.filterNot { it.id == id }; VoitureLue.efface(id); fiche = null; message = "Trajet effacé."
                         }, { message = it.enMots() })
                     }
                 })
