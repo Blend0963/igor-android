@@ -72,6 +72,8 @@ data class AbilitiesInfo(
     val liaison: Liaison.Etat = Liaison.Etat.Absente,
     /** Le dernier ordre donné à Liaison et son résultat, en mots ; null s'il n'y en a pas eu. */
     val liaisonDernier: String? = null,
+    /** Le socle et l'autoradio, vus par le téléphone en ce moment. */
+    val monteeEtat: String? = null,
     /** « Lire mes messages dans la voiture » (éteint au départ). */
     val carMessages: Boolean = false,
     /** Ce que fait l'écouteur de notifications, en une phrase (`EtatEcouteur`) ; null : rien à dire. */
@@ -214,6 +216,9 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                         "de la même publication (l'ordre d'installation ne compte pas). Réinstallez Igor Liaison depuis la même publication qu'Igor.")
                     Liaison.Etat.Absente -> Warn("Igor Liaison n'est pas installée : Android vous demandera d'allumer le Bluetooth par une notification. " +
                         "Pour que tout se fasse seul, installez igor-liaison depuis la page des publications d'Igor (Releases).")
+                }
+                info.monteeEtat?.let {
+                    Text("En ce moment : $it", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
                 }
                 info.liaisonDernier?.let {
                     Text("Dernier essai : $it", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))

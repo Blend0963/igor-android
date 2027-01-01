@@ -57,7 +57,10 @@ object MonteeLink : ConnectionListener {
     private var machine = MonteeVoiture()
     private var surSocle = false
     private var marche = false
-    @Volatile private var autoradio = false
+    private val _autoradio = MutableStateFlow(false)
+    private val autoradio: Boolean get() = _autoradio.value
+    /** L'autoradio du même propriétaire est en ligne, suivi en direct. */
+    val autoradioEnDirect: StateFlow<Boolean> = _autoradio.asStateFlow()
     private var connecte = false
     private val lien = LienVoiture()
 
@@ -75,7 +78,7 @@ object MonteeLink : ConnectionListener {
     val enVoiture: StateFlow<Boolean> = _enVoiture.asStateFlow()
 
     /** Le site dit si l'autoradio du même propriétaire est en ligne (un site ancien ne le dit jamais). */
-    fun autoradioEnLigne(v: Boolean) = principal { if (autoradio != v) { autoradio = v; change() } }
+    fun autoradioEnLigne(v: Boolean) = principal { if (autoradio != v) { _autoradio.value = v; change() } }
 
     override fun onStarted(service: Context) {
         app = service.applicationContext
@@ -84,6 +87,7 @@ object MonteeLink : ConnectionListener {
 
     override fun onStopped(service: Context) {
         arrete()
+        marche = false; _autoradio.value = false
         app = null
     }
 
@@ -131,7 +135,7 @@ object MonteeLink : ConnectionListener {
         val c = app
         scope?.cancel(); scope = null
         c?.let { runCatching { it.unregisterReceiver(recepteur) }; efface(it) }
-        marche = false; autoradio = false
+        // Ce que le site a dit de la voiture reste su : il ne le redit qu'au changement.
         _enVoiture.value = false
     }
 
@@ -139,7 +143,11 @@ object MonteeLink : ConnectionListener {
         @SuppressLint("MissingPermission")
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> surSocle = sansFil(c)
+                Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> {
+                    surSocle = sansFil(c)
+                    // Posé sur le socle : la réponse du site est attendue, l'essai suivant n'attend pas son délai.
+                    if (surSocle) work.igor.telephone.Connection.reprend(neuf = false)
+                }
                 BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                     @Suppress("DEPRECATION") val d = i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     val voulu = c.carAddress
@@ -184,6 +192,10 @@ object MonteeLink : ConnectionListener {
             change()
         }
     }
+
+    /** Ce qu'il manque en ce moment pour que le Bluetooth s'allume seul (écran des capacités). */
+    fun resume(c: Context): String =
+        MonteeVoiture.resume(sansFil(c), marche, autoradio, work.igor.telephone.Connection.status.value == LinkStatus.Connected)
 
     private fun bluetoothAllume(c: Context): Boolean =
         runCatching { c.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled }.getOrNull() == true

@@ -150,18 +150,21 @@ class PositionPolicy(
     private val movingMs: Long = 30_000,
     private val stillMs: Long = 10 * 60_000L,
     private val floorMs: Long = 5_000,
+    private val carMovingMs: Long = 6_000,
+    private val carStillMs: Long = 20_000,
 ) {
     private var lastSent: Fix? = null
     private var lastSentAt: Long? = null
     private var lastAttemptAt: Long? = null
 
-    fun shouldSend(fix: Fix, now: Long): Boolean {
+    /** [enVoiture] : dans la voiture, son autoradio allumé ; il s'en sert comme GPS et ne garde une position que 30 s. */
+    fun shouldSend(fix: Fix, now: Long, enVoiture: Boolean = false): Boolean {
         lastAttemptAt?.let { if (now - it < floorMs) return false }
         val last = lastSent ?: return true
         val since = now - (lastSentAt ?: return true)
         val d = Geo.distanceM(last, fix)
         val moved = d > movedM && d > fix.accuracy
-        return if (moved) since >= movingMs else since >= stillMs
+        return if (moved) since >= (if (enVoiture) carMovingMs else movingMs) else since >= (if (enVoiture) carStillMs else stillMs)
     }
 
     /** A request left (whatever its answer). */

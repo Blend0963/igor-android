@@ -150,7 +150,7 @@ class PursTest {
         assertFalse(r.autoradio)
         assertTrue(r.demarrageAuto)
         assertFalse(r.moteurAllumeSeulement)
-        assertFalse(r.gpsUsb)
+        assertTrue(r.gpsUsb)
         assertEquals("Voiture", r.nomVoiture)
         assertNull(r.adaptateur)
         assertNull(r.protocole)

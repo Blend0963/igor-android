@@ -87,6 +87,7 @@ class AbilitiesActivity : ComponentActivity() {
                 dockTrips = Abilities.dockTrips(ctx), location = LocationAccess.any(ctx), overlay = Abilities.overlayGranted(ctx),
                 carAddress = ctx.carAddress, dockWireless = Abilities.dockWireless(ctx),
                 liaison = work.igor.telephone.socle.Liaison.etat(ctx),
+                monteeEtat = work.igor.telephone.socle.MonteeLink.resume(ctx),
                 liaisonDernier = work.igor.telephone.socle.Liaison.dernier(ctx)?.let { (o, r, _) -> work.igor.commun.liaison.LiaisonContrat.resume(o, r) },
                 carMessages = Abilities.carMessages(ctx),
                 listener = work.igor.commun.EtatEcouteur.phrase(

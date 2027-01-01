@@ -45,6 +45,8 @@ class SuiviTunnel {
     private var reseauAvant = false
     private var heureDepuis: Long? = null
     private var eteintDepuis: Long? = null
+    /** L'appareil a dormi : le tunnel est à refaire, quoi que dise la dernière poignée de main. */
+    private var aRefaire = false
 
     fun regle(oui: Boolean) { regle = oui; if (!oui) direct = false; remet() }
 
@@ -61,6 +63,15 @@ class SuiviTunnel {
         eteintDepuis = null
     }
 
+    /**
+     * L'autoradio sort de veille : ses liaisons d'avant sont mortes, même si la dernière poignée de main paraît fraîche.
+     * Le tunnel est refait dès que le réseau est là, sans reprendre les longs délais d'avant la veille.
+     */
+    fun reveil() { remet(); aRefaire = true }
+
+    /** Android vient de donner un réseau, même si la coupure est passée entre deux tours. */
+    fun reseauNeuf() = remet()
+
     private fun revientSiEteint(maintenant: Long) {
         val d = eteintDepuis ?: return
         if (direct && maintenant - d >= ECRAN_MS) reprend()
@@ -76,7 +87,8 @@ class SuiviTunnel {
         // Le réseau vient de revenir (sortie d'un parking) : ne pas attendre la fin d'un long délai.
         if (v.reseau && !reseauAvant) remet()
         reseauAvant = v.reseau
-        val vivant = v.monte && v.poignee != null && v.poignee < MUET_MS
+        if (!v.monte) aRefaire = false
+        val vivant = !aRefaire && v.monte && v.poignee != null && v.poignee < MUET_MS
         etat = when {
             vivant && v.reseau -> EtatTunnel.Connecte
             !v.autorise -> EtatTunnel.Autorisation
@@ -100,7 +112,7 @@ class SuiviTunnel {
         }
         if (dernier != null && v.maintenant - dernier < DELAIS_MS[minOf(essais, DELAIS_MS.lastIndex)]) return Ordre.Rien
         dernierEssai = v.maintenant
-        essais++
+        if (aRefaire) aRefaire = false else essais++
         return Ordre.Relancer
     }
 
@@ -123,6 +135,6 @@ class SuiviTunnel {
         const val ECRAN_MS = 300_000L
         const val HEURE_MS = 60_000L
         const val MONTER_MS = 10_000L
-        val DELAIS_MS = listOf(60_000L, 120_000L, 300_000L, 600_000L)
+        val DELAIS_MS = listOf(20_000L, 40_000L, 60_000L, 120_000L)
     }
 }

@@ -100,7 +100,7 @@ data class ReglagesAutoradio(
     val allumes: Set<Interrupteur> = emptySet(),
     /** Igor est l'application de position fictive d'Android. */
     val positionFictive: Boolean = false,
-    /** L'état du récepteur GPS sur USB, en quelques mots ; null : aucun branché. */
+    /** L'état du récepteur GPS sur USB, en quelques mots ; null : lecture éteinte. */
     val gpsUsb: String? = null,
     /** Les portails du boîtier branché en USB et celui de l'interphone ; vide : pas de bouton dans la barre du bas. */
     val portails: List<work.igor.voiture.portail.PortailVu> = emptyList(),

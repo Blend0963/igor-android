@@ -219,4 +219,30 @@ class SharedEventsTest {
             "0123456789abcdef01234567", clock = { 1_000_000L }, stream = s)
         assertEquals(listOf<Event>(Event.Opened), c.events().toList())
     }
+
+    @Test fun `started over, a stream believed open is let go, and the next one opens without the long wait`() = runTest {
+        val up = FakeUpstream()
+        repeat(5) { up.scripts += { throw IOException("tunnel") } }
+        val h = hub(up)
+        backgroundScope.launch { again(h) }
+        advanceTimeBy(15_500); runCurrent()
+        assertEquals(5, up.opens)
+        h.relance(); runCurrent()
+        assertEquals(6, up.opens)
+        // Ouvert, mais muet depuis la veille : relâché, puis rouvert une seconde après.
+        h.relance(); advanceTimeBy(1_001); runCurrent()
+        assertEquals(7, up.opens); assertEquals(6, up.closes)
+    }
+
+    @Test fun `too many streams, starting over does not shorten that wait`() = runTest {
+        val up = FakeUpstream()
+        up.scripts += { throw SiteException(429, "trop") }
+        val h = hub(up)
+        backgroundScope.launch { again(h) }
+        runCurrent(); assertEquals(1, up.opens)
+        h.relance(); advanceTimeBy(59_000); runCurrent()
+        assertEquals(1, up.opens)
+        advanceTimeBy(1_500); runCurrent()
+        assertEquals(2, up.opens)
+    }
 }

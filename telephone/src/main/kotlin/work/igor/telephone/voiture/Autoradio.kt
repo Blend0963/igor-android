@@ -208,7 +208,16 @@ object Autoradio {
         )
     }
     /** Le tunnel vers la maison ; quitté, l'enceinte se tait (le site est hors ligne). */
-    private val tunnel by lazy { TunnelAutoradio(app, portee, Voiture.journal::note) { portee.launch { ecouteMusique() } } }
+    private val tunnel by lazy { TunnelAutoradio(app, portee, Voiture.journal::note) { etat, refait ->
+        portee.launch {
+            ecouteMusique()
+            if (etat != work.igor.voiture.tunnel.EtatTunnel.Connecte) return@launch
+            // Igor est de nouveau joignable : le flux, la file de la voiture et la musique n'attendent pas leur délai.
+            if (refait) enceinte.rouvre()
+            work.igor.telephone.Connection.reprend(refait)
+            Voiture.reseau()
+        }
+    } }
 
     private fun ecouteMusique() {
         if (reglages.autoradio && appaire() && tunnel.vu.value.etat != work.igor.voiture.tunnel.EtatTunnel.Direct) { enceinte.demarre(); continuer.demarre() } else enceinte.arrete()

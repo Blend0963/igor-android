@@ -12,7 +12,7 @@ import androidx.core.content.ContextCompat
 /**
  * The two settings of the position, kept with the rest of the application
  * (the preferences « igor » of [work.igor.telephone.Store]: « Oublier ce
- * téléphone » clears them too). Both off by default (plan 5).
+ * téléphone » clears them too). The phone's is off by default (plan 5) ; the relay is on: only the car radio has it.
  *
  * [PositionLink] lit [phonePosition] et [gpsRelay] au démarrage de la
  * connexion permanente et suit leurs changements (et celui du rôle) par [listen].
@@ -27,7 +27,7 @@ class PositionPrefs(context: Context) {
 
     /** « Relais GPS » (autoradio) : les positions reçues du téléphone deviennent le GPS d'Android. */
     var gpsRelay: Boolean
-        get() = p.getBoolean(KEY_GPS_RELAY, false)
+        get() = p.getBoolean(KEY_GPS_RELAY, true)
         set(v) { p.edit().putBoolean(KEY_GPS_RELAY, v).apply() }
 
     /** Calls [onChange] with the key changed (the two settings, or the role); the returned function stops listening. */

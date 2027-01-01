@@ -91,7 +91,9 @@ class PosteGpsTest {
         faux.refusEcrit = RefusFictif.PasChoisie
         assertEquals(RefusFictif.PasChoisie, poste.usb(usb(2_000), DetailGps.AUCUN, 2_000))
         assertFalse(poste.tient)
-        assertNull(poste.position.value)
+        assertEquals(SourceGps.Aucune, poste.source)
+        // Android ne l'a plus, Igor la connaît encore.
+        assertEquals(2_000L, poste.position.value?.a)
     }
 
     @Test fun `the provider vanished - put back at the next position, without an alarm`() {
@@ -142,5 +144,16 @@ class PosteGpsTest {
         assertTrue(lignes[1].contains("téléphone"))
         assertTrue(lignes[2].contains("autoradio"))
         assertTrue(lignes.none { "45" in it })
+    }
+
+    @Test fun `Android refuses the position, Igor still knows where the car is`() {
+        faux.refusPose = RefusFictif.PasChoisie
+        assertEquals(RefusFictif.PasChoisie, poste.usb(usb(1_000), DetailGps.AUCUN, 1_000))
+        assertEquals(SourceGps.Usb, poste.position.value?.source)
+        assertEquals(RefusFictif.PasChoisie, poste.refus.value)
+        assertFalse(poste.tient)
+        // Plus rien de frais : plus de position.
+        poste.veille(40_000)
+        assertNull(poste.position.value)
     }
 }

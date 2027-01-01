@@ -16,6 +16,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import work.igor.commun.Delivery
@@ -24,11 +26,14 @@ import work.igor.commun.PositionPolicy
 import work.igor.commun.SiteClient
 import work.igor.telephone.Site
 import work.igor.telephone.Store
+import work.igor.telephone.actions.CarLink
+import work.igor.telephone.socle.MonteeLink
 
 /**
  * Sends where the phone is to the site (plan 5, `POST /position`), from
  * Android's own GPS and network (no Google services): moved more than 25 m,
- * every 30 s at most; still, every 10 minutes ([PositionPolicy]).
+ * every 30 s at most; still, every 10 minutes ([PositionPolicy]). In the car
+ * with its radio on, every 6 s: the radio uses it as its GPS.
  *
  * Branché par [PositionLink] (connexion permanente) : [start] et [stop]
  * idempotents, fil principal ; [status] se montre dans les réglages. En
@@ -60,6 +65,8 @@ class PositionSender(
     private val policy = PositionPolicy()
     private var best: Fix? = null
     private var sending = false
+    /** Dans la voiture, l'autoradio en ligne : il roule avec cette position. */
+    private var enVoiture = false
 
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) = take(location)
@@ -83,10 +90,8 @@ class PositionSender(
         scope = s
         if (_status.value !is Status.Sent) _status.value = Status.Waiting
         try {
-            for (p in providers) {
-                lm.requestLocationUpdates(p, MIN_TIME_MS, 0f, listener, Looper.getMainLooper())
-                lm.getLastKnownLocation(p)?.let(::take)
-            }
+            ecoute(providers)
+            for (p in providers) lm.getLastKnownLocation(p)?.let(::take)
         } catch (e: SecurityException) {
             stop()
             _status.value = Status.NoPermission
@@ -94,6 +99,20 @@ class PositionSender(
         }
         // Still and without new fixes: the 10-minute sending still happens.
         s.launch { while (isActive) { delay(TICK_MS); best?.let(::offer) } }
+        // Le GPS n'est lu plus souvent que dans la voiture, son autoradio allumé.
+        s.launch {
+            combine(CarLink.connected, MonteeLink.enVoiture, MonteeLink.autoradioEnDirect) { lien, socle, radio -> radio && (lien || socle) }
+                .distinctUntilChanged().collect { v ->
+                    if (v == enVoiture) return@collect
+                    enVoiture = v
+                    try { lm.removeUpdates(listener); ecoute(providers) } catch (e: SecurityException) { stop(); _status.value = Status.NoPermission }
+                }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun ecoute(providers: List<String>) {
+        for (p in providers) lm.requestLocationUpdates(p, if (enVoiture) CAR_TIME_MS else MIN_TIME_MS, 0f, listener, Looper.getMainLooper())
     }
 
     fun stop() {
@@ -101,6 +120,7 @@ class PositionSender(
         scope?.cancel()
         scope = null
         sending = false
+        enVoiture = false
         _status.value = Status.Off
     }
 
@@ -123,7 +143,7 @@ class PositionSender(
         val now = siteNow()
         // A position older than what the site keeps is not news.
         if (now - fix.at > STALE_MS) return
-        if (!policy.shouldSend(fix, now)) return
+        if (!policy.shouldSend(fix, now, enVoiture)) return
         policy.attempted(now)
         sending = true
         s.launch {
@@ -152,6 +172,7 @@ class PositionSender(
 
     private companion object {
         const val MIN_TIME_MS = 30_000L
+        const val CAR_TIME_MS = 2_000L
         const val TICK_MS = 60_000L
         const val STALE_MS = 10 * 60_000L
     }

@@ -57,14 +57,44 @@ class TunnelTest {
         t += 3_600_000; assertEquals(Ordre.Rien, vu(poignee = 119_000)); assertEquals(EtatTunnel.Connecte, s.etat)
     }
 
-    @Test fun `muet, il est relance apres 1, 2, 5 puis 10 minutes`() {
+    @Test fun `muet, il est relance de plus en plus tard, jamais au-dela de deux minutes`() {
         vu(monte = false)
         val quand = mutableListOf<Long>()
         repeat(3_000) { t += 1_000; if (vu(poignee = 200_000) == Ordre.Relancer) quand += t / 1000 }
-        assertEquals(listOf(60L, 180L, 480L, 1080L, 1680L, 2280L, 2880L), quand)
+        assertEquals(listOf(20L, 60L, 120L, 240L, 360L), quand.take(5))
         // Le réseau coupé puis revenu : tout de suite.
         vu(reseau = false); t += 1_000
         assertEquals(Ordre.Relancer, vu(poignee = 200_000))
+    }
+
+    @Test fun `la voiture a dormi - le tunnel est refait, meme si la derniere poignee de main parait fraiche`() {
+        vu(monte = false); vu(poignee = 10); assertEquals(EtatTunnel.Connecte, s.etat)
+        s.reveil()
+        // La 4G n'est pas encore revenue : rien ne part, et l'ordre n'est pas perdu.
+        t += 1_000; assertEquals(Ordre.Rien, vu(reseau = false, poignee = 90_000))
+        t += 1_000; assertEquals(Ordre.Relancer, vu(poignee = 91_000)); assertEquals(EtatTunnel.Connexion, s.etat)
+        // Une seule fois.
+        t += 2_000; assertEquals(Ordre.Rien, vu()); t += 1_000; assertEquals(Ordre.Rien, vu(poignee = 100)); assertEquals(EtatTunnel.Connecte, s.etat)
+    }
+
+    @Test fun `le reveil n'attend pas la fin d'un long delai`() {
+        vu(monte = false)
+        repeat(900) { t += 1_000; vu(poignee = 200_000) }
+        s.reveil(); assertEquals(Ordre.Relancer, vu(poignee = 200_000))
+        t += 19_000; assertEquals(Ordre.Rien, vu()); t += 1_000; assertEquals(Ordre.Relancer, vu())
+    }
+
+    @Test fun `une coupure trop breve pour etre vue compte quand meme`() {
+        vu(monte = false)
+        repeat(900) { t += 1_000; vu(poignee = 200_000) }
+        t += 1_000; s.reseauNeuf(); assertEquals(Ordre.Relancer, vu(poignee = 200_000))
+        // Un tunnel vivant n'est pas touché par un changement d'antenne.
+        vu(poignee = 10); s.reseauNeuf(); t += 1_000; assertEquals(Ordre.Rien, vu(poignee = 1_000))
+    }
+
+    @Test fun `le reveil ne reprend pas un tunnel quitte`() {
+        vu(monte = false); s.quitte(); s.reveil()
+        assertEquals(Ordre.Couper, vu(poignee = 10)); assertEquals(Ordre.Rien, vu(monte = false)); assertEquals(EtatTunnel.Direct, s.etat)
     }
 
     @Test fun `en direct il est coupe, et ne remonte que sur un geste ou apres cinq minutes d'ecran eteint`() {

@@ -40,6 +40,7 @@ import work.igor.voiture.tunnel.EtatTunnel
 import work.igor.voiture.tunnel.SuiviTunnel
 import java.net.Inet4Address
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Le tunnel WireGuard de l'autoradio, lancé et tenu par Igor : la bibliothèque officielle le porte, [SuiviTunnel] décide.
@@ -52,8 +53,8 @@ internal class TunnelAutoradio(
     private val ctx: Context,
     private val portee: CoroutineScope,
     private val journal: (String) -> Unit,
-    /** Le tunnel vient d'être relié, ou quitté. */
-    private val change: (EtatTunnel) -> Unit,
+    /** L'état vient de changer ; vrai : le tunnel a été refait depuis la dernière fois qu'il était connecté. */
+    private val change: (EtatTunnel, Boolean) -> Unit,
 ) {
     private val _vu = MutableStateFlow(TunnelVu())
     val vu: StateFlow<TunnelVu> = _vu.asStateFlow()
@@ -75,6 +76,12 @@ internal class TunnelAutoradio(
     @Volatile private var raison: String? = null
     @Volatile private var boucle: Job? = null
     private var branche = false
+    /** Android a donné un réseau depuis le dernier tour. */
+    private val reseauNeuf = AtomicBoolean(false)
+    /** Le temps passé endormi, au dernier tour écran allumé. */
+    private var sommeil = endormi()
+    /** Refait depuis la dernière connexion : ce qui était ouvert dedans est mort. */
+    private var refait = false
     /** La dernière fois que « Direct » a été gardé (temps de l'appareil). */
     private var directEcrit = 0L
 
@@ -210,6 +217,10 @@ internal class TunnelAutoradio(
         val maintenant = SystemClock.elapsedRealtime()
         val allume = ctx.getSystemService(PowerManager::class.java)?.isInteractive != false
         suivi.ecran(allume, maintenant)
+        // La voiture a dormi : seulement écran allumé, un autoradio en veille ne refait pas son tunnel à chaque sursaut.
+        if (allume) { val dormi = endormi(); if (dormi - sommeil > SOMMEIL_MS) suivi.reveil(); sommeil = dormi }
+        if (reseauNeuf.getAndSet(false)) suivi.reseauNeuf()
+        if (reseaux.isEmpty()) cherche()
         if (suivi.direct && allume && maintenant - directEcrit >= DIRECT_MS) gardeDirect()
         val avantDirect = suivi.direct
         val ordre = suivi.suit(SuiviTunnel.Vu(
@@ -256,6 +267,7 @@ internal class TunnelAutoradio(
         val ip = adresse(c)
         raison = if (ip == null) "l'adresse du serveur est introuvable" else try {
             moteur.setState(tunnel, Tunnel.State.UP, Config.parse(c.texte(ip).byteInputStream()))
+            refait = true
             null
         } catch (e: BackendException) {
             when (e.reason) {
@@ -277,13 +289,25 @@ internal class TunnelAutoradio(
         val avant = _vu.value.etat
         val e = suivi.etat
         _vu.value = TunnelVu(if (suivi.regle && e == EtatTunnel.Absent) EtatTunnel.Connexion else e, raison.takeIf { e == EtatTunnel.Connexion })
-        if (avant != _vu.value.etat) { journal("Tunnel : ${work.igor.voiture.ecrans.ReglesTunnel.mot(_vu.value.etat)}."); change(_vu.value.etat) }
+        if (avant != _vu.value.etat) { journal("Tunnel : ${work.igor.voiture.ecrans.ReglesTunnel.mot(_vu.value.etat)}."); change(_vu.value.etat, refait); if (e == EtatTunnel.Connecte) refait = false }
     }
 
     private fun config(c: ConfTunnel): Config = c.texte().byteInputStream().use(Config::parse)
 
     /** Le nombre de démarrages de l'appareil : il change à chaque fois que l'autoradio s'allume vraiment. */
     private fun demarrages(): String = runCatching { Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT) }.getOrDefault(0).toString()
+
+    /** Le temps passé endormi depuis le démarrage de l'appareil. */
+    private fun endormi() = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis()
+
+    /** Un réseau qu'Android n'a pas annoncé (au réveil, l'annonce peut manquer) : « pas de réseau » n'est dit qu'après l'avoir cherché. */
+    @Suppress("DEPRECATION")
+    private fun cherche() {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching {
+            cm.allNetworks.filterTo(reseaux) { n -> cm.getNetworkCapabilities(n)?.let { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) } == true }
+        }
+    }
 
     private fun brancheAndroid() {
         if (branche) return
@@ -292,7 +316,7 @@ internal class TunnelAutoradio(
         val demande = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
         runCatching {
             ctx.getSystemService(ConnectivityManager::class.java)?.registerNetworkCallback(demande, object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) { reseaux += network; reveil.trySend(Unit) }
+                override fun onAvailable(network: Network) { reseaux += network; reseauNeuf.set(true); reveil.trySend(Unit) }
                 override fun onLost(network: Network) { reseaux -= network; reveil.trySend(Unit) }
             })
         }
@@ -317,6 +341,7 @@ internal class TunnelAutoradio(
         const val TOUR_MS = 2_000L
         const val CALME_MS = 10_000L
         const val ECART_MS = 60_000L
+        const val SOMMEIL_MS = 5_000L
     }
 }
 

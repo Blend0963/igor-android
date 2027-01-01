@@ -31,6 +31,21 @@ class SerieUsbTest {
         assertFalse(SerieUsb.ressembleASerie(0x1234, classeAppareil = 0, classesInterfaces = listOf(3)))
     }
 
+    @Test fun `a WCH chip that speaks standard CDC is driven as such`() {
+        assertEquals(PuceUsb.CDC, SerieUsb.puce(0x1A86, listOf(2, 10)))
+        assertEquals(PuceUsb.CH34X, SerieUsb.puce(0x1A86, listOf(255)))
+        assertEquals(PuceUsb.CP210X, SerieUsb.puce(0x10C4, listOf(255)))
+    }
+
+    @Test fun `a serial device that never speaks leaves its place to the next one`() {
+        val la = listOf("modem", "gps")
+        assertEquals("modem", SerieUsb.choix(la, { it }, emptySet()))
+        assertEquals("gps", SerieUsb.choix(la, { it }, setOf("modem")))
+        // Tous muets : on reprend du premier.
+        assertEquals("modem", SerieUsb.choix(la, { it }, setOf("modem", "gps")))
+        assertNull(SerieUsb.choix(emptyList<String>(), { it }, emptySet()))
+    }
+
     @Test fun `baud rates are tried in obd2mqtt's order`() {
         val d = DebitsGps(dernier = null)
         assertEquals(4800, d.courant)

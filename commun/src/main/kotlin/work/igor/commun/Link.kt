@@ -1,11 +1,15 @@
 package work.igor.commun
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -249,6 +253,9 @@ class Backoff(
 
     fun opened() { openedAt = clock() }
 
+    /** The network is surely back: the waits start again from the first. */
+    fun reset() { nextMs = firstMs }
+
     fun next(): Long {
         val o = openedAt
         if (o != null && clock() - o >= stableMs) nextMs = firstMs
@@ -316,6 +323,16 @@ class DeviceLink(
     private val VOITURE_FRAIS_MS = 120_000L
     private val _status = MutableStateFlow(LinkStatus.Connecting)
     val status: StateFlow<LinkStatus> = _status.asStateFlow()
+    private val reveil = Channel<Unit>(Channel.CONFLATED)
+
+    /** Le chemin vers le site est revenu (le tunnel remonté) : l'essai suivant est immédiat. Sans effet sur un flux ouvert. */
+    fun reveille() { reveil.trySend(Unit) }
+
+    private suspend fun attends() = coroutineScope {
+        val fin = launch { pause(backoff.next()) }
+        select { fin.onJoin {}; reveil.onReceive { backoff.reset() } }
+        fin.cancel()
+    }
 
     suspend fun run() {
         while (true) {
@@ -328,7 +345,7 @@ class DeviceLink(
                 if (refused(e)) { _status.value = LinkStatus.Refused; return }
             }
             _status.value = LinkStatus.Waiting
-            pause(backoff.next())
+            attends()
         }
     }
 

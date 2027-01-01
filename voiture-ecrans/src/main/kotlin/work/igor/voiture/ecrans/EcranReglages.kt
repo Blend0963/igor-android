@@ -468,7 +468,7 @@ private fun Gps(v: Vue) {
         val m = Modifier.weight(1f).height(84.dp)
         fun recue(s: SourceGps, sinon: String) = if (p?.source == s) "position reçue ${Textes.ilYA(p.a, v.maintenant)}" else sinon
         Tuile("Relais du téléphone", m, Icone.TelephonePosition, recue(SourceGps.Telephone, "en attente"), if (p?.source == SourceGps.Telephone) Couleurs.bleu else null)
-        Tuile("GPS USB", m, Icone.Usb, recue(SourceGps.Usb, r.gpsUsb ?: "aucun branché"), if (p?.source == SourceGps.Usb) Couleurs.bleu else null)
+        Tuile("GPS USB", m, Icone.Usb, recue(SourceGps.Usb, r.gpsUsb ?: "lecture éteinte"), if (p?.source == SourceGps.Usb) Couleurs.bleu else null)
         Tuile("GPS de l'autoradio", m, Icone.Satellite, recue(SourceGps.Autoradio, "s'il en a un"), if (p?.source == SourceGps.Autoradio) Couleurs.bleu else null)
     }
     Groupe(Modifier.padding(top = 10.dp)) {

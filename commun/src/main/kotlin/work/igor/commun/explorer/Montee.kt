@@ -194,6 +194,15 @@ class MonteeVoiture(
     }
 
     companion object {
+        /** L'instant présent en une ligne : sans le socle, sans Igor ou sans la voiture, rien ne part. */
+        fun resume(surSocle: Boolean, voiture: Boolean, autoradio: Boolean, lienIgor: Boolean): String =
+            (if (surSocle) "sur le socle" else "hors du socle") + " · " + when {
+                !lienIgor -> "Igor hors ligne"
+                autoradio -> "autoradio en ligne"
+                voiture -> "voiture démarrée"
+                else -> "autoradio hors ligne"
+            }
+
         /** L'attente de la connexion de la voiture, à chaque essai. */
         const val ATTENTE_MS = 30_000L
         const val ESSAIS = 2
