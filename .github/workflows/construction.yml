@@ -18,7 +18,9 @@ jobs:
     permissions:
       contents: write
     env:
-      HAS_SIGNING: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
+      # La clé de signature ne sert que pour `main`, une étiquette v… ou un lancement à la main : une branche de
+      # travail poussée (igor-code/…, claude/…) construit et essaie, mais ne reçoit jamais les secrets de signature.
+      HAS_SIGNING: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') }}
       # Le jeton SECRET de Mapbox (permission Downloads:Read seule) : télécharge le moteur de la carte pour Explorer.
       # Il ne va jamais dans l'APK. Sans lui, l'application se construit sans Explorer.
       MAPBOX_DOWNLOADS_TOKEN: ${{ secrets.MAPBOX_DOWNLOADS_TOKEN }}
@@ -29,7 +31,8 @@ jobs:
       - name: Version demandée
         if: env.PUBLISH != ''
         run: |
-          echo "$PUBLISH" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "La version doit s'écrire v1.2.3 (reçu : $PUBLISH)"; exit 1; }
+          # Le texte entier, pas une de ses lignes : un saut de ligne glisserait une variable dans l'environnement.
+          [[ "$PUBLISH" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "La version doit s'écrire v1.2.3"; exit 1; }
           [ "$HAS_SIGNING" = true ] || { echo "Pas de publication sans les quatre secrets de signature."; exit 1; }
           echo "APP_VERSION_NAME=${PUBLISH#v}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5

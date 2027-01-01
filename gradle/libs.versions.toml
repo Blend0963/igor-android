@@ -27,7 +27,7 @@ desugar = "2.1.5"
 # Igor Connect, lecture des fichiers FIT (code repris de Gadgetbridge) : ses dépendances JVM.
 androidxAnnotation = "1.9.1"
 slf4j = "1.7.30"
-commonsLang3 = "3.16.0"
+commonsLang3 = "3.18.0"
 # Igor Connect (module connect-garmin) : protobuf-lite comme Gadgetbridge.
 protobuf = "4.36.2"
 protobufPlugin = "0.10.1"
