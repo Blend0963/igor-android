@@ -146,5 +146,8 @@ class ReglagesEtLumiereTest {
         assertEquals(1f, Soleil.luminositeSocle(0, null, 13))
         assertEquals(Soleil.LUMINOSITE_NUIT, Soleil.luminositeSocle(0, null, 23))
         assertEquals(0.3f, Soleil.LUMINOSITE_NUIT, 0.05f)
+        // La batterie qui baisse, le réglage allumé : moins de jour, la nuit inchangée.
+        assertEquals(0.6f, Soleil.luminositeSocle(0, null, 13, baisse = true))
+        assertEquals(Soleil.LUMINOSITE_NUIT, Soleil.luminositeSocle(0, null, 23, baisse = true))
     }
 }

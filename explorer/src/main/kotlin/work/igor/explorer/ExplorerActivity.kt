@@ -48,6 +48,7 @@ import work.igor.commun.SourceCarte
 import work.igor.commun.explorer.Geo
 import work.igor.commun.explorer.Soleil
 import work.igor.commun.explorer.SourceGeo
+import work.igor.explorer.ecrans.etat.ChargeTelephone
 import work.igor.explorer.ecrans.etat.ExplorerEtat
 import work.igor.explorer.ecrans.etat.LiaisonCarte
 import work.igor.explorer.ecrans.etat.LiaisonTrajets
@@ -159,7 +160,10 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
         // L'écran déporté à 60 Hz : la carte y tient 30 images par seconde.
         val deporte by explorer.deporte.collectAsState(false)
         LaunchedEffect(deporte) { window.attributes = window.attributes.apply { preferredRefreshRate = if (deporte) 60f else 0f } }
-        LaunchedEffect(allume) {
+        // La batterie, mesurée tant qu'il sert d'écran : si elle baisse ou s'il chauffe, la carte dessine moins.
+        LaunchedEffect(deporte) { if (deporte) ChargeTelephone.suis(this@ExplorerActivity) { explorer.sobre.value = it } }
+        val sobre by explorer.sobre.collectAsState()
+        LaunchedEffect(allume, sobre) {
             val w = window
             if (!allume) {
                 w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -168,7 +172,7 @@ class ExplorerActivity : ComponentActivity(), ActionsExplorer {
             }
             w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             while (true) {
-                val l = Soleil.luminositeSocle(System.currentTimeMillis(), explorer.carte.position.value?.point, java.time.LocalTime.now().hour)
+                val l = Soleil.luminositeSocle(System.currentTimeMillis(), explorer.carte.position.value?.point, java.time.LocalTime.now().hour, baisse = sobre && ChargeTelephone.baisse(this@ExplorerActivity))
                 if (w.attributes.screenBrightness != l) w.attributes = w.attributes.apply { screenBrightness = l }
                 delay(60_000)
             }

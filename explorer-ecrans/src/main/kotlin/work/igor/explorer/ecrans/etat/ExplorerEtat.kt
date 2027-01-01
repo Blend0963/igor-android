@@ -88,6 +88,9 @@ class ExplorerEtat(reglages: ReglagesCarte = ReglagesCarte(), garde: (ReglagesCa
      */
     val deporte: Flow<Boolean> = combine(trajetEnCours.debut, carte.mode) { t, m -> t != null && m != ModeCarte.SPORT }.distinctUntilChanged()
 
+    /** La batterie baisse ou le téléphone chauffe pendant qu'il sert d'écran (ChargeTelephone) : la carte dessine moins. */
+    val sobre = MutableStateFlow(false)
+
     private val _touches = MutableSharedFlow<Touche>(extraBufferCapacity = 16)
     val touches: SharedFlow<Touche> = _touches
 

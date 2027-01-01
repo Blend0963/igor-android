@@ -517,6 +517,7 @@ class CarteMapbox(
         // La ville de la maquette est celle de Mapbox : en route, elle s'allège comme la carte d'avant.
         if (enMaquette) for ((nom, oui) in PaletteExplorer.config3d(enRoute) + if (enRoute) emptyList() else listOf("show3dFacades" to true))
             runCatching { s.setStyleImportConfigProperty(work.igor.commun.explorer.bloc.StyleBloc.IMPORT, nom, Value.valueOf(oui as Boolean)) }
+        regleLesOmbres(s)
         // Sur la maquette, les lieux sont les pastilles et les lumières du bloc ; en route, les épingles de la voiture reviennent.
         val montreEpingles = !enMaquette || enRoute || maquette?.mene != true
         fun visible(oui: Boolean) = Value.valueOf(if (oui) "visible" else "none")
@@ -990,7 +991,7 @@ class CarteMapbox(
                 dernierePosition = p.instant
                 ecouteur?.position(p)
             }
-        }.also { fournisseur = it }
+        }.also { fournisseur = it; it.images(allure.images) }
         vue.location.apply {
             setLocationProvider(f)
             locationPuck = repere()
@@ -1002,9 +1003,18 @@ class CarteMapbox(
     }
 
     /** L'écran déporté, allumé tout le trajet : 30 images par seconde au plus, et presque pas de flou à calculer. */
-    override fun econome(oui: Boolean) {
-        vue.setMaximumFps(if (oui) work.igor.explorer.ecrans.etat.Cadence.IMAGES else 120)
-        refletDeCarte.econome = oui
+    private var allure = work.igor.explorer.ecrans.etat.Allure.PLEINE
+    override fun allure(a: work.igor.explorer.ecrans.etat.Allure) {
+        allure = a
+        vue.setMaximumFps(a.images)
+        fournisseur?.images(a.images)
+        refletDeCarte.econome = a != work.igor.explorer.ecrans.etat.Allure.PLEINE
+        style?.let(::regleLesOmbres)
+    }
+
+    /** Les ombres de la ville d'Igor (StyleBloc) : elles la font dessiner deux fois. Refusé par le moteur : sans effet. */
+    private fun regleLesOmbres(s: Style) {
+        if (enMaquette) runCatching { s.setStyleLightProperty(work.igor.commun.explorer.bloc.StyleBloc.SOLEIL, "cast-shadows", Value.valueOf(allure.ombres)) }
     }
 
     override fun positionCalee(p: PositionCarte?) { fournisseur?.cale(p) }

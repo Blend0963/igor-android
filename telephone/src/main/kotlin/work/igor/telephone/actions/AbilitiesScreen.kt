@@ -74,6 +74,10 @@ data class AbilitiesInfo(
     val liaisonDernier: String? = null,
     /** Le socle et l'autoradio, vus par le téléphone en ce moment. */
     val monteeEtat: String? = null,
+    /** Les chiffres de la batterie au dernier trajet sur le socle ; null : pas encore mesurés. */
+    val charge: String? = null,
+    /** « Baisser la luminosité quand la batterie baisse » (éteint au départ). */
+    val baisseLuminosite: Boolean = false,
     /** « Lire mes messages dans la voiture » (éteint au départ). */
     val carMessages: Boolean = false,
     /** Ce que fait l'écouteur de notifications, en une phrase (`EtatEcouteur`) ; null : rien à dire. */
@@ -96,6 +100,7 @@ class AbilitiesActions(
     val onGrantLocation: () -> Unit = {},
     val onDockWireless: (Boolean) -> Unit = {},
     val onOverlay: () -> Unit = {},
+    val onBaisseLuminosite: (Boolean) -> Unit = {},
     val onCarMessages: (Boolean) -> Unit = {},
     val onBack: () -> Unit = {},
 )
@@ -244,6 +249,11 @@ fun AbilitiesView(info: AbilitiesInfo, actions: AbilitiesActions) {
                 }
                 if (!info.overlay) Link("Ouvrir Explorer tout seul : « Afficher par-dessus les autres applications »", actions.onOverlay)
                 else Text("Explorer s'ouvre tout seul quand un trajet commence.", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+                Toggle("Baisser la luminosité sur le socle quand la batterie baisse", info.baisseLuminosite, actions.onBaisseLuminosite,
+                    detail = "L'écran reste à pleine luminosité de jour. Allumé, ce réglage le passe à 60 % dès que la batterie perd un point ou que le téléphone chauffe.")
+                info.charge?.let {
+                    Text("Batterie au dernier trajet : $it", style = style.copy(color = IgorColors.sourd, fontSize = 12.sp), modifier = Modifier.padding(top = 6.dp))
+                }
             }
 
             Spacer(Modifier.height(18.dp))
