@@ -246,8 +246,8 @@ class ConversionGuidageTest {
         val w = d.single { it.t == SortePoint.Meteo }
         assertEquals(7500, w.m); assertEquals(12_000, w.long); assertEquals("rain", w.sorte); assertEquals("Forte pluie", w.nom); assertEquals("distances doublées", w.conseil)
         d.single { it.t == SortePoint.Etape }.let { assertEquals(4500, it.m); assertEquals("Relais du Pont", it.nom) }
-        // Rien au-delà de 30 km ; 24 points au plus.
-        assertTrue(d.all { it.m <= 30_000 })
+        // Au-delà de 30 km, rien que ce que la fenêtre « Trajet » montre ; 24 points au plus.
+        assertTrue(d.all { it.m <= 30_000 || it.t in setOf(SortePoint.Alerte, SortePoint.Aire, SortePoint.Peage, SortePoint.Etape) })
         val beaucoup = (1..40).map { Radar("r$it", pt(16.0 + it), "Radar", false) }
         assertEquals(24, ConversionGuidage.devant(vu(r, 1500.0, destination = dest, radars = beaucoup)).size)
     }

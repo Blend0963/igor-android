@@ -141,6 +141,7 @@ class AiguillageTest {
             assertEquals(Suite.Route(g), Aiguillage.suit(g, c))
         }
         assertEquals(Suite.Reprise(true), Aiguillage.suit(GesteAutoradio.Reprise(true), c))
+        assertEquals(Suite.Reprise(null), Aiguillage.suit(GesteAutoradio.Reprise(null), c))
     }
 
     @Test fun `Waze s'ouvre seulement avec un lien de Waze`() {

@@ -1,83 +1,61 @@
 package work.igor.voiture.ecrans.degrade
 
-import work.igor.theme.verreFlottant
-import work.igor.voiture.ecrans.relief
-import work.igor.theme.verre
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import work.igor.voiture.ecrans.Bouton
+import work.igor.commun.reprise.BoutonReprise
+import work.igor.commun.reprise.EncartReprise
+import work.igor.voiture.ecrans.AuTrait
 import work.igor.voiture.ecrans.Couleurs
 import work.igor.voiture.ecrans.Icone
+import work.igor.voiture.ecrans.Mot
 import work.igor.voiture.ecrans.Picto
 import work.igor.voiture.ecrans.Texte
-import work.igor.commun.reprise.EncartReprise
+import work.igor.voiture.ecrans.Tons
+import work.igor.voiture.ecrans.Trait
+import work.igor.voiture.ecrans.bosse
+import work.igor.voiture.ecrans.habilleNombres
+import work.igor.voiture.ecrans.relief
+import work.igor.voiture.ecrans.touche
 
 /**
- * « Reprendre le trajet ? » et le bandeau « Trajet repris » (conception du 6 décembre 2026) : un encart posé par-dessus
- * TOUS les écrans de l'autoradio ([CoucheReprise], dans l'hôte), en bas à droite, loin de la colonne de guidage (les
- * flèches et la manœuvre sont à gauche). La question a deux gros boutons (« Oui », « Nouveau trajet ») ; le bandeau,
- * une minute, un seul bouton pour changer d'avis.
+ * « Reprendre le trajet ? » et le bandeau « Trajet repris » : une petite carte au-dessus de la barre du bas, entre la
+ * colonne du guidage et celle de la recherche, comme les autres cartes de l'autoradio. La croix l'efface tout de suite.
  */
 @Composable
-fun EncartRepriseTrajet(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val fond = modifier.verreFlottant(20.dp, Couleurs.cyan)
-    if (e.question) {
-        Column(fond.padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Picto(Icone.Reprendre, Couleurs.cyan, 26.dp, Modifier.padding(end = 10.dp))
-                Texte(e.titre, 21, Couleurs.texte, FontWeight.Medium, lignes = 2)
-            }
-            Texte(e.detail, 16, Couleurs.pale, lignes = 1, modifier = Modifier.padding(top = 4.dp))
-            if (e.pied.isNotEmpty()) Texte(e.pied, 13, Couleurs.pale, lignes = 1, modifier = Modifier.padding(top = 2.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (b in e.boutons) {
-                    Bouton(
-                        b.texte, if (b.principal) Icone.Coche else null, if (b.principal) Couleurs.cyan else null,
-                        Modifier.weight(if (b.principal) 1f else 1.4f).height(GROS_BOUTON),
-                    ) { onReponse(b.reprendre) }
-                }
-            }
-        }
-    } else {
-        Row(fond.padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picto(Icone.Coche, Couleurs.cyan, 24.dp, Modifier.padding(end = 10.dp))
+fun EncartRepriseTrajet(e: EncartReprise, onReponse: (Boolean?) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.bosse(30.dp).padding(start = 26.dp, end = 14.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Texte(e.titre, 18, Couleurs.texte, FontWeight.Medium, lignes = 1)
-                if (e.detail.isNotEmpty()) Texte(e.detail, 14, Couleurs.pale, lignes = 1)
+                Mot(e.titre, 24f, lignes = 1)
+                if (e.detail.isNotEmpty()) Mot(habilleNombres(e.detail), 18f, Tons.gris, lignes = 1)
             }
-            for (b in e.boutons) Bouton(b.texte, null, null, Modifier.padding(start = 10.dp).height(BOUTON_BANDEAU)) { onReponse(b.reprendre) }
+            if (!e.question) for (b in e.boutons) Choix(b, Modifier.width(190.dp), onReponse)
+            Box(Modifier.size(64.dp).relief(32.dp).touche("Fermer") { onReponse(null) }, Alignment.Center) { AuTrait(Trait.Croix, Tons.texte, 28.dp) }
         }
+        if (e.question) Row(Modifier.fillMaxWidth().padding(end = 12.dp), Arrangement.spacedBy(14.dp)) { for (b in e.boutons) Choix(b, Modifier.weight(1f), onReponse) }
     }
 }
 
-/** L'encart à sa place, par-dessus l'écran : en bas à droite, d'une largeur qui laisse voir la colonne de guidage. */
 @Composable
-fun CoucheReprise(e: EncartReprise, onReponse: (Boolean) -> Unit) {
-    Box(Modifier.fillMaxSize().padding(end = 14.dp, bottom = 14.dp), contentAlignment = Alignment.BottomEnd) {
-        EncartRepriseTrajet(e, onReponse, Modifier.width(if (e.question) LARGEUR_QUESTION else LARGEUR_BANDEAU))
-    }
-}
+private fun Choix(b: BoutonReprise, modifier: Modifier, onReponse: (Boolean?) -> Unit) =
+    Box(modifier.height(64.dp).relief(32.dp).touche(b.texte) { onReponse(b.reprendre) }, Alignment.Center) { Mot(habilleNombres(b.texte), 21f, if (b.principal) Couleurs.cyan else Tons.texte, lignes = 1) }
 
-private val GROS_BOUTON = 64.dp
-private val BOUTON_BANDEAU = 64.dp
-private val LARGEUR_QUESTION = 440.dp
-private val LARGEUR_BANDEAU = 420.dp
+/** La carte à sa place. Rien ne couvre les côtés : la recherche, le guidage et les portails restent sous le doigt. */
+@Composable
+fun BoxScope.CoucheReprise(e: EncartReprise, onReponse: (Boolean?) -> Unit) =
+    EncartRepriseTrajet(e, onReponse, Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp).fillMaxWidth().padding(horizontal = 326.dp))
 
 /** « 2 pauses · 25 min » : la pastille du trajet cumulé (à côté du titre de la carte du trajet). Rien sans pause. */
 @Composable

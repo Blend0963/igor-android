@@ -252,7 +252,9 @@ class PiloteRoute(
             moyenne = moyenne, correction = consommation.facteur, croisiere = croisiere, moteur = MoteurEnPlus(conseil, Regles.puissance(v, e.moteur), Regles.couple(v, e.moteur)),
             igor = s, reprise = e.reprise?.question, encartReprise = work.igor.voiture.trajet.Reprise.encart(e.reprise), pauses = pauses, horsLigne = horsLigne, recents = recents,
             meteoArrivee = g.meteoArrivee?.let { "${it.texte} à l'arrivée · ${it.temperature} °C" },
-            etapes = guidage.destination()?.etapes.orEmpty(), croquis = e.croquisCarrefours,
+            etapes = guidage.destination()?.etapes.orEmpty(), croquis = e.croquisCarrefours, trajet = VueTrajet.de(g.trame),
+            // L'autonomie attend un facteur appris des pleins : sans lui, la consommation calculée est trop loin du vrai.
+            reservoir = ReglesStations.reservoir(Regles.valeur(v, Pids.CARBURANT), moyenne.takeIf { consommation.facteur != 1.0 }),
         )
         val r = g.trame?.radar
         val bip = bipRadar.avance(r?.m?.toDouble(), r?.limite, r?.sansVitesse == true, allure, e.voix, a)

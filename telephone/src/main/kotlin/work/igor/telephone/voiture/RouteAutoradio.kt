@@ -335,11 +335,12 @@ object RouteAutoradio {
         if (historique) { runCatching { lieux.ecrit(CLE_RECENTS, Recents.ecrit(pilote.recents)) } }
     }
 
-    /** « Reprendre le trajet ? » : oui (le geste « reprendre » part dans la file), ou nouveau trajet. */
-    fun reprise(oui: Boolean) {
+    /** « Reprendre le trajet ? » : oui (le geste « reprendre » part dans la file), nouveau trajet, ou null : la croix. */
+    fun reprise(oui: Boolean?) {
         if (!demarre) return
-        // Le geste « reprendre » part au pas suivant, une fois la minute pour changer d'avis passée.
-        reprise.repond(oui, System.currentTimeMillis())
+        // Le geste « reprendre » part au pas suivant, une fois passé le temps de changer d'avis.
+        val a = System.currentTimeMillis()
+        if (oui == null) reprise.ferme(a) else reprise.repond(oui, a)
     }
 
     /** La maison gardée, relue une fois le stockage protégé lisible. */

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 data class BoutonReprise(val texte: String, val reprendre: Boolean, val principal: Boolean)
 
 data class EncartReprise(
-    /** Vrai : la question (deux gros boutons) ; faux : le bandeau d'une minute (un bouton pour changer d'avis). */
+    /** Vrai : la question (deux gros boutons) ; faux : le bandeau de quelques secondes (un bouton pour changer d'avis). */
     val question: Boolean,
     val titre: String,
     val detail: String,
@@ -31,14 +31,14 @@ data class EncartReprise(
 object PontReprise {
     private val _encart = MutableStateFlow<EncartReprise?>(null)
     val encart: StateFlow<EncartReprise?> = _encart.asStateFlow()
-    @Volatile private var reponse: ((Boolean) -> Unit)? = null
+    @Volatile private var reponse: ((Boolean?) -> Unit)? = null
 
     /** Posé par la route à chaque seconde ; null : rien à montrer. */
-    fun pose(e: EncartReprise?, repond: (Boolean) -> Unit) {
+    fun pose(e: EncartReprise?, repond: (Boolean?) -> Unit) {
         reponse = repond
         _encart.value = e
     }
 
-    /** Un bouton touché (vrai : reprendre ; faux : nouveau trajet). */
-    fun repond(reprendre: Boolean) { reponse?.invoke(reprendre) }
+    /** Un bouton touché (vrai : reprendre ; faux : nouveau trajet ; null : la croix). */
+    fun repond(reprendre: Boolean?) { reponse?.invoke(reprendre) }
 }

@@ -25,9 +25,10 @@ import kotlin.math.roundToLong
  *   - plus de 3 h                                                                 → nouveau trajet, sauf guidage non
  *                                                                                   arrivé : la question (nuit d'étape).
  *
- * La question sans réponse reste 10 min ou 2 min de roulage, puis le choix par défaut s'applique (reprise si guidage
- * non arrivé ou autoroute, sinon nouveau). Chaque choix (sauf le nouveau trajet évident) se montre 1 min dans un
- * bandeau qui permet de changer d'avis ; le geste « reprendre » ne part au site qu'à la fin de cette minute.
+ * La question sans réponse reste 20 s, puis le choix par défaut s'applique (reprise si guidage non arrivé ou autoroute,
+ * sinon nouveau). Chaque choix (sauf le nouveau trajet évident) se montre 8 s dans un bandeau qui permet de changer
+ * d'avis ; le geste « reprendre » ne part au site qu'après. La croix efface l'un comme l'autre tout de suite (retour du
+ * 1er janvier 2027 : 10 min puis 1 min couvraient l'écran et bloquaient les portails).
  * Le réglage « Proposer “Reprendre le trajet” » coupé : jamais de question (elle devient « nouveau trajet »).
  * Pur : ni horloge ni réseau, les heures sont celles données. Une seule coroutine.
  */
@@ -84,8 +85,8 @@ data class QuestionReprise(
     val defautReprise: Boolean = false,
 )
 
-/** Le bandeau d'une minute qui suit un choix : [repris] ou nouveau trajet, et de quoi changer d'avis pendant [resteS] secondes. */
-data class BandeauReprise(val repris: Boolean, val pauses: String, val resteS: Int = 60)
+/** Le bandeau de quelques secondes qui suit un choix : [repris] ou nouveau trajet, et de quoi changer d'avis pendant [resteS] secondes. */
+data class BandeauReprise(val repris: Boolean, val pauses: String, val resteS: Int = 8)
 
 /** Le guidage vu par l'hôte à l'instant : la destination en cours (ou nulle) et l'arrivée annoncée. */
 data class GuidageReprise(val actif: Boolean = false, val nom: String? = null, val destination: PointGeo? = null, val arrive: Boolean = false) {
@@ -97,11 +98,11 @@ data class PasReprise(
     val trajet: TrajetCumule?,
     /** Non nul : montrer « Reprendre le trajet ? » (Oui / Nouveau trajet), réponse par [SuiviReprise.repond]. */
     val question: QuestionReprise? = null,
-    /** Vrai une seule fois, quand la reprise est acquise (fin de la minute d'annulation) : déposer le geste « reprendre ». */
+    /** Vrai une seule fois, quand la reprise est acquise (le temps de changer d'avis est passé) : déposer le geste « reprendre ». */
     val envoyerReprise: Boolean = false,
     /** Où en est le trajet en cours ; nul entre deux trajets. */
     val decision: Decision? = null,
-    /** Non nul : le bandeau d'une minute (« Trajet repris » / « Nouveau trajet »). */
+    /** Non nul : le bandeau de quelques secondes (« Trajet repris » / « Nouveau trajet »). */
     val bandeau: BandeauReprise? = null,
     /** Vrai une seule fois, quand la question vient d'apparaître : la dire à voix haute. */
     val direQuestion: Boolean = false,
@@ -226,7 +227,7 @@ class SuiviReprise(private val memoire: Memoire) {
     private class Courant(
         val id: Long, var mode: Mode, val depuis: Long, var capApres: Double?,
         var defaut: Boolean = false, var questionA: Long? = null, var bandeauA: Long? = null,
-        var envoye: Boolean = false, var dite: Boolean = false, var roulageMs: Long = 0,
+        var envoye: Boolean = false, var dite: Boolean = false,
     )
 
     private var precedent: Precedent? = null
@@ -242,7 +243,6 @@ class SuiviReprise(private val memoire: Memoire) {
     private var guidageFin = false
     private var arriveFin = false
     private var allureGardeeA: Long? = null
-    private var derniereAllureA: Long? = null
 
     init {
         precedent = memoire.lit(CLE_PRECEDENT)?.let(::litPrecedent)
@@ -271,10 +271,6 @@ class SuiviReprise(private val memoire: Memoire) {
         courant?.takeIf { it.mode == Mode.Attente && it.capApres == null && v >= VITESSE_CAP_DEPART && c != null }?.let {
             it.capApres = c; gardeCourant()
         }
-        // Le roulage pendant la question : au bout de 2 min, le choix par défaut s'applique.
-        val avant = derniereAllureA
-        derniereAllureA = a
-        courant?.takeIf { it.mode == Mode.Question && v >= VITESSE_ROULE && avant != null }?.let { it.roulageMs += (a - avant!!).coerceIn(0, 5_000) }
         val g = allureGardeeA
         if (change || g == null || a - g >= GARDE_MS || a < g) gardeAllure(a)
     }
@@ -296,7 +292,7 @@ class SuiviReprise(private val memoire: Memoire) {
         val envoyer = repris && !c!!.envoye
         precedent = Precedent(cumul, rapideA, capFin, position, vers, destination, guidageFin, arriveFin, t.id)
         courant = null
-        rapideA = null; capFin = null; capDepuis = null; allureGardeeA = null; derniereAllureA = null
+        rapideA = null; capFin = null; capDepuis = null; allureGardeeA = null
         vers = null; destination = null; guidageFin = false; arriveFin = false
         // La position reste : la voiture repartira d'ici.
         memoire.ecrit(CLE_PRECEDENT, ecritPrecedent(precedent!!))
@@ -324,7 +320,7 @@ class SuiviReprise(private val memoire: Memoire) {
             val s = situation(p, arret, guidage, c, maison, proposer, maintenant)
             when (Reprise.decide(s)) {
                 Decision.Reprise -> { c.mode = Mode.Repris; c.bandeauA = maintenant; c.envoye = false }
-                Decision.Question -> { c.mode = Mode.Question; c.questionA = maintenant; c.defaut = Reprise.defautReprise(s); c.roulageMs = 0 }
+                Decision.Question -> { c.mode = Mode.Question; c.questionA = maintenant; c.defaut = Reprise.defautReprise(s) }
                 Decision.Nouveau -> { c.mode = Mode.Nouveau; c.envoye = true }
                 Decision.Attendre -> {}
             }
@@ -332,7 +328,7 @@ class SuiviReprise(private val memoire: Memoire) {
         }
         if (c.mode == Mode.Question) {
             val depuis = c.questionA ?: c.depuis
-            val tenue = maintenant - depuis > QUESTION_TENUE_MS || maintenant < depuis || c.roulageMs > QUESTION_ROULAGE_MS
+            val tenue = maintenant - depuis > QUESTION_TENUE_MS || maintenant < depuis
             if (tenue || !proposer) choisit(c, c.defaut, maintenant)
         }
         var envoyer = false
@@ -358,8 +354,8 @@ class SuiviReprise(private val memoire: Memoire) {
     }
 
     /**
-     * Un bouton : la réponse à la question, ou un changement d'avis pendant la minute du bandeau ([reprendre] vrai :
-     * le trajet continue le précédent). Faux : rien à changer (plus de question, minute passée).
+     * Un bouton : la réponse à la question, ou un changement d'avis pendant le bandeau ([reprendre] vrai :
+     * le trajet continue le précédent). Faux : rien à changer (plus de question, temps passé).
      */
     fun repond(reprendre: Boolean, maintenant: Long): Boolean {
         val c = courant ?: return false
@@ -374,10 +370,18 @@ class SuiviReprise(private val memoire: Memoire) {
         return true
     }
 
+    /** La croix : la question prend son choix par défaut, et rien ne reste à l'écran. */
+    fun ferme(maintenant: Long) {
+        val c = courant ?: return
+        if (c.mode == Mode.Question) choisit(c, c.defaut, maintenant)
+        c.bandeauA = null
+        gardeCourant()
+    }
+
     /** « Oublier cet appareil » : tout s'en va. */
     fun oublie() {
         precedent = null; courant = null; rapideA = null; capFin = null; position = null; capDepuis = null
-        vers = null; destination = null; guidageFin = false; arriveFin = false; allureGardeeA = null; derniereAllureA = null
+        vers = null; destination = null; guidageFin = false; arriveFin = false; allureGardeeA = null
         memoire.ecrit(CLE_PRECEDENT, null); memoire.ecrit(CLE_COURANT, null); memoire.ecrit(CLE_ALLURE, null)
     }
 
@@ -503,14 +507,10 @@ class SuiviReprise(private val memoire: Memoire) {
         const val CAP_ECART_M = 30.0
         /** Sans cap du départ au bout de 2 min, on décide sans lui. */
         const val ATTENTE_CAP_MS = 2 * 60_000L
-        /** La question reste 10 min… */
-        const val QUESTION_TENUE_MS = 10 * 60_000L
-        /** … ou 2 min de roulage ; puis le choix par défaut. */
-        const val QUESTION_ROULAGE_MS = 2 * 60_000L
-        /** Au-dessus, la voiture roule (pour compter le roulage pendant la question). */
-        const val VITESSE_ROULE = 10.0
+        /** La question reste 20 s, puis le choix par défaut. */
+        const val QUESTION_TENUE_MS = 20_000L
         /** Le bandeau qui suit un choix, et le temps de changer d'avis : le geste « reprendre » part après. */
-        const val ANNULATION_MS = 60_000L
+        const val ANNULATION_MS = 8_000L
         private const val GARDE_MS = 10_000L
     }
 }

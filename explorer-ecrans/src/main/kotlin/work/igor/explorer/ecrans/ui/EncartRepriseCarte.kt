@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -54,7 +55,7 @@ fun BoxScope.RepriseSurLaCarte() {
 }
 
 @Composable
-fun EncartRepriseCarte(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier: Modifier = Modifier) = CompositionLocalProvider(LocalTeinte provides LocalTeinte.current.dansVolet()) {
+fun EncartRepriseCarte(e: EncartReprise, onReponse: (Boolean?) -> Unit, modifier: Modifier = Modifier) = CompositionLocalProvider(LocalTeinte provides LocalTeinte.current.dansVolet()) {
     val forme = RoundedCornerShape(20.dp)
     // Croquis 183 : le verre fumé des volets d'Explorer, la carte floutée derrière ; sans elle, presque plein.
     val fond = modifier.drawBehind { ombreDuVerre(forme) }.clip(forme).verreDeVolet(LocalTeinte.current.verre, 0f, 1f).border(1.5.dp, Couleurs.cyan.copy(alpha = if (e.question) 0.75f else 0.5f), forme)
@@ -62,7 +63,8 @@ fun EncartRepriseCarte(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier:
         Column(fond.padding(horizontal = 18.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Picto("history", Couleurs.cyan, 26.dp, Modifier.padding(end = 10.dp))
-                Texte(e.titre, Couleurs.texte, 21.sp, poids = FontWeight.Medium, lignes = 2)
+                Texte(e.titre, Couleurs.texte, 21.sp, Modifier.weight(1f), poids = FontWeight.Medium, lignes = 2)
+                Croix(onReponse)
             }
             Texte(e.detail, Couleurs.pale, 16.sp, Modifier.padding(top = 4.dp), lignes = 1)
             if (e.pied.isNotEmpty()) Texte(e.pied, Couleurs.sourd, 13.sp, Modifier.padding(top = 2.dp), lignes = 1)
@@ -77,12 +79,18 @@ fun EncartRepriseCarte(e: EncartReprise, onReponse: (Boolean) -> Unit, modifier:
                 if (e.detail.isNotEmpty()) Texte(e.detail, Couleurs.pale, 14.sp, lignes = 1)
             }
             for (b in e.boutons) BoutonReprise(b, Modifier.padding(start = 10.dp).height(64.dp), onReponse)
+            Croix(onReponse)
         }
     }
 }
 
+/** Efface l'encart tout de suite, sans répondre. */
 @Composable
-private fun BoutonReprise(b: BoutonReprise, modifier: Modifier, onReponse: (Boolean) -> Unit) {
+private fun Croix(onReponse: (Boolean?) -> Unit) =
+    Box(Modifier.padding(start = 10.dp).size(56.dp).verre(28.dp, matiere = Couleurs.matiere).clickable(role = Role.Button, onClickLabel = "Fermer") { onReponse(null) }, Alignment.Center) { Picto("close", Couleurs.texte, 26.dp) }
+
+@Composable
+private fun BoutonReprise(b: BoutonReprise, modifier: Modifier, onReponse: (Boolean?) -> Unit) {
     val forme = RoundedCornerShape(12.dp)
     Box(
         modifier.verre(12.dp, matiere = Couleurs.matiere).then(if (b.principal) Modifier.border(1.dp, Couleurs.cyan.copy(alpha = 0.55f), forme) else Modifier)

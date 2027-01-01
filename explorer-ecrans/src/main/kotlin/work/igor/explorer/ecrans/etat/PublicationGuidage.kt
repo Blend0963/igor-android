@@ -271,24 +271,24 @@ object ConversionGuidage {
      * Ce qui attend sur la route (routeEvents de l'original), dans les 30 km, par distance, 24 au plus : radars (15 km,
      * à 25 m du tracé), les deux stations les moins chères en gazole (15 km, à 250 m du tracé), bouchons et
      * ralentissements avec leur longueur, barrières de péage (celle qu'on vient de passer aussi), zones de météo,
-     * étapes (ajout du 5 décembre). [entier] : tout le trajet restant (la barre d'Explorer), sans les 15 km des radars
+     * étapes (ajout du 5 décembre). Au-delà des 30 km : les alertes, aires, péages et étapes seulement ([LOIN]). [entier] : tout le trajet restant (la barre d'Explorer), sans les 15 km des radars
      * et des stations ni les 30 km de la frise.
      */
     fun devant(g: GuidageVu, entier: Boolean = false): List<PointDevant> {
         val p = g.parcours
         val ici = g.a
         val reste = p.reste(ici)
-        val pres = if (entier) reste else min(reste, 15_000.0)
+        val autour = if (entier) reste else min(reste, 15_000.0)
         val out = mutableListOf<PointDevant>()
         fun long(de: Double, a: Double) = metres(a - max(de, ici))
         g.radars.forEach { r ->
-            if (Geodesie.distance(g.point, r.position) > pres) return@forEach
+            if (Geodesie.distance(g.point, r.position) > autour) return@forEach
             val d = (p.aLongDe(r.position, 25.0, ici) ?: return@forEach) - ici
             if (d > 0 && d <= reste) out += PointDevant(SortePoint.Radar, d.roundToInt(), nom(g.limitesRadars.nom(p, r, ici + d), "radar"))
         }
         AlertesTrame.ajoute(out, g, ici, reste)
         g.stations.filter { s -> g.aires.none { Geodesie.distance(it.position, s.position) < AlertesTrame.STATION_DE_L_AIRE_M } }.mapNotNull { s ->
-            if (!s.gazole.isFinite() || s.gazole <= 0 || s.gazole > 10 || Geodesie.distance(g.point, s.position) > pres) return@mapNotNull null
+            if (!s.gazole.isFinite() || s.gazole <= 0 || s.gazole > 10 || Geodesie.distance(g.point, s.position) > autour) return@mapNotNull null
             val d = (p.aLongDe(s.position, 250.0, ici) ?: return@mapNotNull null) - ici
             if (d > 0 && d <= reste) s to d else null
         }.sortedBy { it.first.gazole }.take(2).forEach { (s, d) ->
@@ -314,8 +314,13 @@ object ConversionGuidage {
         val ou = p.etapesALong(g.destination.etapes.map { it.position })
         g.destination.etapes.forEachIndexed { i, e -> (ou[i] - ici).takeIf { it > 0 }?.let { out += PointDevant(SortePoint.Etape, it.roundToInt(), nom(e.nom, "étape")) } }
         if (entier) return out.filter { it.m <= reste }.sortedBy { it.m }.take(MAX_TRAJET)
-        return out.filter { it.m <= PORTEE_M && it.m <= reste }.sortedBy { it.m }.take(TrameGuidageWire.MAX_DEVANT)
+        val tous = out.filter { it.m <= reste }.sortedBy { it.m }
+        val pres = tous.filter { it.m <= PORTEE_M }.take(TrameGuidageWire.MAX_DEVANT)
+        // Croquis 248 : plus loin que la frise, ce que la fenêtre « Trajet » montre jusqu'à l'arrivée, dans les places qui restent.
+        return pres + tous.filter { it.m > PORTEE_M && it.t in LOIN }.take(TrameGuidageWire.MAX_DEVANT - pres.size)
     }
+
+    private val LOIN = setOf(SortePoint.Alerte, SortePoint.Aire, SortePoint.Peage, SortePoint.Etape)
 
     /** Les points de la barre d'Explorer sur un long trajet : au plus autant (radars du trajet compris). */
     const val MAX_TRAJET = 300

@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 
 /*
  * Le milieu de l'écran Route (igor-drive-card) : ce que le moment demande. Priorité de l'original :
- * itinéraires à choisir > jonction > radar > moteur à l'accélération (jamais pendant un guidage) > voiture arrêtée
+ * itinéraires à choisir > jonction > radar > moteur à l'accélération (pas près d'une manœuvre) > voiture arrêtée
  * (dernier trajet) > trajet en cours. Une vue calme reste au moins 8 s ; radar, jonction, itinéraires et moteur
  * viennent tout de suite. Fondu : 120 ms pour le radar, 200 ms sinon.
  *
@@ -44,14 +44,22 @@ data class MesuresMoteur(
 
 /** Les réglages de l'original (`tune`, et les bornes du cadran). */
 data class ReglagesMilieu(
-    val chargePleine: Double = 75.0, val accelForte: Double = 1.5, val fenetreS: Double = 4.0, val vitesseMinKmh: Double = 20.0, val turboFort: Double = 0.6,
+    val chargePleine: Double = 75.0, val fenetreS: Double = 2.6,
+    /**
+     * L'accélération (m/s²) d'une conduite vive, selon l'allure : une voiture tire bien moins fort à 120 qu'à 40. À
+     * l'arrêt [accelBas], moins [accelParKmh] par km/h, jamais sous [accelHaut].
+     */
+    val accelBas: Double = 2.1, val accelParKmh: Double = 0.012, val accelHaut: Double = 0.65,
+    /** Un régime de relance (rétrogradage) : vaut un pied lourd. */
+    val regimeVif: Double = 3000.0,
+    val vitesseMinKmh: Double = 20.0, val turboFort: Double = 0.6,
     /** Parti d'en dessous de [departKmh] (un démarrage) : il faut [accelDepart], pour ne pas s'ouvrir à chaque démarrage. */
     val departKmh: Double = 8.0, val accelDepart: Double = 2.2,
     /** La relance tenue : [gainLongKmh] gagnés en [fenetreLongueS] pied lourd, jusqu'à [vitesseLongKmh] au moins ; sans charge ni turbo, [gainSeulKmh]. */
     val fenetreLongueS: Double = 10.0, val gainLongKmh: Double = 35.0, val vitesseLongKmh: Double = 50.0, val gainSeulKmh: Double = 55.0,
-    /** Le pied au plancher, vu tout de suite : deux relevés de suite (un peu plus d'une seconde) à [chargePlancher] et plus, et [turboPlancher] si la voiture le donne. */
-    val chargePlancher: Double = 90.0, val turboPlancher: Double = 0.7,
-    val gainS: Double = 4.0, val tenueS: Double = 20.0, val calmeS: Double = 8.0, val vueMinS: Double = 8.0, val reposS: Double = 30.0, val tenuePicS: Double = 5.0,
+    /** Le pied au plancher, vu tout de suite : deux relevés de suite à [chargePlancher] et plus, et la voiture qui accélère déjà : [partPlancher] du seuil de l'allure, [accelPlancher] au moins. */
+    val chargePlancher: Double = 90.0, val partPlancher: Double = 0.7, val accelPlancher: Double = 0.6,
+    val gainS: Double = 4.0, val tenueS: Double = 8.0, val calmeS: Double = 4.0, val vueMinS: Double = 8.0, val reposS: Double = 3.0, val tenuePicS: Double = 5.0,
     val regimeMax: Double = 5000.0, val regimeAmbre: Double = 3500.0, val regimeRouge: Double = 4300.0, val turboMax: Double = 2.0,
 )
 
@@ -271,39 +279,42 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
     private fun tire(t: Long): Tire {
         val court = coup(t)
         val long = relance(t)
-        return Tire(court != null || long || plancher(t), (court ?: 0.0) >= r.accelForte * 1.5)
+        return Tire(court != null || long || plancher(t), (court ?: 0.0) >= 2.25)
     }
 
     /**
      * Le pied au plancher, sans attendre la vitesse gagnée : les deux derniers relevés (moins de 1,6 s d'écart), en
-     * roulant (au moins [ReglagesMilieu.vitesseMinKmh], donc jamais un démarrage), la charge au plancher, le turbo qui
-     * souffle s'il est mesuré, et la voiture qui ne ralentit pas. Un seul relevé haut (un à-coup) ne suffit pas.
+     * roulant (au moins [ReglagesMilieu.vitesseMinKmh], donc jamais un démarrage), la charge au plancher, et la vitesse
+     * qui monte déjà : en côte, la charge est au plancher sans que le conducteur accélère. Un à-coup ne suffit pas.
      */
     private fun plancher(t: Long): Boolean {
         if (echantillons.size < 2) return false
         val b = echantillons[echantillons.size - 1]; val a = echantillons[echantillons.size - 2]
         if (t - b.t > 1_000 || b.t - a.t > 1_600) return false
         val va = a.v ?: return false; val vb = b.v ?: return false
-        if (va < r.vitesseMinKmh || vb < va) return false
-        return listOf(a, b).all { e ->
-            (e.charge ?: return false) >= r.chargePlancher && (e.turbo == null || e.turbo >= r.turboPlancher)
-        }
+        if (va < r.vitesseMinKmh) return false
+        val avant = echantillons.lastOrNull { b.t - it.t >= 1_200 && it.v != null }?.takeIf { b.t - it.t <= 2_200 } ?: return false
+        val acc = ((vb - avant.v!!) / 3.6) / ((b.t - avant.t) / 1000.0)
+        return listOf(a, b).all { (it.charge ?: 0.0) >= r.chargePlancher } && acc >= max(r.accelPlancher, seuil(vb) * r.partPlancher)
     }
+
+    private fun seuil(kmh: Double) = max(r.accelHaut, r.accelBas - r.accelParKmh * kmh)
 
     /** Le pied lourd sur ces relevés : vrai, faux, ou null si la voiture ne donne ni charge ni turbo. */
     private fun piedLourd(w: List<Echantillon>): Boolean? {
         // Un passage de vitesse (charge presque nulle) ne compte ni pour ni contre.
         val utiles = w.filter { it.charge == null || it.charge >= PASSAGE }
         val charges = utiles.filter { it.charge != null }; val turbos = utiles.filter { it.turbo != null }
-        val plancher = if (charges.size >= 3) charges.count { it.charge!! >= r.chargePleine }.toDouble() / charges.size >= 0.6 else null
-        val souffle = if (turbos.size >= 3) turbos.count { it.turbo!! >= r.turboFort }.toDouble() / turbos.size >= 0.6 else null
-        return if (plancher == null && souffle == null) null else plancher == true || souffle == true
+        val plancher = if (charges.size >= 2) charges.count { it.charge!! >= r.chargePleine }.toDouble() / charges.size >= 0.6 else null
+        val souffle = if (turbos.size >= 2) turbos.count { it.turbo!! >= r.turboFort }.toDouble() / turbos.size >= 0.6 else null
+        val vif = utiles.size >= 2 && utiles.count { (it.regime ?: 0.0) >= r.regimeVif && (it.charge ?: 100.0) >= CHARGE_VIVE }.toDouble() / utiles.size >= 0.6
+        return if (vif) true else if (plancher == null && souffle == null) null else plancher == true || souffle == true
     }
 
     /** Les relevés de la fenêtre, le premier et le dernier ayant une vitesse ; null s'ils ne couvrent pas presque toute la fenêtre. */
     private fun fenetre(t: Long, fen: Double): Pair<List<Echantillon>, Pair<Echantillon, Echantillon>>? {
         val w = echantillons.filter { t - it.t <= fen + 300 }
-        if (w.size < 4 || w.count { it.v != null } < 3) return null
+        if (w.count { it.v != null } < 3) return null
         val premier = w.firstOrNull { it.v != null } ?: return null
         val dernier = w.lastOrNull { it.v != null } ?: return null
         // Le gain mesuré sur presque toute la fenêtre, jamais entre deux relevés à une fraction de seconde.
@@ -317,8 +328,10 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
         val (premier, dernier) = bouts
         if (dernier.v!! < r.vitesseMinKmh) return null
         val acc = ((dernier.v - premier.v!!) / 3.6) / ((dernier.t - premier.t) / 1000.0)
-        val seuil = if (premier.v < r.departKmh) max(r.accelForte, r.accelDepart) else r.accelForte
-        val oui = when (piedLourd(w)) { null -> acc >= max(seuil, r.accelForte * 1.45); true -> acc >= seuil; false -> false }
+        val depart = echantillons.any { t - it.t <= DEPART_MS && (it.v ?: 99.0) < r.departKmh }
+        val vif = seuil((premier.v + dernier.v) / 2)
+        val seuil = if (depart) max(vif, r.accelDepart) else vif
+        val oui = when (piedLourd(w)) { null -> acc >= max(seuil, vif * 1.45); true -> acc >= seuil; false -> false }
         return acc.takeIf { oui }
     }
 
@@ -380,6 +393,13 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
 
     private fun apres(modele: String) = if (modele == "rond_point") -100 else -70
 
+    /** Une manœuvre à moins de 600 m (1 km au-dessus de 70) : elle passe avant la vue moteur. */
+    private fun manoeuvreProche(e: EntreeMilieu, v: Double?): Boolean {
+        val kmh = max(0.0, v ?: 0.0)
+        val m = (e.trame?.virage?.m ?: return false) - max(0.0, (e.maintenant - e.trameRecueA) / 1000.0) * kmh / 3.6
+        return m <= if (kmh > 70) 1_000 else 600
+    }
+
     /** La vue du moment (à appeler chaque seconde). */
     fun vue(e: EntreeMilieu): VueDuMilieu {
         val t = e.maintenant
@@ -405,13 +425,13 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
             jx != null -> Sorte.Jonction
             radar != null -> Sorte.Radar
             alerte != null -> Sorte.Alerte
-            sport != 0L && !guide -> Sorte.Moteur
+            sport != 0L && !(guide && manoeuvreProche(e, v)) -> Sorte.Moteur
             !e.enMarche && (v == null || v < 1) -> Sorte.Arret
             else -> Sorte.Trajet
         }
         val pressees = setOf(Sorte.Radar, Sorte.Moteur, Sorte.Itineraires, Sorte.Jonction, Sorte.Alerte)
         val cur = vueCourante
-        if (veut != cur && cur != null && veut !in pressees && cur != Sorte.Radar && cur != Sorte.Itineraires && cur != Sorte.Jonction && cur != Sorte.Alerte && t - vueA < r.vueMinS * 1000) veut = cur
+        if (veut != cur && cur != null && veut !in pressees && cur != Sorte.Radar && cur != Sorte.Moteur && cur != Sorte.Itineraires && cur != Sorte.Jonction && cur != Sorte.Alerte && t - vueA < r.vueMinS * 1000) veut = cur
         val change = veut != cur
         if (change) { vueCourante = veut; vueA = t }
 
@@ -500,6 +520,10 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
         /** Une offre d'itinéraires vaut 40 s ; sans choix, le téléphone prend le premier au bout de 25 s. */
         /** En dessous de cette charge, un passage de vitesse (embrayage) : le relevé ne dit rien du pied. */
         private const val PASSAGE = 25.0
+        /** Un haut régime pied léger (on retient la voiture, ou on la laisse filer) ne compte pas. */
+        private const val CHARGE_VIVE = 50.0
+        /** Parti de l'arrêt il y a moins longtemps : un démarrage, qui demande davantage. */
+        private const val DEPART_MS = 6_000L
         const val OFFRE_MS = 40_000L
         /** Une jonction tenue sans nouvelles : 10 min au plus (un garde-fou). */
         const val TENUE_JONCTION_MS = 600_000L

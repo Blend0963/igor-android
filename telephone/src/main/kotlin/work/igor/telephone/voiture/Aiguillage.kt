@@ -78,8 +78,8 @@ sealed interface Suite {
     data class Waze(val lien: String) : Suite
     /** Un geste de l'écran Route que le pilote fait lui-même (frise, vignette, itinéraire, Igor). */
     data class Route(val geste: GesteAutoradio) : Suite
-    /** « Reprendre le trajet ? » : oui, ou nouveau trajet. */
-    data class Reprise(val oui: Boolean) : Suite
+    /** « Reprendre le trajet ? » : oui, nouveau trajet, ou null (la croix). */
+    data class Reprise(val oui: Boolean?) : Suite
     data class Lanceurs(val barre: BarreLanceurs) : Suite
     /** Le nom d'un portail, gardé dans l'autoradio ; null : celui d'origine. */
     data class NomPortail(val numero: Int, val nom: String?) : Suite

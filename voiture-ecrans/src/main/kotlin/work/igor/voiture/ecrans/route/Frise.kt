@@ -261,7 +261,7 @@ private val ENCRE_JETON = Color(0xFF141516)
 private val GRIS_JETON = Color(0xFF8D877E)
 
 /** La couleur d'état d'une teinte de la frise, dans la palette du thème (la sarcelle pour l'arrivée, le violet pour l'étape). */
-private fun couleurJeton(t: TeinteFrise): Color = when (t) {
+internal fun couleurJeton(t: TeinteFrise): Color = when (t) {
     TeinteFrise.Radar, TeinteFrise.Vent, TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> Couleurs.ambre
     TeinteFrise.Station, TeinteFrise.Aire -> Couleurs.vert
     TeinteFrise.Bouchon, TeinteFrise.Alerte -> Couleurs.rouge
@@ -289,13 +289,15 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.dessinJeton(i: Ico
 }
 
 /** Un jeton de la frise (« .pt » du croquis 201) : le relief, l'anneau de [anneau] et le pictogramme de la couleur de l'état, 22 dans un jeton de 44. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.jeton(i: IconeFrise, centre: Offset, rayon: Float, anneau: Float, alpha: Float, ombre: Boolean = true) {
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.jeton(i: IconeFrise, centre: Offset, rayon: Float, anneau: Float, alpha: Float, ombre: Boolean = true, dessin: Trait? = null) {
     val k = couleurJeton(i.teinte)
     if (ombre) drawCircle(Brush.radialGradient(0.72f to Color(0x88000000), 1f to Color.Transparent, center = centre + Offset(rayon * 0.1f, rayon * 0.16f), radius = rayon * 1.24f), rayon * 1.24f, centre + Offset(rayon * 0.1f, rayon * 0.16f), alpha)
     drawCircle(Brush.linearGradient(listOf(HAUT_JETON, BAS_JETON), centre - Offset(rayon * 0.7f, rayon * 0.7f), centre + Offset(rayon * 0.7f, rayon * 0.7f)), rayon, centre)
     drawCircle(k, rayon - anneau / 2, centre, alpha = alpha, style = Stroke(anneau))
     val t = rayon
-    dessinJeton(i, (if (k == GRIS_JETON) Couleurs.texte else k).copy(alpha = alpha), FOND_JETON, Offset(centre.x - t / 2, centre.y - t / 2), t, 1.8f)
+    val coin = Offset(centre.x - t / 2, centre.y - t / 2)
+    if (dessin != null) dessineTrait(dessin, k.copy(alpha = alpha), coin, t, 1.8f)
+    else dessinJeton(i, (if (k == GRIS_JETON) Couleurs.texte else k).copy(alpha = alpha), FOND_JETON, coin, t, 1.8f)
 }
 
 /** Les pictogrammes de la route (tracés 24 × 24 du croquis 68). */

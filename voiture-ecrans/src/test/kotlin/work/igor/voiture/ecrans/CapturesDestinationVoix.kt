@@ -56,7 +56,6 @@ import work.igor.voiture.ecrans.route.LieuTrouve
 import work.igor.voiture.ecrans.route.Resultats
 import work.igor.voiture.ecrans.route.StationTrouvee
 import work.igor.voiture.ecrans.route.Stations
-import work.igor.voiture.ecrans.route.TriStations
 import work.igor.voiture.guidage.Boutons
 import work.igor.voiture.guidage.EntreeBoutons
 import work.igor.voiture.guidage.EtatColonne
@@ -227,17 +226,11 @@ abstract class CapturesDestinationVoix(config: DeviceConfig) {
     }
 
     // ── Stations (6b) ──
-    @Test fun stationsGuide() {
-        val e = EtatStations(guide = true).also { it.liste = ListeStations.Trouvees(stations, Jeu.MAINTENANT - 40 * 60_000) }
-        val r = capture { Stations(e, guide = true, maintenant = Jeu.MAINTENANT, onGeste = {}, onFerme = {}) }
-        assertTrue(r.textes.any { it.contains("il y a 40 min") })
-        assertTrue(r.textes.any { it.contains("rupture") })
-    }
-
     @Test fun stationsNonGuide() {
-        val e = EtatStations(guide = false).also { it.tri = TriStations.MoinsCheres; it.liste = ListeStations.Trouvees(stations, null) }
-        val r = capture { Stations(e, guide = false, maintenant = Jeu.MAINTENANT, onGeste = {}, onFerme = {}) }
-        assertFalse(r.cibles.contains("sur le trajet"))
+        val e = EtatStations(guide = false).also { it.liste = ListeStations.Trouvees(stations, null) }
+        val r = capture { Stations(e, guide = false, reservoir = null, onGeste = {}, onFerme = {}) }
+        assertFalse(r.cibles.contains("Sur le trajet"))
+        assertTrue(r.cibles.contains("Y aller")); assertTrue(r.textes.any { it.contains("rupture") })
     }
 
     // ── Parler à Igor (7, animation A) ──

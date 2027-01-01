@@ -262,8 +262,8 @@ sealed interface GesteAutoradio {
     data object OeilIgor : GesteAutoradio
     /** Une action de l'encart d'Igor ([cle] : celle du message). */
     data class ActionEncart(val cle: String, val action: work.igor.voiture.igor.ActionIgor) : GesteAutoradio
-    /** « Reprendre le trajet ? » : oui, ou nouveau trajet. */
-    data class Reprise(val oui: Boolean) : GesteAutoradio
+    /** « Reprendre le trajet ? » : oui, nouveau trajet, ou null (la croix : effacer sans répondre). */
+    data class Reprise(val oui: Boolean?) : GesteAutoradio
     /** « Effacer l'historique » de la fenêtre Chercher (confirmé) : les derniers lieux choisis s'en vont. */
     data object EffacerHistorique : GesteAutoradio
     /** Les lanceurs du bas réglés. */

@@ -123,11 +123,15 @@ fun HoteAutoradio(
             etat.refus = null
         }
     }
-    val recouvert = etat.parler || message != null || route.encartReprise != null
+    val recouvert = etat.parler || message != null
+    // « Reprendre le trajet ? » n'arrête rien : portails, recherche et fenêtres servent pendant qu'elle est là ; elle se
+    // retire d'elle-même devant eux, et son choix par défaut s'applique. Les autres cartes, elles, attendent leur tour.
+    val repriseLa = route.encartReprise != null
+    val repriseAuDepart = remember { repriseLa }
     // Un portail ne se commande pas à travers ce qui le couvre, ni sur une fenêtre oubliée dessous.
     LaunchedEffect(recouvert, etat.portails, reglages.portails.isEmpty()) { if (etat.portails != null && (recouvert || reglages.portails.isEmpty())) etat.fermeFenetres() }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
-        BackHandler(enabled = arrivee?.pas == work.igor.voiture.ecrans.musique.PasArrivee.Propose && !recouvert) { portes.reponseArrivee(false) }
+        BackHandler(enabled = arrivee?.pas == work.igor.voiture.ecrans.musique.PasArrivee.Propose && !recouvert && !repriseLa) { portes.reponseArrivee(false) }
         BackHandler(enabled = message != null) { portes.geste(GesteAutoradio.ArreterMessage) }
         BackHandler(enabled = message == null && etat.aRefermer) { etat.retour() }
     }
@@ -144,7 +148,7 @@ fun HoteAutoradio(
     LaunchedEffect(motParler) { if (motParler != null) { delay(SpecEcouteAutoradio.LIBELLE_MS); motParler = null } }
     val palier = LocalPalierDessin.current
     // Croquis 183 : l'écran n'est gardé pour être flouté que lorsqu'un encart est posé dessus.
-    val fondFlou = rememberFondFlou(voulu = etat.refus != null || route.encartReprise != null || message != null || arrivee != null, palier = palier)
+    val fondFlou = rememberFondFlou(voulu = etat.refus != null || message != null || arrivee != null, palier = palier)
     val vitesseKmh = voiture.mesures[Pids.VITESSE]?.valeur
     val contexte = ContexteEcoute(
         enRoulant = SpecEcouteAutoradio.enRoulant(vitesseKmh),
@@ -216,7 +220,7 @@ fun HoteAutoradio(
         etat.stations?.let { st ->
             Box(Modifier.fillMaxSize().then(leve(st)).arreteToucher().fondIgor(autoradio = true)) {
                 Stations(
-                    st, guide(route), maintenant,
+                    st, guide(route), route.reservoir,
                     onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() },
                     chercheur = portes.geo, onCarburant = { vue.geste(GesteAutoradio.ChoisirCarburant(it)) },
                 )
@@ -225,7 +229,7 @@ fun HoteAutoradio(
         etat.surLeTrajet?.let { s ->
             Box(Modifier.fillMaxSize().then(leve(s)).arreteToucher().fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.route.FenetreSurLeTrajet(
-                    s, onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
+                    s, route.trajet, maintenant, zone.toZoneId(), onGeste = { g -> etat.fermeFenetres(); vue.geste(GesteAutoradio.Trajet(g)) }, onFerme = { etat.fermeFenetres() }, chercheur = portes.geo,
                 )
             }
         }
@@ -246,12 +250,12 @@ fun HoteAutoradio(
         }
         }
         // La musique retrouvée en montant (croquis 239) : jamais par-dessus une question, un refus ou la voix.
-        val arrivante = arrivee?.takeIf { !recouvert && etat.confirmation == null && etat.refus == null }
+        val arrivante = arrivee?.takeIf { !recouvert && !repriseLa && etat.confirmation == null && etat.refus == null }
         if (arrivante != null) CompositionLocalProvider(LocalFondFlou provides fondFlou) {
             Box(Modifier.fillMaxSize()) { CarteContinuer(arrivante, enGuidage || contexte.enRoulant || etat.portails != null, maintenant, fenetreQuiSeLeve(posee = reduits || arriveeAuDepart), { portes.reponseArrivee(true) }, { portes.reponseArrivee(false) }) }
         }
         // Le plein à noter (croquis 242) : après la musique, jamais par-dessus une question, une fenêtre ou la voix.
-        val plein = pleinPropose?.takeIf { barre && arrivante == null && !recouvert && etat.confirmation == null && etat.refus == null && etat.portails == null && etat.fenetresOuvertes().isEmpty() }
+        val plein = pleinPropose?.takeIf { barre && arrivante == null && !recouvert && !repriseLa && etat.confirmation == null && etat.refus == null && etat.portails == null && etat.fenetresOuvertes().isEmpty() }
         if (plein != null) {
             Box(Modifier.fillMaxSize()) {
                 CartePlein(plein, fenetreQuiSeLeve(posee = reduits || pleinAuDepart)) { r ->
@@ -278,8 +282,10 @@ fun HoteAutoradio(
         etat.confirmation?.takeIf { it.geste !is GesteAutoradio.OuvrirPortail }?.let { c ->
             Confirme(c, onNon = { etat.annule() }, onAutre = { etat.prendAutre()?.let(portes::geste) }, onOui = { etat.confirme(voiture, horloge())?.let(portes::geste) })
         }
-        // « Reprendre le trajet ? » et le bandeau « Trajet repris » : par-dessus tous les onglets et fenêtres, sous la voix.
-        CompositionLocalProvider(LocalFondFlou provides fondFlou) { route.encartReprise?.let { e -> CoucheReprise(e) { portes.geste(GesteAutoradio.Reprise(it)) } } }
+        }
+        // « Reprendre le trajet ? » et « Trajet repris » : au milieu en bas, entre les deux colonnes, jamais sur une fenêtre ni les portails.
+        route.encartReprise?.takeIf { barre && !recouvert && etat.confirmation == null && etat.refus == null && etat.portails == null && etat.fenetresOuvertes().isEmpty() }?.let { e ->
+            Box(Modifier.fillMaxSize().then(fenetreQuiSeLeve(posee = reduits || repriseAuDepart))) { CoucheReprise(e) { portes.geste(GesteAutoradio.Reprise(it)) } }
         }
         // Parler à Igor : la barre du bas. Le doigt posé à côté ne touche rien de ce qui est derrière.
         if (etat.parler) {

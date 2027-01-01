@@ -20,7 +20,7 @@ abstract class CapturesRepriseCarte(config: DeviceConfig) {
 
     private val question = EncartReprise(true, "Reprendre le trajet ?", "Arrêt de 1 h 04 · 40,2 km avant", "Sans réponse, ce sera un nouveau trajet.",
         listOf(BoutonReprise("Oui", reprendre = true, principal = true), BoutonReprise("Nouveau trajet", reprendre = false, principal = false)))
-    private val repris = EncartReprise(false, "Trajet repris", "2 pauses · 25 min", "", listOf(BoutonReprise("Annuler · 42 s", reprendre = false, principal = false)))
+    private val repris = EncartReprise(false, "Trajet repris", "2 pauses · 25 min", "", listOf(BoutonReprise("Annuler · 6 s", reprendre = false, principal = false)))
 
     private fun carte(e: EncartReprise, l: Eclairage) { PontReprise.pose(e) {}; paparazzi.snapshot { EcranLumiere(l) } }
     @Test fun questionJour() = carte(question, Eclairage.JOUR)

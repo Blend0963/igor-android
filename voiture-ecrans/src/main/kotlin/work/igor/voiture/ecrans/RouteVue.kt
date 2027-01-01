@@ -58,6 +58,10 @@ data class RouteVue(
     val meteoArrivee: String? = null,
     /** Les étapes du trajet, dans l'ordre où la voiture y passera (croquis 152) ; vide : aucune. */
     val etapes: List<work.igor.commun.guidage.LieuTrame> = emptyList(),
+    /** Ce qui attend jusqu'à l'arrivée, pour la fenêtre « Trajet » ; null : pas de guidage du téléphone. */
+    val trajet: work.igor.voiture.ecrans.route.VueTrajet? = null,
+    /** Le réservoir, pour « Stations » ; null : la voiture ne donne pas son niveau. */
+    val reservoir: work.igor.voiture.ecrans.route.Reservoir? = null,
     /** Le réglage « Croquis des carrefours » : faux, aucun virage n'est dessiné au milieu. */
     val croquis: Boolean = true,
 )
