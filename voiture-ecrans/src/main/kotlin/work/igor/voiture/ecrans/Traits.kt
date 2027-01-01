@@ -44,6 +44,10 @@ enum class Trait(trace: String, val plein: Boolean = false) {
     Parking("M7 20V4h6a4.5 4.5 0 0 1 0 9H7"),
     Couverts("M8 4v16M5.5 4v5a2.5 2.5 0 0 0 5 0V4M16.500 20V4c-2.5 1-3 5-3 8h3"),
     Tasse("M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2.5M12 3.5v2.5"),
+    Pain("M4 14c0-5 4-8 8-8s8 3 8 8c0 2-1 3-2 3H6c-1 0-2-1-2-3zM9 9l1 3M13 8.5l1 3"),
+    /** Croquis 248 : un lieu à ajouter au trajet, et la liste qui se déplie. */
+    Lieu("M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11zM12 8v4M10 10h4"),
+    Deplie("M7 10l5 5 5-5"),
     Toilettes("M8 5.5a1.5 1.5 0 1 0 0-.01M8 8v6M8 14l-1.5 6M8 14l1.5 6M5.5 10h5M16 5.5a1.5 1.5 0 1 0 0-.01M16 8l-2.5 7h5zM15 15v5M17 15v5"),
     Drap("M6 21V4h12l-3 4 3 4H6"),
     Peage("M4 20V9h6v11M10 12h10M3 20h18"),

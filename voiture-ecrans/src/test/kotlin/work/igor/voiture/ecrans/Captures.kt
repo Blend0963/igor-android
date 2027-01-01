@@ -244,7 +244,25 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun routeReprise() {
         val pas = work.igor.voiture.trajet.PasReprise(null, work.igor.voiture.trajet.QuestionReprise(18, 42.5))
         val r = capture(tel(JeuRoute.route(entree = { it.copy(reprise = pas) })))
-        assertTrue(r.cibles.containsAll(listOf("Oui", "Nouveau trajet")))
+        assertTrue(r.cibles.containsAll(listOf("Oui", "Nouveau trajet", "Fermer", "Chercher")))
+    }
+    /** Les portails servent pendant la question (retour du 1er janvier 2027) : elle se retire, leur fenêtre reste là. */
+    private fun repriseEtPortails(fenetre: Boolean): Releve {
+        val pret = work.igor.voiture.portail.EtatPortail.Pret
+        val pas = work.igor.voiture.trajet.PasReprise(null, work.igor.voiture.trajet.QuestionReprise(18, 42.5))
+        return capture(FaussesPortes(Jeu.LECTURE, telephone = Jeu.TELEPHONE, reglages = Jeu.REGLAGES.copy(portails = portails(pret, pret)), route = JeuRoute.route(entree = { it.copy(reprise = pas) })),
+            EtatEcrans().apply { if (fenetre) basculePortails() })
+    }
+    @Test fun reprisePortailsFermes() { assertTrue(repriseEtPortails(false).cibles.containsAll(listOf("Portails", "Oui"))) }
+    @Test fun reprisePortailsOuverts() {
+        val r = repriseEtPortails(true)
+        assertTrue(r.textes.any { "Belle-Rive" in it } && "Oui" !in r.cibles)
+    }
+    /** La question se retire devant une fenêtre : on peut saisir une adresse. */
+    @Test fun repriseFenetreOuverte() {
+        val pas = work.igor.voiture.trajet.PasReprise(null, work.igor.voiture.trajet.QuestionReprise(18, 42.5))
+        val r = capture(tel(JeuRoute.route(entree = { it.copy(reprise = pas) })), stationsTrajet(false))
+        assertTrue(r.cibles.contains("Y aller") && !r.cibles.contains("Nouveau trajet"))
     }
     /** La question par-dessus la route guidée : la colonne des flèches (à gauche) reste visible. */
     @Test fun repriseQuestionGuidee() {
@@ -257,7 +275,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         val pas = work.igor.voiture.trajet.PasReprise(null, bandeau = work.igor.voiture.trajet.BandeauReprise(true, "1 pause · 12 min"))
         val etat = EtatEcrans(Onglet.Telemetrie)
         val r = capture(tel(JeuRoute.route(entree = { it.copy(reprise = pas) })), etat)
-        assertTrue(r.textes.contains("Trajet repris")); assertTrue(r.cibles.contains("Annuler · 60 s"))
+        assertTrue(r.textes.contains("Trajet repris")); assertTrue(r.cibles.containsAll(listOf("Annuler · 8 s", "Fermer")))
     }
     /** La question hors ligne (sur une aire, souvent) : elle n'est plus cachée par l'encart « hors ligne ». */
     @Test fun repriseHorsLigne() {
@@ -302,7 +320,7 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     // ── « Reprendre le trajet ? » par-dessus l'écran (croquis 183) : l'écran flouté dessous, ou un verre presque plein ──
     private fun reprise(question: Boolean, palier: work.igor.commun.theme.PalierVerre) {
         val e = work.igor.voiture.trajet.Reprise.encart(if (question) work.igor.voiture.trajet.PasReprise(null, work.igor.voiture.trajet.QuestionReprise(64, 40.2))
-            else work.igor.voiture.trajet.PasReprise(null, bandeau = work.igor.voiture.trajet.BandeauReprise(true, "2 pauses · 25 min", 42)))
+            else work.igor.voiture.trajet.PasReprise(null, bandeau = work.igor.voiture.trajet.BandeauReprise(true, "2 pauses · 25 min", 6)))
         capture(tel(JeuRoute.route(simple).copy(encartReprise = e)), lueursFigees = true, palier = palier)
     }
     @Test fun repriseQuestionFlou() = reprise(true, work.igor.commun.theme.PalierVerre.Flou)
@@ -538,20 +556,26 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun lanceurs() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Lanceurs)) }
     @Test fun chercher() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination) }) }
     @Test fun stations() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreStations(false, work.igor.voiture.ecrans.route.Carburant.Gazole) }) }
-    /** Croquis 157, planche B : « Sur le trajet » (la liste posée, la bande de droite est un schéma). */
+    /** Croquis 248 : « Trajet », la route en bande et trois pauses. */
+    private val jeuTrajet = work.igor.voiture.ecrans.route.SurLeTrajetAutoradioTest
+    private val routeTrajet = JeuRoute.route(JeuRoute.GUIDEE).copy(trajet = jeuTrajet.TRAJET, reservoir = work.igor.voiture.ecrans.route.Reservoir(48, 310))
     @Test fun surLeTrajet() {
-        val t = work.igor.voiture.ecrans.route.SurLeTrajetAutoradioTest
         val e = EtatEcrans().also { it.ouvreSurLeTrajet("gazole") }
-        e.surLeTrajet!!.liste = work.igor.voiture.ecrans.route.ListeSurLeTrajet.Trouves(
-            work.igor.voiture.ecrans.route.ReglesSurLeTrajet.ordre(listOf(t.VIGNES, t.ROND_POINT, t.SAINT_RAMBERT, t.INCONNUE)),
-        )
-        capture(FaussesPortes(Jeu.LECTURE), e)
+        e.surLeTrajet!!.lieux = jeuTrajet.STATIONS + jeuTrajet.COMMERCES
+        val r = capture(FaussesPortes(Jeu.LECTURE, route = routeTrajet), e)
+        assertTrue(r.textes.any { it == "Aire des Ormes" } && r.cibles.count { it == "Ajouter en étape" } == 3)
     }
     @Test fun surLeTrajetIndisponible() {
         val e = EtatEcrans().also { it.ouvreSurLeTrajet("gazole") }
-        e.surLeTrajet!!.liste = work.igor.voiture.ecrans.route.ListeSurLeTrajet.Refus(work.igor.voiture.ecrans.route.ReglesSurLeTrajet.INDISPONIBLE)
-        capture(FaussesPortes(Jeu.LECTURE), e)
+        e.surLeTrajet!!.refus = work.igor.voiture.ecrans.route.ReglesSurLeTrajet.INDISPONIBLE
+        capture(FaussesPortes(Jeu.LECTURE, route = JeuRoute.route(JeuRoute.GUIDEE)), e)
     }
+    private fun stationsTrajet(guide: Boolean) = EtatEcrans().also {
+        it.ouvreStations(guide, work.igor.voiture.ecrans.route.Carburant.Gazole)
+        it.stations!!.liste = work.igor.voiture.ecrans.route.ListeStations.Trouvees(jeuTrajet.STATIONS.map { s -> work.igor.voiture.ecrans.route.ReglesStations.de(s, work.igor.voiture.ecrans.route.Carburant.Gazole) }, null)
+    }
+    @Test fun stationsSurLeTrajet() { capture(FaussesPortes(Jeu.LECTURE, route = routeTrajet), stationsTrajet(true)) }
+    @Test fun stationsCarburants() { capture(FaussesPortes(Jeu.LECTURE, route = routeTrajet.copy(reservoir = null)), stationsTrajet(true).also { it.stations!!.choix = true }) }
     @Test fun aPropos() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.APropos)) }
 
     // ── Plus et Parler à Igor (planches 16 et 17) ──

@@ -37,6 +37,8 @@ object Pids {
     const val VITESSE = 0x0D
     const val ADMISSION = 0x0F
     const val DEBIT_AIR = 0x10
+    /** Le niveau du réservoir (%). */
+    const val CARBURANT = 0x2F
     const val RAMPE = 0x23
     const val LAMBDA = 0x24
     const val LAMBDA_BIS = 0x34

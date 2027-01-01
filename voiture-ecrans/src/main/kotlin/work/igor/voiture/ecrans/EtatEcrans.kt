@@ -9,7 +9,6 @@ import work.igor.voiture.ecrans.route.Carburant
 import work.igor.voiture.ecrans.route.EtatChercher
 import work.igor.voiture.ecrans.route.EtatStations
 import work.igor.voiture.ecrans.route.EtatSurLeTrajetAutoradio
-import work.igor.voiture.ecrans.route.GenreAutoradio
 import work.igor.voiture.guidage.SorteRecherche
 
 /** Les onglets du bandeau. */
@@ -60,14 +59,13 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     var etapes by mutableStateOf(false)
         private set
 
-    /** La fenêtre « Sur le trajet » (croquis 157, planche B) ; null : fermée. Le genre choisi est gardé d'une fois à l'autre. */
+    /** La fenêtre « Trajet » (croquis 248) ; null : fermée. */
     var surLeTrajet by mutableStateOf<EtatSurLeTrajetAutoradio?>(null)
         private set
-    private var genreLeLong = GenreAutoradio.Carburant
 
     fun ouvreSurLeTrajet(carburant: String) {
         chercher = null; stations = null; etapes = false; musique = null; appels = null; portails = null
-        surLeTrajet = EtatSurLeTrajetAutoradio(genreLeLong, carburant)
+        surLeTrajet = EtatSurLeTrajetAutoradio(carburant)
     }
 
     fun ouvreEtapes() {
@@ -129,7 +127,6 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         portails = null
         musique = null
         appels = null
-        surLeTrajet?.let { genreLeLong = it.genre }
         surLeTrajet = null
         chercher = null
         stations = null

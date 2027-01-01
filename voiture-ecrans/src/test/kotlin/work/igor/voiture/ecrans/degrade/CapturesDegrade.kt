@@ -146,7 +146,7 @@ abstract class CapturesDegrade(config: DeviceConfig) {
                 Grand("72,4", "km", 40)
             }
         }, { m -> EncartRepriseTrajet(work.igor.voiture.trajet.Reprise.encart(work.igor.voiture.trajet.PasReprise(null, QuestionReprise(64, 40.2)))!!, {}, m); Vide(m) })
-        assertEquals(listOf("Oui", "Nouveau trajet"), c)
+        assertEquals(listOf("Fermer", "Oui", "Nouveau trajet"), c)
     }
 
     @Test fun horsLigne() {

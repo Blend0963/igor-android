@@ -182,13 +182,13 @@ class RepriseTest {
         assertNull(p.question); assertNull(p.bandeau); assertFalse(p.envoyerReprise); assertEquals(0, p.trajet!!.pauses)
     }
 
-    @Test fun `scenario 4, aire d'autoroute, la reprise seule avec son bandeau puis l'envoi apres une minute`() {
+    @Test fun `scenario 4, aire d'autoroute, la reprise seule avec son bandeau puis l'envoi`() {
         premier(vite = true)
         val b = trajet(42 * min, 43 * min, 1.0, actif = true)
         val p = pas(43 * min, b)
         assertEquals(Decision.Reprise, p.decision); assertNull(p.question)
-        assertFalse(p.envoyerReprise)   // pas encore : la minute pour changer d'avis
-        assertEquals(BandeauReprise(true, "1 pause · 12 min", 60), p.bandeau)
+        assertFalse(p.envoyerReprise)   // pas encore : le temps de changer d'avis
+        assertEquals(BandeauReprise(true, "1 pause · 12 min", 8), p.bandeau)
         assertEquals(41.0, p.trajet!!.trajet.distanceKm, 1e-9); assertEquals(0L, p.trajet!!.trajet.startMs)
         val apres = pas(44 * min + 1, b)
         assertTrue(apres.envoyerReprise); assertNull(apres.bandeau)
@@ -211,13 +211,13 @@ class RepriseTest {
         premier(vite = true)
         val b = trajet(42 * min, 43 * min, 1.0, actif = true)
         pas(43 * min, b)
-        assertTrue(suivi.repond(false, 43 * min + 10_000))
-        val p = pas(43 * min + 11_000, b)
-        assertEquals(Decision.Nouveau, p.decision); assertEquals(BandeauReprise(false, "", 59), p.bandeau); assertEquals(0, p.trajet!!.pauses)
-        assertTrue(suivi.repond(true, 43 * min + 40_000))
-        assertEquals(Decision.Reprise, pas(43 * min + 41_000, b).decision)
-        assertTrue(pas(44 * min + 41_000, b).envoyerReprise)
-        // La minute passée et la reprise dite : plus de retour.
+        assertTrue(suivi.repond(false, 43 * min + 3_000))
+        val p = pas(43 * min + 4_000, b)
+        assertEquals(Decision.Nouveau, p.decision); assertEquals(BandeauReprise(false, "", 7), p.bandeau); assertEquals(0, p.trajet!!.pauses)
+        assertTrue(suivi.repond(true, 43 * min + 8_000))
+        assertEquals(Decision.Reprise, pas(43 * min + 9_000, b).decision)
+        assertTrue(pas(43 * min + 17_000, b).envoyerReprise)
+        // Le temps passé et la reprise dite : plus de retour.
         assertFalse(suivi.repond(false, 45 * min))
     }
 
@@ -294,14 +294,14 @@ class RepriseTest {
         assertEquals(Decision.Nouveau, pas(5 * h, trajet(5 * h, 5 * h, 0.0, actif = true)).decision)
     }
 
-    @Test fun `oui a la question reprend, l'envoi suit la minute`() {
+    @Test fun `oui a la question reprend, l'envoi suit le bandeau`() {
         premier()
         val b = trajet(90 * min, 91 * min, 1.0, actif = true)
         assertNotNull(pas(91 * min, b).question)
         assertTrue(suivi.repond(true, 92 * min))
         val p = pas(92 * min, b)
         assertNull(p.question); assertEquals(1, p.trajet!!.pauses); assertEquals("1 pause · 1 h 00", p.trajet!!.texte)
-        assertEquals(BandeauReprise(true, "1 pause · 1 h 00", 60), p.bandeau)
+        assertEquals(BandeauReprise(true, "1 pause · 1 h 00", 8), p.bandeau)
         assertTrue(pas(93 * min, b).envoyerReprise)
     }
 
@@ -315,32 +315,43 @@ class RepriseTest {
         assertFalse(p.envoyerReprise)
     }
 
-    @Test fun `scenario 7, la question sans reponse au bout de 10 min, nouveau trajet par defaut`() {
+    @Test fun `scenario 7, la question sans reponse au bout de 20 s, nouveau trajet par defaut`() {
         premier()
         val b = trajet(90 * min, 91 * min, 1.0, actif = true)
         pas(91 * min, b)
         val p = pas(91 * min + SuiviReprise.QUESTION_TENUE_MS + 1, b)
-        assertNull(p.question); assertEquals(Decision.Nouveau, p.decision); assertEquals(BandeauReprise(false, "", 60), p.bandeau)
+        assertNull(p.question); assertEquals(Decision.Nouveau, p.decision); assertEquals(BandeauReprise(false, "", 8), p.bandeau)
     }
 
-    @Test fun `scenario 7, la question sans reponse apres 2 min de roulage, reprise par defaut apres l'autoroute`() {
+    @Test fun `scenario 7, sans reponse apres l'autoroute, reprise par defaut, puis envoi`() {
         premier(vite = true)
         val b = trajet(90 * min, 91 * min, 1.0, actif = true)
-        assertNotNull(pas(91 * min, b).question)
-        var a = 91 * min
-        repeat(125) { a += 1_000; suivi.allure(a, 50.0, null, aire) }
-        val p = pas(a, b)
+        assertNotNull(pas(91 * min, b).question); assertNotNull(pas(91 * min + 19_000, b).question)
+        val p = pas(91 * min + 21_000, b)
         assertEquals(Decision.Reprise, p.decision); assertNull(p.question); assertNotNull(p.bandeau)
-        assertTrue(pas(a + 61_000, b).envoyerReprise)
+        val fin = pas(91 * min + 30_000, b)
+        assertTrue(fin.envoyerReprise); assertNull(fin.bandeau)
     }
 
-    @Test fun `la question se tient tant que la voiture roule peu`() {
-        premier()
+    @Test fun `la croix efface la question tout de suite, avec le choix par defaut`() {
+        premier(vite = true)
         val b = trajet(90 * min, 91 * min, 1.0, actif = true)
         pas(91 * min, b)
-        var a = 91 * min
-        repeat(300) { a += 1_000; suivi.allure(a, 5.0, null, aire) }   // au pas, sur le parking
-        assertNotNull(pas(a, b).question)
+        suivi.ferme(91 * min + 2_000)
+        val p = pas(91 * min + 3_000, b)
+        assertNull(p.question); assertNull(p.bandeau); assertNull(Reprise.encart(p))
+        assertEquals(Decision.Reprise, p.decision); assertTrue(p.envoyerReprise)
+        assertFalse(pas(91 * min + 4_000, b).envoyerReprise)
+    }
+
+    @Test fun `la croix efface le bandeau sans changer le choix`() {
+        premier()
+        suivi.ferme(90 * min)   // rien à l'écran : sans effet
+        val b = trajet(90 * min, 91 * min, 1.0, actif = true)
+        pas(91 * min, b); suivi.repond(false, 91 * min)
+        suivi.ferme(91 * min + 1_000)
+        val p = pas(91 * min + 2_000, b)
+        assertNull(p.bandeau); assertEquals(Decision.Nouveau, p.decision); assertFalse(p.envoyerReprise)
     }
 
     @Test fun `reglage coupe, ni question ni bandeau hors reprise seule`() {
@@ -394,13 +405,13 @@ class RepriseTest {
         assertEquals(1, p.trajet!!.pauses)
     }
 
-    @Test fun `scenario 8, la decision et la minute d'annulation survivent a l'application tuee`() {
+    @Test fun `scenario 8, la decision et le bandeau survivent a l'application tuee`() {
         premier(vite = true)
         suivi = SuiviReprise(memoire)
         val b = trajet(42 * min, 43 * min, 1.0, actif = true)
         assertEquals(Decision.Reprise, pas(43 * min, b).decision)
         suivi = SuiviReprise(memoire)
-        val p = pas(43 * min + 30_000, b)
+        val p = pas(43 * min + 5_000, b)
         assertEquals(1, p.trajet!!.pauses); assertFalse(p.envoyerReprise); assertNotNull(p.bandeau)
         assertTrue(pas(44 * min + 1, b).envoyerReprise)
         suivi = SuiviReprise(memoire)

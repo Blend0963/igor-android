@@ -6,6 +6,7 @@ class FauxChercheur(
     private val stations: PrixStations = PrixStations(emptyList(), null),
     private val refus: String? = null,
     private val pendant: () -> Unit = {},
+    private val leLong: List<work.igor.commun.explorer.LieuLeLong> = emptyList(),
 ) : ChercheurLieux {
     val demandes = mutableListOf<String>()
 
@@ -19,5 +20,10 @@ class FauxChercheur(
         demandes += carburant.code
         pendant()
         return if (refus != null) ReponseGeo.Refus(refus) else ReponseGeo.Ok(stations)
+    }
+
+    override suspend fun leLong(genres: List<String>): ReponseGeo<List<work.igor.commun.explorer.LieuLeLong>> {
+        demandes += "le long " + genres.joinToString(" ")
+        return if (refus != null) ReponseGeo.Refus(refus) else ReponseGeo.Ok(leLong)
     }
 }
