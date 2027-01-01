@@ -36,7 +36,7 @@ class AlertesMilieu {
         return true
     }
 
-    fun ferme(id: String) { if (id.startsWith("i|")) fermees += id; if (touchee?.first == id) touchee = null }
+    fun ferme(id: String) { if (id.startsWith("i|")) fermees += id; if (touchee?.first?.trimEnd('\'') == id.trimEnd('\'')) touchee = null }
 
     fun vue(trame: TrameGuidage?, recueA: Long, maintenant: Long, vitesseKmh: Double?): Milieu? {
         // Une coupure ne fait pas revenir une alerte fermée : seule la fin du guidage remet à zéro.

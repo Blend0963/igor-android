@@ -542,7 +542,8 @@ class PublicationGuidage(
     /** Ce que l'envoi de la dernière trame a donné : le nombre d'autoradios qui l'ont reçue (0 : personne, ou un échec). */
     fun resultat(recu: Int, alertes: Int = 0) {
         if (enVol == null) return
-        proposeDetour = alertes > 0
+        // Un envoi perdu n'efface pas un détour proposé : [ecoute] dit les vraies coupures.
+        if (recu > 0) proposeDetour = alertes > 0
         val phrase = enVolPhrase
         enVol = null; enVolPhrase = null
         val bascule = repli.note(recu)

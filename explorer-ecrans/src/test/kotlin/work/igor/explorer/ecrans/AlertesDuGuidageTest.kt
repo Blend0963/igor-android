@@ -83,6 +83,17 @@ class AlertesDuGuidageTest {
         assertEquals("plus aucun détour cherché pour elle", 0, n)
     }
 
+    @Test fun `un trace remplace pendant la demande - le detour est cherche de nouveau`() = runTest {
+        val a = AlertesDuGuidage(geo) { t }; val p = Parcours(route()); val q = Parcours(route()); var n = 0
+        a.suis(p, 0.0, this, true) { null }; runCurrent()
+        a.suis(p, 0.0, this, true) { kotlinx.coroutines.delay(1_000); n++; route(2.05, 1_500.0) }; runCurrent()
+        a.suis(q, 0.0, this, true) { null }
+        testScheduler.advanceTimeBy(1_500); runCurrent()
+        assertTrue(a.autres.isEmpty())
+        tour(a, q, 0.0) { n++; route(2.05, 1_500.0) }
+        assertEquals(2, n); assertEquals(mapOf("a1" to 5), a.autres)
+    }
+
     @Test fun `trop loin pour etre montree, une alerte ne propose aucun detour`() = runTest {
         geo.m = 40_000
         val a = AlertesDuGuidage(geo) { t }; var n = 0

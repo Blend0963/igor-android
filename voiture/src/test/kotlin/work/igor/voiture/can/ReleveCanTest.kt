@@ -37,12 +37,22 @@ class ReleveCanTest {
         assertEquals("Trajet", r.vu(EtapeCan.Fini).fenetre!!.classe)
     }
 
+    @Test fun `l'accueil ne cache pas une fenetre illisible, un compteur de vitesse ne conclut pas`() {
+        val r = ReleveCan("x", setOf("igor"), accueils = setOf("lanceur"))
+        r.voit("lanceur", "", listOf("Musique")); assertFalse(r.vue)
+        r.voit("constructeur.can", "", emptyList()); r.voit("lanceur", "", listOf("Musique"))
+        assertEquals("constructeur.can", r.paquet); assertTrue(r.vue)
+        assertEquals(VerdictCan.SansTexte, r.vu(EtapeCan.Fini).verdict); assertNull(r.vu(EtapeCan.Fini).fenetre!!.acces)
+        r.voit("navigation", "", listOf("87 km/h", "12 km"))
+        assertFalse(r.concluant)
+    }
+
     @Test fun `les valeurs qui changent se comptent, tout est borne`() {
         r.voit("c", "", bord); r.voit("c", "", bord); r.voit("c", "", bord.dropLast(1) + "469KM")
         assertEquals(1, r.vu(EtapeCan.Ecoute).fenetre!!.changements)
         r.voit("d", "", List(500) { "x".repeat(900) + " km" })
         repeat(30) { r.voit("p$it", "", listOf("a")); r.touche("T$it") }
         val v = r.vu(EtapeCan.Fini, List(50) { "s$it" })
-        assertEquals("c", v.fenetre!!.paquet); assertEquals(5, v.autres.size); assertEquals(6, v.touches.size); assertEquals(6, v.fenetre!!.acces.size)
+        assertEquals("c", v.fenetre!!.paquet); assertEquals(5, v.autres.size); assertEquals(6, v.touches.size); assertEquals(6, v.fenetre!!.acces!!.size)
     }
 }

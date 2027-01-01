@@ -522,6 +522,10 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
     @Test fun micro() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Micro)) }
     /** Le test du boîtier CAN : avant, pendant, et un résultat inventé. */
     @Test fun essaiCanAvant() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.EssaiCan)) }
+    @Test fun essaiCanAutorisation() {
+        val e = work.igor.voiture.can.EssaiCanVu(work.igor.voiture.can.EtapeCan.Autorisation, "Android SDK 29")
+        capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(essaiCan = e)), page(PageReglages.EssaiCan))
+    }
     @Test fun essaiCan() {
         val r = work.igor.voiture.can.ReleveCan("Android SDK 29 · UNISOC", emptySet())
         r.voit("exemple.lanceur", "Accueil", listOf("Musique"))

@@ -31,6 +31,7 @@ fun PageEssaiCan(essai: EssaiCanVu?, onLance: () -> Unit, onArrete: () -> Unit) 
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Entete("Tester le boîtier CAN", "Lecture seule, 3 min au plus. Aucune commande envoyée à la voiture.") }
+            if (essai?.etape == EtapeCan.Autorisation) Bouton("Accessibilité", modifier = Modifier.padding(start = 12.dp).height(CIBLE), onClick = onLance)
             Bouton(
                 if (enCours) "Arrêter" else if (essai == null) "Lancer le test" else "Relancer", Icone.Relire, Couleurs.ambre,
                 Modifier.padding(start = 12.dp).height(CIBLE), onClick = if (enCours) onArrete else onLance,
@@ -45,7 +46,7 @@ fun PageEssaiCan(essai: EssaiCanVu?, onLance: () -> Unit, onArrete: () -> Unit) 
 private fun Etapes(etape: EtapeCan?) = Groupe(Modifier.padding(bottom = 10.dp)) {
     val ici = when (etape) { EtapeCan.Autorisation -> 0; EtapeCan.Ecoute -> 1; else -> -1 }
     listOf(
-        "Autoriser « Igor · test du boîtier CAN » dans la page Accessibilité d'Android",
+        "Autoriser « Igor · test du boîtier CAN » dans la page Accessibilité d'Android (ouverte par Igor, 12 s au plus)",
         "Ouvrir les consommations avec le bouton du volant, pendant 5 s",
         "Revenir dans Igor : résultat ici, autorisation retirée",
     ).forEachIndexed { i, t ->
@@ -71,7 +72,7 @@ private fun Resultat(e: EssaiCanVu) {
             Detail("Application", listOf(f.paquet, f.classe.substringAfterLast('.')).filter { it.isNotEmpty() }.joinToString(" · "), 2)
             Detail("Textes lus", f.textes.joinToString(" | ").ifEmpty { "aucun" }, 7)
             Detail("Valeurs changées", "${f.changements} fois", 1)
-            Detail("Accès ouverts", f.acces.joinToString(" · ").ifEmpty { "aucun" }, 3)
+            Detail("Accès ouverts", f.acces?.joinToString(" · ")?.ifEmpty { "aucun" } ?: "non vérifié", 3)
         }
         if (e.autres.isNotEmpty()) Detail("Autres fenêtres", e.autres.joinToString(" · "), 2)
         Detail("Touches reçues", e.touches.joinToString(" · ").ifEmpty { "aucune" }, 2)

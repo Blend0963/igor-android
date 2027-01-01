@@ -893,6 +893,7 @@ class Navigation(
                 if (nouvelle != null && Geodesie.distance(nouvelle.position, guide?.destination?.position ?: nouvelle.position) > 1) alertes.nouvelleArrivee()
                 val boites = alertes.boites()
                 val reponse = demande(g, d, de, mode, o.evite, o.plusCourt, 0, boites)
+                if (numero != numeroRecalcul) return@launch
                 var lue = lis(reponse)
                 // Aucune route ne contourne tout (refus, ou un autre service qui les ignore) : le guidage passe avant. Une
                 // coupure du réseau, elle, garde le choix : le calcul suivant l'appliquera.

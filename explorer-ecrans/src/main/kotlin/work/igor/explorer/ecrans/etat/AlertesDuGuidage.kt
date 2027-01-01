@@ -105,7 +105,7 @@ internal class AlertesDuGuidage(private val geo: Geo?, private val horloge: () -
                     try {
                         val l = demande("route_aires", corps)?.let { AlertesRoute.aires(it, p, ici) }
                         // Sans réponse : redemandé dans 5 min, pas dans 40 km.
-                        if (parcours === p) { if (l != null) { aires = l; airesDe = ici } else airesDe = ici - AIRES_TOUS_M - 1 }
+                        if (parcours === p) { if (l != null) { aires = l; airesDe = ici } else airesDe = ici - AIRES_TOUS_M - 1 } else airesA = LOIN
                     } finally { airesEnVol = false }
                 }
             }
@@ -116,7 +116,8 @@ internal class AlertesDuGuidage(private val geo: Geo?, private val horloge: () -
             portee.launch {
                 try {
                     val r = calcule(x.boite)
-                    if (parcours === p) pese(p, ici, x, r)
+                    // Le tracé a changé pendant la demande : à refaire sur le nouveau.
+                    if (parcours === p) pese(p, ici, x, r) else cherchees.remove(x.id)
                 } finally { detourEnVol = false }
             }
         }
@@ -127,7 +128,7 @@ internal class AlertesDuGuidage(private val geo: Geo?, private val horloge: () -
         if (plus != null) { propositions[x.id] = plus; proposeesA.getOrPut(x.id, horloge) } else propositions.remove(x.id)
     }
 
-    private fun garde(x: AlerteRoute) = gardees.any { memeAlerte(it, x) }
+    private fun garde(x: AlerteRoute) = x.sorte != "ferme" && gardees.any { memeAlerte(it, x) }
     private fun memeAlerte(x: AlerteRoute, y: AlerteRoute) = x.id == y.id || (x.sorte == y.sorte && Geodesie.distance(x.position, y.position) < MEME_M)
 
     private fun memeRoute(avant: Parcours, iciAvant: Double, p: Parcours, ici: Double): Boolean = JALONS_M.all { m ->

@@ -1,11 +1,14 @@
 package work.igor.voiture.can
 
 /** Une fenêtre d'une autre application, vue pendant le test. [changements] : combien de fois ses textes ont changé. */
-data class FenetreVue(val paquet: String, val classe: String, val textes: List<String>, val changements: Int = 0, val acces: List<String> = emptyList()) {
+data class FenetreVue(val paquet: String, val classe: String, val textes: List<String>, val changements: Int = 0, /** Ce que l'application laisse ouvert ; null : invisible pour Igor. */ val acces: List<String>? = null) {
     /** Combien de ses textes parlent de l'ordinateur de bord. */
     val indices: Int get() = textes.count { MOTS.containsMatchIn(it) }
+    /** Un compteur de vitesse ne suffit pas : il faut une consommation ou un trajet. */
+    val parlante: Boolean get() = indices >= 2 && textes.any { FORTS.containsMatchIn(it) }
 
     private companion object {
+        val FORTS = Regex("""l/100|\bfuel\b|\bconso|mileage|\btrip ?\d|autonomie""", RegexOption.IGNORE_CASE)
         val MOTS = Regex("""l/100|km/h|\bkm\b|\bfuel\b|\bconso|mileage|\btrip ?\d|\bspeed\b|\bdistance|autonomie""", RegexOption.IGNORE_CASE)
     }
 }
@@ -20,7 +23,7 @@ data class EssaiCanVu(
     val verdict: VerdictCan
         get() = when {
             fenetre == null -> VerdictCan.Aucune
-            fenetre.indices >= ReleveCan.ASSEZ -> VerdictCan.Lisible
+            fenetre.parlante -> VerdictCan.Lisible
             fenetre.textes.isNotEmpty() -> VerdictCan.AutreTexte
             else -> VerdictCan.SansTexte
         }
@@ -30,10 +33,11 @@ data class EssaiCanVu(
  * Le test du boîtier CAN : ce que les fenêtres des autres applications montrent pendant que la personne ouvre
  * l'ordinateur de bord du fabricant. Lecture seule, en mémoire vive, borné ; les textes d'une seule fenêtre sont montrés.
  */
-class ReleveCan(private val appareil: String, private val ignores: Set<String>) {
+class ReleveCan(private val appareil: String, private val ignores: Set<String>, private val accueils: Set<String> = emptySet()) {
     private val fenetres = LinkedHashMap<String, FenetreVue>()
     private val touches = LinkedHashSet<String>()
 
+    /** Une lecture ; les fenêtres visibles ensemble se donnent de celle du dessous à celle du dessus. */
     fun voit(paquet: String, classe: String, textes: List<String>) {
         if (paquet in ignores) return
         val propres = textes.map { it.trim().replace(Regex("\\s+"), " ").take(LONGUEUR) }.filter { it.isNotEmpty() }.take(TEXTES)
@@ -53,20 +57,21 @@ class ReleveCan(private val appareil: String, private val ignores: Set<String>) 
 
     private fun choisie(): FenetreVue? {
         val l = fenetres.values.toList()
-        return l.filter { it.indices >= ASSEZ }.maxByOrNull { it.indices } ?: l.lastOrNull { it.paquet != SYSTEME }
+        return l.filter { it.parlante }.maxByOrNull { it.indices } ?: l.lastOrNull { it.paquet != SYSTEME && it.paquet !in accueils } ?: l.lastOrNull { it.paquet != SYSTEME }
     }
 
     /** L'ordinateur de bord a été lu : le retour dans Igor finit le test. */
-    val concluant: Boolean get() = (choisie()?.indices ?: 0) >= ASSEZ
+    val concluant: Boolean get() = choisie()?.parlante == true
+    /** Une vraie application a été vue (pas seulement l'écran d'accueil). */
+    val vue: Boolean get() = choisie()?.let { it.paquet !in accueils } == true
     val paquet: String? get() = choisie()?.paquet
 
-    fun vu(etape: EtapeCan, acces: List<String> = emptyList()): EssaiCanVu {
+    fun vu(etape: EtapeCan, acces: List<String>? = null): EssaiCanVu {
         val c = choisie()
-        return EssaiCanVu(etape, appareil, c?.copy(acces = acces.take(ACCES)), fenetres.keys.filter { it != c?.paquet }, touches.toList())
+        return EssaiCanVu(etape, appareil, c?.copy(acces = acces?.take(ACCES)), fenetres.keys.filter { it != c?.paquet }, touches.toList())
     }
 
     companion object {
-        const val ASSEZ = 2
         const val TEXTES = 40
         const val LONGUEUR = 48
         private const val FENETRES = 6
