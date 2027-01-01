@@ -185,8 +185,9 @@ fun BarreTrajetVoiture(f: FriseTrajet?, reperes: List<Repere>, onPoint: (String)
 private fun DrawScope.pastilleAuTrait(i: IconeFrise, centre: Offset, rayon: Float, alpha: Float = 1f, bat: Boolean = false, franche: Boolean = false) {
     val (k, cercle) = when (i.teinte) {
         TeinteFrise.Radar, TeinteFrise.Vent, TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> Teintes.ambre to Teintes.ambre.copy(alpha = .6f)
-        TeinteFrise.Bouchon -> Teintes.rougeClair to Teintes.rouge.copy(alpha = .7f)
-        TeinteFrise.Pluie, TeinteFrise.Verglas, TeinteFrise.Orage -> Teintes.bleu to Teintes.bleu.copy(alpha = .6f)
+        TeinteFrise.Alerte, TeinteFrise.Bouchon -> Teintes.rougeClair to Teintes.rouge.copy(alpha = .7f)
+        TeinteFrise.Pluie, TeinteFrise.Verglas, TeinteFrise.Orage, TeinteFrise.Peage -> Teintes.bleu to Teintes.bleu.copy(alpha = .6f)
+        TeinteFrise.Aire -> Teintes.vert to Teintes.vert.copy(alpha = .6f)
         TeinteFrise.Etape, TeinteFrise.Arrivee, TeinteFrise.Neige -> Teintes.texte to Teintes.texte.copy(alpha = .5f)
         else -> Teintes.pale to Color.White.copy(alpha = .2f)
     }
@@ -215,8 +216,9 @@ private fun DrawScope.pastilleAuTrait(i: IconeFrise, centre: Offset, rayon: Floa
 internal fun IconeAuTrait(i: IconeFrise, taille: Dp) {
     val k = when (i.teinte) {
         TeinteFrise.Radar, TeinteFrise.Vent, TeinteFrise.Ralenti, TeinteFrise.TronconRalenti -> Teintes.ambre
-        TeinteFrise.Bouchon -> Teintes.rougeClair
-        TeinteFrise.Pluie, TeinteFrise.Verglas, TeinteFrise.Orage -> Teintes.bleu
+        TeinteFrise.Alerte, TeinteFrise.Bouchon -> Teintes.rougeClair
+        TeinteFrise.Aire -> Teintes.vert
+        TeinteFrise.Pluie, TeinteFrise.Verglas, TeinteFrise.Orage, TeinteFrise.Peage -> Teintes.bleu
         else -> Teintes.texte
     }
     val trace = TRACES_FRISE[i] ?: return work.igor.frise.IconeDessinee(i, k, taille)

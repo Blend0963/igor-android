@@ -517,6 +517,7 @@ class CarteMapbox(
         // La ville de la maquette est celle de Mapbox : en route, elle s'allège comme la carte d'avant.
         if (enMaquette) for ((nom, oui) in PaletteExplorer.config3d(enRoute) + if (enRoute) emptyList() else listOf("show3dFacades" to true))
             runCatching { s.setStyleImportConfigProperty(work.igor.commun.explorer.bloc.StyleBloc.IMPORT, nom, Value.valueOf(oui as Boolean)) }
+        regleLesOmbres(s)
         // Sur la maquette, les lieux sont les pastilles et les lumières du bloc ; en route, les épingles de la voiture reviennent.
         val montreEpingles = !enMaquette || enRoute || maquette?.mene != true
         fun visible(oui: Boolean) = Value.valueOf(if (oui) "visible" else "none")
@@ -990,7 +991,7 @@ class CarteMapbox(
                 dernierePosition = p.instant
                 ecouteur?.position(p)
             }
-        }.also { fournisseur = it }
+        }.also { fournisseur = it; it.images(allure.images) }
         vue.location.apply {
             setLocationProvider(f)
             locationPuck = repere()
@@ -1002,9 +1003,18 @@ class CarteMapbox(
     }
 
     /** L'écran déporté, allumé tout le trajet : 30 images par seconde au plus, et presque pas de flou à calculer. */
-    override fun econome(oui: Boolean) {
-        vue.setMaximumFps(if (oui) work.igor.explorer.ecrans.etat.Cadence.IMAGES else 120)
-        refletDeCarte.econome = oui
+    private var allure = work.igor.explorer.ecrans.etat.Allure.PLEINE
+    override fun allure(a: work.igor.explorer.ecrans.etat.Allure) {
+        allure = a
+        vue.setMaximumFps(a.images)
+        fournisseur?.images(a.images)
+        refletDeCarte.econome = a != work.igor.explorer.ecrans.etat.Allure.PLEINE
+        style?.let(::regleLesOmbres)
+    }
+
+    /** Les ombres de la ville d'Igor (StyleBloc) : elles la font dessiner deux fois. Refusé par le moteur : sans effet. */
+    private fun regleLesOmbres(s: Style) {
+        if (enMaquette) runCatching { s.setStyleLightProperty(work.igor.commun.explorer.bloc.StyleBloc.SOLEIL, "cast-shadows", Value.valueOf(allure.ombres)) }
     }
 
     override fun positionCalee(p: PositionCarte?) { fournisseur?.cale(p) }
@@ -1218,11 +1228,11 @@ class CarteMapbox(
         val forme = p.forme
         // Une épingle (la forme de sa famille), sinon la pastille ronde d'un pictogramme, sinon une pastille seule.
         // Une station d'igor-geo : sa plaque (croquis 159 B), sinon, dessin refusé, sa pastille ronde.
-        val plaque = p.plaque?.let { plaqueImage(s, it) }
+        val plaque = p.plaque?.let { plaqueImage(s, it) } ?: p.jeton?.let { jetonImage(s, it) }
         val image = (plaque ?: if (forme != null) epingle(s, forme, p.picto, p.couleur) else p.picto?.let { image(s, it, p.couleur, p.grand, p.hexagone) }).orEmpty()
         return Feature.fromGeometry(Point.fromLngLat(p.position.lon, p.position.lat)).apply {
             addStringProperty("id", p.id); addStringProperty("couleur", p.couleur); addStringProperty("image", image)
-            addStringProperty("titre", p.titre.orEmpty()); addNumberProperty("rayon", p.rayonDp ?: if (p.grand) 9f else 6f)
+            addStringProperty("titre", if (p.jeton != null) "" else p.titre.orEmpty()); addNumberProperty("rayon", p.rayonDp ?: if (p.grand) 9f else 6f)
             // Sans image d'épingle (dessin refusé) : la pastille ronde, pas rien.
             addStringProperty("forme", if (plaque == null && forme != null && image.isNotEmpty()) forme.cle else "")
             addStringProperty("insigne", p.insigne.orEmpty()); addStringProperty("encre", Gares.encre(p.couleur))
@@ -1240,6 +1250,15 @@ class CarteMapbox(
         val nom = PlaquesArrets.nom(p)
         if (nom in images) return nom
         if (runCatching { s.addImage(nom, DessinPlaque.image(p, densite, policePlaques)) }.isFailure) return null
+        images += nom
+        return nom
+    }
+
+    /** Une pastille de la route et son mot (croquis 247), faite une fois par style. */
+    private fun jetonImage(s: Style, j: work.igor.explorer.ecrans.carte.JetonRoute): String? {
+        val nom = work.igor.explorer.ecrans.ui.DessinJeton.nom(j)
+        if (nom in images) return nom
+        if (runCatching { s.addImage(nom, work.igor.explorer.ecrans.ui.DessinJeton.image(j, densite, policePlaques)) }.isFailure) return null
         images += nom
         return nom
     }

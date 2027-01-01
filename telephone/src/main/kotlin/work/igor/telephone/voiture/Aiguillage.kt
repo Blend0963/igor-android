@@ -38,6 +38,7 @@ sealed interface Suite {
     data object Essayer : Suite
     /** L'essai des sources du micro (Réglages → Igor → Tester le micro). */
     data object EssaiMicro : Suite
+    data class EssaiCan(val marche: Boolean) : Suite
     data object Envoyer : Suite
     data object Oublier : Suite
     data class Adaptateur(val id: String) : Suite
@@ -117,6 +118,7 @@ object Aiguillage {
         GesteAutoradio.RechercherAdaptateurs -> Suite.Chercher
         GesteAutoradio.EssayerLiaison -> if (c.adaptateurChoisi) Suite.Essayer else Suite.SansEffet("Choisissez d'abord un adaptateur.")
         GesteAutoradio.EssayerMicro -> Suite.EssaiMicro
+        is GesteAutoradio.EssayerCan -> Suite.EssaiCan(g.marche)
         GesteAutoradio.EnvoyerMaintenant -> if (c.appaire) Suite.Envoyer else Suite.SansEffet("$NON_APPAIRE Ce qui attend partira après l'appairage.")
         is GesteAutoradio.ChoisirAdaptateur -> if (g.id in c.adaptateurs) Suite.Adaptateur(g.id) else Suite.SansEffet("Cet adaptateur n'est plus dans la liste : relancez la recherche.")
         is GesteAutoradio.ChoisirProtocole -> {
@@ -164,7 +166,7 @@ object Aiguillage {
         is GesteAutoradio.Voix -> Suite.Voix(g.mode)
         is GesteAutoradio.VoixGuidage -> Suite.VoixGuidage(g.choix)
         is GesteAutoradio.Waze -> if (lienWaze(g.lien)) Suite.Waze(g.lien) else Suite.SansEffet("Ce lien n'est pas celui de Waze.")
-        is GesteAutoradio.PointFrise, GesteAutoradio.ToucheVignette, is GesteAutoradio.Itineraire, GesteAutoradio.BulleIgor, GesteAutoradio.OeilIgor,
+        is GesteAutoradio.PointFrise, GesteAutoradio.ToucheVignette, is GesteAutoradio.FermerAlerte, is GesteAutoradio.Itineraire, GesteAutoradio.BulleIgor, GesteAutoradio.OeilIgor,
         is GesteAutoradio.ActionEncart, GesteAutoradio.EffacerHistorique -> Suite.Route(g)
         is GesteAutoradio.Reprise -> Suite.Reprise(g.oui)
         is GesteAutoradio.NommerPortail -> Suite.NomPortail(g.numero, work.igor.voiture.portail.PortailVu.nomPropre(g.nom))

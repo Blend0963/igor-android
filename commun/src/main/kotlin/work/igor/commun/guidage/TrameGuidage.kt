@@ -59,7 +59,7 @@ import work.igor.commun.Delivery
  *                    route ? liste de 2 au plus de texte(24) (les numéros de la route qui continue),
  *                    suivant ? { picto ! liste fermée, texte ! texte(160), m ! mètres } }
  *   devant ?       liste de 24 points au plus (absent = vide). Chaque point :
- *                    t ! "c" | "f" | "j" | "p" | "w" | "e",  m ! entier -10 000 000 à 10 000 000,  nom ! texte(40)
+ *                    t ! "c" | "f" | "j" | "p" | "w" | "e" | "i" | "a",  m ! entier -10 000 000 à 10 000 000,  nom ! texte(40)
  *                    puis, selon t (une clé d'une autre sorte fait refuser la trame) :
  *                      "c" radar   : rien d'autre
  *                      "f" station : prix ? nombre 0 à 10 ; lat ? et lon ? (ensemble ou pas du tout)
@@ -68,6 +68,12 @@ import work.igor.commun.Delivery
  *                                    (croquis 147 ; un site d'avant la 0.98 les refuse : TrameGuidageWire.sansPrixPeage)
  *                      "w" météo   : long ? mètres ; sorte ? "rain" | "snow" | "ice" | "fog" | "storm" | "wind" ; conseil ? texte(60)
  *                      "e" étape   : rien d'autre
+                      "i" alerte  : id ! chaîne ^[a-z0-9]{1,24}$ ; sorte ! "accident" | "danger" | "panne" | "ferme" | "voie" | "travaux" ;
+                                    long ? mètres ; detail ? texte(60) ; retardMin ? et autreMin ? entiers 0 à 1440 (le détour proposé) ;
+                                    a ? ms (l'heure du signalement)
+                      "a" aire    : lat ! et lon ! ; prix ? nombre 0 à 10 (le gazole) ; restos ? entier 0 à 50 ;
+                                    cafe ? "place" | "h24" ; toilettes ? booléen ; autoroute ? booléen (sans la quitter)
+                                    (croquis 247 ; un site d'avant la 0.141 refuse ces deux sortes : TrameGuidageWire.sansAlertes)
  *   meteoArrivee ? { temp ! entier -80 à 60, texte ! texte(40), condition ? chaîne ^[a-z0-9-]{1,24}$ (refusée sinon) }
  *   itineraires ?  { a ! ms (date de l'offre, que `trajet_choisir` renvoie), choix ! liste de 1 à 5 de
  *                    { min ! entier 0 à 14 400, km ! nombre 0 à 10 000, nom ! texte(40), bouchonsMin ? entier 0 à 1440,
@@ -93,6 +99,7 @@ import work.igor.commun.Delivery
  *   trajet_choisir { a ! ms (la date de l'offre), n ! entier 0 à 4 }
  *   trajet_arreter {}
  *   trajet_ouvrir  {}   (croquis 144 : rouvrir la carte du téléphone ; un site plus ancien le refuse)
+ *   trajet_contourner { id ! chaîne ^[a-z0-9]{1,24}$, garder ? true }   (croquis 247 : éviter cette alerte, ou garder la route)
  */
 
 /** Un lieu nommé (une étape de la destination). */
@@ -167,7 +174,7 @@ data class JonctionTrame(
 
 /** Les sortes de points de la frise « devant vous », et leur lettre dans la trame. */
 enum class SortePoint(val lettre: String) {
-    Radar("c"), Station("f"), Bouchon("j"), Peage("p"), Meteo("w"), Etape("e");
+    Radar("c"), Station("f"), Bouchon("j"), Peage("p"), Meteo("w"), Etape("e"), Alerte("i"), Aire("a");
 
     companion object { fun de(lettre: String?): SortePoint? = entries.firstOrNull { it.lettre == lettre } }
 }
@@ -177,20 +184,32 @@ data class PointDevant(
     val t: SortePoint,
     val m: Int,
     val nom: String,
-    /** Bouchon, météo : la longueur en mètres. */
+    /** Bouchon, météo, alerte : la longueur en mètres. */
     val long: Int? = null,
     /** Bouchon : 1 ralenti, 2 bouchon. */
     val niveau: Int? = null,
-    /** Météo : rain, snow, ice, fog, storm, wind. */
+    /** Météo : rain, snow, ice, fog, storm, wind. Alerte : [TrameGuidageWire.ALERTES]. */
     val sorte: String? = null,
     /** Météo : le conseil. */
     val conseil: String? = null,
-    /** Station : le prix du litre. Péage : le prix de la gare, en euros. */
+    /** Station, aire : le prix du litre (l'aire : du gazole). Péage : le prix de la gare, en euros. */
     val prix: Double? = null,
     val lat: Double? = null,
     val lon: Double? = null,
     /** Péage : le prix est l'estimation du téléphone (« ≈ »), pas celui de HERE. */
     val estime: Boolean? = null,
+    /** Alerte : ce que « Contourner » renvoie ; le détail (« voie de droite fermée ») ; l'heure du signalement (ms). */
+    val id: String? = null,
+    val detail: String? = null,
+    val a: Long? = null,
+    /** Alerte : les minutes perdues, et celles de l'autre route quand un détour est proposé. */
+    val retardMin: Int? = null,
+    val autreMin: Int? = null,
+    /** Aire : combien de restaurants ; le café (« place », « h24 ») ; les toilettes ; sans quitter l'autoroute. */
+    val restos: Int? = null,
+    val cafe: String? = null,
+    val toilettes: Boolean? = null,
+    val autoroute: Boolean? = null,
 )
 
 /** Le temps qu'il fera à l'arrivée. */
@@ -249,10 +268,12 @@ data class TrameGuidage(
 /** Le site a refusé le prix des péages (avant la 0.98) : les trames partent sans, jusqu'à la fin du guidage. */
 object GuidageAncienSite {
     @Volatile var sansPrixPeage: Boolean = false
+    /** Les alertes et les aires (avant la 0.141) : l'autoradio ne les montre pas, et ne peut donc pas proposer de détour. */
+    @Volatile var sansAlertes: Boolean = false
 }
 
 /** Ce que l'envoi d'une trame a donné : combien d'autoradios écoutent (0 : le téléphone garde la voix), et le sort de l'envoi. */
-data class Recu(val autoradios: Int, val envoi: Delivery = Delivery.Done)
+data class Recu(val autoradios: Int, val envoi: Delivery = Delivery.Done, /** Ceux qui montrent les alertes (0 : un site ou un autoradio d'avant). */ val alertes: Int = 0)
 
 /** L'écriture et la lecture stricte de la trame (le schéma est en tête de ce fichier). */
 object TrameGuidageWire {
@@ -278,6 +299,11 @@ object TrameGuidageWire {
 
     /** Les sortes de météo d'un point devant. */
     val METEOS: Set<String> = setOf("rain", "snow", "ice", "fog", "storm", "wind")
+
+    /** Les sortes d'alertes sur la route (croquis 247). */
+    val ALERTES: Set<String> = setOf("accident", "danger", "panne", "ferme", "voie", "travaux")
+    val CAFES: Set<String> = setOf("place", "h24")
+    internal val ID_ALERTE = Regex("^[a-z0-9]{1,24}$")
 
     private val MODELE = Regex("^[a-z0-9_]{1,32}$")
     private val CONDITION = Regex("^[a-z0-9-]{1,24}$")
@@ -334,6 +360,11 @@ object TrameGuidageWire {
     fun sansPrixPeage(t: TrameGuidage): TrameGuidage =
         t.copy(devant = t.devant.map { if (it.t == SortePoint.Peage) it.copy(prix = null, estime = null) else it })
 
+    private fun nouvelle(p: PointDevant) = p.t == SortePoint.Alerte || p.t == SortePoint.Aire
+    /** La trame porte une alerte ou une aire (ce qu'un site d'avant la 0.141 refuse). */
+    fun aAlertes(t: TrameGuidage): Boolean = t.devant.any(::nouvelle)
+    fun sansAlertes(t: TrameGuidage): TrameGuidage = t.copy(devant = t.devant.filterNot(::nouvelle))
+
     fun body(t: TrameGuidage): ByteArray? {
         if (t.devant.size > MAX_DEVANT) return null
         var devant = t.devant
@@ -361,11 +392,14 @@ object TrameGuidageWire {
     }
 
     /** `{ ok: true, recu: n }` → n ; toute autre réponse vaut 0 (personne n'écoute). */
-    fun recu(corps: String): Int {
+    fun recu(corps: String): Int = compte(corps, "recu")
+    fun alertesLues(corps: String): Int = compte(corps, "alertes")
+
+    private fun compte(corps: String, cle: String): Int {
         val o = runCatching { json.parseToJsonElement(corps) as? JsonObject }.getOrNull() ?: return 0
         return runCatching {
-            val c = Champs(o.filterKeys { it == "ok" || it == "recu" }.let(::JsonObject), "ok", "recu")
-            if (c.bool("ok") != true) 0 else (c.entier("recu", 0, Int.MAX_VALUE.toLong()) ?: 0).toInt()
+            val c = Champs(o.filterKeys { it == "ok" || it == cle }.let(::JsonObject), "ok", cle)
+            if (c.bool("ok") != true) 0 else (c.entier(cle, 0, Int.MAX_VALUE.toLong()) ?: 0).toInt()
         }.getOrDefault(0)
     }
 
@@ -428,6 +462,8 @@ object TrameGuidageWire {
             objet {
                 brut("t", p.t.lettre); n("m", p.m); t("nom", p.nom, 40); n("long", p.long); n("niveau", p.niveau); brut("sorte", p.sorte)
                 tf("conseil", p.conseil, 60); n("prix", p.prix); n("lat", p.lat); n("lon", p.lon); p.estime?.let { b("estime", it) }
+                brut("id", p.id); tf("detail", p.detail, 60); n("a", p.a); n("retardMin", p.retardMin); n("autreMin", p.autreMin)
+                n("restos", p.restos); brut("cafe", p.cafe); p.toilettes?.let { b("toilettes", it) }; p.autoroute?.let { b("autoroute", it) }
             }
         }))
         o("meteoArrivee", t.meteoArrivee?.let { w -> objet { n("temp", w.temp); t("texte", w.texte, 40); brut("condition", w.condition) } })
@@ -605,15 +641,23 @@ object TrameGuidageWire {
             SortePoint.Station -> Champs(o, "t", "m", "nom", "prix", "lat", "lon")
             SortePoint.Bouchon -> Champs(o, "t", "m", "nom", "long", "niveau")
             SortePoint.Meteo -> Champs(o, "t", "m", "nom", "long", "sorte", "conseil")
+            SortePoint.Alerte -> Champs(o, "t", "m", "nom", "id", "sorte", "long", "detail", "retardMin", "autreMin", "a")
+            SortePoint.Aire -> Champs(o, "t", "m", "nom", "prix", "restos", "cafe", "toilettes", "autoroute", "lat", "lon")
         }
         val lat = c.lat()
         val lon = c.lon()
-        if ((lat == null) != (lon == null)) refus()
+        if ((lat == null) != (lon == null) || (sorte == SortePoint.Aire && lat == null)) refus()
+        val mot = c.chaine("sorte"); val id = c.chaine("id")
+        if (mot != null && mot !in (if (sorte == SortePoint.Alerte) ALERTES else METEOS)) refus()
+        if (id != null && !ID_ALERTE.matches(id)) refus()
+        if (sorte == SortePoint.Alerte && (mot == null || id == null)) refus()
         return PointDevant(
             t = sorte, m = c.petit("m", -MAX_METRES, MAX_METRES).oblige(), nom = c.texte("nom", 40).oblige(), long = c.metres("long"),
-            niveau = c.petit("niveau", 1, 2), sorte = c.chaine("sorte")?.also { if (it !in METEOS) refus() }, conseil = c.texte("conseil", 60),
+            niveau = c.petit("niveau", 1, 2), sorte = mot, conseil = c.texte("conseil", 60),
             prix = c.nombre("prix", 0.0, if (sorte == SortePoint.Peage) 1_000.0 else 10.0), lat = lat, lon = lon,
             estime = if (sorte == SortePoint.Peage) c.bool("estime") else null,
+            id = id, detail = c.texte("detail", 60), a = c.ms("a"), retardMin = c.petit("retardMin", 0, 1440), autreMin = c.petit("autreMin", 0, 1440),
+            restos = c.petit("restos", 0, 50), cafe = c.chaine("cafe")?.also { if (it !in CAFES) refus() }, toilettes = c.bool("toilettes"), autoroute = c.bool("autoroute"),
         )
     }
 
@@ -644,6 +688,7 @@ object TrameGuidageWire {
             GesteTrajetWire.CHOISIR -> Champs(a, "a", "n").run { GesteTrajet.Choisir(ms("a").oblige(), petit("n", 0, MAX_CHOIX - 1).oblige()) }
             GesteTrajetWire.ARRETER -> Champs(a).run { GesteTrajet.Arreter }
             GesteTrajetWire.OUVRIR -> Champs(a).run { GesteTrajet.Ouvrir }
+            GesteTrajetWire.CONTOURNER -> Champs(a, "id", "garder").run { GesteTrajet.Contourner(chaine("id")?.takeIf(ID_ALERTE::matches).oblige(), bool("garder")?.also { if (!it) throw Refus() } ?: false) }
             GesteTrajetWire.ETAPES -> Champs(a, "n", "ordre", "auto").run {
                 val n = petit("n", 0, GesteTrajetWire.MAX_ETAPES).oblige()
                 val auto = o["auto"]
@@ -691,6 +736,9 @@ sealed interface GesteTrajet {
      * [n] étapes (la liste a changé entre-temps).
      */
     data class Etapes(val n: Int, val ordre: List<Int>?) : GesteTrajet
+    /** Prendre une autre route que celle de l'alerte [id] de la trame (croquis 247). */
+    /** [garder] : « Continuer », la route reste malgré cette alerte. */
+    data class Contourner(val id: String, val garder: Boolean = false) : GesteTrajet
 }
 
 /** Les gestes comme la télécommande les porte : le nom de l'action et ses arguments. */
@@ -702,12 +750,13 @@ object GesteTrajetWire {
     const val OUVRIR = "trajet_ouvrir"
     const val CARTE = "trajet_carte"
     const val ETAPES = "trajet_etapes"
+    const val CONTOURNER = "trajet_contourner"
     /** Les étapes d'un trajet : 3 au plus (le service route). */
     const val MAX_ETAPES = 3
     const val NOIR = "noir"
     const val HEURE = "heure"
     const val MAX_NOM = 60
-    val NOMS: List<String> = listOf(ALLER, ETAPE, CHOISIR, ARRETER, OUVRIR, CARTE, ETAPES)
+    val NOMS: List<String> = listOf(ALLER, ETAPE, CHOISIR, ARRETER, OUVRIR, CARTE, ETAPES, CONTOURNER)
 
     fun nom(g: GesteTrajet): String = when (g) {
         is GesteTrajet.Aller -> ALLER
@@ -717,6 +766,7 @@ object GesteTrajetWire {
         GesteTrajet.Ouvrir -> OUVRIR
         is GesteTrajet.Carte -> CARTE
         is GesteTrajet.Etapes -> ETAPES
+        is GesteTrajet.Contourner -> CONTOURNER
     }
 
     /** Côté autoradio : ce qui part par `POST /site/app/telecommande`. */
@@ -727,6 +777,7 @@ object GesteTrajetWire {
             is GesteTrajet.Etape -> lieu(g.lat, g.lon, g.nom)
             is GesteTrajet.Choisir -> JsonObject(linkedMapOf("a" to JsonPrimitive(g.a), "n" to JsonPrimitive(g.n)))
             GesteTrajet.Arreter, GesteTrajet.Ouvrir -> JsonObject(emptyMap())
+            is GesteTrajet.Contourner -> JsonObject(mapOf("id" to JsonPrimitive(g.id)) + if (g.garder) mapOf("garder" to JsonPrimitive(true)) else emptyMap())
             is GesteTrajet.Carte -> JsonObject(mapOf("theme" to JsonPrimitive(if (g.noire) NOIR else HEURE)))
             is GesteTrajet.Etapes -> JsonObject(linkedMapOf("n" to JsonPrimitive(g.n),
                 if (g.ordre == null) "auto" to JsonPrimitive(true) else "ordre" to kotlinx.serialization.json.JsonArray(g.ordre.map { JsonPrimitive(it) })))

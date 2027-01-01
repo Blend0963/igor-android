@@ -58,9 +58,12 @@ object StyleBloc {
         "colorBuildings" to BATIMENT, "colorAdminBoundaries" to FRONTIERE,
     )
 
+    /** La lumière qui porte les ombres. */
+    const val SOLEIL = "bloc-soleil"
+
     /** Le sol en reçoit exactement 1 (0,25 + 0,9375 × cos 36,87°) : sa couleur à l'écran est celle qu'on a choisie. */
     private const val LUMIERES = """[{"id":"bloc-ambiance","type":"ambient","properties":{"color":"#ffffff","color-use-theme":"none","intensity":0.25}},
-{"id":"bloc-soleil","type":"directional","properties":{"color":"#ffffff","color-use-theme":"none","intensity":0.9375,"direction":[232.6,36.87],"cast-shadows":true,"shadow-intensity":0.45}}]"""
+{"id":"$SOLEIL","type":"directional","properties":{"color":"#ffffff","color-use-theme":"none","intensity":0.9375,"direction":[232.6,36.87],"cast-shadows":true,"shadow-intensity":0.45}}]"""
 
     const val CALQUE_RUES = "bloc-rues"
 

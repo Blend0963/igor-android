@@ -133,6 +133,8 @@ internal class FournisseurPosition(
     private val glisseur = Glisseur()
     private val principal = android.os.Handler(Looper.getMainLooper())
     private var images = false
+    /** Les images de la flèche par seconde : elle emmène la carte, qui se redessine autant de fois. */
+    private var parSeconde = work.igor.explorer.ecrans.etat.Cadence.IMAGES
     private var dernierPas = 0L
     private var dernierMontre: Glisse? = null
     private val image = object : Choreographer.FrameCallback {
@@ -140,7 +142,7 @@ internal class FournisseurPosition(
             if (!images) return
             // 30 par seconde quel que soit l'écran : « une image sur deux » en faisait 60 sur un écran à 120 Hz, et la carte
             // entière redessinée autant de fois (la batterie, 31 décembre 2026).
-            val pas = work.igor.explorer.ecrans.etat.Cadence.passe(dernierPas, nanos)
+            val pas = work.igor.explorer.ecrans.etat.Cadence.passe(dernierPas, nanos, parSeconde)
             if (pas) dernierPas = nanos
             if (pas) glisseur.position(System.currentTimeMillis())?.let { g ->
                 // Immobile (voiture garée) : rien n'est renvoyé, la carte n'est pas redessinée pour rien.
@@ -169,6 +171,8 @@ internal class FournisseurPosition(
         if (consommateurs.isEmpty()) { arrete(); images = false; Choreographer.getInstance().removeFrameCallback(image) }
     }
 
+    fun images(n: Int) { parSeconde = minOf(n, work.igor.explorer.ecrans.etat.Cadence.IMAGES) }
+
     /** Les images tournent tant que le repère a un consommateur (la carte est visible). Fil principal. */
     private fun images() {
         if (images || consommateurs.isEmpty()) return
@@ -178,7 +182,7 @@ internal class FournisseurPosition(
         Choreographer.getInstance().postFrameCallback(image)
     }
 
-    /** Le GPS et le réseau, une fois par seconde, sur le fil principal. Sans permission : rien (la carte la demande). */
+    /** Le GPS une fois par seconde, le réseau toutes les 10 s (il ne sert que sans GPS, et fait chercher le Wi-Fi et les antennes), sur le fil principal. Sans permission : rien (la carte la demande). */
     @SuppressLint("MissingPermission")
     fun allume() {
         voulu = true
@@ -191,7 +195,7 @@ internal class FournisseurPosition(
         if (allume) return
         allume = true
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) runCatching {
-            if (g.isProviderEnabled(p)) g.requestLocationUpdates(p, 1000L, 0f, ecoute, Looper.getMainLooper())
+            if (g.isProviderEnabled(p)) g.requestLocationUpdates(p, if (p == LocationManager.GPS_PROVIDER) 1000L else GPS_RECENT_MS, 0f, ecoute, Looper.getMainLooper())
         }
         runCatching { g.getLastKnownLocation(LocationManager.GPS_PROVIDER) ?: g.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()?.let(::recois)
     }

@@ -734,7 +734,9 @@ class MoteurChercher(
     private fun dessineIncidents(liste: List<Incident>) {
         incidents.clear()
         liste.forEach { incidents[it.id] = it }
+        // Ceux que le guidage montre déjà avec leur retard (croquis 247) ne sont pas dessinés deux fois.
         val vus = Alertes.aDessiner(liste, etat.carte.camera.value?.zoom)
+            .filter { i -> etat.guidage.alertesVues.none { q -> Distance.metres(q, i.trace.first()) < 300 } }
         carte.points(Couche.ALERTES, vus.map { i ->
             val (c, p) = Alertes.aspect(i.sorte)
             PointCarte(i.id, i.trace.first(), c, p)

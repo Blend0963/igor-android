@@ -48,6 +48,7 @@ class EventStreamTest {
         assertEquals(Event.Reload, events[2])
         assertEquals("https://igor.example/site/app/evenements", s.urls[0])
         assertTrue(s.headers[0]["X-Igor-Signature"]!!.isNotBlank())
+        assertEquals("alertes", s.headers[0]["x-igor-route"])
     }
 
     @Test fun `a malformed event or an unknown one is skipped, never a crash`() = runTest {

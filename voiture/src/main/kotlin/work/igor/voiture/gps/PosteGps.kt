@@ -48,7 +48,7 @@ class PosteGps(
     @Volatile var journal: Journal? = null
 
     private val _position = MutableStateFlow<PositionVoiture?>(null)
-    /** La position donnée à Android en ce moment (GPS USB ou téléphone) ; null : l'autoradio a son propre GPS. */
+    /** La position choisie en ce moment (GPS USB ou téléphone), même si Android la refuse ; null : l'autoradio a son propre GPS. */
     val position: StateFlow<PositionVoiture?> = _position
 
     private val _refus = MutableStateFlow<RefusFictif?>(null)
@@ -61,7 +61,7 @@ class PosteGps(
     private var noteSource = SourceGps.Aucune
 
     /** Qui donne la position à Android : `Usb`, `Telephone`, ou `Aucune` (son propre GPS). */
-    val source: SourceGps get() = _position.value?.source ?: SourceGps.Aucune
+    val source: SourceGps @Synchronized get() = _position.value?.source?.takeIf { pose } ?: SourceGps.Aucune
 
     /** Le fournisseur d'essai est en place : ce qu'Android donne comme position GPS est à nous. */
     val tient: Boolean @Synchronized get() = pose
@@ -106,14 +106,14 @@ class PosteGps(
             return null
         }
         if (!pose) {
-            fournisseur.pose()?.let { return refuse(it) }
+            fournisseur.pose()?.let { return refuse(it, choix.position) }
             pose = true
             ecrit = null
             regardeA = maintenant
         }
         if (choix !== ecrit) {
             val age = (choix.detail.ageMs + (maintenant - choix.position.a)).coerceAtLeast(0)
-            fournisseur.ecrit(choix.position, choix.detail, age)?.let { return refuse(it) }
+            fournisseur.ecrit(choix.position, choix.detail, age)?.let { return refuse(it, choix.position) }
             ecrit = choix
         }
         _refus.value = null
@@ -121,12 +121,13 @@ class PosteGps(
         return null
     }
 
-    private fun refuse(refus: RefusFictif): RefusFictif? {
+    private fun refuse(refus: RefusFictif, p: PositionVoiture): RefusFictif? {
         // Disparu : il n'y a plus rien à retirer, la pose suivante repart de zéro.
         if (pose && refus != RefusFictif.Disparu) fournisseur.retire()
         pose = false
         ecrit = null
-        montre(null, note = false)
+        // Igor, lui, s'en sert quand même (météo, portails, limitation).
+        montre(p, note = false)
         if (refus == RefusFictif.Disparu) return null
         _refus.value = refus
         return refus

@@ -41,6 +41,9 @@ object Live {
         return h.events()
     }
 
+    /** Le tunnel vient d'être refait : le flux d'avant est mort sans le dire, ses lecteurs en rouvrent un autre. */
+    fun relance() { synchronized(this) { hub }?.relance() }
+
     /** Oublié (désappairé) : le flux est relâché. */
     @Synchronized fun forget() {
         hub?.close()

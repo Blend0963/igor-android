@@ -186,4 +186,10 @@ class MonteeTest {
         assertEquals(emptyList<GesteMontee>(), m.resultat(OrdreLiaison.Connecte, ResultatLiaison.NonAppaire, 10))
         assertEquals(PhaseMontee.Allumage, m.phase)
     }
+
+    @Test fun `ce qui manque pour allumer le Bluetooth se lit en une ligne`() {
+        org.junit.Assert.assertEquals("sur le socle · autoradio hors ligne", MonteeVoiture.resume(true, voiture = false, autoradio = false, lienIgor = true))
+        org.junit.Assert.assertEquals("sur le socle · Igor hors ligne", MonteeVoiture.resume(true, voiture = false, autoradio = true, lienIgor = false))
+        org.junit.Assert.assertEquals("hors du socle · autoradio en ligne", MonteeVoiture.resume(false, voiture = true, autoradio = true, lienIgor = true))
+    }
 }

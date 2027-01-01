@@ -30,8 +30,8 @@ interface Carte {
      */
     fun lumiere(eclairage: Eclairage)
 
-    /** La carte reste allumée longtemps (l'écran déporté) : dessiner moins souvent. Rien par défaut. */
-    fun econome(oui: Boolean) {}
+    /** Ce que la carte peut dépenser : moins quand elle reste allumée tout le trajet (l'écran déporté). Rien par défaut. */
+    fun allure(a: work.igor.explorer.ecrans.etat.Allure) {}
 
     /** Le bloc de ville du croquis 200, si cette carte sait le dessiner ; null : la carte plein écran seule. */
     val bloc: work.igor.explorer.ecrans.bloc.MoteurBloc? get() = null
@@ -255,6 +255,8 @@ enum class Couche {
      * personne d'autre n'efface, dessinée à tout zoom, le plus proche devant par-dessus les autres ([PointCarte.priorite]).
      */
     RADARS,
+    /** Les alertes, péages, bouchons et aires de la route suivie (croquis 247, AlertesDuGuidage), au-dessus des radars. */
+    ALERTES_TRAJET,
     /** Les sommets, cols et refuges de la carte Sport : médaille d'or si atteint, grise sinon. */
     SOMMETS,
     /** Les départs de course de la carte Sport : la balise du sport, son nom, sa distance et son D+. */
@@ -277,7 +279,7 @@ enum class Couche {
     val degradee: Boolean get() = this == ITINERAIRE
 
     /** Une couche dont rien ne s'écrit sous les épingles (les arrêts, 13 décembre : l'épingle du mode seule). */
-    val sansTitres: Boolean get() = this == TRANSPORTS_ARRETS
+    val sansTitres: Boolean get() = this == TRANSPORTS_ARRETS || this == ALERTES_TRAJET
 
     /**
      * Une couche dont les épingles se dessinent dans l'ordre de leur [PointCarte.priorite] (« symbol-sort-key ») : les
@@ -285,7 +287,7 @@ enum class Couche {
      * (où l'on monte, descend ou change, devant les arrêts traversés), les drapeaux du trajet (la prochaine étape devant
      * la destination quand elles sont au même endroit).
      */
-    val triee: Boolean get() = this == RADARS || this == TRANSPORTS_ARRETS || this == ARRETS_TRAJET || this == DEPARTS || this == DESTINATION
+    val triee: Boolean get() = this == RADARS || this == ALERTES_TRAJET || this == TRANSPORTS_ARRETS || this == ARRETS_TRAJET || this == DEPARTS || this == DESTINATION
 
     /** Une couche de la ville : cachée en mode Sport, qui ne montre que les lieux du sport (CarteSportive) ; la voiture et la maison comprises (croquis 156). */
     val deLaVille: Boolean get() = this in VILLE
@@ -297,10 +299,10 @@ enum class Couche {
     val deLaRoute: Boolean get() = this in ROUTE
 
     private companion object {
-        val ROUTE = setOf(TRACE, ITINERAIRES_AUTRES, ITINERAIRE, LIEUX, STATIONS, ALERTES, RADARS, DESTINATION)
+        val ROUTE = setOf(TRACE, ITINERAIRES_AUTRES, ITINERAIRE, LIEUX, STATIONS, ALERTES, RADARS, ALERTES_TRAJET, DESTINATION)
         val VILLE = setOf(
             TRANSPORTS_LIGNES, TRAJETS, ITINERAIRES_AUTRES, ITINERAIRE, ITINERAIRE_TRANSPORTS, SOUVENIRS, LIEUX, CATEGORIES,
-            STATIONS, TRANSPORTS_ARRETS, ARRETS_TRAJET, LIEUX_IGOR, MAISON, ALERTES, RADARS, LIEU_CHOISI, DESTINATION, VOITURE,
+            STATIONS, TRANSPORTS_ARRETS, ARRETS_TRAJET, LIEUX_IGOR, MAISON, ALERTES, RADARS, ALERTES_TRAJET, LIEU_CHOISI, DESTINATION, VOITURE,
         )
     }
 }
@@ -338,7 +340,12 @@ data class PointCarte(
     val hexagone: Boolean = false,
     /** Un arrêt de transport (croquis 159 B) : la lettre du mode et ses lignes dans leurs couleurs, centrées sur le point. */
     val plaque: PlaqueArret? = null,
+    /** Une pastille de la route et son mot (croquis 247 : ui.DessinJeton) ; son titre ne s'écrit pas dessous. */
+    val jeton: JetonRoute? = null,
 )
+
+/** Une pastille de la route : son icône, et ce qui s'écrit à côté (« +14 min », « 8,40 € ») ; vide : rien. */
+data class JetonRoute(val icone: work.igor.commun.guidage.frise.IconeFrise, val mot: String)
 
 data class LigneCarte(
     val id: String,

@@ -26,8 +26,8 @@ class Reglages(val memoire: Memoire) {
     var filet: Boolean get() = bool(FILET, true); set(v) = pose(FILET, v)
     /** Coupé d'origine : un autoradio s'éteint avec le contact, la voiture n'est donc jamais interrogée garée. */
     var moteurAllumeSeulement: Boolean get() = bool(MOTEUR, false); set(v) = pose(MOTEUR, v)
-    /** Coupé d'origine : seulement pour un autoradio avec un récepteur GPS sur son port USB. */
-    var gpsUsb: Boolean get() = bool(GPS_USB, false); set(v) = pose(GPS_USB, v)
+    /** Allumé d'origine : sans récepteur sur un port USB de l'autoradio, rien n'est lu. */
+    var gpsUsb: Boolean get() = bool(GPS_USB, true); set(v) = pose(GPS_USB, v)
     /** Le nom de la voiture dans les envois (1 à 40 caractères). */
     var nomVoiture: String get() = memoire.lit(NOM)?.takeIf { it.isNotBlank() } ?: "Voiture"; set(v) = memoire.ecrit(NOM, v.trim().take(40).ifEmpty { null })
     /** Le protocole choisi (nom de `ObdProtocol`), null : automatique. */

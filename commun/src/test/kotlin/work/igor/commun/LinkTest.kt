@@ -324,6 +324,23 @@ class DeviceLinkTest {
         assertEquals(LinkStatus.Connected, d.status.value)
     }
 
+    @Test fun `the tunnel is back, the link is opened again at once, and its waits start over`() = runTest {
+        val link = FakeLink()
+        repeat(6) { link.streams += flow { throw java.io.IOException("tunnel") } }
+        link.streams += flow { throw java.io.IOException("encore") }
+        link.streams += flow { emit(Event.Opened); awaitCancellation() }
+        val d = DeviceLink(link, LinkRecorder(), SeenIds(), backoff = Backoff(clock = { currentTime }), pause = { kotlinx.coroutines.delay(it) })
+        backgroundScope.launch { d.run() }
+        advanceTimeBy(32_000); runCurrent()
+        assertEquals(6, link.opens)
+        d.reveille(); runCurrent()
+        assertEquals(7, link.opens)
+        // Repartie de 1 s, et non des 32 s où l'attente en était.
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(8, link.opens)
+        assertEquals(LinkStatus.Connected, d.status.value)
+    }
+
     @Test fun `removed by the owner, the link stops for good`() = runTest {
         val link = FakeLink()
         link.streams += flow { throw SiteException(401, "x", "refused") }

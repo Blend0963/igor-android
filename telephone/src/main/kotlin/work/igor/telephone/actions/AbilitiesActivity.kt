@@ -87,7 +87,9 @@ class AbilitiesActivity : ComponentActivity() {
                 dockTrips = Abilities.dockTrips(ctx), location = LocationAccess.any(ctx), overlay = Abilities.overlayGranted(ctx),
                 carAddress = ctx.carAddress, dockWireless = Abilities.dockWireless(ctx),
                 liaison = work.igor.telephone.socle.Liaison.etat(ctx),
+                monteeEtat = work.igor.telephone.socle.MonteeLink.resume(ctx),
                 liaisonDernier = work.igor.telephone.socle.Liaison.dernier(ctx)?.let { (o, r, _) -> work.igor.commun.liaison.LiaisonContrat.resume(o, r) },
+                charge = Abilities.chargeVoiture(ctx), baisseLuminosite = Abilities.baisseLuminosite(ctx),
                 carMessages = Abilities.carMessages(ctx),
                 listener = work.igor.commun.EtatEcouteur.phrase(
                     voulue = Abilities.wanted(ctx, Capability.Notifications), accordee = Abilities.listenerGranted(ctx),
@@ -120,6 +122,7 @@ class AbilitiesActivity : ComponentActivity() {
                         if (on && (ctx.carAddress == null || !acces)) chooseCar()
                         changed()
                     },
+                    onBaisseLuminosite = { on -> Abilities.setBaisseLuminosite(ctx, on); changed() },
                     onCarMessages = { on -> Abilities.setCarMessages(ctx, on); changed() },
                     onOverlay = { open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) },
                     onBack = ::finish,

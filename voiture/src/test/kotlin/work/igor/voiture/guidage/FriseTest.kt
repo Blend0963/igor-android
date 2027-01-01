@@ -74,7 +74,7 @@ class FriseTest {
     }
 
     @Test fun `no symbol is a character any more, every kind has its own drawn icon`() {
-        assertEquals(13, IconeFrise.LEGENDE.size)
+        assertEquals(20, IconeFrise.LEGENDE.size)
         assertEquals(IconeFrise.LEGENDE.size, IconeFrise.LEGENDE.map { it.nom }.toSet().size)
         assertTrue(MeteoRoute.entries.all { it.icone.meteo }); assertFalse(IconeFrise.Radar.meteo)
         // Une teinte par sens, prise dans la palette : la neige n'est plus un émoji bleu sur blanc, le verglas est cyan.

@@ -281,4 +281,18 @@ class PositionSiteTest {
         assertEquals("POST" to "https://igor.example/site/app/etat", t.sent[0])
         assertEquals("""{"battery":50,"charging":false,"screen":"on"}""", t.bodies[0])
     }
+
+    @Test fun `in the car with its radio on, the position leaves often enough to drive by`() {
+        val p = PositionPolicy()
+        val la = Fix(lat = 45.0, lon = 3.0, accuracy = 5.0, speed = null, bearing = null, altitude = null, at = 0)
+        p.sent(la, 0)
+        val loin = la.copy(lat = 45.001)
+        assertFalse(p.shouldSend(loin, 7_000))
+        assertFalse(p.shouldSend(loin, 5_500, enVoiture = true))
+        assertTrue(p.shouldSend(loin, 6_000, enVoiture = true))
+        // Arrêté au feu : redite avant que l'autoradio la croie perdue (30 s).
+        assertFalse(p.shouldSend(la, 15_000, enVoiture = true))
+        assertTrue(p.shouldSend(la, 20_000, enVoiture = true))
+        assertFalse(p.shouldSend(la, 20_000))
+    }
 }

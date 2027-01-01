@@ -125,6 +125,7 @@ object TrajetDistant {
                     ?: return ActionOutcome.Err(ActionError.Failed, SANS_EXPLORER)
             }
             is GesteTrajet.Etape, is GesteTrajet.Etapes -> return ActionOutcome.Err(ActionError.Refused, "Pas de guidage en cours : choisissez d'abord une destination.")
+            is GesteTrajet.Contourner -> return ActionOutcome.Err(ActionError.Refused, "Pas de guidage en cours.")
             is GesteTrajet.Choisir -> return ActionOutcome.Err(ActionError.Refused, "Ces itinéraires ne sont plus proposés.")
             GesteTrajet.Arreter, GesteTrajet.Ouvrir, is GesteTrajet.Carte -> return ok()
         }

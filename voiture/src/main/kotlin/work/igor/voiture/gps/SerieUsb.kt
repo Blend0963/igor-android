@@ -13,17 +13,25 @@ object SerieUsb {
     const val CLASSE_COMM = 2
     const val CLASSE_CDC_DONNEES = 10
 
-    fun puce(vendeur: Int): PuceUsb = when (vendeur) {
+    /** Les marques de puces des récepteurs GPS courants : les seules cherchées sans que la personne l'ait demandé. */
+    val VENDEURS = setOf(VID_CP210X, VID_CH34X, VID_UBLOX, VID_PROLIFIC)
+
+    /** Les puces récentes de WCH (CH343, CH9102) parlent le CDC standard : leurs interfaces le disent. */
+    fun puce(vendeur: Int, classesInterfaces: List<Int> = emptyList()): PuceUsb = when (vendeur) {
         VID_CP210X -> PuceUsb.CP210X
-        VID_CH34X -> PuceUsb.CH34X
+        VID_CH34X -> if (CLASSE_COMM in classesInterfaces) PuceUsb.CDC else PuceUsb.CH34X
         else -> PuceUsb.CDC
     }
 
     /** Un appareil qui peut être un récepteur GPS : une puce connue, ou une interface série CDC. */
     fun ressembleASerie(vendeur: Int, classeAppareil: Int, classesInterfaces: List<Int>): Boolean =
-        vendeur in setOf(VID_CP210X, VID_CH34X, VID_UBLOX, VID_PROLIFIC) ||
+        vendeur in VENDEURS ||
             classeAppareil == CLASSE_COMM ||
             classesInterfaces.any { it == CLASSE_COMM || it == CLASSE_CDC_DONNEES }
+
+    /** L'appareil à lire : le premier qui n'est pas resté muet à tous les débits (le modem interne d'un autoradio…) ; tous muets, le premier. */
+    fun <T> choix(candidats: List<T>, nom: (T) -> String, muets: Set<String>): T? =
+        candidats.firstOrNull { nom(it) !in muets } ?: candidats.firstOrNull()
 
     /**
      * Le mot « diviseur » de la CH341 pour un débit (comme `ch341_get_divisor` de Linux) : le prédiviseur dans les bits

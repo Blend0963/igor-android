@@ -25,23 +25,31 @@ import kotlin.math.roundToLong
 
 /** Les teintes de la frise (l'écran les prend dans la palette d'Igor, `Couleurs`). */
 enum class TeinteFrise(val hex: String) {
-    Route("#59d0e0"), Radar("#e2a94a"), Station("#5cc28f"), Ralenti("#f08c1a"), Bouchon("#e0372f"), TronconRalenti("#f08c1a"), Peage("#b48ce0"),
+    Route("#59d0e0"), Radar("#e2a94a"), Station("#5cc28f"), Ralenti("#f08c1a"), Bouchon("#e0372f"), TronconRalenti("#f08c1a"), Peage("#6cc4f5"),
     Pluie("#6cc4f5"), Neige("#ece7de"), Verglas("#59d0e0"), Brouillard("#9a948a"), Orage("#b48ce0"), Vent("#e2a94a"),
+    Alerte("#e0372f"), Aire("#5cc28f"),
     Etape("#ece7de"), Arrivee("#ece7de"), Suite("#6b665e"),
 }
 
-enum class SorteFrise { Radar, Station, Bouchon, Peage, Meteo, Etape, Arrivee, Suite }
+enum class SorteFrise { Radar, Station, Bouchon, Peage, Meteo, Etape, Arrivee, Suite, Alerte, Aire }
 
 /**
  * L'icône d'un point (croquis 79) : une par sorte, dessinée par l'écran. [rang] : l'ordre d'importance dans un groupe
- * (radar > bouchon > ralenti > péage > station > étape > arrivée). [meteo] : pastille carrée arrondie (la route : ronde).
+ * (accident et route fermée > radar et danger > bouchon > ralenti > péage, voie et travaux > station et aire > étape > arrivée). [meteo] : pastille carrée arrondie (la route : ronde).
  */
 enum class IconeFrise(val nom: String, val pluriel: String, val teinte: TeinteFrise, val meteo: Boolean, val rang: Int) {
+    Accident("accident", "accidents", TeinteFrise.Alerte, false, 0),
+    Ferme("route fermée", "routes fermées", TeinteFrise.Alerte, false, 0),
+    Danger("danger", "dangers", TeinteFrise.Radar, false, 1),
+    Panne("véhicule arrêté", "véhicules arrêtés", TeinteFrise.Radar, false, 1),
     Radar("radar", "radars", TeinteFrise.Radar, false, 1),
     Bouchon("bouchon", "bouchons", TeinteFrise.Bouchon, false, 2),
     Ralenti("ralenti", "ralentis", TeinteFrise.Ralenti, false, 3),
     Peage("péage", "péages", TeinteFrise.Peage, false, 4),
+    Voie("voie fermée", "voies fermées", TeinteFrise.Alerte, false, 4),
+    Travaux("travaux", "travaux", TeinteFrise.Radar, false, 4),
     Station("station", "stations", TeinteFrise.Station, false, 5),
+    Aire("aire", "aires", TeinteFrise.Aire, false, 5),
     Etape("étape", "étapes", TeinteFrise.Etape, false, 6),
     Arrivee("arrivée", "arrivées", TeinteFrise.Arrivee, false, 7),
     Suite("la suite", "la suite", TeinteFrise.Suite, false, 9),
@@ -58,6 +66,11 @@ enum class IconeFrise(val nom: String, val pluriel: String, val teinte: TeinteFr
     companion object {
         /** Les icônes de la légende (« ? »), dans l'ordre du croquis. */
         val LEGENDE: List<IconeFrise> = entries.filter { it != Suite }
+
+        /** L'icône d'une alerte de la trame ([PointDevant.sorte]). */
+        fun alerte(sorte: String?): IconeFrise = when (sorte) {
+            "accident" -> Accident; "panne" -> Panne; "ferme" -> Ferme; "voie" -> Voie; "travaux" -> Travaux; else -> Danger
+        }
     }
 }
 
@@ -143,7 +156,7 @@ data class BandeMeteo(
     val pointId: String = "",
 )
 
-enum class SorteEtiquette { Meteo, Prix }
+enum class SorteEtiquette { Meteo, Prix, Distance }
 
 /** Une étiquette de la rangée du dessous, posée (celles qui gênaient se sont tues). */
 data class EtiquetteFrise(
@@ -237,11 +250,12 @@ object Frise {
      * [degrade] : la trame vient du mode dégradé (en-tête « radars : liste officielle · sans stations »).
      * [pisteDp] : la largeur de la piste, pour le regroupement et les étiquettes. [porteeMax] : la longueur montrée au
      * plus (30 km sur l'autoradio ; tout le trajet restant sur la barre d'Explorer, croquis 93). [groupeDp] : deux points
-     * plus proches que cela se regroupent ; un écran aux pastilles plus grandes donne la place des siennes.
+     * plus proches que cela se regroupent ; un écran aux pastilles plus grandes donne la place des siennes. [distances] :
+     * la distance sous chaque point qui n'a pas déjà son prix (croquis 247).
      */
     fun vue(
         trame: TrameGuidage, recueA: Long, maintenant: Long, vitesseKmh: Double?, fuseau: ZoneId = ZoneId.systemDefault(), degrade: Boolean = false,
-        pisteDp: Double = PISTE_DP, porteeMax: Double = PORTEE_M, groupeDp: Double = GROUPE_DP,
+        pisteDp: Double = PISTE_DP, porteeMax: Double = PORTEE_M, groupeDp: Double = GROUPE_DP, distances: Boolean = false,
     ): VueFrise? {
         if (!trame.guide) return null
         val gone = if (degrade) 0.0 else parcourus(recueA, maintenant, vitesseKmh)
@@ -281,6 +295,8 @@ object Frise {
                 SortePoint.Bouchon -> Brut("j|${p.nom}", SorteFrise.Bouchon, if (e.niveau == 2) IconeFrise.Bouchon else IconeFrise.Ralenti, e.d, "", p)
                 SortePoint.Peage -> Brut("p|${p.nom}", SorteFrise.Peage, IconeFrise.Peage, e.d, PrixPeages.etiquette(p.prix, p.estime), p)
                 SortePoint.Meteo -> Brut("w|${p.nom}", SorteFrise.Meteo, MeteoRoute.de(p.sorte).icone, e.d, p.nom.lowercase(), p, dansZone = e.d < 0)
+                SortePoint.Alerte -> Brut("i|${p.id}", SorteFrise.Alerte, IconeFrise.alerte(p.sorte), e.d, retard(p.retardMin), p)
+                SortePoint.Aire -> Brut("a|${p.nom}", SorteFrise.Aire, IconeFrise.Aire, e.d, p.prix?.let { Mots.virgule(it, 3) + " €" }.orEmpty(), p)
                 SortePoint.Etape -> Brut("e|${p.nom}", SorteFrise.Etape, IconeFrise.Etape, e.d, "", p)
             }
         }.toMutableList()
@@ -312,11 +328,14 @@ object Frise {
         }
 
         val groupes = groupes(points.filter { it.sorte != SorteFrise.Meteo }, groupeDp / pisteDp)
-        val etiquettes = etiquettes(bandes, groupes, pisteDp)
+        val etiquettes = etiquettes(bandes, groupes, pisteDp, distances)
         val etapeX = points.firstOrNull { it.sorte == SorteFrise.Etape && it.m >= 0 }?.x
         val versEtape = etapeX != null || r?.etape != null || trame.destination?.etapes.orEmpty().isNotEmpty()
         return VueFrise(enTete, reste, portee, dansLaFrise, tirets, troncons, bandes, points, groupes, etiquettes, versEtape, etapeX)
     }
+
+    /** « +14 min » ; vide sous une minute. */
+    fun retard(min: Int?): String = min?.takeIf { it > 0 }?.let { "+$it min" }.orEmpty()
 
     /**
      * Le regroupement (un seul passage trié) : de gauche à droite, un point à moins de [seuil] (en parts de la piste) du
@@ -340,16 +359,20 @@ object Frise {
 
     /**
      * Les étiquettes de la rangée du dessous, posées par priorité : la météo (son nom et sa longueur, à l'entrée de la
-     * zone), puis le prix des stations seules. Celle qui en touche une déjà posée se tait ; son point reste.
+     * zone), puis le prix des stations seules, puis les distances. Celle qui en touche une déjà posée se tait ; son point reste.
      */
-    fun etiquettes(bandes: List<BandeMeteo>, groupes: List<GroupeFrise>, pisteDp: Double = PISTE_DP): List<EtiquetteFrise> {
+    fun etiquettes(bandes: List<BandeMeteo>, groupes: List<GroupeFrise>, pisteDp: Double = PISTE_DP, distances: Boolean = false): List<EtiquetteFrise> {
         class Candidate(val id: String, val sorte: SorteEtiquette, val texte: String, val ancre: Double, val largeurDp: Double, val aGauche: Boolean, val icone: IconeFrise?, val teinte: TeinteFrise)
         val candidates = bandes.sortedBy { it.de }.map {
             Candidate(it.pointId, SorteEtiquette.Meteo, it.libelle, it.de, PASTILLE_METEO_DP + 5 + largeurTexteDp(it.libelle), true, it.meteo.icone, it.meteo.teinte)
         } + groupes.filter { it.seul && (it.principal == IconeFrise.Station || it.principal == IconeFrise.Peage) && it.points[0].etiquette.isNotEmpty() && !it.passe }.map {
             val t = it.points[0].etiquette
             Candidate(it.id, SorteEtiquette.Prix, t, it.x, largeurTexteDp(t), false, null, if (it.principal == IconeFrise.Peage) TeinteFrise.Peage else TeinteFrise.Station)
-        }
+        } + (if (!distances) emptyList() else groupes.filter { g -> g.m > 0 && g.principal != IconeFrise.Arrivee && g.principal != IconeFrise.Suite &&
+            !(g.seul && g.points[0].etiquette.isNotEmpty() && (g.principal == IconeFrise.Station || g.principal == IconeFrise.Peage)) }.sortedBy { it.principal.rang }.map {
+            val t = Mots.metres(it.m)
+            Candidate(it.id, SorteEtiquette.Distance, t, it.x, largeurTexteDp(t), false, null, TeinteFrise.Suite)
+        })
         val posees = mutableListOf<EtiquetteFrise>()
         val ecart = ECART_ETIQUETTES_DP / pisteDp
         for (c in candidates) {

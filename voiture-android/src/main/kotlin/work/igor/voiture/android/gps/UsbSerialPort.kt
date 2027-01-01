@@ -17,7 +17,7 @@ import work.igor.voiture.gps.SerieUsb
  * - WCH CH340 et CH341 : son initialisation, son diviseur et son contrôle de ligne (comme le pilote ch341 de Linux).
  */
 internal class UsbSerialPort(private val device: UsbDevice, private val conn: UsbDeviceConnection) {
-    val chip: PuceUsb = SerieUsb.puce(device.vendorId)
+    val chip: PuceUsb = SerieUsb.puce(device.vendorId, (0 until device.interfaceCount).map { device.getInterface(it).interfaceClass })
     private var dataInterface: UsbInterface? = null
     private var controlIndex = 0
     private var inEndpoint: UsbEndpoint? = null

@@ -80,6 +80,15 @@ object Connection {
         listeners.forEach { runCatching { it.onStatus(s) } }
     }
 
+    /** Le lien en cours, tant que le service le tient. */
+    @Volatile internal var lien: DeviceLink? = null
+
+    /** Le chemin vers Igor est revenu : essayer maintenant, sans attendre. [neuf] : les liaisons d'avant sont mortes, même ouvertes. */
+    fun reprend(neuf: Boolean) {
+        if (neuf) Live.relance()
+        lien?.reveille()
+    }
+
     fun enabled(ctx: Context): Boolean = Store(ctx.applicationContext).connection
 
     /** L'interrupteur des réglages. */
@@ -202,9 +211,11 @@ class ConnectionService : Service() {
                 try { c.sendState(work.igor.telephone.position.DeviceStateReporter.etat(applicationContext)) } finally { Site.keep(applicationContext, c) }
             }).suis(link.status) { DeviceRules.car(Store(applicationContext).role) }
         }
+        Connection.lien = link
         try {
             link.run()
         } finally {
+            if (Connection.lien === link) Connection.lien = null
             signe.cancel()
             watch.cancel()
             oubli?.cancel()

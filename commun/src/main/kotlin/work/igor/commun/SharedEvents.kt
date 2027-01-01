@@ -41,6 +41,10 @@ class StreamGate(
     private var nextMs = firstMs
     private var notBefore = 0L
     private var openedAt: Long? = null
+    private var busyUntil = 0L
+
+    /** The network is surely back: no more waiting, but what « too many streams » asked for. */
+    @Synchronized fun reset() { nextMs = firstMs; notBefore = busyUntil }
 
     @Synchronized fun waitMs(): Long = (notBefore - clock()).coerceAtLeast(0)
 
@@ -55,6 +59,7 @@ class StreamGate(
         val wait = if (busy) maxOf(nextMs, busyMs) else nextMs.coerceAtMost(maxMs)
         nextMs = (wait * 2).coerceAtMost(if (busy) busyMaxMs else maxMs)
         notBefore = clock() + wait
+        if (busy) busyUntil = notBefore
     }
 }
 
@@ -101,6 +106,18 @@ class SharedEvents(
             current.also { current = null }
         } ?: return
         up.job.cancel()
+    }
+
+    /**
+     * The way to the site is back (the tunnel up again): the stream, perhaps dead without a word, is let go and its
+     * readers end; the next one opens without the long wait.
+     */
+    fun relance() {
+        gate.reset()
+        val up = synchronized(lock) { current.also { current = null } } ?: return
+        up.job.cancel()
+        // A job cancelled before it began never reaches its own end: its readers are ended here.
+        endReaders(up, null)
     }
 
     private fun join(ch: Channel<Event>): Upstream? {
@@ -156,11 +173,12 @@ class SharedEvents(
             synchronized(lock) {
                 if (tried) gate.ended(error)
                 if (current === up) current = null
-                up.readers.forEach { it.close(error) }
-                up.readers.clear()
             }
+            endReaders(up, error)
         }
     }
+
+    private fun endReaders(up: Upstream, error: Throwable?) = synchronized(lock) { up.readers.forEach { it.close(error) }; up.readers.clear() }
 
     private companion object {
         const val BUFFER = 1_024

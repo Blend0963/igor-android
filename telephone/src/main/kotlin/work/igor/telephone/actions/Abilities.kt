@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import work.igor.commun.CallGuard
 import work.igor.commun.Capability
+import work.igor.commun.explorer.ReglageCharge
 import work.igor.commun.SeenIds
 import work.igor.commun.DeviceRules
 import work.igor.commun.IgnoredApps
@@ -96,6 +97,12 @@ object Abilities {
 
     /** Les déclencheurs allumés (annoncés au site par leur nom), sur un téléphone seulement. */
     fun triggersOn(ctx: Context): List<Trigger> = if (!phone(ctx)) emptyList() else Trigger.entries.filter { triggerWanted(ctx, it) }
+
+    /* La batterie en écran déporté : mesurée et gardée par la carte (ChargeTelephone), montrée ici. */
+    private fun charge(c: Context) = c.applicationContext.getSharedPreferences(ReglageCharge.PREFS, Context.MODE_PRIVATE)
+    fun chargeVoiture(c: Context): String? = charge(c).getString(ReglageCharge.DERNIER, null)
+    fun baisseLuminosite(c: Context): Boolean = charge(c).getBoolean(ReglageCharge.BAISSER, false)
+    fun setBaisseLuminosite(c: Context, on: Boolean) { charge(c).edit().putBoolean(ReglageCharge.BAISSER, on).apply() }
 
     /** Le socle : enregistrer les trajets quand le téléphone charge, connecté à la voiture (éteint au départ). */
     fun dockTrips(ctx: Context): Boolean = prefs(ctx).getBoolean("socle-trajets", true) // croquis 153 : allumé par défaut

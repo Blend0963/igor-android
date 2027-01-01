@@ -115,7 +115,7 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
     val choix = horsLigne == null && r.igor.encart == null && r.milieu.milieu is Milieu.Itineraires
     // La frise reste sous la route dessinée (croquis 206) ; elle laisse sa place aux itinéraires proposés.
     val frise = r.frise.takeIf { horsLigne == null && !choix }
-    val rueAuMilieu = frise != null && r.igor.encart == null && r.milieu.milieu !is Milieu.Radar && r.milieu.milieu !is Milieu.Moteur
+    val rueAuMilieu = frise != null && r.igor.encart == null && r.milieu.milieu.let { it !is Milieu.Radar && it !is Milieu.Alerte && it !is Milieu.Aire } && r.milieu.milieu !is Milieu.Moteur
     Box(Modifier.corps()) {
         Column(Modifier.width(COLONNE).fillMaxHeight(), Arrangement.spacedBy(ECART)) {
             CarteVitesse(CarteVitesseRegles.vue(v.voiture, g.limite, r.rapport, r.conseil, r.conso, r.moyenne), Modifier.fillMaxWidth()) { v.geste(GesteAutoradio.DemarrerLecture) }
@@ -146,6 +146,8 @@ private fun cleMilieu(r: RouteVue, horsLigne: Boolean, virage: VirageVu?): Strin
     r.milieu.milieu is Milieu.Itineraires -> "choix"
     r.milieu.milieu is Milieu.Radar -> "radar"
     r.milieu.milieu is Milieu.Moteur -> "moteur"
+    r.milieu.milieu is Milieu.Alerte -> "alerte"
+    r.milieu.milieu is Milieu.Aire -> "aire"
     r.frise != null && !horsLigne -> "trajet"
     else -> "libre"
 }
@@ -154,7 +156,7 @@ private fun cleMilieu(r: RouteVue, horsLigne: Boolean, virage: VirageVu?): Strin
 @Composable
 private fun BoxScope.Bas(v: Vue, r: RouteVue, frise: VueFrise, rue: Boolean) {
     r.guidage.plaque?.takeIf { rue && it.rue.isNotEmpty() }?.let { Plaques(it, Modifier.align(Alignment.BottomCenter).padding(bottom = PlaceFrise.HAUTEUR + 12.dp)) }
-    FriseRoute(frise, Modifier.align(Alignment.BottomStart).fillMaxWidth(), choisi = r.vignette?.id, versEtape = r.guidage.etape != null) { v.geste(GesteAutoradio.PointFrise(it)) }
+    FriseRoute(frise, Modifier.align(Alignment.BottomStart).fillMaxWidth(), choisi = r.vignette?.id ?: (r.milieu.milieu as? Milieu.Aire)?.vue?.id ?: (r.milieu.milieu as? Milieu.Alerte)?.vue?.id, versEtape = r.guidage.etape != null) { v.geste(GesteAutoradio.PointFrise(it)) }
     val vignette = r.vignette ?: return
     val place = frise.place(vignette.id) ?: return
     PoseVignette(place) {
@@ -352,6 +354,13 @@ private fun Milieu(v: Vue, r: RouteVue, horsLigne: VueHorsLigne?, virage: Virage
         }
         m is Milieu.Itineraires -> ChoixItineraires(m.vue, { n -> v.geste(GesteAutoradio.Itineraire(n)) }, Modifier.fillMaxSize())
         m is Milieu.Radar -> CadreRadar(m.vue, Modifier.fillMaxSize().padding(top = 84.dp, bottom = 126.dp))
+        m is Milieu.Alerte -> work.igor.voiture.ecrans.route.CarteAlerte(
+            m.vue, entre, { v.geste(GesteAutoradio.Trajet(work.igor.commun.guidage.GesteTrajet.Contourner(m.vue.id.removePrefix("i|")))) }, {
+                // Un détour était proposé : le téléphone apprend que la route reste.
+                v.geste(if (m.vue.autre == null) GesteAutoradio.FermerAlerte(m.vue.id) else GesteAutoradio.Trajet(work.igor.commun.guidage.GesteTrajet.Contourner(m.vue.id.removePrefix("i|"), garder = true)))
+            },
+        )
+        m is Milieu.Aire -> work.igor.voiture.ecrans.route.CarteAire(m.vue, entre) { v.geste(GesteAutoradio.Trajet(work.igor.commun.guidage.GesteTrajet.Etape(m.vue.lat, m.vue.lon, m.vue.nom))) }
         m is Milieu.Moteur -> PageAcceleration(m.vue, r.moteur, Regles.valeur(v.voiture, Pids.VITESSE), Modifier.fillMaxSize().padding(bottom = if (frise > 0.dp) frise + ECART else 0.dp))
         else -> {
             val c = r.croisiere.takeIf { m == Milieu.TrajetEnCours }

@@ -118,6 +118,11 @@ class ManifestTest {
         assertEquals(listOf("android.service.notification.NotificationListenerService"), s.names("action"))
     }
 
+    @Test fun `the CAN test reads the screen only when started, and answers Android only`() {
+        val s = named("service", ".voiture.EssaiCanService")
+        assertEquals("false", s.attr("enabled")); assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", s.attr("permission"))
+    }
+
     @Test fun `sharing with Igor takes text or pictures, the rest stays inside the application`() {
         val share = named("activity", ".actions.ShareActivity")
         assertEquals(setOf("android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE"), share.names("action").toSet())

@@ -90,6 +90,8 @@ data class ReglagesAutoradio(
     val essaiLiaison: String? = null,
     /** Le dernier « Tester le micro » (Réglages → Igor) ; null : pas d'essai depuis le démarrage. */
     val essaiMicro: work.igor.voiture.ecrans.parler.EssaiMicroVu? = null,
+    /** Le dernier « Tester le boîtier CAN » (Réglages → Voiture · OBD) ; null : pas de test depuis le démarrage. */
+    val essaiCan: work.igor.voiture.can.EssaiCanVu? = null,
     /** Le numéro ELM327 du protocole forcé ; null : automatique. */
     val protocole: Int? = null,
     /** Les mesures trouvées par le scan, et leur cadence. */
@@ -100,7 +102,7 @@ data class ReglagesAutoradio(
     val allumes: Set<Interrupteur> = emptySet(),
     /** Igor est l'application de position fictive d'Android. */
     val positionFictive: Boolean = false,
-    /** L'état du récepteur GPS sur USB, en quelques mots ; null : aucun branché. */
+    /** L'état du récepteur GPS sur USB, en quelques mots ; null : lecture éteinte. */
     val gpsUsb: String? = null,
     /** Les portails du boîtier branché en USB et celui de l'interphone ; vide : pas de bouton dans la barre du bas. */
     val portails: List<work.igor.voiture.portail.PortailVu> = emptyList(),
@@ -202,6 +204,8 @@ sealed interface GesteAutoradio {
     data object EssayerLiaison : GesteAutoradio
     /** Essayer chaque source du micro (Réglages → Igor → Tester le micro) : le tableau revient dans [ReglagesAutoradio.essaiMicro]. */
     data object EssayerMicro : GesteAutoradio
+    /** « Tester le boîtier CAN », et l'arrêter : le résultat revient dans [ReglagesAutoradio.essaiCan]. */
+    data class EssayerCan(val marche: Boolean) : GesteAutoradio
     /** Vider la file vers Igor sans attendre. */
     data object EnvoyerMaintenant : GesteAutoradio
     data class ChoisirAdaptateur(val id: String) : GesteAutoradio
@@ -249,6 +253,8 @@ sealed interface GesteAutoradio {
     data class PointFrise(val id: String) : GesteAutoradio
     /** La vignette ouverte touchée : elle reste 6 s de plus. */
     data object ToucheVignette : GesteAutoradio
+    /** « Continuer » sur une alerte du milieu (croquis 247) : elle ne revient plus. */
+    data class FermerAlerte(val id: String) : GesteAutoradio
     /** L'itinéraire de rang [n] de l'offre du téléphone. */
     data class Itineraire(val n: Int) : GesteAutoradio
     /** La bulle d'Igor touchée (elle s'ouvre en encart), ou l'œil touché (le dernier message non lu). */

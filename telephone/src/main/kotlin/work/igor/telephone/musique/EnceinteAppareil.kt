@@ -193,7 +193,7 @@ internal class EnceinteAppareil(
     @Volatile private var ouvert: work.igor.commun.StreamAnswer? = null
 
     /** Au réveil, la liaison d'avant est morte sans le dire : elle se rouvre tout de suite. */
-    private fun rouvre() {
+    fun rouvre() {
         ouvert?.let { a -> portee.launch(Dispatchers.IO) { runCatching { a.close() } } }
         reveil.trySend(Unit)
     }

@@ -42,6 +42,9 @@ object PrixPeages {
         return (gares + entrees + portions).sortedBy { it.a }
     }
 
+    /** Le prix du litre d'une aire : « 1,789 € », ou vide. */
+    fun litre(prix: Double?): String = prix?.let { work.igor.commun.guidage.frise.Mots.virgule(it, 3) + " €" }.orEmpty()
+
     /** Le prix écrit sous le péage : « 8,40 € », « ≈ 8,50 € », ou vide. */
     fun etiquette(prix: Double?, estime: Boolean?): String =
         prix?.let { (if (estime == true) "≈ " else "") + Choix.euros(it) }.orEmpty()

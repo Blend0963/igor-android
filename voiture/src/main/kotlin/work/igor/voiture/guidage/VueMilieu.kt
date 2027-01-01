@@ -121,6 +121,9 @@ sealed interface Milieu {
     data class Jonction(val affichee: JonctionAffichee, val vue: VueJonction) : Milieu
     data class Radar(val vue: VueRadar) : Milieu
     data class Moteur(val vue: VueMoteur) : Milieu
+    /** Croquis 247 : une alerte à l'approche, une aire touchée dans la frise ([AlertesMilieu]). */
+    data class Alerte(val vue: VueAlerte) : Milieu
+    data class Aire(val vue: VueAire) : Milieu
     /** La voiture arrêtée : le dernier trajet (l'écran le tient du carnet). */
     data object DernierTrajet : Milieu
     /** Par défaut : le trajet en cours et sa consommation. */
@@ -163,7 +166,7 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
     /** Le dernier départ lancé chronométré : de [de] km/h (0 : arrêté) à 100, en [s] secondes. */
     data class Lance(val de: Int, val s: Double)
 
-    private enum class Sorte { Itineraires, Jonction, Radar, Moteur, Arret, Trajet }
+    private enum class Sorte { Itineraires, Jonction, Radar, Alerte, Moteur, Arret, Trajet }
 
     private val echantillons = ArrayDeque<Echantillon>()
     private var derniereMesure: MesuresMoteur? = null
@@ -189,6 +192,8 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
     private var offre: Pair<Long, Long>? = null   // la date de l'offre, quand elle a été vue ici
     private var choisie: Long? = null
 
+    /** Les alertes et les aires : un point touché, « Continuer ». */
+    val alertes = AlertesMilieu()
     private val conso = ArrayDeque<Double>()
     private var consoA: Long? = null
 
@@ -394,17 +399,19 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
         val jx = if (e.croquisCarrefours) jonction(e, v) else { tenue = null; null }
         jonction = jx
 
+        val alerte = alertes.vue(e.trame?.takeIf { !e.degrade }, e.trameRecueA, t, v)
         var veut = when {
             offre != null -> Sorte.Itineraires
             jx != null -> Sorte.Jonction
             radar != null -> Sorte.Radar
+            alerte != null -> Sorte.Alerte
             sport != 0L && !guide -> Sorte.Moteur
             !e.enMarche && (v == null || v < 1) -> Sorte.Arret
             else -> Sorte.Trajet
         }
-        val pressees = setOf(Sorte.Radar, Sorte.Moteur, Sorte.Itineraires, Sorte.Jonction)
+        val pressees = setOf(Sorte.Radar, Sorte.Moteur, Sorte.Itineraires, Sorte.Jonction, Sorte.Alerte)
         val cur = vueCourante
-        if (veut != cur && cur != null && veut !in pressees && cur != Sorte.Radar && cur != Sorte.Itineraires && cur != Sorte.Jonction && t - vueA < r.vueMinS * 1000) veut = cur
+        if (veut != cur && cur != null && veut !in pressees && cur != Sorte.Radar && cur != Sorte.Itineraires && cur != Sorte.Jonction && cur != Sorte.Alerte && t - vueA < r.vueMinS * 1000) veut = cur
         val change = veut != cur
         if (change) { vueCourante = veut; vueA = t }
 
@@ -412,6 +419,7 @@ class VueMilieu(private val r: ReglagesMilieu = ReglagesMilieu()) {
             Sorte.Itineraires -> Milieu.Itineraires(itineraires(offre!!, e, t))
             Sorte.Jonction -> Milieu.Jonction(jx!!, JonctionModele.vue(jx.jonction, jx.m, e.trame?.virage))
             Sorte.Radar -> Milieu.Radar(radar(radar!!, approx, v))
+            Sorte.Alerte -> alerte!!
             Sorte.Moteur -> Milieu.Moteur(moteur(m ?: MesuresMoteur(null), t))
             Sorte.Arret -> Milieu.DernierTrajet
             Sorte.Trajet -> Milieu.TrajetEnCours
