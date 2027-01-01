@@ -88,7 +88,7 @@ import java.time.LocalDate
 import kotlin.math.sin
 
 /** Les données (inventées) du croquis pour la suite des pages. */
-private object Suite {
+internal object Suite {
     val zone = PageEssai.zone; val maintenant = PageEssai.maintenant
     fun le(j: Int, h: Int, m: Int = 0) = PageEssai.le(j, h, m)
 
@@ -164,7 +164,7 @@ abstract class PagesAutres(appareil: DeviceConfig) {
         paparazzi.gif(ComposeView(paparazzi.context).apply { setContent { CompositionLocalProvider(work.igor.theme.LocalAnimationsReduites provides true) { vue() } } }, "apres", start = 0, end = 300, fps = 10)
     private val zone = Suite.zone; private val maintenant = Suite.maintenant
 
-    private fun bourse(valeur: String?, masque: Boolean = false) = prise { PageEssai.Onglet(ONGLET_BOURSE) { PageBourse(EtatPageBourse(Suite.bourse, null, Suite.portefeuille, valeur, "mois", Suite.points, null, false, masque, 3), GestesBourse(), zone) } }
+    private fun bourse(valeur: String?, masque: Boolean = false) = prise { PageEssai.Onglet(ONGLET_BOURSE) { PageBourse(EtatPageBourse(Suite.bourse, null, Suite.portefeuille, valeur, "mois", Suite.points, null, false, masque), GestesBourse(), zone, maintenant) } }
     @Test fun bourse() = bourse(null)
     @Test fun bourseValeur() = bourse("CAC 40", masque = true)
     @Test fun banque() = prise { PageEssai.Onglet("igor:banque") { PageBanque(Suite.banque, "resume", {}, Suite.envBanque) } }

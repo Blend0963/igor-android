@@ -107,6 +107,16 @@ object MotsSante {
         s.tendances.filter { it.etat == EtatTendance.SURVEILLER }.forEach { add(point(it)) }
     }
 
+    /** « 1 point à surveiller · batterie » ; « 2 points à surveiller » ; null : pas de quoi surveiller. */
+    fun enBref(s: SanteVoiture): String? {
+        val n = points(s).size
+        if (n == 0) return null
+        val quoi = s.diag?.codes?.firstOrNull()?.let { "code ${it.code}" } ?: if (s.diag?.voyant == true) "voyant moteur" else when (s.tendances.first { it.etat == EtatTendance.SURVEILLER }.cle) {
+            "demarrage", "charge" -> "batterie"; "montee" -> "montée en température"; "air" -> "débit d'air"; else -> "turbo"
+        }
+        return "$n ${pluriel(n, "point", "points")} à surveiller" + if (n == 1) " · $quoi" else ""
+    }
+
     /** La tête de la page. « Tout est stable » seulement si une mesure au moins a pu être comparée. */
     fun tete(s: SanteVoiture): LigneVoiture {
         val p = points(s)

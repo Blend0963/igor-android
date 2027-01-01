@@ -173,6 +173,8 @@ class MainActivity : FragmentActivity() {
     private var meteoLieu by mutableStateOf<String?>(null)
     /** « Dépenses de route » ouvert sur la saisie du plein (la notification « Trajet enregistré »). */
     private var trajetsPlein by mutableStateOf(false)
+    /** Ce que la page Voiture a ouvert (elle retrouve la main au retour) ; null : venu des réglages ou d'une notification. */
+    private var trajetsDemande by mutableStateOf<work.igor.telephone.voiture.DemandeVoiture?>(null)
     private var trajetsTicket by mutableStateOf(false)
     /** « Fin de trajet » (croquis 154) : quand il a été touché ; le carnet ouvre la fiche du trajet fini à ce moment. */
     private var trajetsFin by mutableStateOf<Long?>(null)
@@ -267,7 +269,7 @@ class MainActivity : FragmentActivity() {
             if (DeviceRules.phoneActions(Store(applicationContext).role) && (quoi == "plein" || quoi == "ticket" || quoi == "liste" || quoi == "fin")) {
                 // « Fin de trajet » : le trajet est fini partout, puis ses chiffres.
                 if (quoi == "fin") { work.igor.telephone.voiture.FinTrajetLink.finDeTrajet(applicationContext); trajetsFin = System.currentTimeMillis() } else trajetsFin = null
-                trajetsPlein = quoi == "plein" || quoi == "ticket"; trajetsTicket = quoi == "ticket"; screen = Screen.Trajets
+                trajetsPlein = quoi == "plein" || quoi == "ticket"; trajetsTicket = quoi == "ticket"; trajetsDemande = null; screen = Screen.Trajets
             }
         }
         val o = Ouverture.de(i.getStringExtra(Ouverture.EXTRA_OUVRE), i.getBooleanExtra(Ouverture.EXTRA_AGENDA, false), i.getBooleanExtra(Ouverture.EXTRA_NOUVEAU, false))
@@ -424,6 +426,7 @@ class MainActivity : FragmentActivity() {
                         work.igor.telephone.montre.Montre.oublieAppareil(this)
                         // Les trajets qui attendaient de partir au carnet (avec leur tracé) s'en vont aussi.
                         work.igor.telephone.voiture.TrajetsTelephone.oublie(this)
+                        work.igor.telephone.voiture.VoitureLue.oublie(); trajetsDemande = null
                         work.igor.telephone.voiture.PleinStation.retire(this)
                         // Les musiques reconnues : la copie hors ligne et tout ce que l'écran en gardait.
                         work.igor.telephone.musique.ReconnuesTel.oublie(this)
@@ -539,6 +542,9 @@ class MainActivity : FragmentActivity() {
                 },
                 ExtraPage(ONGLET_BOURSE, "Bourse", redessinee = true) { visible -> work.igor.telephone.coeur.BourseOnglet(visible) },
                 ExtraPage(ONGLET_ACTUALITES, "Actualités", redessinee = true) { visible -> work.igor.telephone.coeur.ActualitesOnglet(visible) },
+                ExtraPage(ONGLET_VOITURE, "Voiture", redessinee = true) { visible ->
+                    work.igor.telephone.voiture.VoitureOnglet(visible) { d -> trajetsPlein = d.quoi == work.igor.telephone.voiture.DemandeVoiture.Quoi.PLEIN; trajetsTicket = false; trajetsFin = null; trajetsDemande = d; screen = Screen.Trajets }
+                },
             )
         }
         val lines by House.talk.lines.collectAsState()
@@ -855,7 +861,7 @@ class MainActivity : FragmentActivity() {
                 onMaj = if (DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall) ({ majDepuis = Screen.Settings; screen = Screen.Maj }) else null,
                 // La montre (Igor Connect : installer, appairer, réglages) : le téléphone seulement, comme les onglets Santé et Sport.
                 onMontre = if (DeviceRules.healthTab(info.role, wall)) ({ screen = Screen.Montre }) else null,
-                onTrajets = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ trajetsPlein = false; trajetsTicket = false; screen = Screen.Trajets }) else null,
+                onTrajets = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ trajetsPlein = false; trajetsTicket = false; trajetsDemande = null; screen = Screen.Trajets }) else null,
                 onApis = if (DeviceRules.siteSettings(me?.role, me?.admin == true) && !wall) ({ screen = Screen.Apis }) else null,
                 onAbilities = if (!kiosk && DeviceRules.phoneActions(info.role)) ({ open(Intent(ctx, work.igor.telephone.actions.AbilitiesActivity::class.java)) }) else null,
             ), positionAndCar = {
@@ -977,7 +983,10 @@ class MainActivity : FragmentActivity() {
                 screen == Screen.Montre -> work.igor.telephone.montre.MontrePage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Reconnues -> work.igor.telephone.musique.ReconnuesPage(onRetour = { screen = Screen.Board })
                 screen == Screen.Bourse -> work.igor.telephone.bourse.BoursePage(onRetour = { screen = Screen.Board })
-                screen == Screen.Trajets -> key(trajetsPlein, trajetsTicket, trajetsFin) { work.igor.telephone.voiture.TrajetsPage(trajetsPlein, ticket = trajetsTicket, onRetour = { screen = Screen.Settings }, finA = trajetsFin) }
+                screen == Screen.Trajets -> key(trajetsPlein, trajetsTicket, trajetsFin, trajetsDemande) {
+                    val d = trajetsDemande
+                    work.igor.telephone.voiture.TrajetsPage(trajetsPlein, ticket = trajetsTicket, onRetour = { screen = if (d != null) Screen.Board else Screen.Settings }, finA = trajetsFin, demande = d)
+                }
                 screen == Screen.Apis -> work.igor.telephone.coeur.ApisPage(onRetour = { screen = Screen.Settings })
                 screen == Screen.Meteo && !telephone -> key(meteoLieu) { work.igor.telephone.meteo.MeteoPage(meteoLieu, onRetour = { screen = Screen.Board }) }
                 telephone && b != null -> ecranTelephone(b)

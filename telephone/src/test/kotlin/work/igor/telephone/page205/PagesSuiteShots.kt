@@ -62,13 +62,13 @@ internal object PageEssai {
     val maintenant = le(23, 19, 32)
     val mercredi: LocalDate = LocalDate.of(2026, 12, 23)
 
-    private val titres = listOf(ONGLET_SANTE to "Santé", ONGLET_AGENDA to "Agenda", ONGLET_NOTES to "Notes", ONGLET_BOURSE to "Bourse", "igor:banque" to "Banque", ONGLET_ACTUALITES to "Actualités")
+    private val titres = listOf(ONGLET_SANTE to "Santé", ONGLET_AGENDA to "Agenda", ONGLET_NOTES to "Notes", ONGLET_BOURSE to "Bourse", "igor:banque" to "Banque", ONGLET_ACTUALITES to "Actualités", work.igor.telephone.ONGLET_VOITURE to "Voiture")
 
     @Composable fun Onglet(cle: String, page: @Composable () -> Unit) = Ecran(cle, work.igor.telephone.page205.LueurMaison().de(roleEssai(cle)), titres.map { (c, t) -> ExtraPage(c, t, redessinee = true) { if (c == cle) page() } }, emptyList())
     @Composable fun APart(titre: String, trait: Trait205, lueur: androidx.compose.ui.graphics.Color? = null, page: @Composable () -> Unit) =
         Ecran("igor:part", lueur, titres.map { (c, t) -> ExtraPage(c, t, redessinee = true) {} }, listOf(PageSocle("igor:part", titre, trait, lueur, horsOnglets = true, retour = {}) { page() }))
 
-    private fun roleEssai(cle: String) = when (cle) { ONGLET_SANTE -> RolePage.SANTE; ONGLET_AGENDA -> RolePage.AGENDA; ONGLET_BOURSE, "igor:banque" -> RolePage.BOURSE; ONGLET_ACTUALITES -> RolePage.ACTUALITES; else -> RolePage.NOTES }
+    private fun roleEssai(cle: String) = when (cle) { ONGLET_SANTE -> RolePage.SANTE; ONGLET_AGENDA -> RolePage.AGENDA; ONGLET_BOURSE, "igor:banque" -> RolePage.BOURSE; ONGLET_ACTUALITES -> RolePage.ACTUALITES; work.igor.telephone.ONGLET_VOITURE -> RolePage.VOITURE; else -> RolePage.NOTES }
     @Composable private fun Ecran(cle: String, lueur: androidx.compose.ui.graphics.Color?, pages: List<ExtraPage>, aPart: List<PageSocle>) = SocleIgor {
         val l = androidx.compose.runtime.remember { LueurSocle(lueur) }
         Box(Modifier.fillMaxSize().fondSocle(l)) {
