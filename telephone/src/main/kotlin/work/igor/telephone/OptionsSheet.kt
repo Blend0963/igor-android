@@ -119,6 +119,8 @@ fun OptionsPanel(
     others: (String) -> EntityState? = { null },
     /** La tablette (croquis 172, planche B) : la feuille en carte de verre à droite des tuiles (voir [OptionsACote]). */
     aCote: Boolean = false,
+    /** Croquis 249 : la page de cette commande se modifie. */
+    onDisposition: (() -> Unit)? = null,
     onCall: (ServiceCall) -> Unit,
 ) {
     // The tile's sources as just set here, shown at once (the board is read again behind).
@@ -185,7 +187,7 @@ fun OptionsPanel(
         ) { o ->
             if (o == null) MainPage(state, name, if (aCote && look.on && state.domain == "light" && look.detail.endsWith("%")) "allumée · ${look.detail}" else look.detail, tileColour(shown ?: TileSpec(state.entityId, null, null), state, look)?.let { Color(it) },
                 if (!look.on && shown?.iconOff != null) shown.iconOff else shown?.icon ?: (state.attributes["icon"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                    ?: if (state.domain == "light") "lightbulb" else null, options, offersSources, lines, aCote, chosen, onOpen = { open = it }, onCall = onCall)
+                    ?: if (state.domain == "light") "lightbulb" else null, options, offersSources, lines, aCote, chosen, onOpen = { open = it }, onDisposition = onDisposition, onCall = onCall)
             else Column(Modifier.fillMaxWidth()) {
                 Text("‹ $name", style = style.copy(color = IgorColors.pale, fontSize = 15.sp),
                     modifier = Modifier.semantics { contentDescription = "Retour à $name" }.clickable(role = Role.Button) { open = null }.padding(vertical = 4.dp))
@@ -205,7 +207,7 @@ fun OptionsPanel(
 @Composable
 private fun MainPage(
     state: EntityState, name: String, detail: String, teinte: Color?, picto: String?, options: List<Option>, offersSources: Boolean, lines: List<LigneSource>,
-    aCote: Boolean, chosen: (Hs) -> Unit, onOpen: (String) -> Unit, onCall: (ServiceCall) -> Unit,
+    aCote: Boolean, chosen: (Hs) -> Unit, onOpen: (String) -> Unit, onDisposition: (() -> Unit)?, onCall: (ServiceCall) -> Unit,
 ) {
     // La tablette : l'interrupteur de l'appareil (sa première option, quand c'en est un) monte dans la tête, comme sur le croquis.
     val tete = if (aCote) options.firstOrNull() as? Option.Toggle else null
@@ -259,9 +261,9 @@ private fun MainPage(
             val n = lines.count { it.affichee }
             Line(SOURCES_PAGE, if (n == lines.size) "toutes" else "$n sur ${lines.size}", null) { onOpen(SOURCES_PAGE) }
         }
-        if (state.domain == "media_player" && options.any { it.label == "Source" }) {
-            Spacer(Modifier.height(14.dp))
-            Text(SOURCES_HELP, style = style.copy(color = IgorColors.sourd, fontSize = 13.sp))
+        if (onDisposition != null) {
+            Spacer(Modifier.height(16.dp))
+            Line("Modifier la disposition", "", null, onDisposition)
         }
     }
 }
@@ -329,15 +331,13 @@ internal fun ActionsRow(o: Option.Actions, onCall: (ServiceCall) -> Unit) {
 }
 
 private const val SOURCES_PAGE = "Sources affichées"
-private const val SOURCES_HELP = "Les sources se nomment sur le site d'Igor, sur la tuile."
 
 /** « Sources affichées » : every source of the player, each with its switch; a hidden one leaves the big buttons of every screen. */
 @Composable
 private fun SourcesPage(lines: List<LigneSource>, word: String?, onToggle: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         lines.forEach { l -> SourceSwitch(l) { onToggle(l.source) } }
-        Text(word ?: "Masquée, une source disparaît des boutons sur tous les écrans d'Igor. Une au moins reste affichée. " +
-            "Pour les renommer : le site d'Igor, sur la tuile.",
+        Text(word ?: "Masquée, une source disparaît des boutons sur tous les écrans d'Igor. Une au moins reste affichée.",
             style = style.copy(color = if (word != null) IgorColors.texte else IgorColors.sourd, fontSize = 13.sp), modifier = Modifier.padding(top = 6.dp))
     }
 }

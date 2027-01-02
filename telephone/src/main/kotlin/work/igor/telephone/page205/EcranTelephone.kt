@@ -47,6 +47,8 @@ class SortiesTelephone(
     val rappels: (() -> Unit)? = null, val fils: (() -> Unit)? = null, val memoire: (() -> Unit)? = null, val couts: (() -> Unit)? = null, val reglages: (() -> Unit)? = null,
     /** L'écran du code qui désarme l'alarme ; null : cet appareil n'y a pas droit. Pas une case de « Tout » : la page Sécurité l'ouvre. */
     val desarmer: (() -> Unit)? = null,
+    /** La page Maison se modifie (croquis 249) ; null : cet appareil n'y a pas droit. */
+    val disposition: PlaceDisposition? = null,
 )
 
 /** Le dessin de chaque rôle. */

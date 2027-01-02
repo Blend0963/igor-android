@@ -23,6 +23,7 @@ internal object MaisonEssai {
         BandeFavoris.Bande("Mairie", PointGeo(48.0, 2.0), "120 m", listOf(ligne("4", "Hôtel de ville", "#c04191", "3 min", true), ligne("B", "Aéroport", "#4b92db", "7 min", true)), 0, null, true),
         listOf(LigneJour(false, "Dîner chez Camille", "20:30"), LigneJour(true, "Sortir les poubelles", "21:00")))
     @Composable fun Vue(page: String, env: CardEnv = this.env) = CompositionLocalProvider(LocalAccueilLu provides lu) { MaquetteEssai.Avec { EcranEssai.Vue(page, env) } }
+    @Composable fun Avec(sorties: SortiesTelephone) = CompositionLocalProvider(LocalAccueilLu provides lu) { MaquetteEssai.Avec { EcranEssai.Vue("commandes", env, sorties = sorties) } }
 }
 
 class PagesMaisonShots {
