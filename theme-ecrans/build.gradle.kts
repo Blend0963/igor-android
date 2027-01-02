@@ -17,6 +17,12 @@ android {
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
+// Un essai lit les sources de tous les modules : sans les déclarer, Gradle le croirait à jour quand elles changent.
+tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.fileTree(rootProject.projectDir) { include("*/src/main/**/*.kt", "*/src/main/AndroidManifest.xml") })
+        .withPropertyName("sourcesDesModules").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     api(project(":commun"))
     api(platform(libs.androidx.compose.bom))
