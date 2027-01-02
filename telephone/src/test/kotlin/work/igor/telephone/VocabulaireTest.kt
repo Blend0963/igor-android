@@ -10,6 +10,7 @@ class VocabulaireTest {
     private val fichiers = listOf(
         "src/main/kotlin/work/igor/telephone/page205/PageBourseActus.kt", "src/main/kotlin/work/igor/telephone/page205/PageVoiture.kt", "src/main/kotlin/work/igor/telephone/bourse/ActusDeLaBourse.kt",
         "src/main/kotlin/work/igor/telephone/voiture/VoitureOnglet.kt", "../commun/src/main/kotlin/work/igor/commun/bourse/MotsActus.kt", "../commun/src/main/kotlin/work/igor/commun/voiture/VoitureEnBref.kt",
+        "src/main/kotlin/work/igor/telephone/page205/EcranDisposition.kt", "../commun/src/main/kotlin/work/igor/commun/disposition/Disposition.kt",
     )
     private val ecartes = Regex(
         "(?iu)(?<![\\p{L}'])(fils?|maquette|portes?|tuiles?|panneaux?|rendez-vous|oui|non|reliée?s?|jeter|oublier|vider|garder|relire|régler|rendre|écrire à|injoignable|ne répond pas|un instant|n'a pas marché|rien|toute la journée|" +

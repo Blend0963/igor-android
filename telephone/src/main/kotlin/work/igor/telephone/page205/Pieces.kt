@@ -154,16 +154,16 @@ fun Tuile(
 @Composable
 fun Tuile(
     nom: String, detail: String, modifier: Modifier = Modifier, couleur: Color? = null, pale: Boolean = false, attente: Boolean = false,
-    alerte: Boolean = false, muette: Boolean = false, onLong: (() -> Unit)? = null, onClick: () -> Unit, dessin: @Composable (Color) -> Unit,
+    alerte: Boolean = false, muette: Boolean = false, onLong: (() -> Unit)? = null, onClick: () -> Unit, sansGeste: Boolean = false, dessin: @Composable (Color) -> Unit,
 ) {
     val vue = LocalView.current
     Box(
         modifier.height(142.u).verreVivant(30.u, couleur).alpha(if (pale) .45f else if (attente) .85f else 1f)
             .semantics { contentDescription = nom; stateDescription = detail }
-            .combinedClickable(
+            .then(if (sansGeste) Modifier else Modifier.combinedClickable(
                 interactionSource = null, indication = if (muette) work.igor.theme.AppuiIgor.Muet else work.igor.theme.AppuiIgor, role = Role.Button, onClick = onClick,
                 hapticFeedbackEnabled = false, onLongClick = onLong?.let { f -> { Haptics.long(vue); f() } },
-            ),
+            )),
     ) {
         Box(Modifier.padding(20.u)) { dessin(couleur ?: Tons.clair) }
         if (alerte) Box(Modifier.align(Alignment.TopEnd).padding(24.u).size(13.u).clip(CircleShape).background(Tons.rouge))

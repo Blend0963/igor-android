@@ -2,11 +2,15 @@ package work.igor.telephone.page205
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import work.igor.commun.Card
 import work.igor.commun.TileSpec
 import work.igor.commun.View
+import work.igor.commun.disposition.Disposition
 import work.igor.commun.maquette.PageMaquette
 import work.igor.commun.rangeParFamille
 import work.igor.commun.tileLook
@@ -47,17 +52,29 @@ internal fun PageMaison(vue: View, env: CardEnv, visible: Boolean) {
     // « Placer » (croquis 208) : ce qui est ouvert, tant qu'on n'a pas terminé ou annulé.
     var placer by remember { mutableStateOf<EtatPlacer?>(null) }
     val modifiable = PlanMaquette.modifiable || LocalPlacables.current != null
+    // « Modifier » (croquis 249) : la pilule d'ici, ou « Modifier la disposition » dans les options d'une commande.
+    val place = LocalChemins.current.sorties.disposition?.takeIf { cartes.isNotEmpty() && Disposition.vueValable(vue.path) }
+    if (place != null && visible) DisposableEffect(place, vue.path) { place.ici = vue.path; onDispose { if (place.ici == vue.path) place.ici = null } }
     PageObjet(if (maquette == null) null else ({
         Box {
             TrouMaquette(maquette, PageMaquette.MAISON, env, 610, visible, tuiles = tuilesDuTableau())
-            if (modifiable) Pilule("Placer", Modifier.align(Alignment.TopEnd).padding(top = 4.u), trait = Traits205.reglages, hauteur = 80) { placer = EtatPlacer(maquette, PlanMaquette.rev) }
+            Row(Modifier.align(Alignment.TopEnd).padding(top = 4.u), horizontalArrangement = Arrangement.spacedBy(14.u)) {
+                if (place != null) Pilule("Modifier", trait = Traits205.grille, hauteur = 80) { place.ouverte = vue.path }
+                if (modifiable) Pilule("Placer", trait = Traits205.reglages, hauteur = 80) { placer = EtatPlacer(maquette, PlanMaquette.rev) }
+            }
         }
     })) {
+        if (maquette == null && place != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Pilule("Modifier", trait = Traits205.grille, hauteur = 80) { place.ouverte = vue.path } }
         if (appareils.isNotEmpty()) Grille(3, appareils.map { t -> { m: Modifier -> TuileMaison(t, env, m) } })
         if (scenes.isNotEmpty()) Carte("Scènes") { Pilules { scenes.forEach { Scene(it, env) } } }
         AutresCartes(vue, cartes, env)
     }
     placer?.let { p -> ParDessus(plein = true) { EcranPlacer(p, env) { placer = null } } }
+    if (place != null && place.ouverte == vue.path) {
+        val lues = LocalDispositions.current; val connues = tuilesDuTableau()
+        val e = remember(place, vue.path) { EtatDisposition(place.tableau, vue.path, lues.orEmpty()) }
+        ParDessus(plein = true) { EcranDisposition(e, place, connues, env) { place.ouverte = null } }
+    }
 }
 
 /** Une scène : touchée, elle se joue ; tenue, ses options. */

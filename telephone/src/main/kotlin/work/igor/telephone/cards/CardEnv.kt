@@ -39,8 +39,6 @@ data class CardEnv(
     val onLong: (TileSpec) -> Unit = {},
     val onButton: (ButtonSpec) -> Unit = {},
     val onAsk: () -> Unit = {},
-    /** Opens the site (a card not drawn here, a button that opens elsewhere). */
-    val onSite: () -> Unit = {},
     /** The tablet: no Igor, no site. */
     val tablet: Boolean = false,
     /** A call from a card's own control (music, the camera's privacy): shown at once, as a tile's. */

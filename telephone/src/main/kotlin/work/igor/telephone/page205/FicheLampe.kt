@@ -65,7 +65,7 @@ internal fun aSaFiche(s: EntityState?): Boolean = s != null && s.domain == "ligh
 
 /** La fiche qui monte au-dessus de la barre ; [spec] null : elle redescend. Touchée à côté, elle se ferme. */
 @Composable
-internal fun BoxScope.FicheLampe(spec: TileSpec?, etat: EntityState?, onCall: (ServiceCall) -> Unit, onTout: () -> Unit, onFermer: () -> Unit) {
+internal fun BoxScope.FicheLampe(spec: TileSpec?, etat: EntityState?, onCall: (ServiceCall) -> Unit, onTout: () -> Unit, onFermer: () -> Unit, onDisposition: (() -> Unit)? = null) {
     val ouverte = spec != null && etat != null
     var derniere by remember { mutableStateOf<Pair<TileSpec, EntityState>?>(null) }
     if (spec != null && etat != null) derniere = spec to etat
@@ -80,11 +80,11 @@ internal fun BoxScope.FicheLampe(spec: TileSpec?, etat: EntityState?, onCall: (S
             .padding(start = 22.u, end = if (deplie) 44.u else 22.u, bottom = LocalMargesSocle.current.bas - 28.u)
             .then(if (deplie) Modifier.width(660.u) else Modifier.fillMaxWidth())
             .graphicsLayer { translationY = (1 - part) * size.height * 1.2f; alpha = part },
-    ) { CorpsFiche(s, e, onCall, onTout) }
+    ) { CorpsFiche(s, e, onCall, onTout, onDisposition) }
 }
 
 @Composable
-private fun CorpsFiche(spec: TileSpec, etat: EntityState, onCall: (ServiceCall) -> Unit, onTout: () -> Unit) {
+private fun CorpsFiche(spec: TileSpec, etat: EntityState, onCall: (ServiceCall) -> Unit, onTout: () -> Unit, onDisposition: (() -> Unit)?) {
     val options = optionsFor(etat, spec)
     val eclat = options.filterIsInstance<Option.Slider>().firstOrNull() ?: return
     val teinte = options.filterIsInstance<Option.Hue>().firstOrNull()
@@ -120,6 +120,7 @@ private fun CorpsFiche(spec: TileSpec, etat: EntityState, onCall: (ServiceCall) 
                 Teinte(c, "Teinte ${i + 1}", look.on && actuelle != null && memeTeinte(actuelle, c)) { onCall(teinte.call(h.toDouble(), sat.toDouble())) }
             }
         }
+        if (onDisposition != null) Pilule("Modifier la disposition", Modifier.padding(top = 30.u).fillMaxWidth(), onClick = onDisposition)
     }
 }
 

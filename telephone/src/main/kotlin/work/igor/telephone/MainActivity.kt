@@ -651,7 +651,6 @@ class MainActivity : FragmentActivity() {
                 House.boards(this@MainActivity).fold({ boardList = it }, { boardsProblem = it.message ?: "Le site ne répond pas." })
             }
         }
-        val openSite = { if (!wall) Store(applicationContext).saved?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://${it.host}/site/"))) } }
         val env = CardEnv(
             states = states,
             pending = pending,
@@ -675,23 +674,22 @@ class MainActivity : FragmentActivity() {
                 else when (val tap = tapOf(t, t.entity?.let(states::get))) {
                     is Tap.Call -> scope.launch { if (House.run(this@MainActivity, tap.call) == Outcome.Done) { if (geste == work.igor.commun.GesteTuile.ATTEND) doigt.confirme(); WidgetData.refreshAll(applicationContext) } }
                     Tap.Options -> sheet = t
-                    Tap.Site -> if (wall) say("Se règle sur le téléphone.") else openSite()
+                    Tap.Site -> say("Se règle sur le téléphone.")
                     Tap.Nothing -> say("Cet appareil ne répond pas.")
                 }
             },
             onLong = { t -> if (t.entity != null && states[t.entity] != null) sheet = t },
             onButton = { b ->
-                // La tuile « Mises à jour » du tableau Système : l'écran natif, pour qui y a droit ; sinon le site, comme avant.
+                // La tuile « Mises à jour » du tableau Système : l'écran natif, pour qui y a droit ; sinon, on le dit.
                 val maj = DeviceRules.updates(me?.role, me?.admin == true) && me?.updates == true && !wall
                 when {
                     Tuiles.ouvreMaj(b, maj) -> { majDepuis = Screen.Board; screen = Screen.Maj }
                     // « Discussions » : les fils d'Igor dans l'application, plus le site (lot T du cœur).
                     Tuiles.ouvreFils(b) -> if (wall) say("Les fils se lisent sur le téléphone.") else { demandesCoeur.ouvrirFils(); coeurDepart = OngletCoeur.FILS; screen = Screen.Coeur }
-                    else -> button(b, scope, openSite, ::say)
+                    else -> button(b, scope, ::say)
                 }
             },
             onAsk = { if (!tablet) screen = Screen.Talk },
-            onSite = openSite,
             onCall = { call -> scope.launch { House.run(this@MainActivity, call) } },
             onGo = { g -> if (!tablet) go(g) },
             data = remember { work.igor.commun.SiteCardSource { House.client(this@MainActivity) } },
@@ -742,7 +740,11 @@ class MainActivity : FragmentActivity() {
             demandesCoeur.montree(o)
         }
         // Le téléphone a ses pages (croquis 205) ; la tablette, le mur et l'autoradio gardent leur tableau et leur fond.
-        val sorties = remember(me, explorerPresent, igorSport, board, way) {
+        // « Modifier » la page Maison (croquis 249) : le propriétaire d'Igor, sur le tableau d'accueil de son téléphone.
+        val accueilMontre = landing?.board?.takeIf { telephone && me?.admin == true && (way == null || way.here.board == it) }
+        val placeDisposition = remember(accueilMontre) { accueilMontre?.let { work.igor.telephone.page205.PlaceDisposition(it, DispositionDuSite(applicationContext)) } }
+        val modifie: (() -> Unit)? = placeDisposition?.let { p -> p.ici?.let { v -> { sheet = null; p.ouverte = v } } }
+        val sorties = remember(me, explorerPresent, igorSport, board, way, placeDisposition) {
             val proprietaire = me?.admin == true
             fun coeur(o: OngletCoeur): () -> Unit = { coeurDepart = o; screen = Screen.Coeur }
             work.igor.telephone.page205.SortiesTelephone(
@@ -754,7 +756,7 @@ class MainActivity : FragmentActivity() {
                 fils = { demandesCoeur.ouvrirFils(); coeurDepart = OngletCoeur.FILS; screen = Screen.Coeur },
                 memoire = if (proprietaire) coeur(OngletCoeur.MEMOIRE) else null,
                 couts = if (proprietaire) coeur(OngletCoeur.COUTS) else null,
-                reglages = { screen = Screen.Settings },
+                reglages = { screen = Screen.Settings }, disposition = placeDisposition,
                 desarmer = if (me?.disarm == true) ({ startActivity(Intent(this@MainActivity, DisarmActivity::class.java)) }) else null,
                 // Les comptes : le tableau de la banque, s'il est dans la maison (le lien de sa carte).
                 banque = board?.views.orEmpty().flatMap { work.igor.commun.ecran.OngletsTelephone.cartes(it) }.filterIsInstance<work.igor.commun.BankCard>().firstOrNull()?.links?.firstOrNull()?.let { l -> { go(l.go) } },
@@ -919,7 +921,7 @@ class MainActivity : FragmentActivity() {
                 aPart = reveils + listOfNotNull(part),
                 dessus = {
                     val lampe = sheet?.takeIf { !toutRegler && work.igor.telephone.page205.aSaFiche(states[it.entity]) }
-                    FicheLampe(lampe, states[lampe?.entity], env.onCall, onTout = { toutRegler = true }, onFermer = { sheet = null })
+                    FicheLampe(lampe, states[lampe?.entity], env.onCall, onTout = { toutRegler = true }, onDisposition = modifie, onFermer = { sheet = null })
                 },
             )
         } }
@@ -1030,7 +1032,7 @@ class MainActivity : FragmentActivity() {
                 androidx.compose.animation.AnimatedVisibility(st != null, modifier = Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically(work.igor.theme.mouvementOuRien(dFeuille, sansAnim)) { it }, exit = slideOutVertically(work.igor.theme.mouvementOuRien(dFeuille, sansAnim)) { it }) {
                     if (st != null) Box(Modifier.clickable(interactionSource = null, indication = null) {}) {
-                        OptionsPanel(spec, st, onSources = { visibles -> House.sourcesAffichees(this@MainActivity, st.entityId, visibles) }, others = states::get) { call ->
+                        OptionsPanel(spec, st, onSources = { visibles -> House.sourcesAffichees(this@MainActivity, st.entityId, visibles) }, others = states::get, onDisposition = modifie.takeIf { screen == Screen.Board }) { call ->
                             scope.launch { House.run(this@MainActivity, call) }
                         }
                     }
@@ -1069,14 +1071,15 @@ class MainActivity : FragmentActivity() {
         )
     }
 
-    private fun button(b: ButtonSpec, scope: kotlinx.coroutines.CoroutineScope, openSite: () -> Unit, say: (String) -> Unit) {
+    private fun button(b: ButtonSpec, scope: kotlinx.coroutines.CoroutineScope, say: (String) -> Unit) {
         when (val a = b.action) {
             is ButtonAction.Service -> scope.launch {
                 val c = House.client(this@MainActivity) ?: return@launch
                 val r = try { c.service(a.service, a.entities, a.data ?: emptyMap<String, Any?>()) } catch (e: Exception) { Outcome.Failed(e.message ?: "Le site ne répond pas.") }
                 if (r is Outcome.Failed) { Haptics.refused(window.decorView); say(r.reason) }
             }
-            else -> openSite()
+            // Le site n'est plus que l'administration (croquis 249) : rien de la maison ne s'y ouvre.
+            else -> say("Indisponible sur cet appareil.")
         }
     }
 

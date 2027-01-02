@@ -92,9 +92,9 @@ internal fun <T> tantQueVue(visible: Boolean, depart: T, chaque: Long, lire: sus
     return v
 }
 
-/** La tuile d'un appareil, comme sur le croquis : mêmes règles, mêmes gestes et même vibration qu'avant (TilesCard). */
+/** La tuile d'un appareil, comme sur le croquis : mêmes règles, mêmes gestes et même vibration qu'avant (TilesCard). [sansGeste] : juste dessinée. */
 @Composable
-internal fun TuileMaison(t: TileSpec, env: CardEnv, modifier: Modifier = Modifier) {
+internal fun TuileMaison(t: TileSpec, env: CardEnv, modifier: Modifier = Modifier, sansGeste: Boolean = false) {
     val etat = t.entity?.let(env.states::get)
     val look = if (t.alarm) TileLook(false, null, "régler") else tileLook(t, etat)
     val nom = t.name ?: etat?.name ?: t.entity ?: ""
@@ -102,7 +102,7 @@ internal fun TuileMaison(t: TileSpec, env: CardEnv, modifier: Modifier = Modifie
     val domaine = etat?.domain ?: t.entity?.substringBefore('.')
     Tuile(
         nom, look.detail, modifier, couleur = tileColour(t, etat, look)?.let { Color(it) }, pale = look.gone, attente = t.entity in env.pending, alerte = look.alarm, muette = true,
-        onLong = { env.onLong(t) }, onClick = { env.onTap(t) },
+        onLong = { env.onLong(t) }, onClick = { env.onTap(t) }, sansGeste = sansGeste,
     ) { c -> if (domaine == "cover" && dessin == null) Picto(Traits205.volet, c, 32.u) else MdiIcon(dessin ?: if (domaine == "light") "mdi:lightbulb" else null, c, 32.u) }
 }
 
