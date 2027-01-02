@@ -29,3 +29,9 @@ tasks.test {
     // With or without the site, the results differ: never reuse one for the other.
     inputs.property("igorServer", server)
 }
+
+// Deux essais lisent des fichiers d'autres modules : déclarés, pour qu'ils se relancent quand ces fichiers changent.
+tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.fileTree(rootProject.projectDir) { include("explorer*/src/main/**/*.kt", "telephone/src/main/res/raw/igor_world.json") })
+        .withPropertyName("fichiersDesAutresModules").withPathSensitivity(PathSensitivity.RELATIVE)
+}

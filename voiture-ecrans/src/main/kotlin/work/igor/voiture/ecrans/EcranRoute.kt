@@ -118,7 +118,7 @@ internal fun EcranRoute(v: Vue, r: RouteVue) {
     val rueAuMilieu = frise != null && r.igor.encart == null && r.milieu.milieu.let { it !is Milieu.Radar && it !is Milieu.Alerte && it !is Milieu.Aire } && r.milieu.milieu !is Milieu.Moteur
     Box(Modifier.corps()) {
         Column(Modifier.width(COLONNE).fillMaxHeight(), Arrangement.spacedBy(ECART)) {
-            CarteVitesse(CarteVitesseRegles.vue(v.voiture, g.limite, r.rapport, r.conseil, r.conso, r.moyenne), Modifier.fillMaxWidth()) { v.geste(GesteAutoradio.DemarrerLecture) }
+            CarteVitesse(CarteVitesseRegles.vue(v.voiture, g.limite, r.rapport, r.conseil, r.conso, r.moyenne, r.litresReels), Modifier.fillMaxWidth(), onBord = { v.geste(GesteAutoradio.OuvrirBord) }) { v.geste(GesteAutoradio.DemarrerLecture) }
             FonduModes(r, { sorteColonne(it, horsLigne != null, choix) }, Modifier.fillMaxWidth().weight(1f)) { x -> ColonneGauche(v, x, horsLigne, choix, tenue, !rueAuMilieu) }
         }
         Box(Modifier.fillMaxSize().padding(horizontal = COLONNE + ECART)) {
@@ -367,8 +367,8 @@ private fun Milieu(v: Vue, r: RouteVue, horsLigne: VueHorsLigne?, virage: Virage
             val carte: @Composable (Modifier, Boolean) -> Unit = { x, pleine ->
                 // Le coût en direct (croquis 244, B) tient la carte sous la voiture dès qu'un prix est connu.
                 if (c?.total != null && !pleine) work.igor.voiture.ecrans.route.CarteCoutTrajet(c, x)
-                else if (c != null) CarteTrajetEnCours(c, x, pleine)
-                else CarteDernierTrajet(Regles.trajet(v.voiture, v.carnet, v.zone, r.correction), r.pauses, v.carnet, v.reglages.refusCarnet, x)
+                else if (c != null) CarteTrajetEnCours(c, x, pleine) { v.geste(GesteAutoradio.OuvrirBord) }
+                else CarteDernierTrajet(Regles.trajet(v.voiture, v.carnet, v.zone, r.correction, r.litres, r.litresReels), r.pauses, v.carnet, v.reglages.refusCarnet, x)
             }
             if (frise > 0.dp) carte(entre.padding(bottom = rue), true)
             else Box(Modifier.fillMaxSize()) {
@@ -416,7 +416,7 @@ internal fun EcranPlus(v: Vue) {
         val tuiles: List<Pair<ApplicationVue?, String>> =
             v.reglages.applications.map<ApplicationVue, Pair<ApplicationVue?, String>> { it to it.nom } +
                 // Igor est l'écran d'accueil : la sortie vers le lanceur d'origine reste toujours à portée.
-                (if (v.allume(Interrupteur.EcranAccueil)) listOf(null to ANCIEN_ACCUEIL) else emptyList()) + listOf(null to "Retour")
+                (if (v.allume(Interrupteur.EcranAccueil)) listOf(null to ANCIEN_ACCUEIL) else emptyList()) + listOf(null to "Retour", null to ORDINATEUR)
         Column(Modifier.fillMaxSize().defileSansCouper(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (rang in tuiles.chunked(5)) {
                 Row(Modifier.fillMaxWidth().height(hauteur), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -425,6 +425,7 @@ internal fun EcranPlus(v: Vue) {
                         when {
                             a != null -> TuilePlus(nom, m, iconePlus(a.genre, nom)) { v.geste(GesteAutoradio.OuvrirApplication(a.id)) }
                             nom == "Retour" -> TuilePlus(nom, m, Icone.Retour, retour = true) { v.etat.plus = false }
+                            nom == ORDINATEUR -> TuilePlus(nom, m, Icone.Vehicule) { v.etat.plus = false; v.geste(GesteAutoradio.OuvrirBord) }
                             else -> TuilePlus(nom, m, Icone.Ecran) { v.geste(GesteAutoradio.AncienAccueil) }
                         }
                     }
@@ -467,4 +468,5 @@ private fun TuilePlus(nom: String, modifier: Modifier, icone: Icone, retour: Boo
     }
 }
 
+private const val ORDINATEUR = "Ordinateur de bord"
 private const val ANCIEN_ACCUEIL = "Ancien écran d'accueil"

@@ -91,6 +91,8 @@ interface HoteRoute {
     fun echeances(): List<EcheanceIgor>
     /** Le prix du litre du dernier plein du carnet, s'il est connu. */
     fun prixLitre(): Double?
+    /** L'autonomie suivie depuis la dernière lecture de la voiture, et la consommation qui la change en litres. */
+    fun autonomie(): Pair<Double, Double?>? = null
     /** Les péages du trajet en cours, comptés par le téléphone. */
     fun peages(): List<work.igor.commun.voiture.Peage> = emptyList()
     /** Déposer le geste « reprendre » dans la file du carnet (la reprise du trajet). */
@@ -257,6 +259,7 @@ object RouteAutoradio {
         val limiteSeule = limiteHorsTrajet(a, e, lien)
         val releve = gps?.let { Releve(PointGeo(it.lat, it.lon), null, Regles.valeur(e, Pids.VITESSE)?.let { v -> v / 3.6 } ?: it.vitesse ?: 0.0, null, it.a) }
         val vitesseGps = e.position?.takeIf { a - it.a < GPS_FRAIS_MS }?.vitesse?.let { it * 3.6 }
+        val autonomie = runCatching { hote.autonomie() }.getOrNull()
         val t = pilote.tour(
             EntreeRoute(
                 maintenant = a, voiture = e, lien = lien, telephonePresent = hote.telephonePresent(), releve = releve, vitesseGpsKmh = vitesseGps, limiteHorsTrajet = limiteSeule,
@@ -264,6 +267,7 @@ object RouteAutoradio {
                 relaisPermis = releve != null, prixLitre = hote.prixLitre(), peages = hote.peages(), moteur = r.moteur, reprise = pas, horsLigneDepuis = horsLigneDepuis,
                 echeances = hote.echeances(), stations = stations, consigneEnCours = consigne,
                 croquisCarrefours = Interrupteur.SansCroquisCarrefours !in r.allumes,
+                bord = BoutonsVolant.lu.direct(a), bordRecent = BoutonsVolant.lu.recent(a), autonomieKm = autonomie?.first, consoAutonomie = autonomie?.second,
             ),
         )
         _route.value = t.vue
@@ -378,6 +382,7 @@ object RouteAutoradio {
         if (!demarre) return
         // La correction venait des pleins de cette maison.
         pilote.consommation.correction = 1.0
+        pilote.consommation.etalon.oublie()
         pilote.recents = emptyList()
         runCatching { lieux.ecrit(CLE_RECENTS, null) }
         pilote.igorRoute.oublieMemoire()

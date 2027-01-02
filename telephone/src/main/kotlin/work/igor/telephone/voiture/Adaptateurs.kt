@@ -97,6 +97,7 @@ class TrajetsRegles(private val suivi: SuiviTrajets, private val actif: () -> Bo
     override fun recoit(m: Mesure): Trajet? = if (actif()) suivi.recoit(m) else ferme()
     override fun tic(): Trajet? = if (actif()) suivi.tic() else ferme()
     override fun termine(): Trajet? = suivi.termine()
+    override fun position(p: work.igor.voiture.PositionVoiture) { if (actif()) suivi.position(p) }
     override val enCours: Trajet? get() = suivi.enCours
     override val dernier: Trajet? get() = suivi.dernier
     override fun oublie() = suivi.oublie()

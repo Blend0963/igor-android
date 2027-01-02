@@ -140,10 +140,13 @@ object Autoradio {
     private const val CLE_LECTURE_MESSAGES = "messages.lecture-auto"
     private const val CLE_PILOTER_DEEZER = "deezer.piloter"
     private const val CLE_SANS_CROQUIS = "route.sans.croquis"
+    private const val CLE_VOLANT = "volant.boutons"
     private const val CLE_SON_DEMARRAGE = "demarrage.son"
     private const val CARNET_MS = 5 * 60_000L
     /** Le rythme auquel la position est regardée pour la météo ; la demande au site, elle, suit [MeteoDirecte]. */
     private const val METEO_TOUR_MS = 10_000L
+    /** L'autonomie doit rester posée deux secondes pour être crue ([work.igor.voiture.can.JaugeBord]). */
+    private const val MESURE_MS = 5_000L
     private const val TRAJETS_MS = 30_000L
     private const val APPLICATIONS_MAX = 40
 
@@ -204,7 +207,7 @@ object Autoradio {
             pompe = { porte()?.let { ClientPompe(it).lit() } },
             stations = { p -> RouteAutoradio.stationIci(p, _reglages.value.carburant) },
             carburant = { _reglages.value.carburant.nom }, km = { runCatching { kmVivant.vu().km?.toInt() }.getOrNull() }, possible = { reglages.autoradio && appaire() && _carnet.value?.plein == true },
-            note = { g -> geste(g) }, enPoche = { v -> memoire.ecrit(CLE_PLEIN_A_NOTER, v) }, poche = { memoire.lit(CLE_PLEIN_A_NOTER) },
+            note = { g -> geste(g) }, mesure = ::mesureCarburant, repond = { jauge.repond(it) }, dernierPrix = { _reglages.value.dernierPrixLitre }, enPoche = { v -> memoire.ecrit(CLE_PLEIN_A_NOTER, v) }, poche = { memoire.lit(CLE_PLEIN_A_NOTER) },
         )
     }
     /** Le tunnel vers la maison ; quitté, l'enceinte se tait (le site est hors ligne). */
@@ -240,6 +243,47 @@ object Autoradio {
             }
         }
     }
+    /** Ce que la voiture affiche (croquis 250) : l'autonomie et les pleins, et les kilomètres faits sans Igor. */
+    private val jauge by lazy { work.igor.voiture.can.JaugeBord(memoire) }
+    private val rattrapage by lazy { work.igor.voiture.can.RattrapageKm(memoire) }
+    private var kmADonner = false
+    private var volantDemande = 0L
+
+    private fun recoitBord(v: work.igor.voiture.can.ValeursBord) {
+        SondeBoitier.lu(v)
+        val compte = kmVivant.compte
+        jauge.recoit(v, compte)?.let(pleinArret::vu)
+        val manque = rattrapage.recoit(v, compte)
+        val change = v.compteurKm?.let(kmVivant::lu) ?: (manque != null && kmVivant.rattrape(manque))
+        if (change) { if (manque != null || v.compteurKm != null) kmADonner = true; majKm() }
+    }
+
+    /** Arrêté à la pompe : la page de la voiture, quelques secondes, le temps que l'autonomie se pose. */
+    private suspend fun mesureCarburant(): work.igor.voiture.can.PleinMesure? {
+        if (!volant() || roule() || appelEnCours(app, RemotePhone.state.value)) return null
+        val a = System.currentTimeMillis()
+        BoutonsVolant.lisUneFois(MESURE_MS)
+        return jauge.plein?.takeIf { it.a >= a }
+    }
+
+    /** Le kilométrage rattrapé part à la maison dès qu'aucun trajet ne risque d'y être compté deux fois. */
+    private fun donneKm() {
+        if (!kmADonner || !appaire()) return
+        val e = Voiture.etat.value
+        val km = work.igor.voiture.can.RattrapageKm.pourLaMaison(
+            kmVivant.vu().takeIf { it.recalageEnAttente == null }?.km, e.trajet?.takeIf { it.active }?.distanceKm ?: 0.0, file.etat().enAttente == 0,
+            _lien.value == EtatLien.EnDirect, e.dernierTrajet?.endMs, System.currentTimeMillis(),
+        ) ?: return
+        kmADonner = false
+        val su = dernierCarnet?.first?.km
+        if ((su == null || kotlin.math.abs(su - km) >= work.igor.voiture.can.RattrapageKm.SEUIL_KM) && envoyeur.kilometrage(km) != null) envoieFile()
+    }
+
+    private fun volant(): Boolean = memoire.lit(CLE_VOLANT) == "1"
+    /** La page Accessibilité vient d'être ouverte par le réglage : Igor revient devant une fois l'accès donné. */
+    internal fun attendVolant(): Boolean = (android.os.SystemClock.elapsedRealtime() - volantDemande < 120_000L && volantDemande > 0).also { volantDemande = 0 }
+    internal fun volantChange() { if (suivi) portee.launch { rafraichit() } }
+
     private val _lien = MutableStateFlow(EtatLien.HorsLigne)
     private val _carnet = MutableStateFlow<CarnetVu?>(null)
     private val _telephone = MutableStateFlow<TelephoneVu?>(null)
@@ -271,17 +315,20 @@ object Autoradio {
         // Appairé ou non : l'autoradio s'écrit au clavier d'Igor, tout autre appareil à celui d'Android.
         work.igor.theme.clavier.Saisie.clavierIgor = etaitAutoradio(app)
         Voiture.porte = { porte() }
+        BoutonsVolant.allume = { reglages.autoradio && volant() }
+        BoutonsVolant.joignable = { _lien.value == EtatLien.EnDirect }
+        BoutonsVolant.recoit = { v -> runCatching { recoitBord(v) } }
         Voiture.branchements = { _ ->
             Branchements(
                 moteur = FabriqueMoteur { liaison -> MoteurElm(liaison, Voiture.journal, memoire, reglages, HorlogeAndroid, releves.questions) },
-                trajets = TrajetsRegles(Trajets(SuiviTrajet(memoire, HorlogeAndroid), kmVivant)) { memoire.lit(CLE_TRAJETS) != "0" },
+                trajets = TrajetsRegles(Trajets(SuiviTrajet(memoire, HorlogeAndroid, HorlogeAndroid::ecoule), kmVivant)) { memoire.lit(CLE_TRAJETS) != "0" },
                 envoyeur = envoyeur, releves = releves,
                 // Le portail d'abord : il dit au GPS quels appareils ne sont pas les siens.
                 gpsUsb = { actif -> if (reglages.autoradio) portail.demarre(); gps.suit(actif) },
             )
         }
         // Le tunnel et l'enceinte n'attendent pas l'écran : le processus renaît souvent sans lui.
-        portee.launch { if (etaitAutoradio(app)) { tunnel.demarre(); ecouteMusique() } }
+        portee.launch { if (etaitAutoradio(app)) { tunnel.demarre(); ecouteMusique(); if (volant() && !BoutonsVolant.autorise(app)) Voiture.signale("Boutons du volant : accès Accessibilité retiré par l'autoradio") } }
     }
 
     /** `SuiviTrajet` (lot A1) sous l'interface que le service attend (lot A3), qui donne aussi la distance au kilométrage vivant. */
@@ -289,6 +336,7 @@ object Autoradio {
         override fun recoit(m: work.igor.voiture.Mesure) = s.recoit(m).also { compte() }
         override fun tic() = s.tic().also { compte() }
         override fun termine() = s.termine().also { compte() }
+        override fun position(p: work.igor.voiture.PositionVoiture) = s.position(p)
         private fun compte() { runCatching { km.suit(listOfNotNull(s.enCours, s.dernier)) } }
         override fun oublie() = s.oublie()
         override val enCours get() = s.enCours
@@ -363,7 +411,7 @@ object Autoradio {
     fun oublie() {
         runCatching { carnetGarde.oublie() }
         runCatching { interphone.oublie() }
-        runCatching { kmVivant.oublie() }
+        runCatching { kmVivant.oublie(); rattrapage.oublie(); jauge.oublie(); kmADonner = false }
         runCatching { pleinArret.oublie() }
         runCatching { peages.oublie() }
         // Un message en train d'être lu s'arrête : il venait du téléphone de l'ancien propriétaire.
@@ -475,10 +523,13 @@ object Autoradio {
         override val arrivee get() = continuer.carte
         override fun reponseArrivee(ici: Boolean) = continuer.reponse(ici)
         override val pleinPropose get() = pleinArret.carte
+        override val pleinSeul get() = pleinArret.seul
         override val peage get() = peages.carte
         override val carteNotee get() = releves.carte
         override fun noteeMontree(cle: String) = releves.montree(cle)
         override fun reponsePlein(r: work.igor.voiture.ecrans.ReponsePlein) = pleinArret.reponse(r)
+        override val demande get() = BoutonsVolant.demande
+        override fun demandeFaite() { BoutonsVolant.demande.value = null }
         override val appels: LigneIgor by lazy { LigneIgor(app, portee) }
     }
 
@@ -513,6 +564,7 @@ object Autoradio {
         override fun proposeReprise(): Boolean = memoire.lit(CLE_REPRENDRE) != "0"
         override fun echeances(): List<EcheanceIgor> = Conversions.echeancesIgor(_carnet.value)
         override fun prixLitre(): Double? = Conversions.prixLitre(_carnet.value) ?: peages.cout?.prixLitre
+        override fun autonomie() = jauge.autonomie(kmVivant.compte)?.let { it to jauge.conso }
         override fun peages(): List<work.igor.commun.voiture.Peage> = this@Autoradio.peages.cout?.peages.orEmpty()
         override fun reprendre() { envoyeur.geste(Geste.Reprendre); envoieFile() }
         override fun appelEnCours(): Boolean = work.igor.telephone.voiture.appelEnCours(app, RemotePhone.state.value)
@@ -537,6 +589,8 @@ object Autoradio {
         portee.launch { PositionFictive.poste(app).position.collect { Voiture.position(it) } }
         portee.launch { Voiture.journal.lignes.collect { l -> _reglages.update { it.copy(journal = l) } } }
         portee.launch { EssaiCan.vu.collect { e -> _reglages.update { it.copy(essaiCan = e) } } }
+        portee.launch { SondeBoitier.vue.collect { e -> _reglages.update { it.copy(sondeCan = e) } } }
+        portee.launch { while (true) { runCatching { donneKm() }; delay(30_000) } }
         portee.launch { gps.etat.collect { e -> _reglages.update { it.copy(gpsUsb = texteGps(e)) } } }
         if (reglages.autoradio) runCatching { portail.demarre() }
         portee.launch { kotlinx.coroutines.flow.combine(portail.portails, interphone.vu, nomsPortails, lieuxPortails) { b, i, noms, lieux -> PortailVu.places(PortailVu.nommes(PortailVu.ensemble(b, i), noms), lieux) }.collect { l -> _reglages.update { it.copy(portails = l) } } }
@@ -709,6 +763,7 @@ object Autoradio {
         if (sonDemarrage()) add(Interrupteur.SonDemarrage)
         if (piloteDeezer()) add(Interrupteur.PiloterDeezer)
         if (memoire.lit(CLE_SANS_CROQUIS) == "1") add(Interrupteur.SansCroquisCarrefours)
+        if (volant()) add(Interrupteur.BoutonsVolant)
     }
 
     /** L'essai de pilotage de Deezer : éteint au départ. */
@@ -757,6 +812,7 @@ object Autoradio {
                 mesures = Conversions.mesures(ChoixMesures.connues(memoire), ChoixMesures.rapides(memoire)),
                 ignores = Conversions.ignores(memoire.lit(CLE_IGNORES)),
                 allumes = allumes(),
+                volantAutorise = BoutonsVolant.gestes != null,
                 positionFictive = runCatching { LocationAccess.mockAppChosen(app) }.getOrDefault(false),
                 gpsUsb = texteGps(gps.etat.value),
                 batterieIgnoree = runCatching { Veille.dispensee(app) }.getOrDefault(false),
@@ -841,6 +897,8 @@ object Autoradio {
                 }
             }
             is Suite.EssaiCan -> if (!s.marche) EssaiCan.arrete() else EssaiCan.lance(app, Voiture::signale)
+            is Suite.Sonde -> if (s.marche) SondeBoitier.lance(app, portee, Voiture::signale) else SondeBoitier.arrete()
+            Suite.Bord -> BoutonsVolant.ouvre()
             Suite.Envoyer -> envoieFile()
             Suite.Oublier -> ecran?.oublie() ?: Voiture.signale("Ouvrez Igor pour oublier cet appareil.")
             is Suite.Adaptateur -> connus().firstOrNull { it.adresse == s.id }?.let { a ->
@@ -866,6 +924,7 @@ object Autoradio {
                 if (envoyeur.plein(s.litres, s.prixLitre, s.km) == null) Voiture.signale("La file d'envoi est pleine : le plein n'a pas été noté.")
                 else {
                     RouteAutoradio.plein(s.km)
+                    jauge.repond(s.litres)
                     s.prixLitre?.let { p -> memoire.ecrit(CLE_DERNIER_PRIX, p.toString()); _reglages.update { it.copy(dernierPrixLitre = p) } }
                     envoieFile()
                 }
@@ -875,7 +934,9 @@ object Autoradio {
             is Suite.Portail -> portail.ouvre(s.numero)
             Suite.PortailInterphone -> portee.launch(Dispatchers.IO) { interphone.ouvre() }
             // Seulement une application de la liste montrée (l'aiguillage l'a vérifié), par son entrée du lanceur.
-            is Suite.Application -> runCatching { app.packageManager.getLaunchIntentForPackage(s.id)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            is Suite.Application -> runCatching {
+                BoutonsVolant.ouvreApplication(s.id)
+                app.packageManager.getLaunchIntentForPackage(s.id)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             is Suite.Systeme -> systeme(s.ecran)
             Suite.AncienAccueil -> ancienAccueil()
             // Gardés sur l'autoradio (avec ses autres réglages) : ils restent quand l'appareil est oublié.
@@ -962,6 +1023,12 @@ object Autoradio {
             Interrupteur.SonDemarrage -> memoire.ecrit(CLE_SON_DEMARRAGE, if (allume) "1" else null)
             Interrupteur.PiloterDeezer -> memoire.ecrit(CLE_PILOTER_DEEZER, if (allume) "1" else null)
             // Lu par la route chaque seconde (RouteAutoradio : le milieu de Route).
+            Interrupteur.BoutonsVolant -> {
+                memoire.ecrit(CLE_VOLANT, if (allume) "1" else null)
+                if (!allume) EssaiCan.service?.suis()
+                else if (EssaiCan.service != null) EssaiCan.service?.suis()
+                else { volantDemande = android.os.SystemClock.elapsedRealtime(); EssaiCan.accessibilite(app, Voiture::signale) }
+            }
             Interrupteur.SansCroquisCarrefours -> memoire.ecrit(CLE_SANS_CROQUIS, if (allume) "1" else null)
         }
     }

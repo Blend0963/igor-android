@@ -131,7 +131,7 @@ data class BilanVu(val points: List<PointBilan>, val titre: String, val sousTitr
 /** Ce que la carte « Dernier trajet » montre : le trajet en cours s'il y en a un, sinon le dernier. */
 data class TrajetVu(
     val enCours: Boolean, val titre: String, val droite: String,
-    val distanceKm: Double?, val dureeMin: Double?, val litres: Double?, val eur: Double?,
+    val distanceKm: Double?, val dureeMin: Double?, val litres: Double?, val eur: Double?, /** Faux : calculés par Igor. */ val reelle: Boolean = true,
 )
 
 data class PhraseFile(val texte: String, val niveau: Niveau)
@@ -329,12 +329,12 @@ object Regles {
     }
 
     /** Le trajet en cours (mémoire de l'application), sinon le dernier : celui de l'application, complété par le coût du carnet. [correction] : celle de la consommation, le carnet a déjà la sienne. */
-    fun trajet(e: EtatVoiture, carnet: CarnetVu?, zone: TimeZone, correction: Double = 1.0): TrajetVu? {
+    fun trajet(e: EtatVoiture, carnet: CarnetVu?, zone: TimeZone, correction: Double = 1.0, litres: Double? = null, reels: Boolean = true): TrajetVu? {
         val t = e.trajet
         if (t != null && t.active) {
             return TrajetVu(
                 true, "Trajet en cours", if (t.paused) "en pause" else "parti à ${Textes.heure(t.startMs, zone)}",
-                t.distanceKm, t.durationSeconds / 60, t.fuelLitres * correction, null,
+                t.distanceKm, t.durationSeconds / 60, litres ?: (t.fuelLitres * correction), null, reels,
             )
         }
         val d = e.dernierTrajet
@@ -342,7 +342,7 @@ object Regles {
         if (d != null) {
             // Le coût vient du carnet, seulement s'il parle du même trajet (fin à moins de 10 min).
             val cout = c?.takeIf { abs(it.fin - d.endMs) < 600_000 }?.eur
-            return TrajetVu(false, "Dernier trajet", "arrivé à ${Textes.heure(d.endMs, zone)}", d.distanceKm, d.durationSeconds / 60, d.fuelLitres * correction, cout)
+            return TrajetVu(false, "Dernier trajet", "arrivé à ${Textes.heure(d.endMs, zone)}", d.distanceKm, d.durationSeconds / 60, litres ?: (d.fuelLitres * correction), cout, reels)
         }
         if (c != null) {
             return TrajetVu(false, "Dernier trajet", "arrivé à ${Textes.heure(c.fin, zone)}", c.distanceKm, c.dureeMin?.toDouble(), c.litres, c.eur)

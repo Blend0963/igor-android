@@ -552,6 +552,52 @@ abstract class CapturesAutoradio(config: DeviceConfig) {
         r.touche("F7")
         capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(essaiCan = r.vu(work.igor.voiture.can.EtapeCan.Fini, listOf("service CanService", "message TripReceiver")))), page(PageReglages.EssaiCan))
     }
+    @Test fun sondeCanAvant() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.SondeCan)) }
+    @Test fun sondeCan() {
+        fun l(n: String, a: work.igor.voiture.can.AvisSonde, d: String) = work.igor.voiture.can.LigneSonde(n, a, d)
+        val b = work.igor.voiture.can.AvisSonde.Bon; val p = work.igor.voiture.can.AvisSonde.Partiel; val n = work.igor.voiture.can.AvisSonde.Aucun
+        val vu = work.igor.voiture.can.SondeCanVue(false, 300, listOf(
+            l("Page des consommations", b, "412 lectures, 96 changements, dont 90 en roulant, toutes les 1,2 s"), l("Sous la page d'Igor", b, "toujours lisible"),
+            l("Autonomie", b, "512 km"), l("Compteur total", n, "absent de la page"), l("Service du boîtier", p, "réponse reçue, langage inconnu"),
+            l("Messages du boîtier", n, "18 essayés, 0 reçu"), l("Trames dans le journal", p, "accès à autoriser par câble"), l("Touches du volant", n, "aucune"), l("Kilométrage par OBD", n, "mesure A6 absente"),
+        ), "Download/igor-boitier-can.txt")
+        capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(sondeCan = vu)), page(PageReglages.SondeCan))
+    }
+    @Test fun volant() { capture(FaussesPortes(Jeu.CONTACT, reglages = Jeu.REGLAGES.copy(allumes = Jeu.REGLAGES.allumes + Interrupteur.BoutonsVolant)), page(PageReglages.Volant)) }
+    /** L'ordinateur de bord (croquis 250) : en direct de la voiture, puis calculé par Igor. */
+    private val bordLu = work.igor.voiture.can.ValeursBord(Jeu.MAINTENANT, 6.4, 480.0, work.igor.voiture.can.TrajetBord(8.3, 52.0, 3811.0), work.igor.voiture.can.TrajetBord(7.1, 48.0, 214.0))
+    private fun bord(e: EtatVoiture, l: work.igor.voiture.can.ValeursBord?, auto: Double?) = work.igor.voiture.ecrans.route.PiloteRoute(zone = Jeu.ZONE).let { p ->
+        for (i in 0..40) p.consommation.instant(e.trajet, 50.0)
+        p.tour(work.igor.voiture.ecrans.route.EntreeRoute(Jeu.MAINTENANT, e, prixLitre = 1.799, bord = l, bordRecent = l, autonomieKm = auto, consoAutonomie = 7.0)).vue
+    }.let { v -> v.copy(bord = v.bord.copy(courbe = List(30) { 6.5 + 2.5 * kotlin.math.sin(it / 3.0) })) }
+    @Test fun ordinateurDeBord() {
+        val r = capture(FaussesPortes(Jeu.LECTURE, route = bord(Jeu.LECTURE, bordLu, 480.0)), EtatEcrans().also { it.ouvreBord() })
+        assertTrue(r.cibles.contains("Retour"))
+    }
+    @Test fun ordinateurDeBordCalcule() { capture(FaussesPortes(Jeu.LECTURE, route = bord(Jeu.LECTURE, null, 92.0)), EtatEcrans().also { it.ouvreBord() }) }
+    /** L'autonomie dans la tête : en direct, puis sur la réserve. */
+    @Test fun routeAutonomie() {
+        val r = capture(FaussesPortes(Jeu.LECTURE, route = bord(Jeu.LECTURE, bordLu, 480.0)), EtatEcrans())
+        assertTrue(r.cibles.contains("Carburant"))
+    }
+    @Test fun routeReserve() { capture(FaussesPortes(Jeu.LECTURE, route = bord(Jeu.LECTURE, null, 88.0)), EtatEcrans()) }
+    /** La page Carburant et le plein détecté (croquis 251). */
+    private fun carburant(km: Double, l: work.igor.voiture.can.ValeursBord?, seul: PleinVoiture? = null): Releve {
+        val base = FaussesPortes(Jeu.LECTURE, route = bord(Jeu.LECTURE, l, km), carnet = Jeu.CARNET.copy(moisEur = 164.0, plein = true))
+        return capture(object : PortesAutoradio by base { override val pleinSeul = MutableStateFlow(seul) }, EtatEcrans().also { it.ouvreCarburant() })
+    }
+    private val detecte = PleinVoiture("station des Tilleuls", "Gazole", 1.749, 84_512, 45.0, gainKm = 640)
+    @Test fun pageCarburant() { val r = carburant(550.0, bordLu.copy(autonomieKm = 550.0)); assertTrue("${r.cibles}", r.cibles.containsAll(listOf("Retour", "Plein fait", "Stations"))) }
+    @Test fun pageCarburantReserve() { assertTrue("Modifier" in carburant(74.0, null, detecte.copy(note = true, seul = true)).cibles) }
+    @Test fun pageCarburantInconnue() { capture(FaussesPortes(Jeu.CONTACT, carnet = null), EtatEcrans().also { it.ouvreCarburant() }) }
+    @Test fun pleinDetecte() {
+        val base = FaussesPortes(Jeu.LECTURE, route = bord(Jeu.LECTURE, bordLu, 700.0))
+        val r = capture(object : PortesAutoradio by base { override val pleinPropose = MutableStateFlow<PleinVoiture?>(detecte) })
+        assertTrue("${r.cibles}", r.cibles.containsAll(listOf("Confirmer", "Ce n'est pas un plein", "Un litre de moins", "Un centime de plus")))
+        assertTrue("${r.textes}", r.textes.any { "78,71" in it })
+    }
+    @Test fun pleinNoteSeul() { assertTrue("Annuler" in plein(detecte.copy(note = true, seul = true)).cibles) }
+    @Test fun carnetKmVoiture() { capture(FaussesPortes(Jeu.CONTACT, carnet = Jeu.CARNET.copy(recalage = true, kmVoiture = true)), sur(Onglet.Carnet)) }
     @Test fun essaiMicroAvant() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.EssaiMicro)) }
     @Test fun lanceurs() { capture(FaussesPortes(Jeu.CONTACT), page(PageReglages.Lanceurs)) }
     @Test fun chercher() { capture(FaussesPortes(Jeu.LECTURE), EtatEcrans().also { it.ouvreChercher(work.igor.voiture.guidage.SorteRecherche.Destination) }) }

@@ -96,6 +96,13 @@ object ReglesStations {
         return Reservoir((RESERVOIR_L * (1 - n / 100)).roundToInt(), moyenne?.takeIf { it in 3.0..25.0 }?.let { (RESERVOIR_L * n / it / 10).roundToInt() * 10 })
     }
 
+    /** Le même, déduit de l'autonomie que la voiture affiche. */
+    fun reservoirBord(autonomieKm: Double?, conso: Double?): Reservoir? {
+        val km = autonomieKm?.takeIf { it >= 0 } ?: return null
+        val c = conso?.takeIf { it in 3.0..15.0 } ?: return null
+        return Reservoir((RESERVOIR_L - km * c / 100).roundToInt().coerceIn(0, RESERVOIR_L), (km / 10).toInt() * 10)
+    }
+
     private fun servie(s: StationTrouvee) = !s.rupture && !s.fermee
 
     /** Par distance ; sans prix, puis fermées ou en rupture à la fin. */

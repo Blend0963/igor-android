@@ -94,6 +94,12 @@ data class EntreeRoute(
     val consigneEnCours: Boolean = false,
     /** Le réglage « Croquis des carrefours » (Cet écran) : faux, pas de vue de jonction au milieu. */
     val croquisCarrefours: Boolean = true,
+    /** L'ordinateur de bord de la voiture : lu à l'instant, et sa dernière lecture encore montrable. */
+    val bord: work.igor.voiture.can.ValeursBord? = null,
+    val bordRecent: work.igor.voiture.can.ValeursBord? = null,
+    /** L'autonomie lue, moins les kilomètres roulés depuis ; et la consommation qui la change en litres. */
+    val autonomieKm: Double? = null,
+    val consoAutonomie: Double? = null,
 )
 
 /** Le tour d'une seconde : l'écran, et ce que l'hôte doit faire. */
@@ -224,13 +230,14 @@ class PiloteRoute(
         val guide = g.etat == EtatColonne.Guide || estDegrade || g.estimee
         val boutons = Boutons.vue(EntreeBoutons(g.etat, e.telephonePresent, guide, guidage.destination(), e.voix, e.maison, e.travail, e.wazeInstalle, e.largeurPx))
 
+        consommation.bord(a, e.bord?.instantL100, v.trajet, vitesse)
         val conso = consommation.instant(v.trajet, vitesse)
         // Repris : le trajet en cours compte depuis le premier départ (distance, durée, carburant, moyenne).
         val montre = work.igor.voiture.trajet.Reprise.trajetAffiche(e.reprise, v.trajet)
         val moyenne = consommation.moyenneTrajet(montre)
         val pauses = e.reprise?.trajet?.texte.orEmpty()
         val croisiere = montre?.takeIf { it.active }?.let { t ->
-            VueMilieuRegles.croisiere(consommation.corrige(t)!!, milieu, conso, moyenne, e.prixLitre, a, zone).let { c ->
+            VueMilieuRegles.croisiere(consommation.corrige(t)!!, milieu, conso, moyenne, e.prixLitre, a, zone, e.reprise?.trajet?.pausesMs ?: 0, consommation.reelle(t)).let { c ->
                 c.copy(droite = if (pauses.isEmpty()) c.droite else c.droite + " · " + pauses, peagesEur = work.igor.commun.voiture.Peages.total(e.peages.filter { it.a >= t.startMs - 5 * 60_000L }))
             }
         }
@@ -239,7 +246,7 @@ class PiloteRoute(
         val s: SortieIgor = igorRoute.avance(
             EntreeIgor(
                 a, minute, jour, Regles.moteurTourne(v), vitesse, Regles.valeur(v, Pids.EAU), Regles.tension(v),
-                v.defauts?.let { it.codes + it.enAttente }, consommation.corrige(v.trajet), autonomieKm = null, stations = e.stations, pluie = pluie(f),
+                v.defauts?.let { it.codes + it.enAttente }, consommation.corrige(v.trajet), autonomieKm = e.autonomieKm, stations = e.stations, pluie = pluie(f),
                 echeances = e.echeances, guidage = GuidageIgor(guide, g.trame?.virage?.m?.toDouble(), e.consigneEnCours), appel = e.appel, parleAIgor = e.parleAIgor,
             ),
         )
@@ -247,6 +254,10 @@ class PiloteRoute(
         val horsLigne = if (e.lien == EtatLien.EnDirect) null
         else VueHorsLigne(appaire = appaire, depuisMs = coupe?.let { (a - it).coerceAtLeast(0) })
 
+        val reservoir = ReglesStations.reservoir(Regles.valeur(v, Pids.CARBURANT), moyenne.takeIf { consommation.facteur != 1.0 })
+            ?: ReglesStations.reservoirBord(e.autonomieKm, e.consoAutonomie)
+        val duBord = montre?.takeIf { it.active } ?: v.dernierTrajet
+        val litresReels = consommation.reelle(duBord)
         val vue = RouteVue(
             guidage = g, milieu = m, frise = f, vignette = vignette, boutons = boutons, rapport = engage, conseil = conseil, conso = conso,
             moyenne = moyenne, correction = consommation.facteur, croisiere = croisiere, moteur = MoteurEnPlus(conseil, Regles.puissance(v, e.moteur), Regles.couple(v, e.moteur)),
@@ -254,7 +265,13 @@ class PiloteRoute(
             meteoArrivee = g.meteoArrivee?.let { "${it.texte} à l'arrivée · ${it.temperature} °C" },
             etapes = guidage.destination()?.etapes.orEmpty(), croquis = e.croquisCarrefours, trajet = VueTrajet.de(g.trame),
             // L'autonomie attend un facteur appris des pleins : sans lui, la consommation calculée est trop loin du vrai.
-            reservoir = ReglesStations.reservoir(Regles.valeur(v, Pids.CARBURANT), moyenne.takeIf { consommation.facteur != 1.0 }),
+            reservoir = reservoir,
+            bord = work.igor.voiture.ecrans.bord.BordRegles.vue(
+                v, e.bord, e.bordRecent, conso, milieu.courbeConso, consommation.corrige(duBord), litresReels, e.prixLitre,
+                e.autonomieKm ?: reservoir?.autonomieKm?.toDouble(), reservoir?.let { 100.0 * (1 - it.litresAMettre.toDouble() / ReglesStations.RESERVOIR_L) },
+            ),
+            carburant = work.igor.voiture.ecrans.bord.BordRegles.carburant(e.bord, e.autonomieKm), consoApprise = e.consoAutonomie,
+            litres = consommation.corrige(duBord)?.fuelLitres, litresReels = litresReels,
         )
         val r = g.trame?.radar
         val bip = bipRadar.avance(r?.m?.toDouble(), r?.limite, r?.sansVitesse == true, allure, e.voix, a)

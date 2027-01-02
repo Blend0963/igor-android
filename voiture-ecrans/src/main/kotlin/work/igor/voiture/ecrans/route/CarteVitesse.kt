@@ -67,15 +67,17 @@ data class VitesseVue(
     val moyenne: Double?,
     /** Liaison coupée : ce que dit l'adaptateur. */
     val message: String? = null,
+    /** La moyenne vient des litres lus sur la voiture. */
+    val moyenneReelle: Boolean = true,
 )
 
 object CarteVitesseRegles {
     /** La vue de la carte : les mesures seulement en lecture (comme ailleurs), le reste calculé par la conduite. */
-    fun vue(e: EtatVoiture, limite: Int?, rapport: Engage, conseil: Conseil?, conso: ConsoInstant?, moyenne: Double?): VitesseVue {
+    fun vue(e: EtatVoiture, limite: Int?, rapport: Engage, conseil: Conseil?, conso: ConsoInstant?, moyenne: Double?, moyenneReelle: Boolean = true): VitesseVue {
         val lecture = Regles.enLecture(e)
         return VitesseVue(
             e.liaison, Regles.valeur(e, Pids.VITESSE), limite, Regles.valeur(e, Pids.REGIME),
-            if (lecture) rapport else Engage.Inconnu, conseil.takeIf { lecture }, conso.takeIf { lecture }, moyenne, e.message,
+            if (lecture) rapport else Engage.Inconnu, conseil.takeIf { lecture }, conso.takeIf { lecture }, moyenne, e.message, moyenneReelle,
         )
     }
 
@@ -111,7 +113,7 @@ val HAUTEUR_VITESSE = 206.dp
  * consommation (ou le conseil de passage quand il y en a un). Lecture arrêtée : le geste pour repartir.
  */
 @Composable
-internal fun CarteVitesse(v: VitesseVue, modifier: Modifier = Modifier, onDemarrer: () -> Unit = {}) {
+internal fun CarteVitesse(v: VitesseVue, modifier: Modifier = Modifier, onBord: () -> Unit = {}, onDemarrer: () -> Unit = {}) {
     Row(modifier.height(HAUTEUR_VITESSE).bosse().padding(14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val pave = Regles.pavesRegime(v.regime ?: 0.0)
         Cadran(84.dp, 15.dp, v.regime?.let { (it / REGIME_PLEIN).toFloat() }, if (pave > 12) Tons.rouge else if (pave > 9) Tons.or else Tons.vert) {
@@ -139,9 +141,9 @@ internal fun CarteVitesse(v: VitesseVue, modifier: Modifier = Modifier, onDemarr
                     Pictogramme(if (v.conseil.sens == Sens.Monter) Traces.MONTER else Traces.DESCENDRE, k, 20)
                     Mot(v.conseil.texte, 14f, k, FontWeight.Medium, lignes = 2, interligne = 1.15f, centre = true)
                 }
-                else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Nombre(v.conso?.texte ?: Textes.VIDE, 22, couleur = Tons.vert)
-                    Mot((v.conso?.unite ?: UniteConso.L100).mot + "\n" + (if (v.conso?.unite == UniteConso.Lh) "à l'arrêt" else "moy. ${Consommation.texte(v.moyenne)}"), 14f, Tons.gris, lignes = 2, interligne = 1.25f, centre = true)
+                else -> Column(Modifier.touche("Ordinateur de bord", onClick = onBord), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Nombre(v.conso?.mot ?: Textes.VIDE, 22, couleur = Tons.vert)
+                    Mot((v.conso?.unite ?: UniteConso.L100).mot + "\n" + (if (v.conso?.unite == UniteConso.Lh) "à l'arrêt" else "moy. ${Consommation.mot(v.moyenne, v.moyenneReelle)}"), 14f, Tons.gris, lignes = 2, interligne = 1.25f, centre = true)
                 }
             }
         }

@@ -95,6 +95,8 @@ private fun Pages(v: Vue, page: PageReglages, chercheur: work.igor.voiture.ecran
                 PageReglages.IgorRoute -> PageIgor(v)
                 PageReglages.EssaiMicro -> PageEssaiMicro(v.reglages.essaiMicro) { v.geste(GesteAutoradio.EssayerMicro) }
                 PageReglages.EssaiCan -> work.igor.voiture.ecrans.can.PageEssaiCan(v.reglages.essaiCan, { v.geste(GesteAutoradio.EssayerCan(true)) }) { v.geste(GesteAutoradio.EssayerCan(false)) }
+                PageReglages.SondeCan -> work.igor.voiture.ecrans.can.PageSondeCan(v.reglages.sondeCan) { v.geste(GesteAutoradio.EssayerSonde(it)) }
+                PageReglages.Volant -> work.igor.voiture.ecrans.can.PageVolant(v.allume(Interrupteur.BoutonsVolant), v.reglages.volantAutorise) { v.geste(GesteAutoradio.Regler(Interrupteur.BoutonsVolant, it)) }
                 PageReglages.Micro -> PageMicro(v.reglages.micro, { v.geste(GesteAutoradio.ReglerMicro(it)) })
                 PageReglages.Lanceurs -> PageLanceurs(v)
                 PageReglages.Portails -> work.igor.voiture.ecrans.portails.ReglagePortails(v.reglages.portails, v.voiture.position, v.maintenant, chercheur = chercheur, onGeste = v.geste)
@@ -286,6 +288,10 @@ private fun Obd(v: Vue) {
         Ligne("État", listOfNotNull(Regles.phraseLiaison(e.liaison), e.message?.takeIf { it.isNotBlank() }).joinToString(" · "), hauteur = 46.dp)
         Filet()
         Ligne("Tester le boîtier CAN", "›", detail = "l'ordinateur de bord, lu par Igor", onClick = { v.etat.ouvre(PageReglages.EssaiCan) })
+        Filet()
+        Ligne("Test complet du boîtier CAN", "›", detail = "tout ce qu'Igor peut lire de la voiture", onClick = { v.etat.ouvre(PageReglages.SondeCan) })
+        Filet()
+        Ligne("Boutons du volant", if (v.allume(Interrupteur.BoutonsVolant)) "allumés ›" else "éteints ›", detail = "Igor écoute · ordinateur de bord", onClick = { v.etat.ouvre(PageReglages.Volant) })
     }
     Boutons {
         if (e.liaison == EtatLiaison.Arret) Bouton("Démarrer la lecture", Icone.Demarrage, Couleurs.ambre) { v.geste(GesteAutoradio.DemarrerLecture) }

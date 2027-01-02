@@ -65,7 +65,8 @@ private fun Haut(v: Vue, c: CarnetVu?, geste: Boolean) {
             Nombre(c.km?.let { Textes.entier(it) } ?: Textes.VIDE, 46, "km")
             if (c.recalage) Creuse("Recaler", "Recaler") { v.etat.ouvreRecalage(v.voiture) }
             Column(Modifier.weight(1f)) {
-                Mot("reçu ${Textes.ilYA(c.a, v.maintenant)}", 14f, Tons.gris)
+                if (c.kmVoiture) Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { Voyant(Tons.vert, petit = true); Mot("lu sur la voiture", 14f, Tons.vert) }
+                else Mot("reçu ${Textes.ilYA(c.a, v.maintenant)}", 14f, Tons.gris)
                 ligneKm(c)?.let { Mot(it, 14f, if (c.recalageEnAttente != null) Tons.or else Tons.gris) }
             }
         } else Spacer(Modifier.weight(1f))

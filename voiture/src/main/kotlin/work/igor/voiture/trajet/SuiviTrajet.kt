@@ -3,8 +3,10 @@ package work.igor.voiture.trajet
 import work.igor.voiture.Horloge
 import work.igor.voiture.Memoire
 import work.igor.voiture.Mesure
+import work.igor.voiture.PositionVoiture
 import work.igor.voiture.Trajet
 import work.igor.voiture.obd.PidRegistry
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -19,10 +21,18 @@ import kotlin.math.min
  * dans la file d'envoi. Un trajet gardé retrouvé trop tard au démarrage (application arrêtée plus longtemps que la
  * pause) est fermé là où il s'était arrêté et rendu au premier [tic] ou [recoit] : il n'est jamais perdu.
  *
- * Les heures sont celles des mesures ([Mesure.a]) ; [horloge] ne sert qu'au démarrage et à [tic].
+ * Le GPS de la voiture ([position]) comble les silences de l'adaptateur : les kilomètres d'une coupure et ceux roulés
+ * avant qu'il réponde comptent, et un trajet ne se coupe pas tant que la voiture roule.
+ *
+ * Les heures sont celles des mesures ([Mesure.a]) ; [horloge] ne sert qu'au démarrage et à [tic]. [ecoule] (le temps
+ * depuis l'allumage) dit quand l'heure de l'autoradio vient d'être corrigée : le trajet suit, au lieu d'être coupé.
  * Pas fait pour plusieurs fils : l'appeler depuis une seule coroutine.
  */
-class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
+class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge, private val ecoule: (() -> Long)? = null) {
+    private val gps = RouleGps()
+    private var ecartHorloge: Long? = null
+    /** La dernière preuve que la voiture vit : une mesure, ou le GPS qui roule. */
+    private val activite: Long get() = max(derniereMesureMs, gps.rouleA ?: 0)
 
     private var courant: Constructeur? = null
     private var derniereMesureMs = 0L
@@ -43,7 +53,7 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
 
     /** Le trajet en cours (à l'heure de la dernière mesure), null entre deux trajets. */
     val enCours: Trajet?
-        get() = courant?.trajet(derniereMesureMs, active = true, enPause = moteurArreteDepuisMs != null)?.let(::avecMeilleurs)
+        get() = courant?.let { c -> c.trajet(activite, active = true, enPause = moteurArreteDepuisMs != null, plusKm = if (c.muet(activite)) gps.km else 0.0) }?.let(::avecMeilleurs)
 
     /** Les meilleurs 0-100 et 80-120 de la voiture, d'un trajet à l'autre (gardés dans la [Memoire]). */
     private var meilleur0100: Double? = memoire.lit(CLE_MEILLEUR_0100)?.toDoubleOrNull()?.takeIf { it > 0 }
@@ -80,8 +90,9 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
 
     /** Une mesure lue. Rend le trajet qui vient de se fermer, s'il y en a un. */
     fun recoit(m: Mesure): Trajet? {
-        // Plus de mesure depuis longtemps : ce trajet s'est fini quand les données se sont arrêtées
-        if (courant != null && m.a - derniereMesureMs > PAUSE_MS) ferme(derniereMesureMs)
+        remetALHeure(m.a)
+        // Plus de mesure depuis longtemps, et la voiture ne roulait plus : ce trajet s'est fini là
+        if (courant != null && m.a - activite > PAUSE_MS) ferme(activite)
         derniereMesureMs = m.a
         valeurs[m.pid] = m.valeur
         luesA[m.pid] = m.a
@@ -101,22 +112,42 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
             }
         }
         courant?.let { c ->
+            if (m.pid == VITESSE) c.avantVitesse(m.valeur, m.a)
             c.recoit(m.pid, m.valeur, m.a, valeurs, luesA)
-            if (m.pid == VITESSE) retientMeilleurs(c)
+            if (m.pid == VITESSE) { c.comble(m.a, if (gps.suivi) gps.prend() else null); retientMeilleurs(c) }
         }
         garde(m.a)
         return aRendre.removeFirstOrNull()
     }
 
+    /** Où est la voiture, d'après son propre GPS. */
+    fun position(p: PositionVoiture) {
+        gps.recoit(p)
+        if (gps.rouleA == p.a) moteurArreteDepuisMs = null
+    }
+
+    /** L'heure de l'autoradio a sauté (mise à l'heure après l'allumage) : le trajet en cours saute avec elle. */
+    private fun remetALHeure(a: Long) {
+        val ecart = a - (ecoule ?: return)()
+        val saut = ecart - (ecartHorloge ?: ecart)
+        ecartHorloge = if (abs(saut) > SAUT_MS || ecartHorloge == null) ecart else ecartHorloge
+        if (abs(saut) <= SAUT_MS) return
+        courant?.decale(saut)
+        derniereMesureMs += saut
+        moteurArreteDepuisMs = moteurArreteDepuisMs?.plus(saut)
+        gps.decale(saut)
+        tensions.clear(); luesA.clear(); gardeA = null
+    }
+
     /** À appeler de temps en temps, même sans mesure (liaison coupée) : ferme le trajet resté sans mesure plus que la pause. */
     fun tic(): Trajet? {
-        if (courant != null && horloge.maintenant() - derniereMesureMs > PAUSE_MS) ferme(derniereMesureMs)
+        if (courant != null && horloge.maintenant() - activite > PAUSE_MS) ferme(activite)
         return aRendre.removeFirstOrNull()
     }
 
     /** L'arrêt demandé par l'utilisateur : ferme le trajet en cours à la dernière mesure. */
     fun termine(): Trajet? {
-        if (courant != null) ferme(derniereMesureMs)
+        if (courant != null) ferme(activite)
         return aRendre.removeFirstOrNull()
     }
 
@@ -130,17 +161,22 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         aRendre.clear()
         moteurArreteDepuisMs = null
         gardeA = null
+        gps.prend()
         memoire.ecrit(CLE, null)
     }
 
     private fun part(a: Long) {
         // Le démarreur tire la batterie vers le bas une seconde ou deux juste avant que le moteur tourne
         val creux = tensions.minOfOrNull { it.second }?.takeIf { it < CREUX_MAX_V }
-        courant = Constructeur(a, creux)
+        // L'adaptateur répond souvent après le départ : ce que le GPS a déjà vu rouler est du même trajet
+        val debut = gps.debut?.takeIf { it < a && gps.km >= DEPART_MIN_KM && a - (gps.rouleA ?: 0) <= PAUSE_MS }
+        val km = gps.prend()
+        courant = if (debut == null) Constructeur(a, creux) else Constructeur(debut, creux).apply { ajoute(km, a - debut) }
     }
 
     private fun ferme(fin: Long) {
         val c = courant ?: return
+        if (c.muet(fin)) c.ajoute(gps.prend(), fin - derniereMesureMs)
         courant = null
         moteurArreteDepuisMs = null
         gardeA = null
@@ -163,8 +199,10 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         }
     }
 
-    private class Constructeur(val departMs: Long, val creuxDemarreur: Double?) {
+    private class Constructeur(var departMs: Long, val creuxDemarreur: Double?, val id: Long = departMs) {
         var distanceKm = 0.0
+        /** Les kilomètres dont la consommation n'a pas été lue : ils comptent à la moyenne du trajet. */
+        private var kmSansLitres = 0.0
         var secondesRoulees = 0.0
         var secondesRalenti = 0.0
         var vitesseMax = 0.0
@@ -195,6 +233,38 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         private val depuis80 = Elan()
         /** La vitesse d'il y a une seconde ou plus, pour mesurer les accélérations sur une fenêtre stable. */
         private val fenetre = ArrayDeque<Pair<Long, Double>>()
+
+        private var trou: Triple<Long, Double, Double>? = null
+
+        /** La dernière vitesse lue est trop ancienne : le GPS parle à sa place. */
+        fun muet(a: Long): Boolean = a - (derniereVitesse?.first ?: departMs) > TROU_MAX_S * 1000
+
+        fun ajoute(km: Double, ms: Long) {
+            if (km <= 0) return
+            distanceKm += km; kmSansLitres += km
+            secondesRoulees += ms.coerceAtLeast(0) / 1000.0
+        }
+
+        /** La vitesse [v] arrive en [t] : y avait-il un trou avant elle ? */
+        fun avantVitesse(v: Double, t: Long) {
+            trou = derniereVitesse?.takeIf { t - it.first > TROU_MAX_S * 1000 }?.let { Triple(t - it.first, it.second, v) }
+        }
+
+        /** Le trou, comblé par le GPS ([km] ; null : il ne suivait pas), sinon par la vitesse de part et d'autre s'il est court. */
+        fun comble(t: Long, km: Double?) {
+            val (ms, v0, v1) = trou ?: return
+            trou = null
+            if (km != null) ajoute(km, ms)
+            else if (ms <= TROU_COURT_MS && v0 >= TROU_KMH && v1 >= TROU_KMH) ajoute((v0 + v1) / 2 * ms / 3_600_000.0, ms)
+        }
+
+        fun decale(ms: Long) {
+            departMs += ms
+            derniereVitesse = derniereVitesse?.let { it.first + ms to it.second }
+            dernierDebitMs = dernierDebitMs?.plus(ms)
+            derniereAccelerationMs = null; dernierFreinageMs = null
+            fenetre.clear(); lance.annule(); depuis80.annule()
+        }
 
         fun recoit(pid: Int, valeur: Double, t: Long, valeurs: Map<Int, Double>, luesA: Map<Int, Long>) {
             when (pid) {
@@ -301,13 +371,15 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
             dernierDebitMs = t
         }
 
-        fun trajet(a: Long, active: Boolean, enPause: Boolean = false): Trajet {
+        fun trajet(a: Long, active: Boolean, enPause: Boolean = false, plusKm: Double = 0.0): Trajet {
+            val lus = distanceKm - kmSansLitres
+            val sans = if (lus >= 1 && litres > 0) (kmSansLitres + plusKm) * litres / lus else 0.0
             val vitesse = derniereVitesse?.second ?: 0.0
             val debit = if (active) debitLh else null
             return Trajet(
-                id = departMs, active = active, startMs = departMs, endMs = a,
-                distanceKm = distanceKm, drivingSeconds = secondesRoulees, idleSeconds = secondesRalenti,
-                maxSpeedKmh = vitesseMax, maxRpm = regimeMax, maxCoolantC = eauMax, fuelLitres = litres,
+                id = id, active = active, startMs = departMs, endMs = a,
+                distanceKm = distanceKm + plusKm, drivingSeconds = secondesRoulees, idleSeconds = secondesRalenti,
+                maxSpeedKmh = vitesseMax, maxRpm = regimeMax, maxCoolantC = eauMax, fuelLitres = litres + sans,
                 harshAccelerations = accelerations, harshBrakings = freinages,
                 overRevs = surregimes, coldOverRevs = surregimesAFroid, crankVoltage = creuxDemarreur,
                 zeroTo100Seconds = zeroCent, eightyTo120Seconds = quatreVingtCentVingt,
@@ -320,7 +392,7 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         }
 
         companion object {
-            fun depuis(t: Trajet) = Constructeur(t.startMs, t.crankVoltage).apply {
+            fun depuis(t: Trajet) = Constructeur(t.startMs, t.crankVoltage, t.id).apply {
                 distanceKm = t.distanceKm
                 secondesRoulees = t.drivingSeconds
                 secondesRalenti = t.idleSeconds
@@ -392,6 +464,11 @@ class SuiviTrajet(private val memoire: Memoire, private val horloge: Horloge) {
         private const val TRAJET_MIN_SECONDES = 120.0
         /** Un trou plus long entre deux mesures n'est pas intégré (la liaison était perdue). */
         private const val TROU_MAX_S = 5.0
+        /** Sans GPS, la vitesse de part et d'autre comble un trou d'une minute au plus, et seulement en roulant. */
+        private const val TROU_COURT_MS = 60_000L
+        private const val TROU_KMH = 15.0
+        private const val DEPART_MIN_KM = 0.1
+        private const val SAUT_MS = 60_000L
 
         const val ACCELERATION_BRUSQUE = 2.7   // m/s² : un 2.0 HDi à fond fait environ 3
         const val FREINAGE_BRUSQUE = 3.5       // m/s²

@@ -55,6 +55,8 @@ interface SuiviTrajets {
     fun tic(): Trajet?
     /** L'arrêt demandé par l'utilisateur : ferme le trajet en cours. */
     fun termine(): Trajet?
+    /** Où est la voiture, d'après son propre GPS : il comble les silences de l'adaptateur. */
+    fun position(p: work.igor.voiture.PositionVoiture) {}
     val enCours: Trajet?
     val dernier: Trajet?
     /** « Oublier cet appareil » : le trajet en cours, sa copie gardée et le dernier trajet s'en vont, sans être rendus. */

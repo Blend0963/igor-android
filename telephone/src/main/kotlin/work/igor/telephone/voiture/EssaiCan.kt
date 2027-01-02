@@ -1,6 +1,7 @@
 package work.igor.telephone.voiture
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -23,8 +24,8 @@ import work.igor.voiture.ecrans.parler.EssaiMicro
 
 /**
  * « Tester le boîtier CAN ». Le service d'accessibilité est déclaré en permanence : Android 10 ne relit sa liste que
- * lorsqu'une application est installée, mise à jour ou supprimée, jamais quand un service s'allume. Son autorisation ne
- * vaut que le temps d'un test : le service se retire lui-même à la fin, ou aussitôt si aucun test ne l'attend.
+ * lorsqu'une application est installée, mise à jour ou supprimée, jamais quand un service s'allume. Le service se retire
+ * lui-même à la fin d'un test, sauf si « Boutons du volant » est allumé ([BoutonsVolant]) ; sans l'un ni l'autre, aussitôt.
  * Tout se passe sur le fil principal.
  */
 internal object EssaiCan {
@@ -46,6 +47,11 @@ internal object EssaiCan {
     }
 
     fun arrete() { service?.finit() ?: run { vu.value = null } }
+
+    /** La page d'Android où l'accès se donne. */
+    fun accessibilite(ctx: Context, signale: (String) -> Unit) {
+        runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { signale("Page Accessibilité absente de cet autoradio.") }
+    }
 }
 
 class LectureCanService : AccessibilityService() {
@@ -64,11 +70,48 @@ class LectureCanService : AccessibilityService() {
 
     override fun onServiceConnected() {
         // Relié sans qu'un test l'ait demandé (autoradio redémarré pendant un test) : il se retire sans rien lire.
-        if (EssaiCan.vu.value?.etape != EtapeCan.Autorisation) { runCatching { disableSelf() }; return }
+        val essai = EssaiCan.vu.value?.etape == EtapeCan.Autorisation
+        val volant = BoutonsVolant.allume()
+        if (!essai && !volant && !SondeBoitier.enCours) { runCatching { disableSelf() }; return }
         EssaiCan.service = this
-        commence()
+        val demande = BoutonsVolant.gestes == null && (essai || SondeBoitier.enCours || Autoradio.attendVolant())
+        suis()
+        if (essai) commence()
+        Autoradio.volantChange()
+        if (!demande) return
         // Igor revient devant, s'il le peut : la suite s'y lit.
         runCatching { packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    }
+
+    /**
+     * Ce que le service suit, selon ce qui est en cours : hors d'un test, seulement les fenêtres qui s'ouvrent (aucun texte
+     * lu, sauf celui du boîtier quand l'ordinateur de bord est ouvert) et aucune touche.
+     */
+    fun suis() {
+        val test = releve != null || EssaiCan.vu.value?.etape == EtapeCan.Autorisation || SondeBoitier.enCours
+        runCatching {
+            serviceInfo = serviceInfo.apply {
+                eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED or if (test) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0
+                flags = if (test) flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS else flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
+            }
+        }
+        if (BoutonsVolant.gestes == null) BoutonsVolant.gestes = GestesVolant(this, ::textesDe)
+        if (!test && !BoutonsVolant.allume()) retire()
+    }
+
+    /** Les textes de cette seule application, lus à part ; null : pas à l'écran. */
+    private fun textesDe(paquet: String, suite: (List<String>?) -> Unit) {
+        filLecteur.post {
+            val l = runCatching { windows.mapNotNull { it.root }.filter { it.packageName?.toString() == paquet }.asReversed().takeIf { it.isNotEmpty() }?.let { textes(it, frais = true) } }.getOrNull()
+            fil.post { suite(l) }
+        }
+    }
+
+    private fun retire() {
+        EssaiCan.service = null
+        BoutonsVolant.gestes?.finit(); BoutonsVolant.gestes = null
+        runCatching { disableSelf() }
+        Autoradio.volantChange()
     }
 
     fun commence() {
@@ -76,6 +119,7 @@ class LectureCanService : AccessibilityService() {
         releve = ReleveCan(EssaiCan.appareil(), setOf(packageName, "com.android.settings") + claviers, accueils())
         classes.clear(); acces = null; retourA = 0
         EssaiCan.vu.value = releve?.vu(EtapeCan.Ecoute)
+        suis()
         fil.removeCallbacks(fin); fil.postDelayed(fin, DUREE_MS)
     }
 
@@ -84,8 +128,10 @@ class LectureCanService : AccessibilityService() {
     }.getOrDefault(emptySet())
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
-        if (releve == null) return
         val p = e.packageName?.toString()
+        // Le test d'avant montre les pages du fabricant telles quelles : les boutons attendent sa fin.
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != null && releve == null && BoutonsVolant.allume()) BoutonsVolant.gestes?.fenetre(p, e.className?.toString().orEmpty())
+        if (releve == null) return
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != null && classes.size < 20) classes[p] = e.className?.toString().orEmpty()
         if (fil.hasCallbacks(lecture)) return
         fil.postDelayed(lecture, (luA + PAS_MS - SystemClock.uptimeMillis()).coerceIn(0, PAS_MS))
@@ -124,10 +170,12 @@ class LectureCanService : AccessibilityService() {
     }
 
     /** Les textes affichés, dans l'ordre de l'écran ; jamais un champ de saisie ni un mot de passe. */
-    private fun textes(racines: List<AccessibilityNodeInfo>): List<String> {
+    private fun textes(racines: List<AccessibilityNodeInfo>, frais: Boolean = false): List<String> {
         val sortie = ArrayList<String>(); val file = ArrayDeque(racines); var n = 0
         while (file.isNotEmpty() && n++ < NOEUDS && sortie.size < ReleveCan.TEXTES) runCatching {
             val x = file.removeFirst()
+            // Hors d'un test, Android ne dit pas que le texte a changé : chaque valeur est redemandée, sinon l'ancienne revient.
+            if (frais) x.refresh()
             if (!x.isPassword && !x.isEditable) (x.text ?: x.contentDescription)?.toString()?.let { if (it.isNotBlank()) sortie += it }
             for (i in x.childCount - 1 downTo 0) x.getChild(i)?.let(file::addFirst)
         }
@@ -144,7 +192,8 @@ class LectureCanService : AccessibilityService() {
 
     /** Les touches du volant : notées, jamais retenues. Une lettre ou un chiffre tapé n'est pas noté. */
     override fun onKeyEvent(e: KeyEvent): Boolean {
-        if (e.action == KeyEvent.ACTION_DOWN && e.unicodeChar == 0) { releve?.touche(KeyEvent.keyCodeToString(e.keyCode).removePrefix("KEYCODE_")); montre(EtapeCan.Ecoute) }
+        if (e.action == KeyEvent.ACTION_DOWN && e.unicodeChar == 0) SondeBoitier.touche(KeyEvent.keyCodeToString(e.keyCode).removePrefix("KEYCODE_"))
+        if (releve != null && e.action == KeyEvent.ACTION_DOWN && e.unicodeChar == 0) { releve?.touche(KeyEvent.keyCodeToString(e.keyCode).removePrefix("KEYCODE_")); montre(EtapeCan.Ecoute) }
         return false
     }
 
@@ -153,13 +202,14 @@ class LectureCanService : AccessibilityService() {
     fun finit() {
         fil.removeCallbacksAndMessages(null)
         montre(EtapeCan.Fini)
-        releve = null; enLecture = false; EssaiCan.service = null
-        runCatching { disableSelf() }
+        releve = null; enLecture = false
+        suis()
     }
 
     override fun onDestroy() {
         // L'autorisation retirée à la main pendant le test : ce qui a été lu reste montré.
-        if (releve != null) finit()
+        if (releve != null) { montre(EtapeCan.Fini); releve = null }
+        if (EssaiCan.service === this) { EssaiCan.service = null; BoutonsVolant.gestes?.finit(); BoutonsVolant.gestes = null; Autoradio.volantChange() }
         runCatching { lecteur.quitSafely() }
         super.onDestroy()
     }

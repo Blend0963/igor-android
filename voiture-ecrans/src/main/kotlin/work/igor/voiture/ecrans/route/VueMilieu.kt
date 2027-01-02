@@ -37,6 +37,8 @@ data class CroisiereVue(
     val dureeMin: Int = 0,
     /** Le départ du trajet affiché. */
     val debut: Long = 0,
+    /** Les litres ont été lus sur la voiture ; sinon leurs chiffres portent « ≈ ». */
+    val reelle: Boolean = true,
 ) {
     /** Carburant et péages ; null : aucun prix connu. */
     val total: Double? get() = if (eur == null && peagesEur <= 0) null else (eur ?: 0.0) + peagesEur
@@ -50,15 +52,15 @@ object VueMilieuRegles {
      * La vue en croisière du trajet [t], ses litres déjà corrigés ([Consommation.corrige]). [milieu] donne la courbe ; [prixLitre] (le carnet, s'il le sait) le coût ;
      * [conso] et [moyenne] viennent de [Consommation].
      */
-    fun croisiere(t: Trajet, milieu: VueMilieu, conso: ConsoInstant?, moyenne: Double?, prixLitre: Double?, maintenant: Long, zone: TimeZone): CroisiereVue {
+    fun croisiere(t: Trajet, milieu: VueMilieu, conso: ConsoInstant?, moyenne: Double?, prixLitre: Double?, maintenant: Long, zone: TimeZone, pausesMs: Long = 0, reelle: Boolean = true): CroisiereVue {
         val style = VueMilieu.styleDeConduite(t.ecoScore.toDouble())
-        val minutes = ((maintenant - t.startMs) / 60_000.0).roundToInt().coerceAtLeast(0)
+        val minutes = ((maintenant - t.startMs - pausesMs) / 60_000.0).roundToInt().coerceAtLeast(0)
         return CroisiereVue(
             titre = "trajet en cours" + if (style.isNotEmpty()) " · $style" else "",
             droite = if (t.paused) "en pause" else "parti à ${Textes.heure(t.startMs, zone)} · ${Textes.entier(minutes)} min",
             distanceKm = t.distanceKm, eur = prixLitre?.takeIf { it > 0 }?.let { it * t.fuelLitres }, eco = t.ecoScore,
             titreConso = milieu.titreConso(), courbe = milieu.courbeConso, maintenant = conso, moyenne = moyenne,
-            litres = t.fuelLitres, accelerations = t.harshAccelerations, dureeMin = minutes, debut = t.startMs,
+            litres = t.fuelLitres, accelerations = t.harshAccelerations, dureeMin = minutes, debut = t.startMs, reelle = reelle,
         )
     }
 

@@ -20,7 +20,9 @@ class ClavierDIgorAutoradioSeulementTest {
     @Test fun `chaque fenetre Compose passe par le socle d'Igor`() {
         assertTrue(sources.size > 100)
         assertEquals(emptyList<String>(), lignes(Regex("""\bsetContent ?[{(]""")) { "SocleIgor" in it })
-        assertEquals("un champ d'Android ouvrirait son clavier", emptyList<String>(), lignes(Regex("""\bEditText\(|\bWebView\(|\bComposeView\(""")) { false })
+        assertEquals("un champ d'Android ouvrirait son clavier", emptyList<String>(), lignes(Regex("""\bEditText\(|\bWebView\(""")) { false })
+        // Une vue Compose posée hors d'une activité (la fenêtre des boutons du volant) : par le même socle, sur la même ligne.
+        assertEquals(emptyList<String>(), lignes(Regex("""\bComposeView\(""")) { Regex("""ComposeView\(.*setContent \{ SocleIgor\(""").containsMatchIn(it) })
     }
 
     @Test fun `au depart, le clavier est celui d'Android`() = org.junit.Assert.assertFalse(Saisie.clavierIgor)

@@ -20,7 +20,7 @@ enum class PageReglages(val nom: String, val parent: PageReglages?) {
     Obd("Voiture · OBD", Accueil),
     Adaptateur("Adaptateur", Obd), Protocole("Protocole", Obd), Mesures("Mesures", Obd), Defauts("Défauts", Obd), Moteur("Chiffres du moteur", Obd),
     Envoi("Envoi à Igor", Obd), Quand("Quand lire", Obd), Journal("Journal", Obd),
-    Boite("Rapports de boîte", Obd), EssaiCan("Tester le boîtier CAN", Obd),
+    Boite("Rapports de boîte", Obd), Volant("Boutons du volant", Obd), EssaiCan("Tester le boîtier CAN", Obd), SondeCan("Test complet du boîtier CAN", Obd),
     Gps("GPS", Accueil), Igor("Igor", Accueil), Voix("Voix d'Igor", Igor), IgorRoute("Igor sur la route", Igor),
     EssaiMicro("Tester le micro", Igor), Micro("Micro de Parler à Igor", Igor),
     Tunnel("Tunnel", Accueil), Demarrage("Démarrage", Accueil), CetEcran("Cet écran", Accueil), Lanceurs("Lanceurs du bas", CetEcran), Portails("Portails", CetEcran), APropos("À propos", Accueil);
@@ -64,12 +64,12 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         private set
 
     fun ouvreSurLeTrajet(carburant: String) {
-        chercher = null; stations = null; etapes = false; musique = null; appels = null; portails = null
+        fermeFenetres()
         surLeTrajet = EtatSurLeTrajetAutoradio(carburant)
     }
 
     fun ouvreEtapes() {
-        chercher = null; stations = null; surLeTrajet = null; musique = null; appels = null; portails = null
+        fermeFenetres()
         etapes = true
         fenetreEtapes = Any()
     }
@@ -79,7 +79,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         private set
 
     /** Les fenêtres ouvertes en ce moment, chacune désignée par l'objet de CETTE ouverture : rouverte, c'en est une autre. */
-    fun fenetresOuvertes(): List<Any> = listOfNotNull(chercher, stations, surLeTrajet, musique, appels, portails, fenetreEtapes.takeIf { etapes })
+    fun fenetresOuvertes(): List<Any> = listOfNotNull(chercher, stations, surLeTrajet, musique, appels, portails, bord, carburant, fenetreEtapes.takeIf { etapes })
 
     fun ouvreChercher(sorte: SorteRecherche) {
         fermeFenetres()
@@ -87,11 +87,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     }
 
     fun ouvreStations(guide: Boolean, carburant: Carburant) {
-        chercher = null
-        surLeTrajet = null
-        musique = null
-        appels = null
-        portails = null
+        fermeFenetres()
         stations = EtatStations(guide, carburant)
     }
 
@@ -123,7 +119,29 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
         if (!ouverte) portails = Any()
     }
 
+    /** L'ordinateur de bord (croquis 250), en plein écran ; null : fermé. Neuf à chaque ouverture. */
+    var bord by mutableStateOf<Any?>(null)
+        private set
+
+    fun ouvreBord() {
+        fermeFenetres()
+        plus = false
+        bord = Any()
+    }
+
+    /** La page Carburant (croquis 251), en plein écran ; null : fermée. Neuve à chaque ouverture. */
+    var carburant by mutableStateOf<Any?>(null)
+        private set
+
+    fun ouvreCarburant() {
+        fermeFenetres()
+        plus = false
+        carburant = Any()
+    }
+
     fun fermeFenetres() {
+        bord = null
+        carburant = null
         portails = null
         musique = null
         appels = null
@@ -224,7 +242,7 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
     }
 
     /** Le bouton Retour d'Android a quelque chose à refermer ici ; sinon il quitte Igor. */
-    val aRefermer: Boolean get() = parler || chercher != null || stations != null || surLeTrajet != null || musique != null || appels != null || portails != null || etapes || confirmation != null || plus || onglet != Onglet.Route
+    val aRefermer: Boolean get() = parler || bord != null || carburant != null || chercher != null || stations != null || surLeTrajet != null || musique != null || appels != null || portails != null || etapes || confirmation != null || plus || onglet != Onglet.Route
 
     /** Le retour d'Android : ferme ce qui est ouvert, remonte d'un cran ; false : plus rien à fermer (on est sur Route). */
     fun retour(): Boolean {
@@ -232,6 +250,8 @@ class EtatEcrans(onglet: Onglet = Onglet.Route, page: PageReglages = PageReglage
             parler -> parler = false
             // Toujours posée par-dessus le reste.
             confirmation != null -> confirmation = null
+            bord != null -> bord = null
+            carburant != null -> carburant = null
             chercher != null -> chercher = null
             musique != null -> if (musique?.retour() != true) musique = null
             appels != null -> if (appels?.retour() != true) appels = null
