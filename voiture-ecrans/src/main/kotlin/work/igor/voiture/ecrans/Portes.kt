@@ -44,6 +44,8 @@ data class CarnetVu(
     val recalageEnAttente: Int? = null,
     /** Le site sait noter un plein saisi (litres, prix, compteur) : « Plein fait » ouvre le pavé (croquis 147). */
     val plein: Boolean = false,
+    /** Le kilométrage est lu, ou rattrapé, sur la voiture (croquis 250). */
+    val kmVoiture: Boolean = false,
 )
 data class EcheanceVue(val nom: String, val resteKm: Int?, val resteJours: Int?, val etat: EtatEcheance)
 enum class EtatEcheance { Ok, Bientot, Depasse }
@@ -92,6 +94,10 @@ data class ReglagesAutoradio(
     val essaiMicro: work.igor.voiture.ecrans.parler.EssaiMicroVu? = null,
     /** Le dernier « Tester le boîtier CAN » (Réglages → Voiture · OBD) ; null : pas de test depuis le démarrage. */
     val essaiCan: work.igor.voiture.can.EssaiCanVu? = null,
+    /** Le dernier « Test complet du boîtier CAN » ; null : pas de test depuis le démarrage. */
+    val sondeCan: work.igor.voiture.can.SondeCanVue? = null,
+    /** Android laisse Igor suivre les boutons du volant (page Accessibilité). */
+    val volantAutorise: Boolean = false,
     /** Le numéro ELM327 du protocole forcé ; null : automatique. */
     val protocole: Int? = null,
     /** Les mesures trouvées par le scan, et leur cadence. */
@@ -179,6 +185,8 @@ enum class Interrupteur {
      * Cet écran. [SansCroquisCarrefours] : pas de croquis des carrefours au milieu de Route ; éteint au départ.
      */
     EcranAllume, SansCroquisCarrefours,
+    /** Les boutons du volant ouvrent les pages d'Igor (croquis 250) ; éteint au départ. */
+    BoutonsVolant,
     /** L'essai de pilotage de Deezer par les commandes média d'Android (ordre `deezer` du cœur) ; éteint au départ. */
     PiloterDeezer,
 }
@@ -206,6 +214,10 @@ sealed interface GesteAutoradio {
     data object EssayerMicro : GesteAutoradio
     /** « Tester le boîtier CAN », et l'arrêter : le résultat revient dans [ReglagesAutoradio.essaiCan]. */
     data class EssayerCan(val marche: Boolean) : GesteAutoradio
+    /** « Test complet du boîtier CAN », et l'arrêter : le résultat revient dans [ReglagesAutoradio.sondeCan]. */
+    data class EssayerSonde(val marche: Boolean) : GesteAutoradio
+    /** L'ordinateur de bord, ouvert du doigt ; l'hôte choisit entre la page d'Igor et celle posée sur la fenêtre du fabricant. */
+    data object OuvrirBord : GesteAutoradio
     /** Vider la file vers Igor sans attendre. */
     data object EnvoyerMaintenant : GesteAutoradio
     data class ChoisirAdaptateur(val id: String) : GesteAutoradio
@@ -289,6 +301,9 @@ sealed interface GesteAutoradio {
     data object ArreterMessage : GesteAutoradio
 }
 
+/** Ce que l'autoradio demande aux écrans (un bouton du volant). */
+enum class DemandeAutoradio { Parler, Bord }
+
 /** Tout ce que les écrans demandent au reste : ils ne voient ni Bluetooth ni réseau. */
 interface PortesAutoradio {
     val voiture: StateFlow<EtatVoiture>
@@ -324,6 +339,8 @@ interface PortesAutoradio {
     fun reponseArrivee(ici: Boolean) {}
     /** Le plein proposé après un arrêt dans une station (croquis 242) ; null : aucune carte. */
     val pleinPropose: StateFlow<PleinVoiture?> get() = AUCUN_PLEIN
+    /** Le plein noté seul, pas encore parti : il se modifie encore (croquis 251) ; null : aucun. */
+    val pleinSeul: StateFlow<PleinVoiture?> get() = AUCUN_PLEIN
     fun reponsePlein(r: ReponsePlein) {}
     /** Le prix du péage, à l'approche puis au passage (croquis 244) ; null : aucune carte. */
     val peage: StateFlow<work.igor.commun.voiture.CartePeage?> get() = AUCUN_PEAGE
@@ -333,10 +350,14 @@ interface PortesAutoradio {
     fun noteeMontree(cle: String) = Unit
     /** Le téléphone du propriétaire, commandé par le site (page Téléphone) ; null : captures, non appairé. */
     val appels: work.igor.voiture.ecrans.telephone.LigneTelephone? get() = null
+    /** Une page à ouvrir, ou la barre de la voix ; null : rien. */
+    val demande: StateFlow<DemandeAutoradio?> get() = AUCUNE_DEMANDE
+    fun demandeFaite() = Unit
 }
 
 /** La route d'un hôte qui ne la calcule pas : rien de guidé. */
 private val ROUTE_IMMOBILE: StateFlow<RouteVue> = MutableStateFlow(RouteVue())
+private val AUCUNE_DEMANDE: StateFlow<DemandeAutoradio?> = MutableStateFlow(null)
 private val AUCUNS_TRAJETS: StateFlow<TrajetsCarnet?> = MutableStateFlow(null)
 private val AUCUN_PEAGE: StateFlow<work.igor.commun.voiture.CartePeage?> = MutableStateFlow(null)
 private val AUCUNE_NOTEE: StateFlow<CarteNotee?> = MutableStateFlow(null)

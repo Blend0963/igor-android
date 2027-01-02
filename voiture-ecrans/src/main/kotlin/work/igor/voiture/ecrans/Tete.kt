@@ -60,7 +60,7 @@ internal fun meteoTete(t: String): String = t.replace(Regex("""^(-?\d+)\s?°C"""
  * (« 7° · couvert ») prend la place libre à droite des onglets : la plus longue coupe qui tient.
  */
 @Composable
-internal fun Tete(v: Vue, meteo: String?, igor: SortieIgor) {
+internal fun Tete(v: Vue, meteo: String?, igor: SortieIgor, carburant: work.igor.voiture.ecrans.bord.CarburantVu? = null) {
     val mesureur = rememberTextMeasurer(); val d = LocalDensity.current
     val style = lettres(17f, Tons.gris)
     val (coupes, largeurs) = remember(meteo, d) {
@@ -85,6 +85,7 @@ internal fun Tete(v: Vue, meteo: String?, igor: SortieIgor) {
             if (occupe) Box { CotesAnciennes { BandeauIgor(igor) { v.geste(GesteAutoradio.BulleIgor) } } } else BarreOnglets(v)
             // Hors ligne : dit, jamais bloquant. Ce qui attend part quand Igor répond.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!occupe && carburant != null) PastilleCarburant(carburant) { v.etat.ouvreCarburant() }
                 if (v.reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct) BoutonTunnel(v)
                 else if (v.lien != EtatLien.EnDirect || v.voiture.file.horsLigne) { AuTrait(Trait.Coupe, Tons.or, 22.dp); Mot("hors ligne", 15f, Tons.or, modifier = Modifier.padding(end = 8.dp)) }
                 else if (v.voiture.file.enAttente > 0) { AuTrait(Trait.Envoi, Tons.gris, 20.dp); Mot("${v.voiture.file.enAttente}", 15f, Tons.gris, modifier = Modifier.padding(end = 8.dp)) }
@@ -128,6 +129,16 @@ internal fun Tete(v: Vue, meteo: String?, igor: SortieIgor) {
             pose(pAttente, xMeteo - pAttente.width)
         }
     }
+}
+
+/** L'autonomie d'un coup d'œil ; sur la réserve, en ambre. Touchée, la page Carburant. */
+@Composable
+private fun PastilleCarburant(c: work.igor.voiture.ecrans.bord.CarburantVu, onClick: () -> Unit) {
+    val k = if (c.reserve) Tons.or else Tons.gris
+    Row(
+        Modifier.padding(end = 10.dp).then(if (c.reserve) Modifier.teinte(Tons.or, 20.dp) else Modifier).touche("Carburant", onClick = onClick).height(40.dp).padding(horizontal = if (c.reserve) 12.dp else 4.dp),
+        Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+    ) { AuTrait(Trait.Pompe, k, 20.dp); Mot(c.texte, 16f, k) }
 }
 
 /** Le tunnel quitté pour une application : dit, et le chemin du retour d'un toucher. */

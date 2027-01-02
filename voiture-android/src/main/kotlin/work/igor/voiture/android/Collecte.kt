@@ -7,6 +7,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -118,6 +120,9 @@ class Collecte(
         publieTrajets()
         envoyeur?.let { e -> essaie { e.file() }?.let { f -> etat.update { it.copy(file = f) } } }
         launch { boucleTrajets() }
+        trajets?.let { t ->
+            launch { etat.map { it.position }.distinctUntilChanged().collect { p -> if (p != null) { essaie { synchronized(verrouTrajets) { t.position(p) } }; publieTrajets() } } }
+        }
         launch { guetteSommeil() }
         if (envoyeur != null) {
             launch { boucleDirect(envoyeur) }

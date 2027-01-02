@@ -9,7 +9,7 @@ import work.igor.voiture.Trajet
  */
 object GardeTrajet {
     fun encode(t: Trajet): String = listOf(
-        "start" to t.startMs, "end" to t.endMs, "km" to t.distanceKm,
+        "id" to t.id, "start" to t.startMs, "end" to t.endMs, "km" to t.distanceKm,
         "driving" to t.drivingSeconds, "idle" to t.idleSeconds,
         "maxKmh" to t.maxSpeedKmh, "maxRpm" to t.maxRpm, "maxCoolant" to t.maxCoolantC,
         "fuel" to t.fuelLitres, "accel" to t.harshAccelerations, "brake" to t.harshBrakings,
@@ -26,7 +26,7 @@ object GardeTrajet {
         fun i(k: String) = m.getValue(k).toInt()
         val depart = m.getValue("start").toLong()
         Trajet(
-            id = depart, active = true, startMs = depart, endMs = m.getValue("end").toLong(),
+            id = m["id"]?.toLongOrNull() ?: depart, active = true, startMs = depart, endMs = m.getValue("end").toLong(),
             distanceKm = d("km"), drivingSeconds = d("driving"), idleSeconds = d("idle"),
             maxSpeedKmh = d("maxKmh"), maxRpm = d("maxRpm"), maxCoolantC = dn("maxCoolant"),
             fuelLitres = d("fuel"), harshAccelerations = i("accel"), harshBrakings = i("brake"),

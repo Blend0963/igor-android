@@ -103,6 +103,7 @@ fun HoteAutoradio(
     val trajets by portes.trajets.collectAsState()
     val arrivee by portes.arrivee.collectAsState()
     val pleinPropose by portes.pleinPropose.collectAsState()
+    val pleinSeul by portes.pleinSeul.collectAsState()
     val peage by portes.peage.collectAsState()
     val notee by portes.carteNotee.collectAsState()
 
@@ -132,6 +133,7 @@ fun HoteAutoradio(
     LaunchedEffect(recouvert, etat.portails, reglages.portails.isEmpty()) { if (etat.portails != null && (recouvert || reglages.portails.isEmpty())) etat.fermeFenetres() }
     if (LocalOnBackPressedDispatcherOwner.current != null) {
         BackHandler(enabled = arrivee?.pas == work.igor.voiture.ecrans.musique.PasArrivee.Propose && !recouvert && !repriseLa) { portes.reponseArrivee(false) }
+        BackHandler(enabled = pleinPropose?.let { it.gainKm != null && !it.note } == true && !recouvert && !etat.aRefermer) { portes.reponsePlein(ReponsePlein.Fermer) }
         BackHandler(enabled = message != null) { portes.geste(GesteAutoradio.ArreterMessage) }
         BackHandler(enabled = message == null && etat.aRefermer) { etat.retour() }
     }
@@ -166,6 +168,16 @@ fun HoteAutoradio(
     val noteeAuDepart = remember { notee?.cle }
     val leve: @Composable (Any) -> Modifier = { f -> fenetreQuiSeLeve(posee = reduits || auDepart.any { it === f }) }
     val horsLigne = route.horsLigne != null || lien != EtatLien.EnDirect
+    // Un bouton du volant : la barre de la voix sur la page où l'on est, ou l'ordinateur de bord.
+    val demande by portes.demande.collectAsState()
+    LaunchedEffect(demande) {
+        val d = demande ?: return@LaunchedEffect
+        portes.demandeFaite()
+        if (message == null) when (d) {
+            DemandeAutoradio.Parler -> if (horsLigne) etat.refus = TUNNEL_NON_CONNECTE else etat.parler = true
+            DemandeAutoradio.Bord -> etat.ouvreBord()
+        }
+    }
     val lanceurs = remember(reglages.lanceurs) { (reglages.lanceurs ?: BarreLanceurs.DEPART).visibles() }
     // La barre du bas est là sur les cinq onglets ; « Plus » et les pages des Réglages prennent toute la hauteur, comme avant.
     val barre = !etat.plus && !(etat.onglet == Onglet.Reglages && etat.page != PageReglages.Accueil)
@@ -179,7 +191,7 @@ fun HoteAutoradio(
             if (etat.plus) CotesAnciennes { EcranPlus(vue) }
             else PagesOnglets(vue, route, chercheur = portes.geo, trajets = trajets, lisTrajets = portes::lisTrajets)
         }
-        Tete(vue, meteo, route.igor)
+        Tete(vue, meteo, route.igor, route.carburant)
         // Rien ne doit pouvoir commander un portail à travers une question ou un message posé par-dessus.
         val portailsActif = !recouvert && etat.confirmation == null && etat.refus == null
         if (barre) etat.portails?.takeIf { reglages.portails.isNotEmpty() && etat.confirmation?.geste !is GesteAutoradio.OuvrirPortail }?.let { p ->
@@ -203,6 +215,21 @@ fun HoteAutoradio(
         etat.musique?.let { m ->
             Box(Modifier.fillMaxSize().then(leve(m)).arreteToucher().fondIgor(autoradio = true)) {
                 work.igor.voiture.ecrans.musique.PageMusique(m, portes.musique, horsLigne = reglages.tunnel.etat == work.igor.voiture.tunnel.EtatTunnel.Direct || lien != EtatLien.EnDirect, onFerme = { etat.fermeFenetres() }, horloge = horloge, partout = portes.partout)
+            }
+        }
+        etat.bord?.let { b ->
+            Box(Modifier.fillMaxSize().then(leve(b)).arreteToucher().fondIgor(autoradio = true)) {
+                work.igor.voiture.ecrans.bord.PageBord(route.bord, maintenant, zone) { etat.fermeFenetres() }
+            }
+        }
+        etat.carburant?.let { c ->
+            Box(Modifier.fillMaxSize().then(leve(c)).arreteToucher().fondIgor(autoradio = true)) {
+                val vu = work.igor.voiture.ecrans.bord.CarburantRegles.vue(route.bord, route.reservoir, route.consoApprise, carnet, pleinSeul, maintenant, zone)
+                work.igor.voiture.ecrans.bord.PageCarburant(
+                    vu, maintenant, zone, onRetour = { etat.fermeFenetres() }, onStations = { etat.ouvreStations(enGuidage, reglages.carburant) },
+                    onPlein = { ReglesPlein.blocage(voiture)?.let { etat.refus = it } ?: run { etat.va(Onglet.Carnet); if (carnet?.plein == true) etat.ouvrePlein(voiture, carnet?.km, reglages.dernierPrixLitre) else etat.refus = PLEIN_A_REGLER } },
+                    onModifier = { ReglesPlein.blocage(voiture)?.let { etat.refus = it } ?: run { etat.fermeFenetres(); portes.reponsePlein(ReponsePlein.Modifier) } },
+                )
             }
         }
         CotesAnciennes {
@@ -258,7 +285,11 @@ fun HoteAutoradio(
         val plein = pleinPropose?.takeIf { barre && arrivante == null && !recouvert && !repriseLa && etat.confirmation == null && etat.refus == null && etat.portails == null && etat.fenetresOuvertes().isEmpty() }
         if (plein != null) {
             Box(Modifier.fillMaxSize()) {
-                CartePlein(plein, fenetreQuiSeLeve(posee = reduits || pleinAuDepart)) { r ->
+                // L'autonomie a remonté : la page du réservoir (croquis 251). Sinon, la carte du croquis 242.
+                if (plein.gainKm != null && !plein.note) Box(Modifier.fillMaxSize().then(fenetreQuiSeLeve(posee = reduits || pleinAuDepart)).arreteToucher().fondIgor(autoradio = true)) {
+                    work.igor.voiture.ecrans.bord.PagePlein(plein, route.reservoir, route.bord.autonomieKm, maintenant, zone, pose = reduits || pleinAuDepart, portes::reponsePlein)
+                }
+                else CartePlein(plein, fenetreQuiSeLeve(posee = reduits || pleinAuDepart)) { r ->
                     // « Montant exact » : le pavé du carnet, déjà rempli.
                     if (r != ReponsePlein.Exact || etat.ouvrePlein(voiture, plein)) portes.reponsePlein(r)
                 }
@@ -301,6 +332,8 @@ fun HoteAutoradio(
         }
     }
 }
+
+const val TUNNEL_NON_CONNECTE = "Tunnel non connecté"
 
 /** L'en-tête de la frise : tous ses nombres (« 27 », « 17:33 », « 9 °C ») en Rubik clair. */
 internal fun habilleMesuresFrise(t: String): AnnotatedString = buildAnnotatedString {

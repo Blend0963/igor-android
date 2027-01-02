@@ -20,9 +20,11 @@ import java.util.Locale
 enum class UniteConso(val mot: String) { L100("L/100"), Lh("L/h") }
 
 /** La consommation de l'instant : en L/100 en roulant, en L/h sous [Consommation.VITESSE_MIN] km/h. */
-data class ConsoInstant(val valeur: Double, val unite: UniteConso) {
+data class ConsoInstant(val valeur: Double, val unite: UniteConso, /** Lue sur la voiture, pas calculée. */ val reelle: Boolean = false) {
     /** « 5,4 ». */
     val texte: String get() = Consommation.texte(valeur)
+    /** « 5,4 » lue sur la voiture, « ≈ 5,4 » calculée. */
+    val mot: String get() = Consommation.mot(valeur, reelle)
 }
 
 /** Un plein fait à l'heure [a], au compteur [compteurKm] s'il est connu. */
@@ -37,23 +39,39 @@ class Consommation(private val memoire: Memoire? = null, var correction: Double 
     var dernierPlein: PleinFait? = null
         private set
 
+    /** Le calcul étalonné sur la consommation lue dans l'ordinateur de bord de la voiture. */
+    val etalon = work.igor.voiture.can.EtalonBord(memoire)
+    /** La consommation de l'instant lue sur la voiture ; null : elle ne se lit pas maintenant. */
+    private var bordL100: Double? = null
+
     init { memoire?.lit(CLE)?.let(::relit) }
 
-    private val k: Double get() = correction.takeIf { it.isFinite() && it in CORRECTION } ?: 1.0
+    /** La voiture passe avant les pleins : c'est elle que l'on compare. */
+    private val k: Double get() = etalon.facteur ?: correction.takeIf { it.isFinite() && it in CORRECTION } ?: 1.0
+
+    /** Ce que la voiture dit maintenant ([l100], null : rien), pour l'affichage et l'étalonnage. */
+    fun bord(a: Long, l100: Double?, enCours: Trajet?, vitesseKmh: Double?) {
+        bordL100 = l100
+        if (enCours != null) etalon.suit(a, enCours.id, vitesseKmh, l100, enCours.fuelRateLh)
+    }
 
     /** L/100 en roulant (5 km/h et plus), L/h à l'arrêt ; null sans débit connu. */
     fun instant(enCours: Trajet?, vitesseKmh: Double?): ConsoInstant? {
-        val debit = enCours?.fuelRateLh?.takeIf { it.isFinite() && it >= 0 } ?: return null
         val v = vitesseKmh?.takeIf { it.isFinite() } ?: 0.0
+        bordL100?.takeIf { v >= VITESSE_MIN }?.let { return ConsoInstant(it, UniteConso.L100, reelle = true) }
+        val debit = enCours?.fuelRateLh?.takeIf { it.isFinite() && it >= 0 } ?: return null
         return if (v >= VITESSE_MIN) ConsoInstant((debit * k / v * 100).coerceAtMost(L100_MAX), UniteConso.L100)
         else ConsoInstant(debit * k, UniteConso.Lh)
     }
 
     /** La moyenne du trajet, en L/100, après un kilomètre ; null avant. */
-    fun moyenneTrajet(t: Trajet?): Double? = t?.litresPer100Km?.let { it * k }
+    fun moyenneTrajet(t: Trajet?): Double? = corrige(t)?.litresPer100Km
 
     /** Le trajet [t] tel qu'il se montre : ses litres corrigés. Le trajet envoyé à la maison reste brut, elle en apprend la correction. */
-    fun corrige(t: Trajet?): Trajet? = t?.copy(fuelLitres = t.fuelLitres * k, fuelRateLh = t.fuelRateLh?.times(k), fuelL100 = t.fuelL100?.times(k))
+    fun corrige(t: Trajet?): Trajet? = t?.copy(fuelLitres = etalon.litres(t.startMs, t.endMs, t.fuelLitres, k), fuelRateLh = t.fuelRateLh?.times(k), fuelL100 = t.fuelL100?.times(k))
+
+    /** Les litres de ce trajet ont été lus sur la voiture, presque tous. */
+    fun reelle(t: Trajet?): Boolean = t != null && etalon.part(t.startMs, t.endMs, t.fuelLitres) >= PART_REELLE
 
     /** Le facteur appliqué à cet instant. */
     val facteur: Double get() = k
@@ -143,10 +161,14 @@ class Consommation(private val memoire: Memoire? = null, var correction: Double 
         /** Les bornes du site ; au-delà, la correction ne vaut rien. */
         val CORRECTION = 0.3..3.0
         const val VITESSE_MIN = 5.0
+        private const val PART_REELLE = 0.95
         /** Au lever de pied à basse vitesse, les L/100 s'envolent : bornés pour l'affichage. */
         const val L100_MAX = 99.9
         const val DISTANCE_MIN_KM = 10.0
         const val TRAJETS_MAX = 500
+
+        /** « 5,9 » lu sur la voiture, « ≈ 5,9 » calculé, « — » sans valeur. */
+        fun mot(v: Double?, reelle: Boolean): String = texte(v).let { if (reelle || v == null || !v.isFinite()) it else "≈ $it" }
 
         /** « 5,9 » ; « — » sans valeur. */
         fun texte(v: Double?): String = if (v == null || !v.isFinite()) "—" else String.format(Locale.ROOT, "%.1f", v).replace('.', ',')

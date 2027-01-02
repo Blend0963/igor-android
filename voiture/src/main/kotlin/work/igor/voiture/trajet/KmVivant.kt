@@ -23,7 +23,7 @@ enum class SortRecalage { EnAttente, Fait, MisDeCote }
  * échéances, que la maison a calculés avec son kilométrage d'alors). [recalageEnAttente] : la valeur saisie sur
  * l'autoradio, tant que la maison ne l'a pas.
  */
-data class KmVu(val km: Double?, val depuisLecture: Double, val recalageEnAttente: Int?)
+data class KmVu(val km: Double?, val depuisLecture: Double, val recalageEnAttente: Int?, /** Lu ou rattrapé sur la voiture. */ val voiture: Boolean = false)
 
 /**
  * Le compteur de l'autoradio, recalé par le carnet d'Igor (fonctions pures autour d'une [Memoire], essayées par
@@ -59,6 +59,7 @@ class KmVivant(private val memoire: Memoire, private val sort: (String) -> SortR
     private var laisserUne = false
     private var forcer = false
     private var premier = true
+    private var voiture = false
     /** Les derniers trajets vus et leur plus grande distance comptée. */
     private val vus = LinkedHashMap<Long, Double>()
     private var dEcrit = 0.0
@@ -112,17 +113,41 @@ class KmVivant(private val memoire: Memoire, private val sort: (String) -> SortR
         ecrit()
     }
 
+    /** Les kilomètres comptés par l'autoradio, en tout : le repère de [work.igor.voiture.can.RattrapageKm]. */
+    @get:Synchronized val compte: Double get() = d
+
+    /** Des kilomètres que la voiture a faits sans Igor. Faux : aucun kilométrage de départ, ou un recalage est en route. */
+    @Synchronized fun rattrape(km: Double): Boolean {
+        resout()
+        val k = kRef ?: return false
+        if (enAttente != null || !km.isFinite() || km <= 0) return false
+        kRef = k + km; voiture = true
+        ecrit()
+        return true
+    }
+
+    /** Le compteur lu sur la voiture : il fait foi, sauf s'il est absurde ou si un recalage est en route. */
+    @Synchronized fun lu(km: Double): Boolean {
+        resout()
+        val v = vivant()
+        if (enAttente != null || !km.isFinite() || km !in 1.0..2_000_000.0 || v != null && kotlin.math.abs(km - v) > LU_ECART_KM) return false
+        if (voiture && v != null && kotlin.math.abs(km - v) < TOLERANCE_KM) return true
+        kRef = km; dRef = d; voiture = true
+        ecrit()
+        return true
+    }
+
     @Synchronized fun vu(): KmVu {
         resout()
         val vivant = vivant()
         val depuis = if (vivant != null && kLu != null) vivant - kLu!! else d - dLu
-        return KmVu(vivant, depuis, enAttente?.second)
+        return KmVu(vivant, depuis, enAttente?.second, voiture)
     }
 
     /** « Oublier cet appareil » : le kilométrage venait du carnet de la maison. */
     @Synchronized fun oublie() {
         d = 0.0; kRef = null; dRef = 0.0; kLu = null; dLu = 0.0; aLu = 0; kPrec = null
-        enAttente = null; laisserUne = false; forcer = false; premier = true; vus.clear(); dEcrit = 0.0
+        enAttente = null; laisserUne = false; forcer = false; premier = true; voiture = false; vus.clear(); dEcrit = 0.0
         memoire.ecrit(CLE, null)
     }
 
@@ -147,7 +172,7 @@ class KmVivant(private val memoire: Memoire, private val sort: (String) -> SortR
             put("kLu", kLu?.let(::JsonPrimitive) ?: JsonNull); put("dLu", JsonPrimitive(dLu)); put("aLu", JsonPrimitive(aLu))
             put("kPrec", kPrec?.let(::JsonPrimitive) ?: JsonNull)
             put("attente", enAttente?.let { (id, km) -> buildJsonObject { put("id", JsonPrimitive(id)); put("km", JsonPrimitive(km)) } } ?: JsonNull)
-            put("laisser", JsonPrimitive(laisserUne)); put("forcer", JsonPrimitive(forcer)); put("premier", JsonPrimitive(premier))
+            put("laisser", JsonPrimitive(laisserUne)); put("forcer", JsonPrimitive(forcer)); put("premier", JsonPrimitive(premier)); put("voiture", JsonPrimitive(voiture))
             put("vus", buildJsonArray { vus.forEach { (id, km) -> add(buildJsonArray { add(JsonPrimitive(id)); add(JsonPrimitive(km)) }) } })
         }.toString())
     }
@@ -164,7 +189,7 @@ class KmVivant(private val memoire: Memoire, private val sort: (String) -> SortR
             val km = (a["km"] as? JsonPrimitive)?.intOrNull
             if (id != null && km != null) id to km else null
         }
-        laisserUne = b("laisser"); forcer = b("forcer"); premier = b("premier")
+        laisserUne = b("laisser"); forcer = b("forcer"); premier = b("premier"); voiture = b("voiture")
         (o["vus"] as? JsonArray)?.forEach { e ->
             val p = e as? JsonArray ?: return@forEach
             val id = (p.getOrNull(0) as? JsonPrimitive)?.longOrNull
@@ -179,6 +204,8 @@ class KmVivant(private val memoire: Memoire, private val sort: (String) -> SortR
         const val TOLERANCE_KM = 1.0
         /** Le compteur est écrit tous les 100 m au plus (et à chaque changement de trajet, carnet, recalage). */
         const val ECRIT_KM = 0.1
+        /** Plus loin, ce n'est pas le compteur de cette voiture. */
+        const val LU_ECART_KM = 20_000.0
         private const val VUS_MAX = 8
         private const val CLE = "km.vivant"
     }

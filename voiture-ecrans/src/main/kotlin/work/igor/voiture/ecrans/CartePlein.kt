@@ -20,7 +20,13 @@ import work.igor.commun.voiture.PleinPropose
 import work.igor.theme.creux
 
 /** Ce que la personne répond à « Plein à… ? ». */
-enum class ReponsePlein { Moins, Plus, Ignorer, Exact, Noter, Annuler }
+enum class ReponsePlein {
+    Moins, Plus, PrixMoins, PrixPlus, Ignorer, Exact, Noter, Annuler,
+    /** La page quittée sans réponse : le plein vu par l'autonomie se note seul. */
+    Fermer,
+    /** Revenir sur un plein noté seul, pas encore parti. */
+    Modifier,
+}
 
 /**
  * Le plein proposé après un arrêt dans une station (croquis 242). [montant] : la somme lue par le téléphone, les litres en
@@ -28,9 +34,15 @@ enum class ReponsePlein { Moins, Plus, Ignorer, Exact, Noter, Annuler }
  */
 data class PleinVoiture(
     val station: String, val carburant: String, val prix: Double?, val km: Int?, val litres: Double, val montant: Double? = null, val note: Boolean = false,
+    /** L'autonomie gagnée à la pompe, d'où viennent les litres ; null : estimés d'après la consommation. */
+    val gainKm: Int? = null,
+    /** [prix] est celui de la station ; faux : le dernier noté. */
+    val prixStation: Boolean = true,
+    /** Noté sans réponse : ses litres sont approchés. */
+    val seul: Boolean = false,
 ) {
     val total: Double? get() = montant ?: prix?.let { ReglesPlein.total(litres, it) }
-    val litresTexte: String get() = if (montant != null) "${PleinPropose.nombre(litres, 2)} L" else "${ReglesPlein.litresTexte(litres)} L"
+    val litresTexte: String get() = if (montant != null) "${PleinPropose.nombre(litres, 2)} L" else (if (seul) "≈ " else "") + "${ReglesPlein.litresTexte(litres)} L"
 
     /** − et + : un litre entier de plus ou de moins ; la somme lue ne vaut alors plus. */
     fun change(pas: Int): PleinVoiture {
@@ -38,8 +50,14 @@ data class PleinVoiture(
         return copy(litres = rond.coerceIn(1.0, 100.0), montant = null)
     }
 
+    /** − et + : un centime de plus ou de moins au litre. */
+    fun changePrix(pas: Int): PleinVoiture = copy(prix = prix?.let { Math.round(it * 1000 + pas * 10) / 1000.0 }?.coerceIn(0.5, 3.5) ?: PRIX_DEPART, montant = null)
+
     val geste: GesteAutoradio.Plein? get() = km?.let { GesteAutoradio.Plein(litres, prix, it) }
 }
+
+/** D'où partent − et + quand aucun prix n'est connu. */
+private const val PRIX_DEPART = 1.7
 
 private val VERT_PLEIN = degradeCss(150f, listOf(Color(0xFF8FD4A8), Color(0xFF5FAE7E)))
 private val FOND_PLEIN = degradeCss(160f, listOf(Color(0xF74A4947), Color(0xFA333332)))
@@ -59,7 +77,7 @@ internal fun BoxScope.CartePlein(p: PleinVoiture, leve: Modifier, onReponse: (Re
                 Mot(if (p.note) "Plein noté" else "Plein à ${PleinPropose.lieu(p.station)} ?", if (p.note) 30f else 27f, lignes = 2)
                 Mot(
                     if (p.note) listOfNotNull(p.total?.let { PleinPropose.eur(it) + if (p.montant != null) " payés" else "" }, p.litresTexte, PleinPropose.lieu(p.station)).joinToString(" · ")
-                    else listOfNotNull(listOfNotNull(p.carburant, p.prix?.let { "${ReglesPlein.texteDecimal(it, 3)} €/L" }).joinToString(" "), p.km?.let { "${Textes.entier(it)} km" }).joinToString(" · "),
+                    else listOfNotNull(listOfNotNull(p.carburant, p.prix?.let { "${ReglesPlein.texteDecimal(it, 3)} €/L" }).joinToString(" "), p.km?.let { "${Textes.entier(it)} km" }, p.gainKm?.let { "autonomie + ${Textes.entier(it)} km" }).joinToString(" · "),
                     19f, Tons.gris, modifier = Modifier.padding(top = 3.dp), lignes = 1,
                 )
             }

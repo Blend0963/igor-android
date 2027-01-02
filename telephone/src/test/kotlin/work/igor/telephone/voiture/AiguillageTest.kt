@@ -74,7 +74,11 @@ class AiguillageTest {
     }
 
     @Test fun `le test du boitier CAN se lance et s'arrete, appaire ou non`() {
-        for (m in listOf(true, false)) assertEquals(Suite.EssaiCan(m), Aiguillage.suit(GesteAutoradio.EssayerCan(m), c.copy(appaire = false)))
+        for (m in listOf(true, false)) {
+            assertEquals(Suite.EssaiCan(m), Aiguillage.suit(GesteAutoradio.EssayerCan(m), c.copy(appaire = false)))
+            assertEquals(Suite.Sonde(m), Aiguillage.suit(GesteAutoradio.EssayerSonde(m), c.copy(appaire = false)))
+            assertEquals(Suite.Bord, Aiguillage.suit(GesteAutoradio.OuvrirBord, c.copy(appaire = m)))
+        }
     }
 
     @Test fun `the protocol - automatic, a known number, never an unknown one`() {

@@ -64,4 +64,13 @@ data class RouteVue(
     val reservoir: work.igor.voiture.ecrans.route.Reservoir? = null,
     /** Le réglage « Croquis des carrefours » : faux, aucun virage n'est dessiné au milieu. */
     val croquis: Boolean = true,
+    /** L'ordinateur de bord (croquis 250). */
+    val bord: work.igor.voiture.ecrans.bord.BordVu = work.igor.voiture.ecrans.bord.BordVu(),
+    /** L'autonomie montrée dans la tête ; null : jamais lue sur la voiture. */
+    val carburant: work.igor.voiture.ecrans.bord.CarburantVu? = null,
+    /** La consommation qui change l'autonomie en litres (L/100), apprise de la voiture et des pleins ; null : inconnue. */
+    val consoApprise: Double? = null,
+    /** Les litres du trajet montré (en cours, sinon le dernier), corrigés ; [litresReels] : lus sur la voiture. */
+    val litres: Double? = null,
+    val litresReels: Boolean = false,
 )

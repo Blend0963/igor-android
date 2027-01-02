@@ -47,6 +47,7 @@ import work.igor.voiture.ecrans.Trait
 import work.igor.voiture.ecrans.TrajetVu
 import work.igor.voiture.ecrans.Voyant
 import work.igor.voiture.ecrans.gorge
+import work.igor.voiture.ecrans.touche
 import work.igor.voiture.ecrans.habilleNombres
 import work.igor.voiture.envoi.ArretFile
 
@@ -60,7 +61,7 @@ val HAUTEUR_CARTE_TRAJET = 176.dp
 
 /** Le trajet en cours. [pleine] : toute la hauteur donnée, les chiffres au-dessus de la courbe et ses légendes. */
 @Composable
-internal fun CarteTrajetEnCours(c: CroisiereVue, modifier: Modifier = Modifier, pleine: Boolean = false) {
+internal fun CarteTrajetEnCours(c: CroisiereVue, modifier: Modifier = Modifier, pleine: Boolean = false, onBord: (() -> Unit)? = null) {
     Bloc(modifier) {
         Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 15.dp)) {
             // « trajet en cours · conduite souple » : l'étiquette à gauche, la conduite à droite, comme au croquis.
@@ -69,16 +70,16 @@ internal fun CarteTrajetEnCours(c: CroisiereVue, modifier: Modifier = Modifier, 
             if (pleine) {
                 Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(34.dp)) { TroisChiffres(c) }
                 Box(Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp)) {
-                    Courbe(c, Modifier.fillMaxSize())
+                    Courbe(c, Modifier.fillMaxSize(), onBord)
                     Mot(c.titreConso, 14f, Tons.gris, modifier = Modifier.padding(start = 14.dp, top = 9.dp))
                     c.maintenant?.let { m ->
-                        Mot(buildAnnotatedString { append("maintenant "); withStyle(SpanStyle(color = Tons.vert, fontFamily = Lettres.rubik)) { append(m.texte) }; append(" ${m.unite.mot}") },
+                        Mot(buildAnnotatedString { append("maintenant "); withStyle(SpanStyle(color = Tons.vert, fontFamily = Lettres.rubik)) { append(m.mot) }; append(" ${m.unite.mot}") },
                             14f, Tons.gris, Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = 9.dp))
                     }
                 }
             } else Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(34.dp)) {
                 TroisChiffres(c)
-                Courbe(c, Modifier.weight(1f).height(88.dp))
+                Courbe(c, Modifier.weight(1f).height(88.dp), onBord)
             }
             // La moyenne, les litres et les accélérations fortes : une ligne sous les chiffres.
             Mot(details(c), 15f, Tons.gris, Modifier.padding(top = 8.dp))
@@ -89,13 +90,15 @@ internal fun CarteTrajetEnCours(c: CroisiereVue, modifier: Modifier = Modifier, 
 @Composable
 private fun TroisChiffres(c: CroisiereVue) {
     ChiffreTrajet("distance", Textes.nombre(c.distanceKm, 1), "km")
-    ChiffreTrajet("coût", c.total?.let { Textes.nombre(it, 2) } ?: Textes.VIDE, "€")
+    ChiffreTrajet("coût", c.total?.let { approche(c) + Textes.nombre(it, 2) } ?: Textes.VIDE, "€")
     ChiffreTrajet("éco", c.eco?.toString() ?: Textes.VIDE, "/100", Tons.vert)
 }
 
+private fun approche(c: CroisiereVue) = if (c.reelle) "" else "≈ "
+
 private fun details(c: CroisiereVue): AnnotatedString {
     val a = VueMilieuRegles.accelerations(c.accelerations)
-    val l = listOfNotNull(c.moyenne?.let { "moyenne ${Consommation.texte(it)} L/100" }, "${Textes.nombre(c.litres, 1)} L consommés", a.takeIf { it.isNotEmpty() })
+    val l = listOfNotNull(c.moyenne?.let { "moyenne ${Consommation.mot(it, c.reelle)} L/100" }, "${approche(c)}${Textes.nombre(c.litres, 1)} L consommés", a.takeIf { it.isNotEmpty() })
     return work.igor.voiture.ecrans.habilleNombres(l.joinToString(" · "), couleur = Tons.texte)
 }
 
@@ -113,18 +116,18 @@ internal fun CarteCoutTrajet(c: CroisiereVue, modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxSize().padding(horizontal = 26.dp), Arrangement.spacedBy(26.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Mot(work.igor.voiture.ecrans.habilleNombres("Trajet en cours · ${Textes.nombre(c.distanceKm, if (c.distanceKm < 10) 1 else 0)} km · ${work.igor.commun.voiture.ResumeTrajet.duree(c.dureeMin * 60_000L)}"), 17f, Tons.gris, lignes = 1)
-                Nombre(Textes.nombre(total, 2), 52, "€", interligne = 1.2f)
+                Nombre(approche(c) + Textes.nombre(total, 2), 52, "€", interligne = 1.2f)
             }
             Part("Péages", c.peagesEur, work.igor.voiture.ecrans.BLEU_PEAGE)
-            if (c.eur != null) Part("Carburant", c.eur, work.igor.voiture.ecrans.VERT_CARBURANT)
+            if (c.eur != null) Part("Carburant", c.eur, work.igor.voiture.ecrans.VERT_CARBURANT, approche(c))
         }
     }
 }
 
 @Composable
-private fun Part(nom: String, eur: Double, k: Color) = Column {
+private fun Part(nom: String, eur: Double, k: Color, devant: String = "") = Column {
     Mot(nom, 17f, k)
-    Nombre(Textes.nombre(eur, 2), 32, "€", interligne = 1.2f)
+    Nombre(devant + Textes.nombre(eur, 2), 32, "€", interligne = 1.2f)
 }
 
 /** Un chiffre de 44 et son nom au-dessus. */
@@ -148,7 +151,7 @@ internal fun CarteDernierTrajet(t: TrajetVu?, pauses: String, carnet: CarnetVu?,
                     val n = if (serre) 36 else 44
                     ChiffreTrajet("distance", Textes.nombre(t.distanceKm, 1), "km", taille = n)
                     ChiffreTrajet("durée", Textes.nombre(t.dureeMin), "min", taille = n)
-                    ChiffreTrajet("conso", Textes.nombre(t.litres, 1), "L", taille = n)
+                    ChiffreTrajet("conso", (if (t.reelle || t.litres == null) "" else "≈ ") + Textes.nombre(t.litres, 1), "L", taille = n)
                     if (t.eur != null) ChiffreTrajet("coût", Textes.nombre(t.eur, 2), "€", taille = n)
                 }
                 Spacer(Modifier.weight(1f))
@@ -176,8 +179,8 @@ private fun LigneEcheance(carnet: CarnetVu?, refus: ArretFile?) {
 
 /** La courbe des 15 dernières minutes (90 points de 0 à 30 L/100) dans son creux, la moyenne en pointillé. */
 @Composable
-private fun Courbe(c: CroisiereVue, modifier: Modifier) {
-    Box(modifier.gorge(16.dp).semantics { contentDescription = c.titreConso }.padding(horizontal = 10.dp, vertical = 8.dp).drawWithCache {
+private fun Courbe(c: CroisiereVue, modifier: Modifier, onBord: (() -> Unit)? = null) {
+    Box(modifier.gorge(16.dp).then(if (onBord != null) Modifier.touche("Ordinateur de bord", onClick = onBord) else Modifier).semantics { contentDescription = c.titreConso }.padding(horizontal = 10.dp, vertical = 8.dp).drawWithCache {
         val haut = 30.0; val points = c.courbe
         fun y(v: Double) = size.height * (1 - (v / haut).coerceIn(0.0, 1.0)).toFloat() * 0.94f + size.height * 0.03f
         val ligne = Path(); val aire = Path()
